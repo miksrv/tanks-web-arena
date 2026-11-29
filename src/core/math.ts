@@ -28,5 +28,18 @@ export function gaussian(): number {
 	return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
 }
 
+/**
+ * A shuffled copy (Fisher–Yates). Sorting by a random comparator is biased and depends on the engine's sort, so the
+ * same seed would give different results in different browsers.
+ */
+export function shuffled<T>(list: readonly T[], rnd: () => number = Math.random): T[] {
+	const out = [...list]
+	for (let i = out.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1))
+		;[out[i], out[j]] = [out[j], out[i]]
+	}
+	return out
+}
+
 /** Uniform in (−k/2, k/2). */
 export const jitter = (k: number) => (Math.random() - 0.5) * k

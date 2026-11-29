@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { shuffled } from '../../core/math'
 import { COAST, TERRAIN_GEN, WORLD, WORLD_HALF, type ArchetypeDef, type BattleMode } from '../../config'
 import type { Railway } from './railway'
 import { crossingPath, type River } from './river'
@@ -127,10 +128,10 @@ export class MapLayout {
 		const mid = vs.reduce((bi, v, i) => (Math.abs(v) < Math.abs(vs[bi]) ? i : bi), 0)
 		const kinds: Crossing['kind'][] = vs.map(() => 'ford')
 		kinds[mid] = 'bridge'
-		const rest = vs
-			.map((_, i) => i)
-			.filter((i) => i !== mid)
-			.sort(() => r() - 0.5)
+		const rest = shuffled(
+			vs.map((_, i) => i).filter((i) => i !== mid),
+			r,
+		)
 		for (let i = 0; i < nb - 1; i++) kinds[rest[i]] = 'bridge'
 		vs.forEach((v, i) => t.crossings.push(t.river.crossing(v, kinds[i], r)))
 		const town = t.crossings[mid]
