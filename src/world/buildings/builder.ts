@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { BUILDING_PALETTE, STRUCTURES, type BuildingColor } from '../../config'
+import { IDENTITY } from '../../core/math'
 import { MergedGeometryBuilder, placeY } from '../../render/geometryBuilder'
+import { SECTORS, sectorOf } from '../sectors'
 import type { OBB } from '../obb'
 import type { Terrain } from '../terrain'
 
@@ -31,8 +33,25 @@ export const C = Object.fromEntries(
 	Object.entries(BUILDING_PALETTE).map(([k, v]) => [k, new THREE.Color(v)]),
 ) as Palette
 
-/** Merged-geometry builder with the shapes buildings are made of. */
+/**
+ * Merged-geometry builder with the shapes buildings are made of. Every piece goes to the scenery sector its placement
+ * lies in, one merged geometry per sector, so the camera and the shadow box draw only the sectors they see.
+ */
 export class BuildingBuilder extends MergedGeometryBuilder {
+	private readonly sectors = Array.from({ length: SECTORS }, () => new MergedGeometryBuilder())
+	private readonly used = new Set<number>()
+
+	override add(geo: THREE.BufferGeometry, color: THREE.Color, m: THREE.Matrix4 = IDENTITY, painted = false) {
+		const k = sectorOf(m.elements[12], m.elements[14])
+		this.used.add(k)
+		this.sectors[k].add(geo, color, m, painted)
+	}
+
+	/** One geometry per sector that has buildings. */
+	buildSectors(): THREE.BufferGeometry[] {
+		return [...this.used].sort((a, b) => a - b).map((k) => this.sectors[k].build())
+	}
+
 	/** Box centred at (x, y, z), turned by `rot` about the vertical. */
 	box(w: number, h: number, d: number, color: THREE.Color, x: number, y: number, z: number, rot = 0) {
 		this.addTemp(new THREE.BoxGeometry(w, h, d), color, placeY(x, y, z, rot))

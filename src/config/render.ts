@@ -98,6 +98,12 @@ export const ENVIRONMENT = {
 	/** Sun offset from the camera target; the shadow box travels with it. */
 	sunOffset: { x: 90, y: 180, z: 60 }, // m
 	shadowHalfSize: 110, // m: half the side of the sun's shadow box
+	/**
+	 * The scenery (trees, bushes, rocks, buildings) is cut into n × n sectors of the map, a mesh each, so the camera
+	 * and the shadow box draw only the sectors they see.
+	 */
+	sceneSectors: 4,
+	sectorPad: 12, // m added to a sector mesh's bounding sphere: a falling tree leans out of it
 }
 
 export const CAMERA = {

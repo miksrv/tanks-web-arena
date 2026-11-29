@@ -3,6 +3,7 @@ import { AXIS_Y } from '../../core/math'
 import { mulberry32 } from '../../core/noise'
 import type { Terrain, TreeSpecies } from '../terrain'
 import { crownColor, crownGeometry, mergePositions, SPECIES } from './species'
+import { bySector, sealBounds } from '../sectors'
 import type { Fence, Hay, PropSet, Rock, Tree } from './types'
 
 /** Bush: three blobs merged (90 triangles: there are hundreds of bushes on a map). */
@@ -38,15 +39,20 @@ function fenceGeometry(): THREE.BufferGeometry {
 
 const mat = (params: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(params)
 
+/** An instance: its mesh and its slot in it. */
+type Slot = [mesh: THREE.InstancedMesh, index: number]
+
 /** Instanced meshes of all props, with the per-instance writers the live map needs (falling trees, crushed hay). */
 export class PropMeshes {
 	readonly group = new THREE.Group()
-	/** One trunk mesh for every species (scaled and tinted per instance), one crown mesh per species on the map. */
-	private trunks!: THREE.InstancedMesh
-	private readonly crowns = new Map<TreeSpecies, THREE.InstancedMesh>()
-	/** Instance slot of each tree inside its species' crown mesh (the trunk slot is its index in the list). */
-	private readonly crownIndex = new Map<Tree, number>()
-	private readonly trunkIndex = new Map<Tree, number>()
+	/**
+	 * Per scenery sector: one trunk mesh for every species (scaled and tinted per instance) and one crown mesh per
+	 * species found there. Each tree's trunk and crown: the mesh and the instance slot in it.
+	 */
+	private readonly trunkOf = new Map<Tree, Slot>()
+	private readonly crownOf = new Map<Tree, Slot>()
+	/** Tree meshes changed this frame (falling trees), to upload. */
+	private readonly dirty = new Set<THREE.InstancedMesh>()
 	private hayMesh!: THREE.InstancedMesh
 	private fenceMesh!: THREE.InstancedMesh
 	private readonly tmp = new THREE.Matrix4()
@@ -54,6 +60,7 @@ export class PropMeshes {
 	private readonly q2 = new THREE.Quaternion()
 	private readonly v = new THREE.Vector3()
 	private readonly sc = new THREE.Vector3()
+	private readonly e = new THREE.Euler()
 
 	constructor(
 		private readonly terrain: Terrain,
@@ -77,50 +84,67 @@ export class PropMeshes {
 		return this.terrain.height(x, z)
 	}
 
-	/** Only the species this map plants get a crown mesh, so a map costs one draw call per species plus the trunks. */
+	/**
+	 * Only the species this map plants get a crown mesh, so a sector costs one draw call per species found there
+	 * plus the trunks; the geometries and materials are shared by all sectors.
+	 */
 	private buildTrees() {
 		const { season, seed } = this.terrain
 		// Colours come from a stream of their own: the map's stream lays out the props and buildings
 		const rnd = mulberry32(seed * 48271 + 7)
-		const trees = this.set.trees
 		const bark = mat({ color: '#ffffff', roughness: 0.95 }) // tinted per instance
 		const crownMat = mat({ color: '#ffffff', roughness: 0.9 })
 		const trunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 5, 6, 1, true).translate(0, 2.5, 0) // no caps: crown above, ground below
-		this.trunks = this.instanced(trunkGeo, bark, trees.length)
-		this.group.add(this.trunks)
+		const crownGeo = new Map<TreeSpecies, THREE.BufferGeometry>()
 		const col = new THREE.Color()
-		const species = [...new Set(trees.map((t) => t.species))]
-		for (const sp of species) {
-			const list = trees.filter((t) => t.species === sp)
-			const crown = this.instanced(crownGeometry(sp, season), crownMat, list.length)
-			list.forEach((t, i) => {
-				this.crownIndex.set(t, i)
-				crown.setColorAt(i, crownColor(sp, season, rnd, col))
+		for (const trees of bySector(this.set.trees)) {
+			const trunks = this.instanced(trunkGeo, bark, trees.length)
+			const species = [...new Set(trees.map((t) => t.species))]
+			for (const sp of species) {
+				const list = trees.filter((t) => t.species === sp)
+				let geo = crownGeo.get(sp)
+				if (!geo) crownGeo.set(sp, (geo = crownGeometry(sp, season)))
+				const crown = this.instanced(geo, crownMat, list.length)
+				list.forEach((t, i) => {
+					this.crownOf.set(t, [crown, i])
+					crown.setColorAt(i, crownColor(sp, season, rnd, col))
+				})
+				this.group.add(crown)
+			}
+			trees.forEach((t, i) => {
+				this.trunkOf.set(t, [trunks, i])
+				trunks.setColorAt(i, col.set(SPECIES[t.species].bark).offsetHSL(0, 0, (rnd() - 0.5) * 0.06))
+				this.writeTree(t)
 			})
-			this.crowns.set(sp, crown)
-			this.group.add(crown)
+			this.group.add(trunks)
 		}
-		trees.forEach((t, i) => {
-			this.trunkIndex.set(t, i)
-			this.trunks.setColorAt(i, col.set(SPECIES[t.species].bark).offsetHSL(0, 0, (rnd() - 0.5) * 0.06))
-			this.writeTree(t)
-		})
+		this.sealAll()
+	}
+
+	/** Every mesh so far gets its sector's bounds (the instances are in place). */
+	private sealAll() {
+		for (const o of this.group.children) if (o instanceof THREE.InstancedMesh) sealBounds(o)
 	}
 
 	private buildBushes() {
 		const { season } = this.terrain
 		const color = season === 'winter' ? '#6a5e50' : season === 'autumn' ? '#7d7a2e' : '#4a7d2e'
-		const bushes = this.set.bushes
-		const mesh = this.instanced(bushGeometry(), mat({ color, roughness: 0.95 }), bushes.length)
-		bushes.forEach((b, i) => {
-			this.tmp.compose(
-				this.v.set(b.x, this.ground(b.x, b.z) - 0.2, b.z),
-				this.q.setFromAxisAngle(AXIS_Y, i * 1.7),
-				this.sc.setScalar(b.r),
-			)
-			mesh.setMatrixAt(i, this.tmp)
-		})
-		this.group.add(mesh)
+		const geo = bushGeometry()
+		const m = mat({ color, roughness: 0.95 })
+		let k = 0
+		for (const bushes of bySector(this.set.bushes)) {
+			const mesh = this.instanced(geo, m, bushes.length)
+			bushes.forEach((b, i) => {
+				this.tmp.compose(
+					this.v.set(b.x, this.ground(b.x, b.z) - 0.2, b.z),
+					this.q.setFromAxisAngle(AXIS_Y, k++ * 1.7),
+					this.sc.setScalar(b.r),
+				)
+				mesh.setMatrixAt(i, this.tmp)
+			})
+			sealBounds(mesh)
+			this.group.add(mesh)
+		}
 	}
 
 	/** Rocks, steel hedgehogs and concrete dragon's teeth (truncated pyramids). */
@@ -131,16 +155,22 @@ export class PropMeshes {
 		const hogs = of('hedgehog')
 		const teeth = of('tooth')
 		const rockMat = mat({ color: winter ? '#9a9ca0' : '#6e6a62', roughness: 0.95, flatShading: true })
-		const rockMesh = this.instanced(new THREE.DodecahedronGeometry(1, 0), rockMat, stones.length)
-		stones.forEach((r, i) => {
-			this.tmp.compose(
-				this.v.set(r.x, this.ground(r.x, r.z) + r.r * 0.3, r.z),
-				this.q.setFromEuler(new THREE.Euler(i * 0.7, i * 1.3, i * 0.4)),
-				this.sc.set(r.r * 1.2, r.r * 0.8, r.r),
-			)
-			rockMesh.setMatrixAt(i, this.tmp)
-		})
-		this.group.add(rockMesh)
+		const stoneGeo = new THREE.DodecahedronGeometry(1, 0)
+		let k = 0
+		for (const list of bySector(stones)) {
+			const rockMesh = this.instanced(stoneGeo, rockMat, list.length)
+			list.forEach((r, i) => {
+				this.tmp.compose(
+					this.v.set(r.x, this.ground(r.x, r.z) + r.r * 0.3, r.z),
+					this.q.setFromEuler(this.e.set(k * 0.7, k * 1.3, k * 0.4)),
+					this.sc.set(r.r * 1.2, r.r * 0.8, r.r),
+				)
+				k++
+				rockMesh.setMatrixAt(i, this.tmp)
+			})
+			sealBounds(rockMesh)
+			this.group.add(rockMesh)
+		}
 		if (hogs.length) {
 			const m = mat({ color: '#4a4440', roughness: 0.7, metalness: 0.3 })
 			this.group.add(this.uprightInstances(hedgehogGeometry(), m, hogs, 0.9, 0.9))
@@ -193,16 +223,17 @@ export class PropMeshes {
 		this.q.multiply(this.q2.setFromAxisAngle(AXIS_Y, (t.x * 13.1 + t.z * 7.7) % 6.28))
 		this.v.set(t.x, t.h - 0.2, t.z)
 		this.tmp.compose(this.v, this.q, this.sc.setScalar(t.s))
-		const crown = this.crowns.get(t.species)
-		const ci = this.crownIndex.get(t) ?? 0
-		crown?.setMatrixAt(ci, this.tmp)
+		const crown = this.crownOf.get(t)
+		crown?.[0].setMatrixAt(crown[1], this.tmp)
 		const [girth, height] = SPECIES[t.species].trunk
 		this.tmp.compose(this.v, this.q, this.sc.set(t.s * girth, t.s * height, t.s * girth))
-		const ti = this.trunkIndex.get(t) ?? 0
-		this.trunks.setMatrixAt(ti, this.tmp)
-		if (partial) {
-			crown?.instanceMatrix.addUpdateRange(ci * 16, 16)
-			this.trunks.instanceMatrix.addUpdateRange(ti * 16, 16)
+		const trunk = this.trunkOf.get(t)
+		trunk?.[0].setMatrixAt(trunk[1], this.tmp)
+		if (!partial) return
+		for (const slot of [crown, trunk]) {
+			if (!slot) continue
+			slot[0].instanceMatrix.addUpdateRange(slot[1] * 16, 16)
+			this.dirty.add(slot[0])
 		}
 	}
 
@@ -226,17 +257,14 @@ export class PropMeshes {
 		this.fenceMesh.instanceMatrix.needsUpdate = true
 	}
 
-	/** Upload the changed ranges of the trunks and of the crowns of the species that changed this frame. */
-	markTreesDirty(species: ReadonlySet<TreeSpecies>) {
-		if (!species.size) return
-		this.trunks.instanceMatrix.needsUpdate = true
-		for (const sp of species) {
-			const crown = this.crowns.get(sp)
-			if (crown) crown.instanceMatrix.needsUpdate = true
-		}
+	/** Upload the changed ranges of the tree meshes that changed this frame. */
+	markTreesDirty() {
+		for (const m of this.dirty) m.instanceMatrix.needsUpdate = true
+		this.dirty.clear()
 	}
 
 	dispose() {
+		// Sector meshes share geometries and materials: dispose each once (a second call is harmless anyway)
 		this.group.traverse((o) => {
 			const m = o as THREE.Mesh
 			if (!m.isMesh) return

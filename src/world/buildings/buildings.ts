@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { OBB } from '../obb'
+import { sealBounds } from '../sectors'
 import type { Terrain } from '../terrain'
 import { BoxGrid } from './boxGrid'
 import { BuildingBuilder, type BuildContext, type Building, type BuildingKind } from './builder'
@@ -18,7 +19,7 @@ interface Normal {
 /**
  * Villages (log houses, barns, a church), the ruined town at the middle bridge (brick shells, rubble, a church tower),
  * the river bridges, the railway with its goods trains and the tank revetments. Every solid building piece is an OBB for driving, shells and line of sight; a bridge deck
- * is driven on through the terrain's height override instead. All geometry is merged into one mesh.
+ * is driven on through the terrain's height override instead. The geometry is merged into one mesh per scenery sector.
  */
 export class Buildings {
 	readonly group = new THREE.Group()
@@ -41,9 +42,13 @@ export class Buildings {
 		if (terrain.windmill) windmill(ctx, terrain.windmill.x, terrain.windmill.z, terrain.windmill.rot)
 		if (terrain.railway) railway(ctx, terrain.railway)
 		if (terrain.features.revetments) revetments(ctx)
-		const mesh = new THREE.Mesh(b.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }))
-		mesh.castShadow = mesh.receiveShadow = true
-		this.group.add(mesh)
+		const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })
+		for (const geo of b.buildSectors()) {
+			const mesh = new THREE.Mesh(geo, material)
+			mesh.castShadow = mesh.receiveShadow = true
+			sealBounds(mesh)
+			this.group.add(mesh)
+		}
 		this.grid = new BoxGrid(this.list.map((bd) => bd.box))
 	}
 
