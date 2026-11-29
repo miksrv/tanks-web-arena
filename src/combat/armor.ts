@@ -1,4 +1,6 @@
+import * as THREE from 'three'
 import { COMBAT, CREW, ZONES, type AmmoDef, type ArmorDef, type CrewRole } from '../config'
+import { AXIS_Y } from '../core/math'
 import type { OBB } from '../world/obb'
 import type { Tank } from '../tank/tank'
 
@@ -18,14 +20,23 @@ export interface ShellSpec {
 export interface BoxHit {
 	/** Segment parameter 0..1. */
 	t: number
+	/** The world point. */
 	x: number
 	y: number
 	z: number
+	/** The same point with the hull's pitch and roll taken out: in the frame of the (level) boxes. */
+	lx: number
+	ly: number
+	lz: number
 	part: 'hull' | 'turret' | 'cupola'
 	/** World normal of the struck face. */
 	nx: number
 	ny: number
 	nz: number
+	/** Its normal in the boxes' level frame (faces are told by it). */
+	lnx: number
+	lny: number
+	lnz: number
 }
 
 export interface HitResult {
@@ -66,7 +77,17 @@ function hullForward(t: Tank) {
 
 const PARTS: readonly BoxHit['part'][] = ['hull', 'turret', 'cupola']
 
-/** Segment vs the tank's hull, turret and cupola boxes: the earliest entry, or null. No armour rolls. */
+const la = new THREE.Vector3()
+const lb = new THREE.Vector3()
+const ln = new THREE.Vector3()
+const qYaw = new THREE.Quaternion()
+const qLevel = new THREE.Quaternion()
+
+/**
+ * Segment vs the tank's hull, turret and cupola boxes: the earliest entry, or null. No armour rolls. The boxes turn
+ * with the hull's heading only; the segment is turned by the inverse of its pitch and roll about the hull's pivot
+ * instead, so the boxes follow the drawn hull on a slope.
+ */
 export function hitBoxes(
 	tank: Tank,
 	ax: number,
@@ -76,6 +97,35 @@ export function hitBoxes(
 	by: number,
 	bz: number,
 ): BoxHit | null {
+	const level = Math.abs(tank.pitch) < 1e-3 && Math.abs(tank.roll) < 1e-3
+	if (level) {
+		la.set(ax, ay, az)
+		lb.set(bx, by, bz)
+	} else {
+		// World → the level frame: undo the hull's full turn, then turn back by its heading alone
+		qYaw.setFromAxisAngle(AXIS_Y, tank.yaw)
+		qLevel.copy(tank.view.group.quaternion).invert().premultiply(qYaw)
+		const p = tank.pos
+		la.set(ax, ay, az).sub(p).applyQuaternion(qLevel).add(p)
+		lb.set(bx, by, bz).sub(p).applyQuaternion(qLevel).add(p)
+	}
+	const h = hitLevel(tank, la.x, la.y, la.z, lb.x, lb.y, lb.z)
+	if (!h) return null
+	// The parameter is the same on both segments (the turn is linear): the world point lies on the given one
+	h.x = ax + (bx - ax) * h.t
+	h.y = ay + (by - ay) * h.t
+	h.z = az + (bz - az) * h.t
+	if (!level) {
+		ln.set(h.lnx, h.lny, h.lnz).applyQuaternion(qLevel.invert())
+		h.nx = ln.x
+		h.ny = ln.y
+		h.nz = ln.z
+	}
+	return h
+}
+
+/** Segment (already in the level frame) vs the boxes. */
+function hitLevel(tank: Tank, ax: number, ay: number, az: number, bx: number, by: number, bz: number): BoxHit | null {
 	let best = -1
 	let part: BoxHit['part'] = 'hull'
 	let nx = 0
@@ -93,7 +143,7 @@ export function hitBoxes(
 	const x = ax + (bx - ax) * best
 	const y = ay + (by - ay) * best
 	const z = az + (bz - az) * best
-	return { t: best, x, y, z, part, nx, ny, nz }
+	return { t: best, x, y, z, lx: x, ly: y, lz: z, part, nx, ny, nz, lnx: nx, lny: ny, lnz: nz }
 }
 
 /**
@@ -101,10 +151,10 @@ export function hitBoxes(
  * gun's traverse (see `placeBoxes`), so its faces are the hull's.
  */
 function faceOf(tank: Tank, h: BoxHit): Face {
-	if (h.ny > ZONES.topNormalY) return 'top'
+	if (h.lny > ZONES.topNormalY) return 'top'
 	const hull = h.part === 'hull' || !tank.def.shape.turret
 	const fwd = hull ? hullForward(tank) : tank.turretForward(fwdTmp)
-	const d = h.nx * fwd.x + h.nz * fwd.z
+	const d = h.lnx * fwd.x + h.lnz * fwd.z
 	return d > ZONES.frontDot ? 'front' : d < -ZONES.frontDot ? 'rear' : 'side'
 }
 
@@ -151,7 +201,7 @@ export function plateAt(tank: Tank, h: BoxHit): Plate {
 function turretPlate(tank: Tank, h: BoxHit, face: Face): Plate {
 	const a = tank.def.armor
 	const s = tank.def.shape
-	const p = localPoint(tank.turretBox, h.x, h.y, h.z)
+	const p = localPoint(tank.turretBox, h.lx, h.ly, h.lz)
 	const look = s.gunLook
 	const mountY = s.tH * (s.turretLook?.mountY ?? (s.turret ? 0.5 : 0.55)) // as the model mounts the gun
 	const mantlet =
@@ -171,7 +221,7 @@ function turretPlate(tank: Tank, h: BoxHit, face: Face): Plate {
 function hullPlate(tank: Tank, h: BoxHit, face: Face): Plate {
 	const a = tank.def.armor
 	const s = tank.def.shape
-	const p = localPoint(tank.hullBox, h.x, h.y, h.z)
+	const p = localPoint(tank.hullBox, h.lx, h.ly, h.lz)
 	const top = tank.hullBox.y1 - tank.hullBox.y0
 	const lower = face === 'front' && p.up < top * ZONES.lowerShare
 	// Running gear: low side hits
