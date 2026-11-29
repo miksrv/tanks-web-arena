@@ -340,8 +340,13 @@ export class MapLayout {
 				const ddz = b.z - a.z
 				const l = Math.hypot(ddx, ddz) || 1
 				const side = r() < 0.5 ? 1 : -1
-				const bx = x + (-ddz / l) * side * 17
-				const bz = z + (ddx / l) * side * 17
+				// Off the road: the smoothed road bends away from the lane's leg, so step further out if it is close
+				const off = [17, 24, 31].find(
+					(o) => t.roads.dist(x - (ddz / l) * side * o, z + (ddx / l) * side * o) > 12,
+				)
+				if (off === undefined) continue
+				const bx = x + (-ddz / l) * side * off
+				const bz = z + (ddx / l) * side * off
 				if (this.riverGap(bx, bz) < 50 || !this.clearOfPlaces(bx, bz, 6)) continue
 				if (t.heightAnalytic(bx, bz, false) < WATER_LEVEL + 1.5) continue
 				if (t.forests.some((o) => Math.hypot(o.x - bx, o.z - bz) < o.r + 6)) continue
