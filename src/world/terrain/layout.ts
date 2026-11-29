@@ -348,9 +348,10 @@ export class MapLayout {
 				const bx = x + (-ddz / l) * side * off
 				const bz = z + (ddx / l) * side * off
 				if (this.riverGap(bx, bz) < 50 || !this.clearOfPlaces(bx, bz, 6)) continue
-				if (t.heightAnalytic(bx, bz, false) < WATER_LEVEL + 1.5) continue
+				const ground = t.heightAnalytic(bx, bz, false)
+				if (ground < WATER_LEVEL + 1.5) continue
 				if (t.forests.some((o) => Math.hypot(o.x - bx, o.z - bz) < o.r + 6)) continue
-				t.bunkers.push({ x: bx, z: bz, rot: Math.atan2(ddx, ddz) })
+				t.bunkers.push({ x: bx, z: bz, rot: Math.atan2(ddx, ddz), ground })
 			}
 		}
 	}

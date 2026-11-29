@@ -110,6 +110,25 @@ export function footprintClear(t: Terrain, x: number, z: number, w: number, d: n
 	return true
 }
 
+/** The lowest ground under a w × d footprint (centre and corners): a floor laid there never floats on a slope. */
+export function groundUnder(t: Terrain, x: number, z: number, w: number, d: number, rot: number): number {
+	const c = Math.cos(rot)
+	const s = Math.sin(rot)
+	let low = t.height(x, z)
+	for (const [i, j] of CORNERS) {
+		const lx = (i * w) / 2
+		const lz = (j * d) / 2
+		low = Math.min(low, t.height(x + lx * c + lz * s, z - lx * s + lz * c))
+	}
+	return low
+}
+const CORNERS = [
+	[1, 1],
+	[1, -1],
+	[-1, 1],
+	[-1, -1],
+] as const
+
 /**
  * The footprint at (x, z), or the first one clear of water, roads and the railway when it is moved by `step` along
  * (dx, dz), alternately to either side, up to `tries` steps each way; null when none is.

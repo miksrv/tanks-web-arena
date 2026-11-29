@@ -95,6 +95,8 @@ export interface Bunker {
 	x: number
 	z: number
 	rot: number
+	/** Ground height at its centre: the level of its pad. */
+	ground: number
 }
 
 /** Lane waypoint. `fixed` points sit on a crossing: bots must pass through them exactly. */

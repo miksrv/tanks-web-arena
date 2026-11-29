@@ -35,6 +35,8 @@ export const TERRAIN_GEN = {
 		rail: 1,
 	},
 	baseFlatRadius: 70, // m of levelled ground around each base
+	settlementFlat: 0.9, // of a settlement's radius: level ground out to here, blending back to the relief by 1.7 r
+	bunkerPad: { flat: 6, blend: 14 }, // m: level ground under a pillbox, blending back to the slope by `blend`
 	baseBiomeRadius: 45, // m of the base biome around each base
 	floodplain: 2.5, // m above the water level: the land beside the river, just above the water
 	riverBank: 22, // m: from the water's edge up to the floodplain

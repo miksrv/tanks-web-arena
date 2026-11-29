@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { UNIT_SCALE } from '../../core/math'
 import type { Crossing } from '../terrain'
-import { C, type BuildContext } from './builder'
+import { C, groundUnder, type BuildContext } from './builder'
 
 /** Road bridge: deck on piers with abutments at both ends, a stone parapet or a timber rail. */
 export function bridge(ctx: BuildContext, c: Crossing) {
@@ -70,7 +70,7 @@ export function bunker(ctx: BuildContext, x: number, z: number, rot: number) {
 /** Windmill: a tapered timber tower with a cap and four sails, facing `rot`. */
 export function windmill(ctx: BuildContext, x: number, z: number, rot: number) {
 	const { t, b } = ctx
-	const y = t.height(x, z) - 0.3
+	const y = groundUnder(t, x, z, 6, 6, rot) - 0.3
 	const h = 9
 	const fx = Math.sin(rot)
 	const fz = Math.cos(rot)

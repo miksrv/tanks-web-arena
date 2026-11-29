@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { STRUCTURES } from '../../config'
 import type { Settlement } from '../terrain'
-import { C, clearSpot, footprintClear, isWetOrRoad, type BuildContext } from './builder'
+import { C, clearSpot, footprintClear, groundUnder, isWetOrRoad, type BuildContext } from './builder'
 import { brickHouse, chapel, warehouse, waterTower } from './kit'
 
 /** The largest w × d footprint of each kind of house (with the roof's overhang). */
@@ -18,9 +18,9 @@ const LARGEST = {
 export function house(ctx: BuildContext, x: number, z: number, rot: number, kind: 'house' | 'barn') {
 	const { t, b, rnd } = ctx
 	const barn = kind === 'barn'
-	const y = t.height(x, z) - 0.3
 	const w = barn ? 7 + rnd() * 3 : 5 + rnd() * 2.5
 	const d = barn ? 10 + rnd() * 4 : 6 + rnd() * 3
+	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const h = barn ? 3.2 : 2.8
 	const [wall, roof, barnWall, barnRoof] = STRUCTURES.houseStyle[t.archetype].map((k) => C[k])
 	b.box(w, h, d, barn ? barnWall : wall, x, y + h / 2, z, rot)
@@ -41,9 +41,9 @@ export function house(ctx: BuildContext, x: number, z: number, rot: number, kind
 /** Church with a bell tower; a ruined one has no roof, no dome and a broken tower. */
 export function church(ctx: BuildContext, x: number, z: number, rot: number, ruined: boolean) {
 	const { t, b } = ctx
-	const y = t.height(x, z) - 0.3
 	const w = 8
 	const d = 14
+	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const h = ruined ? 4.5 : 6
 	const wallColor = ruined ? C.brickDark : C.church
 	b.box(w, h, d, wallColor, x, y + h / 2, z, rot)

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { C, footprintClear, frameAt, isWetOrRoad, nearRailway, type BuildContext } from './builder'
+import { C, footprintClear, frameAt, groundUnder, isWetOrRoad, nearRailway, type BuildContext } from './builder'
 import { church } from './village'
 
 type Hall = [along: number, across: number, length: number, depth: number, ruined: boolean]
@@ -7,7 +7,7 @@ type Hall = [along: number, across: number, length: number, depth: number, ruine
 /** Brick or plaster shell: four walls of random surviving height with window holes, rubble inside. */
 function ruin(ctx: BuildContext, x: number, z: number, w: number, d: number, rot: number) {
 	const { t, b, rnd } = ctx
-	const y = t.height(x, z) - 0.3
+	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const c = Math.cos(rot)
 	const s = Math.sin(rot)
 	const col = rnd() < 0.5 ? C.brick : C.plaster
@@ -115,7 +115,7 @@ export function factory(ctx: BuildContext, cx: number, cz: number, r: number, ro
 
 function hall(ctx: BuildContext, x: number, z: number, hl: number, hd: number, rot: number, ruined: boolean) {
 	const { t, b, rnd } = ctx
-	const y = t.height(x, z) - 0.3
+	const y = groundUnder(t, x, z, hl, hd, -rot) - 0.3
 	const h = ruined ? 4 : 8
 	const col = rnd() < 0.5 ? C.brick : C.brickDark
 	const local = frameAt(x, z, rot)
