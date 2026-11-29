@@ -24,6 +24,8 @@ export class Fighter {
 	private coverReturn: Pt | null = null
 	private coverShot = 0
 	private coverUntil = 0
+	/** The shot count when the last flanking spot was picked. */
+	private flankedFor = -1
 
 	constructor(
 		private readonly me: Tank,
@@ -33,6 +35,7 @@ export class Fighter {
 	reset() {
 		this.firePos = this.cover = this.coverReturn = null
 		this.coverShot = 0
+		this.flankedFor = -1
 	}
 
 	tick(dt: number) {
@@ -77,7 +80,9 @@ export class Fighter {
 		} else {
 			const there = !this.firePos || this.dist(this.firePos) < 8
 			const moveUp = there && !holdBack && d > ideal + 40
-			if (
+			if (there && this.gunner.hopelessTimer > BOT_AI.fight.flankAfter && this.flankedFor !== this.gunner.shots) {
+				this.pickFlankPos(w, t, d)
+			} else if (
 				!this.firePos ||
 				this.firePosTimer <= 0 ||
 				(there && this.blind > BOT_AI.fight.firePosBlind) ||
@@ -88,6 +93,29 @@ export class Fighter {
 			if (driveToSpot(w, me, cmd, this.firePos, 5, 0.85)) return
 		}
 		this.fight(cmd, t, d, ideal)
+	}
+
+	/**
+	 * Our shells cannot get through the plate it shows us: a firing spot round the target, away from its front, at
+	 * the same range, for a shot at its side. Once per shot fired (a miss, or the move, may not be enough).
+	 */
+	private pickFlankPos(w: WorldRefs, t: Tank, d: number) {
+		const me = this.me
+		const bx = me.pos.x - t.pos.x
+		const bz = me.pos.z - t.pos.z
+		// Turn our bearing from it the way that takes us off its nose: toward the side we already see more of
+		const cross = t.fx * bz - t.fz * bx
+		const a = BOT_AI.fight.flankTurn * (cross >= 0 ? -1 : 1) // (x, z) below turns by −a
+		const c = Math.cos(a)
+		const s = Math.sin(a)
+		const around = { x: t.pos.x + bx * c + bz * s, z: t.pos.z - bx * s + bz * c }
+		this.firePos = vantage(w, around, Math.min(30, d * 0.2), {
+			watch: { x: t.pos.x, y: t.pos.y + t.view.hullTop * 0.7, z: t.pos.z },
+			avoid: friendSpots(w, me),
+		})
+		this.firePosTimer = BOT_AI.fight.firePosInterval
+		this.flankedFor = this.gunner.shots
+		this.gunner.hopelessTimer = 0
 	}
 
 	/** A firing spot straight back from the target, far enough to be at about the preferred range again. */
