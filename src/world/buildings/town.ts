@@ -51,10 +51,15 @@ export function town(ctx: BuildContext, cx: number, cz: number, r: number, rot: 
 	const at = frameAt(cx, cz, rot)
 	// The church stands on one bank beside the main street
 	const side = rnd() < 0.5 ? 1 : -1
-	let [chx, chz] = at((t.hasRiver ? w + 36 : 20) * side, 18)
-	// A railway through the middle of the town: the church moves along the main street, off the track
-	for (let k = 1; k < 4 && nearRailway(t, chx, chz, 18); k++) [chx, chz] = at((20 + k * 14) * side, 18)
-	church(ctx, chx, chz, -rot + 0.2, true)
+	// A railway or a road through the middle of the town: the church moves along the main street, off them
+	const chRot = -rot + 0.2
+	const free = (p: [number, number]) =>
+		!nearRailway(t, p[0], p[1], 18) && footprintClear(t, p[0], p[1], 8.6, 14.4, chRot)
+	let ch: [number, number] | null = at((t.hasRiver ? w + 36 : 20) * side, 18)
+	for (let k = 1; k < 4 && !free(ch); k++) ch = at((20 + k * 14) * side, 18)
+	if (!free(ch)) ch = null
+	if (ch) church(ctx, ch[0], ch[1], chRot, true)
+	const [chx, chz] = ch ?? [Infinity, Infinity]
 	for (let ga = -3; ga <= 3; ga++) {
 		for (let gs = -3; gs <= 3; gs++) {
 			if (gs === 0) continue // the main street

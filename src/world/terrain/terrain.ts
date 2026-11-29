@@ -19,7 +19,7 @@ import { MapLayout, type LayoutTarget } from './layout'
 import { buildTerrainMesh, buildWaterMesh } from './mesh'
 import { Railway } from './railway'
 import { bakeRelief, CELL_SIZE, sampleClamped } from './relief'
-import { crossingPath, deckAt, River } from './river'
+import { crossingPath, deckAt, nearCrossing, River } from './river'
 import { RoadNetwork } from './roadNetwork'
 import {
 	ARCHETYPE_ODDS,
@@ -327,21 +327,7 @@ export class Terrain implements LayoutTarget {
 	/** In the river channel, or close enough to a crossing that the road there is the crossing's own. */
 	private nearCrossing(x: number, z: number): boolean {
 		if (!this.hasRiver) return false
-		if (Math.abs(this.riverDist(x, z)) <= this.riverWidth / 2 + 2) return true
-		for (const c of this.crossings) {
-			const dx = x - c.x
-			const dz = z - c.z
-			const across = Math.abs(dx * c.nx + dz * c.nz) // across the river, along the crossing
-			const along = Math.abs(-dx * c.nz + dz * c.nx) // along the river
-			// A bridge: its deck and embankment with the shoulders; a ford: its shallow bed and the banks down to it
-			if (
-				c.kind === 'bridge'
-					? across < c.half + c.ramp + 4 && along < c.hw + 25
-					: across < c.hw + 10 && along < c.half + 10
-			)
-				return true
-		}
-		return false
+		return Math.abs(this.riverDist(x, z)) <= this.riverWidth / 2 + 2 || nearCrossing(this.crossings, x, z)
 	}
 
 	/** Bridge embankments: flat at deck height past each deck end, then rising to the natural ground over the ramp. */

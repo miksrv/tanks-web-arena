@@ -110,6 +110,31 @@ export function footprintClear(t: Terrain, x: number, z: number, w: number, d: n
 	return true
 }
 
+/**
+ * The footprint at (x, z), or the first one clear of water, roads and the railway when it is moved by `step` along
+ * (dx, dz), alternately to either side, up to `tries` steps each way; null when none is.
+ */
+export function clearSpot(
+	t: Terrain,
+	x: number,
+	z: number,
+	w: number,
+	d: number,
+	rot: number,
+	dx: number,
+	dz: number,
+	step = 6,
+	tries = 3,
+): [number, number] | null {
+	for (let k = 0; k <= tries * 2; k++) {
+		const off = Math.ceil(k / 2) * (k % 2 ? 1 : -1) * step
+		const px = x + dx * off
+		const pz = z + dz * off
+		if (footprintClear(t, px, pz, w, d, rot)) return [px, pz]
+	}
+	return null
+}
+
 /** Within `d` of the railway's centre line (false on a map without one). */
 export function nearRailway(t: Terrain, x: number, z: number, d: number): boolean {
 	return !!t.railway && t.railway.dist(x, z) < d
