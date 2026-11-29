@@ -1,9 +1,9 @@
 import type * as THREE from 'three'
 import { DRIVE, PROPS } from '../../config'
 import { SpatialGrid } from '../../core/spatialGrid'
-import type { Terrain, TreeSpecies } from '../terrain'
+import type { Terrain } from '../terrain'
 import { PropMeshes } from './meshes'
-import { scatterProps } from './scatter'
+import { scatterProps, type Blocked } from './scatter'
 import type { Bush, Fence, Hay, Rock, Tree } from './types'
 
 function gridOf<T extends { x: number; z: number }>(items: T[]): SpatialGrid<T> {
@@ -32,11 +32,14 @@ export class Props {
 	private readonly hayGrid: SpatialGrid<Hay>
 	private readonly fenceGrid: SpatialGrid<Fence>
 	private readonly falling: Tree[] = []
-	private readonly dirtySpecies = new Set<TreeSpecies>()
 	private readonly scratch: (Tree | Bush | Rock | Hay | Fence)[] = []
 
-	constructor(private readonly terrain: Terrain) {
-		const set = scatterProps(terrain)
+	/** `blocked` tells where the map's buildings stand: nothing grows through them. */
+	constructor(
+		private readonly terrain: Terrain,
+		blocked: Blocked,
+	) {
+		const set = scatterProps(terrain, blocked)
 		;({ trees: this.trees, bushes: this.bushes, rocks: this.rocks, hay: this.hay, fences: this.fences } = set)
 		this.treeGrid = gridOf(this.trees)
 		this.bushGrid = gridOf(this.bushes)
@@ -192,16 +195,13 @@ export class Props {
 	/** Animate falling trees. */
 	update(dt: number) {
 		if (!this.falling.length) return
-		const dirty = this.dirtySpecies
-		dirty.clear()
 		for (let i = this.falling.length - 1; i >= 0; i--) {
 			const t = this.falling[i]
 			t.fallT = Math.min(1, t.fallT + dt * PROPS.fallSpeed)
 			this.meshes.writeTree(t, true)
-			dirty.add(t.species)
 			if (t.fallT >= 1) this.falling.splice(i, 1)
 		}
-		this.meshes.markTreesDirty(dirty)
+		this.meshes.markTreesDirty()
 	}
 
 	dispose() {

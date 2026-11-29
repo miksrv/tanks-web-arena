@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { placeY } from '../../render/geometryBuilder'
-import type { Terrain } from '../terrain'
-import { C, isWetOrRoad, type BuildContext } from './builder'
+import { C, groundUnder, type BuildContext } from './builder'
 
 // Building variants a map may roll (BUILDING_KIT): brick houses, kolkhoz warehouses, chapels and water towers.
 
@@ -12,25 +11,12 @@ function boxFrame(x: number, z: number, rot: number) {
 	return (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c]
 }
 
-/** The centre and the four corners of a w × d footprint are on dry ground off the roads and the railway. */
-export function footprintClear(t: Terrain, x: number, z: number, w: number, d: number, rot: number): boolean {
-	const at = boxFrame(x, z, rot)
-	const pts: [number, number][] = [
-		[0, 0],
-		[w / 2, d / 2],
-		[-w / 2, d / 2],
-		[w / 2, -d / 2],
-		[-w / 2, -d / 2],
-	]
-	return pts.every(([lx, lz]) => !isWetOrRoad(t, ...at(lx, lz)))
-}
-
 /** Two-storey brick or plaster house: two rows of windows, a cornice between the floors, a chimney. */
 export function brickHouse(ctx: BuildContext, x: number, z: number, rot: number) {
 	const { t, b, rnd } = ctx
-	const y = t.height(x, z) - 0.3
 	const w = 7 + rnd() * 1.5
 	const d = 9 + rnd() * 2
+	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const h = 6
 	const at = boxFrame(x, z, rot)
 	b.box(w, h, d, rnd() < 0.6 ? C.brick : C.plaster, x, y + h / 2, z, rot)
@@ -52,7 +38,7 @@ export function brickHouse(ctx: BuildContext, x: number, z: number, rot: number)
 /** Kolkhoz warehouse: long and low, plank or brick walls, wide doors in both gable ends. */
 export function warehouse(ctx: BuildContext, x: number, z: number, rot: number, w: number, d: number) {
 	const { t, b, rnd } = ctx
-	const y = t.height(x, z) - 0.3
+	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const h = 4
 	const at = boxFrame(x, z, rot)
 	b.box(w, h, d, rnd() < 0.5 ? C.plank : C.brick, x, y + h / 2, z, rot)
@@ -73,9 +59,9 @@ export function warehouse(ctx: BuildContext, x: number, z: number, rot: number, 
 /** Small chapel: plastered walls, a gable roof and a belfry with a spire over the door. */
 export function chapel(ctx: BuildContext, x: number, z: number, rot: number) {
 	const { t, b } = ctx
-	const y = t.height(x, z) - 0.3
 	const w = 5
 	const d = 7.5
+	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const h = 4.2
 	const at = boxFrame(x, z, rot)
 	b.box(w, h, d, C.church, x, y + h / 2, z, rot)

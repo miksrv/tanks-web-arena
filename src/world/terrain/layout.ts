@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { shuffled } from '../../core/math'
 import { COAST, TERRAIN_GEN, WORLD, WORLD_HALF, type ArchetypeDef, type BattleMode } from '../../config'
 import type { Railway } from './railway'
 import { crossingPath, type River } from './river'
@@ -127,10 +128,10 @@ export class MapLayout {
 		const mid = vs.reduce((bi, v, i) => (Math.abs(v) < Math.abs(vs[bi]) ? i : bi), 0)
 		const kinds: Crossing['kind'][] = vs.map(() => 'ford')
 		kinds[mid] = 'bridge'
-		const rest = vs
-			.map((_, i) => i)
-			.filter((i) => i !== mid)
-			.sort(() => r() - 0.5)
+		const rest = shuffled(
+			vs.map((_, i) => i).filter((i) => i !== mid),
+			r,
+		)
 		for (let i = 0; i < nb - 1; i++) kinds[rest[i]] = 'bridge'
 		vs.forEach((v, i) => t.crossings.push(t.river.crossing(v, kinds[i], r)))
 		const town = t.crossings[mid]
@@ -339,12 +340,18 @@ export class MapLayout {
 				const ddz = b.z - a.z
 				const l = Math.hypot(ddx, ddz) || 1
 				const side = r() < 0.5 ? 1 : -1
-				const bx = x + (-ddz / l) * side * 17
-				const bz = z + (ddx / l) * side * 17
+				// Off the road: the smoothed road bends away from the lane's leg, so step further out if it is close
+				const off = [17, 24, 31].find(
+					(o) => t.roads.dist(x - (ddz / l) * side * o, z + (ddx / l) * side * o) > 12,
+				)
+				if (off === undefined) continue
+				const bx = x + (-ddz / l) * side * off
+				const bz = z + (ddx / l) * side * off
 				if (this.riverGap(bx, bz) < 50 || !this.clearOfPlaces(bx, bz, 6)) continue
-				if (t.heightAnalytic(bx, bz, false) < WATER_LEVEL + 1.5) continue
+				const ground = t.heightAnalytic(bx, bz, false)
+				if (ground < WATER_LEVEL + 1.5) continue
 				if (t.forests.some((o) => Math.hypot(o.x - bx, o.z - bz) < o.r + 6)) continue
-				t.bunkers.push({ x: bx, z: bz, rot: Math.atan2(ddx, ddz) })
+				t.bunkers.push({ x: bx, z: bz, rot: Math.atan2(ddx, ddz), ground })
 			}
 		}
 	}
@@ -375,6 +382,7 @@ export class MapLayout {
 				if (!this.inHollow(x, z, rr)) continue
 				if (t.forests.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + rr - 15)) continue
 				if (t.lakes.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + rr + 20)) continue
+				if (t.bunkers.some((o) => Math.hypot(o.x - x, o.z - z) < rr * 2.8 + 14)) continue // its bowl and rim
 				t.lakes.push({ x, z, r: rr })
 				break
 			}
@@ -396,6 +404,7 @@ export class MapLayout {
 				if (!this.clearOfBridges(x, z, rr)) continue
 				if (t.forests.some((o) => Math.hypot(o.x - x, o.z - z) < o.r * 0.6 + rr)) continue
 				if ([...t.lakes, ...t.bogs].some((o) => Math.hypot(o.x - x, o.z - z) < o.r + rr + 25)) continue
+				if (t.bunkers.some((o) => Math.hypot(o.x - x, o.z - z) < rr * 2.4 + 14)) continue
 				t.bogs.push({ x, z, r: rr })
 				break
 			}

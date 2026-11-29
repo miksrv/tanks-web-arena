@@ -89,6 +89,22 @@ export function crossingPath(c: Crossing, fromSide: number): LanePoint[] {
 	return [at(fromSide * far), at(fromSide * near), at(0), at(-fromSide * near), at(-fromSide * far)]
 }
 
+/**
+ * (x, z) is on a crossing's own ground: a bridge's deck and embankment with their shoulders, or a ford's shallow bed
+ * and the banks down to it.
+ */
+export function nearCrossing(crossings: readonly Crossing[], x: number, z: number): boolean {
+	for (const c of crossings) {
+		const dx = x - c.x
+		const dz = z - c.z
+		const across = Math.abs(dx * c.nx + dz * c.nz) // across the river, along the crossing
+		const along = Math.abs(-dx * c.nz + dz * c.nx) // along the river
+		if (c.kind === 'bridge' && across < c.half + c.ramp + 4 && along < c.hw + 25) return true
+		if (c.kind === 'ford' && across < c.hw + 10 && along < c.half + 10) return true
+	}
+	return false
+}
+
 /** The bridge whose deck covers (x, z), if any. */
 export function deckAt(crossings: readonly Crossing[], x: number, z: number): Crossing | null {
 	for (const c of crossings) {

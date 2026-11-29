@@ -51,6 +51,9 @@ export class BotGunner {
 	fireSpot: Pt | null = null
 	/** Shots fired this round (the driver reacts to each new one). */
 	shots = 0
+	/** s the gun has held fire on a plate it can hardly go through (the driver looks for a better angle meanwhile). */
+	hopelessTimer = 0
+	private hopelessFor: Tank | null = null
 	/** Scout discipline: shoot only to break a track (or to finish a weak target), otherwise stay hidden. */
 	trackHunter = false
 	/** The target's hull is hidden from our gun but its turret is not: lay on the turret. */
@@ -95,8 +98,17 @@ export class BotGunner {
 		this.haltGap = this.haltLeft + cfg.haltGap
 	}
 
+	/** Time held on a hopeless plate of this target, by the last frame's decision (a shot or a new target clears it). */
+	private countHopeless(target: Tank, dt: number) {
+		if (target !== this.hopelessFor || this.why === 'fire') this.hopelessTimer = 0
+		else if (this.why === 'hopeless') this.hopelessTimer += dt
+		this.hopelessFor = target
+	}
+
 	resetRound() {
 		this.fireSpot = null
+		this.hopelessTimer = 0
+		this.hopelessFor = null
 		this.elevTimer = 0
 		this.aimTurret = false
 		this.haltLeft = this.haltGap = 0
@@ -104,6 +116,7 @@ export class BotGunner {
 
 	update(w: WorldRefs, shells: Shells, target: Tank | null, dt: number) {
 		if (!target) {
+			this.hopelessTimer = 0
 			this.reaction = Math.max(this.reaction, BOT_AI.gunner.minReaction)
 			this.haltLeft = 0
 			this.why = 'no-target'
@@ -114,6 +127,7 @@ export class BotGunner {
 		}
 		const me = this.me
 		const g = me.def.gun
+		this.countHopeless(target, dt)
 		const d = Math.hypot(target.pos.x - me.pos.x, target.pos.z - me.pos.z)
 		const side = this.trackHunter ? trackSide(me, target) : 0
 		this.lay(target, d, side)
@@ -319,12 +333,13 @@ export class BotGunner {
 			return 'laying'
 		}
 		if (friendInLine(w, me, t, d)) return 'friend'
-		// Wait for a better angle
+		// Wait for a better angle (the driver looks for one), but not for ever
 		if (
 			penChance(me.shellPen, facing) < BOT_AI.gunner.hopelessPenChance &&
 			!me.ammoDef.he &&
 			this.skill > 0.5 &&
-			d > 120
+			d > 120 &&
+			this.hopelessTimer < BOT_AI.gunner.hopelessWait
 		) {
 			return 'hopeless'
 		}

@@ -10,10 +10,10 @@ Measured baseline (production build, headless Chrome): steady 60 fps, JS about 6
 
 - [x] ~~**[V]** Point-blank shots pass through the target: the shell starts at the muzzle, already inside or past the neighbour's hit box (gap up to ~1 m: 2–3 of 10 hit nose-on, 0 of 10 side-on); the reticle armour hint is blind the same way. `src/world/obb.ts:99`, `src/combat/shells.ts:182`~~
 - [x] ~~**[V]** Reversing uphill ignores the slope penalty: a Tiger on 25° drives forward at ~1.6 m/s and backward at 4 m/s. `src/tank/drive.ts:36`~~
-- [ ] **[A]** Hit boxes ignore hull pitch and roll: on a 15° slope the drawn nose and tail are ~0.8 m off the boxes (up to ~1.5 m at 31°). `src/tank/hitBoxes.ts:17-29`, `src/tank/tank.ts:431`
+- [x] ~~**[A]** Hit boxes ignore hull pitch and roll: on a 15° slope the drawn nose and tail are ~0.8 m off the boxes (up to ~1.5 m at 31°). `src/tank/hitBoxes.ts:17-29`, `src/tank/tank.ts:431`~~
 - [x] ~~**[A]** Ground contact is sampled every 2.5 m: a shell buried in a crest 1–2 m in front of a hull often counts as a hull hit; the impact is drawn up to 2.5 m long and under the surface. `src/combat/shells.ts:203-210`~~
 - [x] ~~**[A]** A shell stopped by a rock bursts at the middle of the step (up to ~8 m short of the rock, often in mid-air), and splash is counted from there. `src/combat/shells.ts:197-198`, `src/world/props/props.ts:153`~~
-- [ ] **[A]** SU-57: the gun shield is drawn above the casemate hit box (`tH` 0.45, `mountY` 1.25), so shots at the shield pass through and the mantlet zone is ~2 cm; Marder III overhangs by ~0.2 m. `src/config/vehicles/ussr/su57.ts:33,60`
+- [x] ~~**[A]** SU-57: the gun shield is drawn above the casemate hit box (`tH` 0.45, `mountY` 1.25), so shots at the shield pass through and the mantlet zone is ~2 cm; Marder III overhangs by ~0.2 m. `src/config/vehicles/ussr/su57.ts:33,60`~~
 - [x] ~~**[A]** Howitzers and rocket launchers overshoot at short range (under ~40 m for SPGs, ~57 m for BM-13 and Panzerwerfer): launch speed assumes the solved elevation, the barrel is clamped to `elevMax`. `src/tank/gunnery.ts:35`~~
 - [x] ~~**[A]** Sturmtiger rounds vanish silently after ~900 m of flight (`shellLife` 6 s at 153 m/s); the dispersion trace stops at ~610 m. `src/config/combat.ts:42`, `src/config/hud.ts:30`~~
 - [x] ~~**[A]** Splash distance is XZ only: a burst on a cliff top or roof gives full splash to a tank directly below. `src/combat/shells.ts:271`~~
@@ -27,7 +27,7 @@ Measured baseline (production build, headless Chrome): steady 60 fps, JS about 6
 
 - [x] ~~**[V]** Throttle magnitude is ignored, only its sign is used: every "slow down" (0.3 in a sharp turn, 0.35–0.55 in traffic, 0.4 swerving, 0.6–0.85 approaching a spot) is full speed. Bots circle a near point they cannot reach, miss the swerve around a building, ram friends. Fix: scale the target speed by `|throttle|`. `src/tank/drive.ts:35-36`~~
 - [x] ~~**[A]** Bots never fire on the move: bloom at cruise speed (4–14) is far above their firing threshold (0.33–0.65), so defenders, capturers and retreating bots take fire without answering. Needs a short halt to shoot. `src/ai/gunner.ts:244`, `src/tank/gunnery.ts:105-111`~~
-- [ ] **[A]** "Too close, back off" fights the 5 m leash to the firing position: the bot jerks back and forth, never opens the range and cannot settle its aim; the reverse steering there is not mirrored. `src/ai/fight.ts:73,108-112`
+- [x] ~~**[A]** "Too close, back off" fights the 5 m leash to the firing position: the bot jerks back and forth, never opens the range and cannot settle its aim; the reverse steering there is not mirrored. `src/ai/fight.ts:73,108-112`~~
 - [x] ~~**[V]** The «Защищайте базу!» (Defend the base!) signal is undone within 0.4 s: `defendBases` clears the defenders whenever no capture is in progress. `src/ai/team.ts:123`, `src/game/teamSignals.ts:87`~~
 - [x] ~~**[V]** `stuckEvents` never resets on progress: "third stuck in a row" is the third of the whole battle. `src/ai/avoidance.ts:216`~~
 - [x] ~~**[A]** A broken track counts as stuck (an event every 2.5 s, a reroute every 7.5 s), and the reroute is applied in any mode: in `hold` the bot can stay parked until an enemy appears. `src/ai/avoidance.ts:203`, `src/ai/bot.ts:153-154`~~
@@ -35,15 +35,15 @@ Measured baseline (production build, headless Chrome): steady 60 fps, JS about 6
 - [x] ~~**[A]** The group "front" counts tanks no longer in the push (retreated, defending, resupplying): healthy tanks stop to regroup for up to 25 s of every 40 s. `src/ai/team.ts:201-205`~~
 - [x] ~~**[A]** A bot on the player's order («Атакую!» Attacking!, «Нужна помощь!» Need help!) still stops to regroup. `src/ai/roles/strike.ts:85,105`~~
 - [x] ~~**[A]** Bots change shell at the only moment it costs 2.5 s (gun loaded); `facingArmor` has no hysteresis, so a turning target causes repeated swaps. `src/ai/gunner.ts:231`, `src/ai/targeting.ts:27-31`~~
-- [ ] **[A]** Cover spots and the reverse into them ignore buildings: the bot backs into a wall and grinds on it. `src/ai/positions.ts:114-136`, `src/ai/steering.ts:16-24`
+- [x] ~~**[A]** Cover spots and the reverse into them ignore buildings: the bot backs into a wall and grinds on it. `src/ai/positions.ts:114-136`, `src/ai/steering.ts:16-24`~~
 - [x] ~~**[A]** "Hurt" depends on the frame rate (`hp < lastHp − 1` per frame): fire damage triggers evade at 20 fps or with `?speed=3+`; use the `tank.hits` counter. `src/ai/bot.ts:135`~~
 - [x] ~~**[A]** `faceToward` does almost nothing for turreted tanks (threshold 144°): hulls stay side-on to the enemy while regrouping or in cover. `src/ai/steering.ts:29`~~
 - [x] ~~**[A]** Artillery picks targets it will not fire at (reach 1150 m, fire held beyond 0.95 of it and under 60 m). `src/ai/targeting.ts:13`, `src/ai/gunner.ts:200`~~
 - [x] ~~**[A]** The low-HP retreat is undone within seconds: a scout goes to the next lookout, a TD is pulled back to its group. `src/ai/roles/light.ts:83-87`, `src/ai/roles/td.ts:66-88`~~
 - [x] ~~**[A]** A defender that drops out (retreat, broken track) is still counted as sent: no replacement, the capture runs on. `src/ai/team.ts:112-118`, `src/ai/roles/common.ts:14`~~
-- [ ] **[A]** Hit by an unseen enemy while holding, the bot backs ~10 m and returns to the same spot; SPGs do not react at all. `src/ai/bot.ts:361-366,400`
+- [x] ~~**[A]** Hit by an unseen enemy while holding, the bot backs ~10 m and returns to the same spot; SPGs do not react at all. `src/ai/bot.ts:361-366,400`~~
 - [x] ~~**[A]** A whole strike group picks its hold spot around one point; two bots choosing at once can take the same spot. `src/ai/roles/strike.ts:49-51`, `src/ai/steering.ts:47`~~
-- [ ] **[A]** Skilled bots hold fire on a "hopeless" plate and never move for a better angle. `src/ai/gunner.ts:263-270`
+- [x] ~~**[A]** Skilled bots hold fire on a "hopeless" plate and never move for a better angle. `src/ai/gunner.ts:263-270`~~
 - [x] ~~**[A]** Full line-of-fire check every frame for every loaded bot that cannot shoot, plus `losBlocker` computed only for the debug label; check at 5–10 Hz. `src/ai/gunner.ts:252-254`~~
 - [x] ~~**[A]** All bots retarget on the same frame (`retarget` starts at 0 for everyone). `src/ai/bot.ts:38,308-311`~~
 - [x] ~~**[A]** Obstacle probes and the traffic scan run for bots that are not driving. `src/ai/avoidance.ts:52-55`~~
@@ -53,14 +53,14 @@ Measured baseline (production build, headless Chrome): steady 60 fps, JS about 6
 
 Audit of 159 maps (150 random seeds and the 9 named ones). Any fix of the first four changes the layouts: re-run `scripts/map-previews.mjs` afterwards.
 
-- [ ] **[V]** Buildings stand on roads inside settlements (131 of 159 maps): `biomeAnalytic` returns `village`/`town` before the road test, so `isWetOrRoad` never sees a road there; road paint and the road speed bonus vanish inside settlements too. `src/world/terrain/terrain.ts:353-355`, `src/world/buildings/builder.ts:88-91`
-- [ ] **[A]** Farms and churches have no road check at all. `src/world/buildings/village.ts:79-90,102-104`, `src/world/buildings/town.ts:54-57`
-- [ ] **[A]** Bunkers never check roads (3 maps with a pillbox within 8.5 m of a centre line). `src/world/terrain/layout.ts:325-349`
-- [ ] **[A]** Trees and bushes grow through buildings (106 of 159 maps; rocks on 12, haystacks on 8, trees within 2 m of a road centre on 29): props are built before buildings. Crown and bark colours must move to their own RNG stream first. `src/game/world.ts:59`, `src/world/props/scatter.ts:67-75,160-181`, `src/world/props/meshes.ts:95,102`
-- [ ] **[A]** Buildings float or are buried on slopes: corners up to 4.8 m above ground («Карелия», Karelia), bunkers buried over 1.5 m on 40 maps; the levelled pad is 0.55 r, buildings go out to 0.85 r. `src/world/terrain/terrain.ts:257-263`, `src/world/buildings/village.ts:110`, `src/world/buildings/town.ts:62`
-- [ ] **[V]** The same seed gives different maps in Chrome and Safari: `.sort(() => r() - 0.5)` depends on the engine's sort; use Fisher–Yates. `src/world/terrain/layout.ts:133`
-- [ ] **[A]** Ruin colliders are one solid 4 m box: a demolished side is an invisible block, walls above 4 m let shells through. `src/world/buildings/town.ts:23-43`
-- [ ] **[A]** A road can drown beside the river (1 of 159 maps, 1.3 m deep, impassable): the causeway is skipped near the whole river, not only at crossings. `src/world/terrain/terrain.ts:318`
+- [x] ~~**[V]** Buildings stand on roads inside settlements (131 of 159 maps): `biomeAnalytic` returns `village`/`town` before the road test, so `isWetOrRoad` never sees a road there; road paint and the road speed bonus vanish inside settlements too. `src/world/terrain/terrain.ts:353-355`, `src/world/buildings/builder.ts:88-91`~~
+- [x] ~~**[A]** Farms and churches have no road check at all. `src/world/buildings/village.ts:79-90,102-104`, `src/world/buildings/town.ts:54-57`~~
+- [x] ~~**[A]** Bunkers never check roads (3 maps with a pillbox within 8.5 m of a centre line). `src/world/terrain/layout.ts:325-349`~~
+- [x] ~~**[A]** Trees and bushes grow through buildings (106 of 159 maps; rocks on 12, haystacks on 8, trees within 2 m of a road centre on 29): props are built before buildings. Crown and bark colours must move to their own RNG stream first. `src/game/world.ts:59`, `src/world/props/scatter.ts:67-75,160-181`, `src/world/props/meshes.ts:95,102`~~
+- [x] ~~**[A]** Buildings float or are buried on slopes: corners up to 4.8 m above ground («Карелия», Karelia), bunkers buried over 1.5 m on 40 maps; the levelled pad is 0.55 r, buildings go out to 0.85 r. `src/world/terrain/terrain.ts:257-263`, `src/world/buildings/village.ts:110`, `src/world/buildings/town.ts:62`~~
+- [x] ~~**[V]** The same seed gives different maps in Chrome and Safari: `.sort(() => r() - 0.5)` depends on the engine's sort; use Fisher–Yates. `src/world/terrain/layout.ts:133`~~
+- [x] ~~**[A]** Ruin colliders are one solid 4 m box: a demolished side is an invisible block, walls above 4 m let shells through. `src/world/buildings/town.ts:23-43`~~
+- [x] ~~**[A]** A road can drown beside the river (1 of 159 maps, 1.3 m deep, impassable): the causeway is skipped near the whole river, not only at crossings. `src/world/terrain/terrain.ts:318`~~
 
 ## 4. Game loop, camera, records
 
@@ -78,7 +78,7 @@ Audit of 159 maps (150 random seeds and the 9 named ones). Any fix of the first 
 ## 5. Rendering and performance
 
 - [x] ~~**[A]** Tank wheels (InstancedMesh) share a material with plain meshes: three.js re-resolves the program every frame (~15 % of main-thread work). Give wheels their own material and drop their shadow (up to 14 fewer shadow draw calls). `src/tank/tankView.ts:109-110,137`~~
-- [ ] **[A]** Static scenery is never culled and is fully redrawn into the shadow map every frame: one InstancedMesh per prop kind and one merged building mesh span the map, the shadow box covers ~6 % of it (100–150k wasted triangles). Split trees, bushes, rocks by sector and buildings by settlement. `src/world/props/meshes.ts:68-73,153-165`, `src/world/buildings/buildings.ts:44-46`
+- [x] ~~**[A]** Static scenery is never culled and is fully redrawn into the shadow map every frame: one InstancedMesh per prop kind and one merged building mesh span the map, the shadow box covers ~6 % of it (100–150k wasted triangles). Split trees, bushes, rocks by sector and buildings by settlement. `src/world/props/meshes.ts:68-73,153-165`, `src/world/buildings/buildings.ts:44-46`~~
 - [x] ~~**[A]** The shadow camera follows the target without texel snapping: shadow edges may crawl while moving (from code, not observed). `src/render/environment.ts:78-80`~~
 - [x] ~~**[A]** A falling tree re-uploads whole instance buffers every frame for ~1.1 s; use `addUpdateRange`. `src/world/props/meshes.ts:217-224`~~
 - [x] ~~**[A]** Adaptive resolution compares the frame time with 60 fps, not with the display rate: on a 30 Hz display (Safari Low Power Mode, TV) the scale drops to the minimum and shadow quality is lowered for the whole session. `src/render/adaptiveResolution.ts:36-57`~~

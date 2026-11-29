@@ -406,7 +406,30 @@ export class BotBrain implements Bot {
 			if (this.holdingCircle) return
 			this.evadeTimer = BOT_AI.core.evadeTime
 			this.evadeFrom = { x: by.pos.x, z: by.pos.z }
+			// The spot is known to the enemy: once backed out, hold another one off to the side, not the same one again
+			if (this.mode === 'hold' && this.holdSpot && !this.defending && !this.onObjective) this.shiftAside(w, by)
 		}
+	}
+
+	/** A new spot to hold `hitShift` m to a random side of the line from `from`, a little further back. */
+	private shiftAside(w: WorldRefs, from: Tank) {
+		const me = this.tank
+		const old = this.holdSpot
+		const dx = me.pos.x - from.pos.x
+		const dz = me.pos.z - from.pos.z
+		const l = Math.hypot(dx, dz) || 1
+		const side = (Math.random() < 0.5 ? 1 : -1) * BOT_AI.core.hitShift
+		const around = {
+			x: me.pos.x + (-dz / l) * side + (dx / l) * 10,
+			z: me.pos.z + (dx / l) * side + (dz / l) * 10,
+		}
+		const avoid = friendSpots(w, me)
+		if (old) avoid.push(old)
+		this.holdSpot = vantage(w, around, 15, {
+			watch: { x: from.pos.x, y: from.pos.y + 1.5, z: from.pos.z },
+			bushes: me.def.role === 'td' || me.def.role === 'light',
+			avoid,
+		})
 	}
 
 	// ---------------------------------------------------------------- driving

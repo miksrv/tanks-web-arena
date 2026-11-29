@@ -24,6 +24,8 @@ export class Fighter {
 	private coverReturn: Pt | null = null
 	private coverShot = 0
 	private coverUntil = 0
+	/** The shot count when the last flanking spot was picked. */
+	private flankedFor = -1
 
 	constructor(
 		private readonly me: Tank,
@@ -33,6 +35,7 @@ export class Fighter {
 	reset() {
 		this.firePos = this.cover = this.coverReturn = null
 		this.coverShot = 0
+		this.flankedFor = -1
 	}
 
 	tick(dt: number) {
@@ -65,13 +68,70 @@ export class Fighter {
 			else this.fight(cmd, t, d, ideal)
 			return
 		}
-		const there = !this.firePos || this.dist(this.firePos) < 8
-		const moveUp = there && !holdBack && d > ideal + 40
-		if (!this.firePos || this.firePosTimer <= 0 || (there && this.blind > BOT_AI.fight.firePosBlind) || moveUp) {
-			this.pickFirePos(w, t, d, ideal, holdBack)
+		const near = ideal - BOT_AI.fight.tooClose
+		if (me.def.role !== 'heavy' && d < near) {
+			// Too close: the firing spot moves back to open the range, and we reverse to it with the front to the enemy
+			const fp = this.firePos
+			// A new one once it is reached or no longer behind us (one step back is at most 60 m: it may take a few)
+			if (!fp || Math.hypot(fp.x - t.pos.x, fp.z - t.pos.z) < Math.min(near, d + 20))
+				this.pickBackPos(w, t, d, ideal)
+			if (this.firePos && this.dist(this.firePos) > 5) {
+				reverseTo(me, cmd, this.firePos)
+				return
+			}
+		} else {
+			const there = !this.firePos || this.dist(this.firePos) < 8
+			const moveUp = there && !holdBack && d > ideal + 40
+			if (there && this.gunner.hopelessTimer > BOT_AI.fight.flankAfter && this.flankedFor !== this.gunner.shots) {
+				this.pickFlankPos(w, t, d)
+			} else if (
+				!this.firePos ||
+				this.firePosTimer <= 0 ||
+				(there && this.blind > BOT_AI.fight.firePosBlind) ||
+				moveUp
+			) {
+				this.pickFirePos(w, t, d, ideal, holdBack)
+			}
+			if (driveToSpot(w, me, cmd, this.firePos, 5, 0.85)) return
 		}
-		if (driveToSpot(w, me, cmd, this.firePos, 5, 0.85)) return
 		this.fight(cmd, t, d, ideal)
+	}
+
+	/**
+	 * Our shells cannot get through the plate it shows us: a firing spot round the target, away from its front, at
+	 * the same range, for a shot at its side. Once per shot fired (a miss, or the move, may not be enough).
+	 */
+	private pickFlankPos(w: WorldRefs, t: Tank, d: number) {
+		const me = this.me
+		const bx = me.pos.x - t.pos.x
+		const bz = me.pos.z - t.pos.z
+		// Turn our bearing from it the way that takes us off its nose: toward the side we already see more of
+		const cross = t.fx * bz - t.fz * bx
+		const a = BOT_AI.fight.flankTurn * (cross >= 0 ? -1 : 1) // (x, z) below turns by −a
+		const c = Math.cos(a)
+		const s = Math.sin(a)
+		const around = { x: t.pos.x + bx * c + bz * s, z: t.pos.z - bx * s + bz * c }
+		this.firePos = vantage(w, around, Math.min(30, d * 0.2), {
+			watch: { x: t.pos.x, y: t.pos.y + t.view.hullTop * 0.7, z: t.pos.z },
+			avoid: friendSpots(w, me),
+		})
+		this.firePosTimer = BOT_AI.fight.firePosInterval
+		this.flankedFor = this.gunner.shots
+	}
+
+	/** A firing spot straight back from the target, far enough to be at about the preferred range again. */
+	private pickBackPos(w: WorldRefs, t: Tank, d: number, ideal: number) {
+		const me = this.me
+		const back = Math.min(ideal - d, 60)
+		const around = {
+			x: me.pos.x - ((t.pos.x - me.pos.x) / (d || 1)) * back,
+			z: me.pos.z - ((t.pos.z - me.pos.z) / (d || 1)) * back,
+		}
+		this.firePos = vantage(w, around, 15, {
+			watch: { x: t.pos.x, y: t.pos.y + t.view.hullTop * 0.7, z: t.pos.z },
+			avoid: friendSpots(w, me),
+		})
+		this.firePosTimer = BOT_AI.fight.firePosInterval
 	}
 
 	/**
@@ -105,9 +165,10 @@ export class Fighter {
 	private fight(cmd: DriveCommand, t: Tank, d: number, ideal: number) {
 		const me = this.me
 		const toT = Math.atan2(t.pos.x - me.pos.x, t.pos.z - me.pos.z)
-		if (d < ideal - 50 && me.def.role !== 'heavy') {
-			cmd.steer = clamp(wrapAngle(toT + Math.PI - me.yaw) * 2, -1, 1)
-			cmd.throttle = -0.6
+		if (d < ideal - BOT_AI.fight.tooClose && me.def.role !== 'heavy') {
+			// Straight back from the target, front to it (lights; the others have a firing spot back there already)
+			const k = 20 / (d || 1)
+			reverseTo(me, cmd, { x: me.pos.x - (t.pos.x - me.pos.x) * k, z: me.pos.z - (t.pos.z - me.pos.z) * k })
 			return
 		}
 		// Casemates must keep the gun arc on it

@@ -35,6 +35,8 @@ export const TERRAIN_GEN = {
 		rail: 1,
 	},
 	baseFlatRadius: 70, // m of levelled ground around each base
+	settlementFlat: 0.9, // of a settlement's radius: level ground out to here, blending back to the relief by 1.7 r
+	bunkerPad: { flat: 6, blend: 14 }, // m: level ground under a pillbox, blending back to the slope by `blend`
 	baseBiomeRadius: 45, // m of the base biome around each base
 	floodplain: 2.5, // m above the water level: the land beside the river, just above the water
 	riverBank: 22, // m: from the water's edge up to the floodplain
@@ -159,6 +161,8 @@ const houseStyle: Record<Archetype, HouseStyle> = {
 export const STRUCTURES = {
 	houseStyle,
 	railClear: 6, // m kept clear of houses and walls on each side of the track centre
+	roadClear: 5, // m kept clear of houses and walls from a road's centre line (the painted road is 4.5)
+	footprintStep: 7, // m between the ground samples of a building's footprint (finer than a road is wide)
 	sleeperStep: 1.6, // m
 	railSegment: 6, // m: rails follow the ground in pieces this long
 	gauge: 1.52, // m (Russian broad gauge)
@@ -200,6 +204,8 @@ export const PROPS = {
 	haySlow: 0.85, // speed multiplier while crushing a haystack
 	rockTopMax: 4, // m above the ground: nothing higher is checked against a rock's top
 	minWillows: 15, // fewer waterside willows than this on a map are planted as its leafy species instead
+	roadClear: 6, // m from a road's centre line: no tree, bush or rock stands closer
+	crownClear: 2.5, // m per unit of tree scale: a crown's reach, kept clear of the buildings
 	// Where no vegetation stands: water, mud, roads, bases, the town, the mountains, a beach or a railway
 	bareGround: ['water', 'mud', 'road', 'base', 'town', 'mountain', 'sand', 'rail'] as readonly string[],
 }

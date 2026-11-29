@@ -1,16 +1,26 @@
 import * as THREE from 'three'
 import { STRUCTURES } from '../../config'
 import type { Settlement } from '../terrain'
-import { C, isWetOrRoad, type BuildContext } from './builder'
-import { brickHouse, chapel, footprintClear, warehouse, waterTower } from './kit'
+import { C, clearSpot, footprintClear, groundUnder, isWetOrRoad, type BuildContext } from './builder'
+import { brickHouse, chapel, warehouse, waterTower } from './kit'
+
+/** The largest w × d footprint of each kind of house (with the roof's overhang). */
+const LARGEST = {
+	house: [8.3, 9.6],
+	barn: [10.8, 14.6],
+	brickHouse: [8.5, 11],
+	church: [8.6, 14.4],
+	chapel: [5.6, 7.9],
+	well: [2.2, 2.2],
+} as const
 
 /** House or barn with a gable roof, windows on the long sides and a chimney, in the style of the map's country. */
 export function house(ctx: BuildContext, x: number, z: number, rot: number, kind: 'house' | 'barn') {
 	const { t, b, rnd } = ctx
 	const barn = kind === 'barn'
-	const y = t.height(x, z) - 0.3
 	const w = barn ? 7 + rnd() * 3 : 5 + rnd() * 2.5
 	const d = barn ? 10 + rnd() * 4 : 6 + rnd() * 3
+	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const h = barn ? 3.2 : 2.8
 	const [wall, roof, barnWall, barnRoof] = STRUCTURES.houseStyle[t.archetype].map((k) => C[k])
 	b.box(w, h, d, barn ? barnWall : wall, x, y + h / 2, z, rot)
@@ -31,9 +41,9 @@ export function house(ctx: BuildContext, x: number, z: number, rot: number, kind
 /** Church with a bell tower; a ruined one has no roof, no dome and a broken tower. */
 export function church(ctx: BuildContext, x: number, z: number, rot: number, ruined: boolean) {
 	const { t, b } = ctx
-	const y = t.height(x, z) - 0.3
 	const w = 8
 	const d = 14
+	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const h = ruined ? 4.5 : 6
 	const wallColor = ruined ? C.brickDark : C.church
 	b.box(w, h, d, wallColor, x, y + h / 2, z, rot)
@@ -83,10 +93,33 @@ function farm(ctx: BuildContext, s: Settlement) {
 	const sn = Math.sin(rot)
 	// Positions use the street frame (angle `rot` from +x toward +z); a box turns the other way, hence the minus
 	const hrot = -rot + (rnd() - 0.5) * 0.2
-	if (rnd() < ctx.t.kit.brick) brickHouse(ctx, cx + c * 9, cz + sn * 9, hrot)
-	else house(ctx, cx + c * 9, cz + sn * 9, hrot, 'house')
-	house(ctx, cx - c * 10, cz - sn * 10, -rot + Math.PI / 2 + (rnd() - 0.5) * 0.2, 'barn')
+	const brick = rnd() < ctx.t.kit.brick
+	const brot = -rot + Math.PI / 2 + (rnd() - 0.5) * 0.2
+	// Each building slides across the yard's axis off a road (or is left out)
+	const [hw, hd] = brick ? LARGEST.brickHouse : LARGEST.house
+	const hp = clearSpot(ctx.t, cx + c * 9, cz + sn * 9, hw, hd, hrot, -sn, c)
+	if (hp && brick) brickHouse(ctx, hp[0], hp[1], hrot)
+	else if (hp) house(ctx, hp[0], hp[1], hrot, 'house')
+	const bp = clearSpot(ctx.t, cx - c * 10, cz - sn * 10, ...LARGEST.barn, brot, -sn, c)
+	if (bp) house(ctx, bp[0], bp[1], brot, 'barn')
 	if (s.walls) stoneWall(ctx, cx - sn * 12, cz + c * 12, rot, 18)
+}
+
+/**
+ * The church, chapel or well in the middle of a village. Boxes turn opposite to the street frame's angle: `-rot`
+ * squares a building with the lanes. It slides diagonally, between the lanes, off a road through the middle, or is
+ * left out; returns where it stands.
+ */
+function centrePiece(ctx: BuildContext, s: Settlement): [number, number] | null {
+	const { rot } = s
+	const middle = s.church ? (ctx.t.kit.chapel ? 'chapel' : 'church') : 'well'
+	const diag = rot + Math.PI / 4
+	const [w, d] = LARGEST[middle]
+	const at = clearSpot(ctx.t, s.x, s.z, w, d, -rot, Math.cos(diag), Math.sin(diag))
+	if (at && middle === 'chapel') chapel(ctx, at[0], at[1], -rot)
+	else if (at && middle === 'church') church(ctx, at[0], at[1], -rot, false)
+	else if (at) well(ctx, at[0], at[1], -rot)
+	return at
 }
 
 /** Village: houses along two crossing lanes through the centre, a church or a well in the middle, garden walls. */
@@ -98,12 +131,9 @@ export function village(ctx: BuildContext, s: Settlement) {
 	const { t, rnd } = ctx
 	const { kit } = t
 	const { x: cx, z: cz, r, rot } = s
-	// Boxes turn opposite to the street frame's angle: `-rot` squares a building with the lanes
-	if (s.church && kit.chapel) chapel(ctx, cx, cz, -rot)
-	else if (s.church) church(ctx, cx, cz, -rot, false)
-	else well(ctx, cx, cz, -rot)
+	const mid = centrePiece(ctx, s)
 	// Each placed building keeps `room` metres to the next one's (houses 7, a warehouse 11)
-	const placed: { x: number; z: number; room: number }[] = [{ x: cx, z: cz, room: 7 }]
+	const placed: { x: number; z: number; room: number }[] = mid ? [{ x: mid[0], z: mid[1], room: 7 }] : []
 	const n = 8 + Math.floor(rnd() * 4)
 	for (let k = 0; k < n * 4 && placed.length < n + 1; k++) {
 		const lane = rnd() < 0.5 ? rot : rot + Math.PI / 2
@@ -114,6 +144,7 @@ export function village(ctx: BuildContext, s: Settlement) {
 		const hrot = -lane + (rnd() - 0.5) * 0.3
 		const barn = rnd() < 0.25
 		const store = barn && kit.warehouse
+		const brick = !barn && rnd() < kit.brick
 		const room = store ? 11 : 7
 		const crowded = placed.some((p) => Math.hypot(p.x - x, p.z - z) < p.room + room)
 		if (crowded || isWetOrRoad(t, x, z)) continue
@@ -122,8 +153,14 @@ export function village(ctx: BuildContext, s: Settlement) {
 			const d = 17 + rnd() * 4
 			if (!footprintClear(t, x, z, w, d, hrot)) continue
 			warehouse(ctx, x, z, hrot, w, d)
-		} else if (barn) house(ctx, x, z, hrot, 'barn')
-		else if (rnd() < kit.brick) brickHouse(ctx, x, z, hrot)
+			placed.push({ x, z, room })
+			continue
+		}
+		// The largest footprint of the kind (its size is rolled when it is built)
+		const [fw, fd] = barn ? LARGEST.barn : brick ? LARGEST.brickHouse : LARGEST.house
+		if (!footprintClear(t, x, z, fw, fd, hrot)) continue
+		if (barn) house(ctx, x, z, hrot, 'barn')
+		else if (brick) brickHouse(ctx, x, z, hrot)
 		else house(ctx, x, z, hrot, 'house')
 		placed.push({ x, z, room })
 	}

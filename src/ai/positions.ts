@@ -100,7 +100,8 @@ function seesPoint(w: WorldRefs, p: Pt, y: number, q: { x: number; y: number; z:
 
 /**
  * A spot close behind us (away from `threat`) where its gun cannot see our turret roof: behind a house first, else
- * down the back of a rise. Null when there is no such cover within ~25 m.
+ * down the back of a rise; the hull must fit there and the way back to it be clear of buildings. Null when there is
+ * no such cover within ~25 m.
  */
 export function coverFrom(w: WorldRefs, me: Tank, threat: Tank): Pt | null {
 	const t = w.terrain
@@ -132,9 +133,32 @@ export function coverFrom(w: WorldRefs, me: Tank, threat: Tank): Pt | null {
 	for (const p of cands) {
 		if (Math.hypot(p.x - me.pos.x, p.z - me.pos.z) > 28 || !usable(t, p.x, p.z)) continue
 		if (w.props.rockAt(p.x, p.z, me.def.shape.hullW * 0.6)) continue
+		if (!reachable(w, me, p)) continue
 		if (hidden(p)) return p
 	}
 	return null
+}
+
+const pushTmp = { x: 0, z: 0 }
+
+/**
+ * The hull fits on `p` clear of the buildings, and the straight way back to it (the hull's width, a metre over the
+ * ground) runs past them: a bot reversing into cover must not back into a wall.
+ */
+function reachable(w: WorldRefs, me: Tank, p: Pt): boolean {
+	if (w.buildings.collideCircle(p.x, p.z, me.radius + 1, pushTmp)) return false
+	const dx = p.x - me.pos.x
+	const dz = p.z - me.pos.z
+	const l = Math.hypot(dx, dz) || 1
+	const half = me.def.shape.hullW / 2 + 0.3
+	const y0 = me.pos.y + 1
+	const y1 = w.terrain.height(p.x, p.z) + 1
+	for (const k of [-1, 0, 1]) {
+		const ox = (-dz / l) * half * k
+		const oz = (dx / l) * half * k
+		if (w.buildings.raySegment(me.pos.x + ox, y0, me.pos.z + oz, p.x + ox, y1, p.z + oz) >= 0) return false
+	}
+	return true
 }
 
 /** Random usable point near (x, z), kept inside the map. */

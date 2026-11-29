@@ -30,6 +30,18 @@ function tubes(gb: TankBuilder, def: TankDef) {
 	}
 }
 
+/**
+ * Open gun shield with the breech behind it: from a quarter of the turret height below the trunnions up to half above,
+ * but never over the casemate roof, where the hit box ends.
+ */
+function gunShield(gb: TankBuilder, s: TankDef['shape'], mw: number, base: THREE.Color) {
+	const pivot = s.tH * (s.turretLook?.mountY ?? (s.turret ? 0.5 : 0.55))
+	const lo = -s.tH * 0.255
+	const hi = Math.min(s.tH * 0.495, s.tH - pivot)
+	gb.box(mw, hi - lo, 0.05, base, 0, (hi + lo) / 2, 0.2, true)
+	gb.box(0.35, 0.35, 0.9, C.steel, 0, 0, -0.35) // breech and cradle
+}
+
 /** Mantlet, recoil sleeve, tapered barrel and muzzle brake as the vehicle's gun look describes them. */
 function cannon(gb: TankBuilder, def: TankDef, base: THREE.Color) {
 	const s = def.shape
@@ -63,8 +75,7 @@ function cannon(gb: TankBuilder, def: TankDef, base: THREE.Color) {
 			gb.cyl(r * 1.6, r * 3 + 0.12, 0.5, 8, base, 0, 0, 0.2, true, Math.PI / 2)
 			break
 		case 'shield':
-			gb.box(mw, s.tH * 0.75, 0.05, base, 0, s.tH * 0.12, 0.2, true)
-			gb.box(0.35, 0.35, 0.9, C.steel, 0, 0, -0.35) // breech and cradle
+			gunShield(gb, s, mw, base)
 			break
 		case 'none':
 			break

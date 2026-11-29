@@ -1,4 +1,5 @@
 import { BOT_NAMES, MATCH, TANKS, tanksOf, type BattleMode, type Nation, type Role, type TankDef } from '../config'
+import { shuffled } from '../core/math'
 import { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 
@@ -9,16 +10,6 @@ export type Phase = 'garage' | 'countdown' | 'battle' | 'result'
 export type Outcome = 'destroyed' | 'capture' | 'time' | 'defended' | 'left'
 
 const nationOfTeam: Nation[] = ['ussr', 'germany']
-
-/** A shuffled copy (Fisher–Yates: sorting by a random comparator is biased). */
-function shuffled<T>(list: readonly T[]): T[] {
-	const out = [...list]
-	for (let i = out.length - 1; i > 0; i--) {
-		const j = Math.floor(Math.random() * (i + 1))
-		;[out[i], out[j]] = [out[j], out[i]]
-	}
-	return out
-}
 
 /** Vehicles of a role for one nation rated within the spread of `rating`, or the nearest-rated ones if none is. */
 function candidates(nation: Nation, role: Role, rating: number): string[] {

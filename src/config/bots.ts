@@ -37,6 +37,7 @@ export const BOT_AI = {
 		retargetAfterHit: 1.5, // s
 		waypointRadius: 10, // m
 		evadeTime: 2.2, // s
+		hitShift: 28, // m aside a holding bot moves its spot after a hit from an enemy it cannot see
 		holdBlindShift: 6, // s the target may stay hidden from a holding bot's gun before it shifts toward it
 		resupplyDone: 0.9, // share of the load at which a bot topping up at the base goes back to the fight
 		resupplySpot: 10, // m around the base centre: well inside the radius where shells are loaded
@@ -66,8 +67,11 @@ export const BOT_AI = {
 	fight: {
 		idealRange: { light: 150, medium: 170, td: 230, heavy: 120, spg: 120 }, // m, preferred engagement distance by class
 		closeIn: 0.7, // late in the battle the preferred range shrinks to this share
+		tooClose: 50, // m inside the preferred range: all but heavies back off to open it
 		firePosInterval: 9, // s between re-picks of a firing position…
 		firePosBlind: 2.5, // …sooner when the target stays hidden from it this long, s
+		flankAfter: 3, // s of holding fire on a hopeless plate before the firing spot moves round to a flank
+		flankTurn: 0.7, // rad round the target the flanking spot moves, away from its front
 		duckMinReload: 3, // s: guns that reload faster keep shooting from the spot instead of ducking into cover
 		reverseSpeed: 3, // m/s, rough, to time the way back out of cover
 		faceArc: 0.45, // rad: a turreted tank standing still turns its hull (front armour) to within this of the threat
@@ -92,7 +96,8 @@ export const BOT_AI = {
 		artyMaxReach: 0.95, // × HOWITZER.maxRange: the farthest a bot's artillery fires (and picks targets)
 		artyMaxMovingSpeed: 2.5, // m/s: faster targets are not worth a slow shell
 		mortarMinRange: 0.6, // × the blast radius: closer than this a rocket mortar holds its fire
-		hopelessPenChance: 0.12,
+		hopelessPenChance: 0.12, // a skilled gunner holds fire on a plate it goes through less often than this…
+		hopelessWait: 10, // …for at most this many s (while the driver looks for a better angle), then fires anyway
 		sightInterval: 0.12, // s between line-of-fire probes to the target
 		freeSwap: 0.4, // s: a shell swap that adds at most this to the reload is made at once, a dearer one waits
 		/** rad: a long arc magnifies elevation errors, so a howitzer waits until the barrel is right on. */
@@ -152,6 +157,8 @@ export const BOT_AI = {
 		spg: {
 			danger: 90, // m: an enemy this close sends the artillery back toward the base
 			tiltRelocate: 3, // s the gun may be stuck at its elevation stop before moving to level ground
+			hitMove: 50, // m aside it moves after a hit, its firing spot found out…
+			hitCooldown: 15, // …at most once in this many s
 		},
 	},
 }

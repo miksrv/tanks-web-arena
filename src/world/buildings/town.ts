@@ -1,13 +1,16 @@
 import * as THREE from 'three'
-import { C, frameAt, isWetOrRoad, nearRailway, type BuildContext } from './builder'
+import { C, footprintClear, frameAt, groundUnder, isWetOrRoad, nearRailway, type BuildContext } from './builder'
 import { church } from './village'
 
 type Hall = [along: number, across: number, length: number, depth: number, ruined: boolean]
 
-/** Brick or plaster shell: four walls of random surviving height with window holes, rubble inside. */
+/**
+ * Brick or plaster shell: four walls of random surviving height with window holes, rubble inside. Every standing
+ * wall is its own collider as tall as it is drawn; a demolished side is open.
+ */
 function ruin(ctx: BuildContext, x: number, z: number, w: number, d: number, rot: number) {
 	const { t, b, rnd } = ctx
-	const y = t.height(x, z) - 0.3
+	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const c = Math.cos(rot)
 	const s = Math.sin(rot)
 	const col = rnd() < 0.5 ? C.brick : C.plaster
@@ -19,12 +22,11 @@ function ruin(ctx: BuildContext, x: number, z: number, w: number, d: number, rot
 		[0, -d / 2, w, 0.5],
 		[0, d / 2, w, 0.5],
 	]
-	let standing = false
 	for (const [lx, lz, ww, dd] of walls) {
 		const h = rnd() < 0.2 ? 0.6 : 2 + rnd() * 5
-		if (h > 1.5) standing = true
 		const [wx, wz] = toWorld(lx, lz)
 		b.box(ww, h, dd, col, wx, y + h / 2, wz, rot)
+		if (h > 1.5) ctx.place('ruin', wx, wz, ww, dd, rot, y, h)
 		if (h <= 3) continue
 		// Window holes as dark patches along the wall
 		const alongX = ww > dd
@@ -40,7 +42,6 @@ function ruin(ctx: BuildContext, x: number, z: number, w: number, d: number, rot
 		const [px, pz] = toWorld(rx, rz)
 		b.rubble(px, y, pz, rs, rnd)
 	}
-	if (standing) ctx.place('ruin', x, z, w, d, rot, y, 4)
 }
 
 /** Ruined town: blocks on a street grid aligned with the main street (the bridge road), skipping the river. */
@@ -51,10 +52,15 @@ export function town(ctx: BuildContext, cx: number, cz: number, r: number, rot: 
 	const at = frameAt(cx, cz, rot)
 	// The church stands on one bank beside the main street
 	const side = rnd() < 0.5 ? 1 : -1
-	let [chx, chz] = at((t.hasRiver ? w + 36 : 20) * side, 18)
-	// A railway through the middle of the town: the church moves along the main street, off the track
-	for (let k = 1; k < 4 && nearRailway(t, chx, chz, 18); k++) [chx, chz] = at((20 + k * 14) * side, 18)
-	church(ctx, chx, chz, -rot + 0.2, true)
+	// A railway or a road through the middle of the town: the church moves along the main street, off them
+	const chRot = -rot + 0.2
+	const free = (p: [number, number]) =>
+		!nearRailway(t, p[0], p[1], 18) && footprintClear(t, p[0], p[1], 8.6, 14.4, chRot)
+	let ch: [number, number] | null = at((t.hasRiver ? w + 36 : 20) * side, 18)
+	for (let k = 1; k < 4 && !free(ch); k++) ch = at((20 + k * 14) * side, 18)
+	if (!free(ch)) ch = null
+	if (ch) church(ctx, ch[0], ch[1], chRot, true)
+	const [chx, chz] = ch ?? [Infinity, Infinity]
 	for (let ga = -3; ga <= 3; ga++) {
 		for (let gs = -3; gs <= 3; gs++) {
 			if (gs === 0) continue // the main street
@@ -65,7 +71,9 @@ export function town(ctx: BuildContext, cx: number, cz: number, r: number, rot: 
 			if (isWetOrRoad(t, x, z) || nearRailway(t, x, z, 14) || rnd() < 0.15) continue
 			const bw = 8 + rnd() * 7
 			const bd = 8 + rnd() * 7
-			ruin(ctx, x, z, bw, bd, -rot + (rnd() - 0.5) * 0.2)
+			const brot = -rot + (rnd() - 0.5) * 0.2
+			if (!footprintClear(t, x, z, bw, bd, brot)) continue
+			ruin(ctx, x, z, bw, bd, brot)
 		}
 	}
 }
@@ -84,16 +92,8 @@ export function factory(ctx: BuildContext, cx: number, cz: number, r: number, ro
 	]
 	const fits = (x: number, z: number, hl: number, hd: number) => {
 		if (Math.hypot(x - cx, z - cz) > r - 8 || Math.abs(t.riverDist(x, z)) < w + hd / 2 + 10) return false
-		// Every corner and the centre must be on dry ground off the roads
-		const corner = frameAt(x, z, rot)
-		const corners = [
-			[0, 0],
-			[hl / 2, hd / 2],
-			[-hl / 2, hd / 2],
-			[hl / 2, -hd / 2],
-			[-hl / 2, -hd / 2],
-		]
-		if (corners.some(([ca, cs]) => isWetOrRoad(t, ...corner(ca, cs)))) return false
+		// The whole footprint must be on dry ground off the roads (boxes turn opposite to the district's heading)
+		if (!footprintClear(t, x, z, hl, hd, -rot)) return false
 		if (nearRailway(t, x, z, Math.hypot(hl, hd) / 2 + 6)) return false
 		return ctx.list.every((o) => o.kind !== 'factory' || Math.hypot(o.box.x - x, o.box.z - z) > (hl + hd) / 2 + 4)
 	}
@@ -116,7 +116,7 @@ export function factory(ctx: BuildContext, cx: number, cz: number, r: number, ro
 
 function hall(ctx: BuildContext, x: number, z: number, hl: number, hd: number, rot: number, ruined: boolean) {
 	const { t, b, rnd } = ctx
-	const y = t.height(x, z) - 0.3
+	const y = groundUnder(t, x, z, hl, hd, -rot) - 0.3
 	const h = ruined ? 4 : 8
 	const col = rnd() < 0.5 ? C.brick : C.brickDark
 	const local = frameAt(x, z, rot)

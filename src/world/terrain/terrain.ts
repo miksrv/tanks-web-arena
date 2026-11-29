@@ -19,7 +19,7 @@ import { MapLayout, type LayoutTarget } from './layout'
 import { buildTerrainMesh, buildWaterMesh } from './mesh'
 import { Railway } from './railway'
 import { bakeRelief, CELL_SIZE, sampleClamped } from './relief'
-import { crossingPath, deckAt, River } from './river'
+import { crossingPath, deckAt, nearCrossing, River } from './river'
 import { RoadNetwork } from './roadNetwork'
 import {
 	ARCHETYPE_ODDS,
@@ -109,6 +109,8 @@ export class Terrain implements LayoutTarget {
 	readonly anchors: LanePoint[] = []
 	/** Natural rolling relief (hills + bumps, no mountains or features), slope-capped; sampled by `heightAnalytic`. */
 	private readonly relief: Float32Array
+	/** Pillbox pads are levelled once their centres' ground is known (after the layout). */
+	private padsReady = false
 	/** Field / meadow split for this map: the fbm zone threshold (low = mostly fields). */
 	private readonly zoneCut: number
 
@@ -151,6 +153,8 @@ export class Terrain implements LayoutTarget {
 		this.relief = bakeRelief(this.relief_, this.noise, this.hills, this.axis, r() * Math.PI)
 		if (wantsRail && !this.hasRiver) this.railway = this.layRailway()
 		new MapLayout(this).run()
+		for (const b of this.bunkers) b.ground = this.heightAnalytic(b.x, b.z, false)
+		this.padsReady = true
 		this.bake()
 		this.mesh = buildTerrainMesh(this)
 		this.water = buildWaterMesh(this.season, this.archetype === 'swamp')
@@ -227,7 +231,8 @@ export class Terrain implements LayoutTarget {
 		h = this.withMountains(h, x, z)
 		if (this.coastSign) h = this.withCoast(h, x, z)
 		// Flat ground for bases and settlements, blended out over a wide ring so no cliff forms at the edge
-		for (const s of this.settlements) h = this.flattened(h, x, z, s.x, s.z, s.r)
+		// A settlement is level out to where its outermost buildings stand
+		for (const s of this.settlements) h = this.flattened(h, x, z, s.x, s.z, s.r, TERRAIN_GEN.settlementFlat)
 		for (const b of this.bases) h = this.flattened(h, x, z, b.x, b.z, TERRAIN_GEN.baseFlatRadius)
 		if (this.neutral) h = this.flattened(h, x, z, this.neutral.x, this.neutral.z, CAPTURE.flatRadius)
 		if (this.hasRiver) h = this.withRiverValley(h, x, z)
@@ -235,6 +240,7 @@ export class Terrain implements LayoutTarget {
 		this.bogs.forEach((l, i) => (h = this.withBog(h, l, i, x, z)))
 		if (this.railway) h = this.railway.shape(h, x, z, this.roads.dist(x, z), this.outsideTown(x, z))
 		h = this.withCauseway(h, x, z)
+		if (this.padsReady) for (const b of this.bunkers) h = this.withPad(h, x, z, b)
 		if (withBridges) for (const c of this.crossings) if (c.kind === 'bridge') h = this.withEmbankment(h, c, x, z)
 		return h
 	}
@@ -254,10 +260,10 @@ export class Terrain implements LayoutTarget {
 		return h + (COAST.depth - h) * smoothstep(c, COAST.start, COAST.sea)
 	}
 
-	private flattened(h: number, x: number, z: number, cx: number, cz: number, r: number) {
+	private flattened(h: number, x: number, z: number, cx: number, cz: number, r: number, flatTo = 0.55) {
 		const d = Math.hypot(x - cx, z - cz) / r
 		if (d >= 1.7) return h
-		const k = smoothstep(d, 0.55, 1.7)
+		const k = smoothstep(d, flatTo, 1.7)
 		const flat = Math.max(WATER_LEVEL + 3, 8 + this.reliefAt(cx, cz))
 		return flat + (h - flat) * k
 	}
@@ -313,12 +319,29 @@ export class Terrain implements LayoutTarget {
 		return bed + (Math.max(rim, bed + 0.3) - bed) * smoothstep(d, 0.6, 1.25)
 	}
 
-	/** Roads never drown: outside the river valley a low causeway carries them through hollows. */
+	/**
+	 * Roads never drown: a low causeway carries them through hollows, also along the river, except in the channel
+	 * itself and at the crossings (a ford goes into the water on purpose, a bridge has its own embankment).
+	 */
 	private withCauseway(h: number, x: number, z: number) {
-		if (h >= WATER_LEVEL + 1 || Math.abs(this.riverDist(x, z)) <= this.riverWidth / 2 + 60) return h
+		if (h >= WATER_LEVEL + 1 || this.nearCrossing(x, z)) return h
 		const rdist = this.roads.dist(x, z)
 		if (rdist >= 14) return h
 		return h + (WATER_LEVEL + 1 - h) * (1 - smoothstep(rdist, 5, 14))
+	}
+
+	/** In the river channel, or close enough to a crossing that the road there is the crossing's own. */
+	private nearCrossing(x: number, z: number): boolean {
+		if (!this.hasRiver) return false
+		return Math.abs(this.riverDist(x, z)) <= this.riverWidth / 2 + 2 || nearCrossing(this.crossings, x, z)
+	}
+
+	/** A small level pad under a pillbox, at the ground height of its centre, so it is not half buried on a slope. */
+	private withPad(h: number, x: number, z: number, b: Bunker) {
+		const { flat, blend } = TERRAIN_GEN.bunkerPad
+		const d = Math.hypot(x - b.x, z - b.z)
+		if (d >= blend) return h
+		return b.ground + (h - b.ground) * smoothstep(d, flat, blend)
 	}
 
 	/** Bridge embankments: flat at deck height past each deck end, then rising to the natural ground over the ramp. */
@@ -350,9 +373,10 @@ export class Terrain implements LayoutTarget {
 		for (const b of this.bases) if (Math.hypot(x - b.x, z - b.z) < TERRAIN_GEN.baseBiomeRadius) return 'base'
 		const nb = this.neutral
 		if (nb && Math.hypot(x - nb.x, z - nb.z) < CAPTURE.biomeRadius) return 'base'
-		for (const s of this.settlements) if (Math.hypot(x - s.x, z - s.z) < s.r) return s.kind
+		// Roads before settlements: a road through a village or the town keeps its paint, its speed and its houses off it
 		const road = this.roads.dist(x, z)
 		if (road < 4.5) return 'road'
+		for (const s of this.settlements) if (Math.hypot(x - s.x, z - s.z) < s.r) return s.kind
 		if (this.railway?.onTrack(x, z, road)) return 'rail'
 		for (const f of this.forests) if (Math.hypot(x - f.x, z - f.z) < f.r) return 'forest'
 		const zone = this.noise.fbm(x * 0.006 + 11, z * 0.006 - 5, 2)
