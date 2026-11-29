@@ -66,6 +66,7 @@ export const BOT_AI = {
 	fight: {
 		idealRange: { light: 150, medium: 170, td: 230, heavy: 120, spg: 120 }, // m, preferred engagement distance by class
 		closeIn: 0.7, // late in the battle the preferred range shrinks to this share
+		tooClose: 50, // m inside the preferred range: all but heavies back off to open it
 		firePosInterval: 9, // s between re-picks of a firing position…
 		firePosBlind: 2.5, // …sooner when the target stays hidden from it this long, s
 		duckMinReload: 3, // s: guns that reload faster keep shooting from the spot instead of ducking into cover
