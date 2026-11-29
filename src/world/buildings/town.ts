@@ -4,7 +4,10 @@ import { church } from './village'
 
 type Hall = [along: number, across: number, length: number, depth: number, ruined: boolean]
 
-/** Brick or plaster shell: four walls of random surviving height with window holes, rubble inside. */
+/**
+ * Brick or plaster shell: four walls of random surviving height with window holes, rubble inside. Every standing
+ * wall is its own collider as tall as it is drawn; a demolished side is open.
+ */
 function ruin(ctx: BuildContext, x: number, z: number, w: number, d: number, rot: number) {
 	const { t, b, rnd } = ctx
 	const y = groundUnder(t, x, z, w, d, rot) - 0.3
@@ -19,12 +22,11 @@ function ruin(ctx: BuildContext, x: number, z: number, w: number, d: number, rot
 		[0, -d / 2, w, 0.5],
 		[0, d / 2, w, 0.5],
 	]
-	let standing = false
 	for (const [lx, lz, ww, dd] of walls) {
 		const h = rnd() < 0.2 ? 0.6 : 2 + rnd() * 5
-		if (h > 1.5) standing = true
 		const [wx, wz] = toWorld(lx, lz)
 		b.box(ww, h, dd, col, wx, y + h / 2, wz, rot)
+		if (h > 1.5) ctx.place('ruin', wx, wz, ww, dd, rot, y, h)
 		if (h <= 3) continue
 		// Window holes as dark patches along the wall
 		const alongX = ww > dd
@@ -40,7 +42,6 @@ function ruin(ctx: BuildContext, x: number, z: number, w: number, d: number, rot
 		const [px, pz] = toWorld(rx, rz)
 		b.rubble(px, y, pz, rs, rnd)
 	}
-	if (standing) ctx.place('ruin', x, z, w, d, rot, y, 4)
 }
 
 /** Ruined town: blocks on a street grid aligned with the main street (the bridge road), skipping the river. */
