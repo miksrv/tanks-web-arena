@@ -30,7 +30,7 @@ export const su57: TankDef = {
 		turret: false,
 		tW: 2.05,
 		tL: 2.5,
-		tH: 0.45,
+		tH: 0.8,
 		tZ: -1.1,
 		gunLen: 3.0,
 		gunR: 0.04,
@@ -57,7 +57,7 @@ export const su57: TankDef = {
 				[0, 1],
 			],
 			roofW: 0.98,
-			mountY: 1.25,
+			mountY: 0.7, // the trunnions 0.56 m over the hull, the shield within the body sides
 		},
 		gunLook: {
 			mantlet: 'shield',

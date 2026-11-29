@@ -153,7 +153,7 @@ function turretPlate(tank: Tank, h: BoxHit, face: Face): Plate {
 	const s = tank.def.shape
 	const p = localPoint(tank.turretBox, h.x, h.y, h.z)
 	const look = s.gunLook
-	const mountY = s.tH * (s.turretLook?.mountY ?? 0.5)
+	const mountY = s.tH * (s.turretLook?.mountY ?? (s.turret ? 0.5 : 0.55)) // as the model mounts the gun
 	const mantlet =
 		face === 'front' &&
 		!!look &&
