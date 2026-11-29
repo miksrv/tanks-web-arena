@@ -35,7 +35,7 @@ Measured baseline (production build, headless Chrome): steady 60 fps, JS about 6
 - [x] ~~**[A]** The group "front" counts tanks no longer in the push (retreated, defending, resupplying): healthy tanks stop to regroup for up to 25 s of every 40 s. `src/ai/team.ts:201-205`~~
 - [x] ~~**[A]** A bot on the player's order («Атакую!» Attacking!, «Нужна помощь!» Need help!) still stops to regroup. `src/ai/roles/strike.ts:85,105`~~
 - [x] ~~**[A]** Bots change shell at the only moment it costs 2.5 s (gun loaded); `facingArmor` has no hysteresis, so a turning target causes repeated swaps. `src/ai/gunner.ts:231`, `src/ai/targeting.ts:27-31`~~
-- [ ] **[A]** Cover spots and the reverse into them ignore buildings: the bot backs into a wall and grinds on it. `src/ai/positions.ts:114-136`, `src/ai/steering.ts:16-24`
+- [x] ~~**[A]** Cover spots and the reverse into them ignore buildings: the bot backs into a wall and grinds on it. `src/ai/positions.ts:114-136`, `src/ai/steering.ts:16-24`~~
 - [x] ~~**[A]** "Hurt" depends on the frame rate (`hp < lastHp − 1` per frame): fire damage triggers evade at 20 fps or with `?speed=3+`; use the `tank.hits` counter. `src/ai/bot.ts:135`~~
 - [x] ~~**[A]** `faceToward` does almost nothing for turreted tanks (threshold 144°): hulls stay side-on to the enemy while regrouping or in cover. `src/ai/steering.ts:29`~~
 - [x] ~~**[A]** Artillery picks targets it will not fire at (reach 1150 m, fire held beyond 0.95 of it and under 60 m). `src/ai/targeting.ts:13`, `src/ai/gunner.ts:200`~~
