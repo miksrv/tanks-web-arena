@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.5
+
+### Patch Changes
+
+- Bug fixes and optimisation: tidier maps, hit boxes on slopes, smarter bots, faster scenery
+
 ## 0.2.4
 
 ### Patch Changes
