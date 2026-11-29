@@ -37,6 +37,7 @@ export const BOT_AI = {
 		retargetAfterHit: 1.5, // s
 		waypointRadius: 10, // m
 		evadeTime: 2.2, // s
+		hitShift: 28, // m aside a holding bot moves its spot after a hit from an enemy it cannot see
 		holdBlindShift: 6, // s the target may stay hidden from a holding bot's gun before it shifts toward it
 		resupplyDone: 0.9, // share of the load at which a bot topping up at the base goes back to the fight
 		resupplySpot: 10, // m around the base centre: well inside the radius where shells are loaded
@@ -153,6 +154,8 @@ export const BOT_AI = {
 		spg: {
 			danger: 90, // m: an enemy this close sends the artillery back toward the base
 			tiltRelocate: 3, // s the gun may be stuck at its elevation stop before moving to level ground
+			hitMove: 50, // m aside it moves after a hit, its firing spot found out…
+			hitCooldown: 15, // …at most once in this many s
 		},
 	},
 }
