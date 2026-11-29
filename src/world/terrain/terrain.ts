@@ -313,12 +313,35 @@ export class Terrain implements LayoutTarget {
 		return bed + (Math.max(rim, bed + 0.3) - bed) * smoothstep(d, 0.6, 1.25)
 	}
 
-	/** Roads never drown: outside the river valley a low causeway carries them through hollows. */
+	/**
+	 * Roads never drown: a low causeway carries them through hollows, also along the river, except in the channel
+	 * itself and at the crossings (a ford goes into the water on purpose, a bridge has its own embankment).
+	 */
 	private withCauseway(h: number, x: number, z: number) {
-		if (h >= WATER_LEVEL + 1 || Math.abs(this.riverDist(x, z)) <= this.riverWidth / 2 + 60) return h
+		if (h >= WATER_LEVEL + 1 || this.nearCrossing(x, z)) return h
 		const rdist = this.roads.dist(x, z)
 		if (rdist >= 14) return h
 		return h + (WATER_LEVEL + 1 - h) * (1 - smoothstep(rdist, 5, 14))
+	}
+
+	/** In the river channel, or close enough to a crossing that the road there is the crossing's own. */
+	private nearCrossing(x: number, z: number): boolean {
+		if (!this.hasRiver) return false
+		if (Math.abs(this.riverDist(x, z)) <= this.riverWidth / 2 + 2) return true
+		for (const c of this.crossings) {
+			const dx = x - c.x
+			const dz = z - c.z
+			const across = Math.abs(dx * c.nx + dz * c.nz) // across the river, along the crossing
+			const along = Math.abs(-dx * c.nz + dz * c.nx) // along the river
+			// A bridge: its deck and embankment with the shoulders; a ford: its shallow bed and the banks down to it
+			if (
+				c.kind === 'bridge'
+					? across < c.half + c.ramp + 4 && along < c.hw + 25
+					: across < c.hw + 10 && along < c.half + 10
+			)
+				return true
+		}
+		return false
 	}
 
 	/** Bridge embankments: flat at deck height past each deck end, then rising to the natural ground over the ramp. */

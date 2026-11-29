@@ -60,7 +60,7 @@ Audit of 159 maps (150 random seeds and the 9 named ones). Any fix of the first 
 - [ ] **[A]** Buildings float or are buried on slopes: corners up to 4.8 m above ground («Карелия», Karelia), bunkers buried over 1.5 m on 40 maps; the levelled pad is 0.55 r, buildings go out to 0.85 r. `src/world/terrain/terrain.ts:257-263`, `src/world/buildings/village.ts:110`, `src/world/buildings/town.ts:62`
 - [x] ~~**[V]** The same seed gives different maps in Chrome and Safari: `.sort(() => r() - 0.5)` depends on the engine's sort; use Fisher–Yates. `src/world/terrain/layout.ts:133`~~
 - [ ] **[A]** Ruin colliders are one solid 4 m box: a demolished side is an invisible block, walls above 4 m let shells through. `src/world/buildings/town.ts:23-43`
-- [ ] **[A]** A road can drown beside the river (1 of 159 maps, 1.3 m deep, impassable): the causeway is skipped near the whole river, not only at crossings. `src/world/terrain/terrain.ts:318`
+- [x] ~~**[A]** A road can drown beside the river (1 of 159 maps, 1.3 m deep, impassable): the causeway is skipped near the whole river, not only at crossings. `src/world/terrain/terrain.ts:318`~~
 
 ## 4. Game loop, camera, records
 
