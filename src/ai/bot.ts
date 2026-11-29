@@ -426,6 +426,7 @@ export class BotBrain implements Bot {
 		const avoid = friendSpots(w, me)
 		if (old) avoid.push(old)
 		this.holdSpot = vantage(w, around, 15, {
+			watch: { x: from.pos.x, y: from.pos.y + 1.5, z: from.pos.z },
 			bushes: me.def.role === 'td' || me.def.role === 'light',
 			avoid,
 		})

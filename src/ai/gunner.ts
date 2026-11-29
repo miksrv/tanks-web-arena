@@ -107,6 +107,8 @@ export class BotGunner {
 
 	resetRound() {
 		this.fireSpot = null
+		this.hopelessTimer = 0
+		this.hopelessFor = null
 		this.elevTimer = 0
 		this.aimTurret = false
 		this.haltLeft = this.haltGap = 0

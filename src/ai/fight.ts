@@ -72,7 +72,9 @@ export class Fighter {
 		if (me.def.role !== 'heavy' && d < near) {
 			// Too close: the firing spot moves back to open the range, and we reverse to it with the front to the enemy
 			const fp = this.firePos
-			if (!fp || Math.hypot(fp.x - t.pos.x, fp.z - t.pos.z) < near) this.pickBackPos(w, t, d, ideal)
+			// A new one once it is reached or no longer behind us (one step back is at most 60 m: it may take a few)
+			if (!fp || Math.hypot(fp.x - t.pos.x, fp.z - t.pos.z) < Math.min(near, d + 20))
+				this.pickBackPos(w, t, d, ideal)
 			if (this.firePos && this.dist(this.firePos) > 5) {
 				reverseTo(me, cmd, this.firePos)
 				return
@@ -115,7 +117,6 @@ export class Fighter {
 		})
 		this.firePosTimer = BOT_AI.fight.firePosInterval
 		this.flankedFor = this.gunner.shots
-		this.gunner.hopelessTimer = 0
 	}
 
 	/** A firing spot straight back from the target, far enough to be at about the preferred range again. */

@@ -382,6 +382,7 @@ export class MapLayout {
 				if (!this.inHollow(x, z, rr)) continue
 				if (t.forests.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + rr - 15)) continue
 				if (t.lakes.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + rr + 20)) continue
+				if (t.bunkers.some((o) => Math.hypot(o.x - x, o.z - z) < rr * 2.8 + 14)) continue // its bowl and rim
 				t.lakes.push({ x, z, r: rr })
 				break
 			}
@@ -403,6 +404,7 @@ export class MapLayout {
 				if (!this.clearOfBridges(x, z, rr)) continue
 				if (t.forests.some((o) => Math.hypot(o.x - x, o.z - z) < o.r * 0.6 + rr)) continue
 				if ([...t.lakes, ...t.bogs].some((o) => Math.hypot(o.x - x, o.z - z) < o.r + rr + 25)) continue
+				if (t.bunkers.some((o) => Math.hypot(o.x - x, o.z - z) < rr * 2.4 + 14)) continue
 				t.bogs.push({ x, z, r: rr })
 				break
 			}
