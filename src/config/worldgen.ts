@@ -204,6 +204,8 @@ export const PROPS = {
 	haySlow: 0.85, // speed multiplier while crushing a haystack
 	rockTopMax: 4, // m above the ground: nothing higher is checked against a rock's top
 	minWillows: 15, // fewer waterside willows than this on a map are planted as its leafy species instead
+	roadClear: 6, // m from a road's centre line: no tree, bush or rock stands closer
+	crownClear: 2.5, // m per unit of tree scale: a crown's reach, kept clear of the buildings
 	// Where no vegetation stands: water, mud, roads, bases, the town, the mountains, a beach or a railway
 	bareGround: ['water', 'mud', 'road', 'base', 'town', 'mountain', 'sand', 'rail'] as readonly string[],
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { AXIS_Y } from '../../core/math'
+import { mulberry32 } from '../../core/noise'
 import type { Terrain, TreeSpecies } from '../terrain'
 import { crownColor, crownGeometry, mergePositions, SPECIES } from './species'
 import type { Fence, Hay, PropSet, Rock, Tree } from './types'
@@ -78,7 +79,9 @@ export class PropMeshes {
 
 	/** Only the species this map plants get a crown mesh, so a map costs one draw call per species plus the trunks. */
 	private buildTrees() {
-		const { season, rnd } = this.terrain
+		const { season, seed } = this.terrain
+		// Colours come from a stream of their own: the map's stream lays out the props and buildings
+		const rnd = mulberry32(seed * 48271 + 7)
 		const trees = this.set.trees
 		const bark = mat({ color: '#ffffff', roughness: 0.95 }) // tinted per instance
 		const crownMat = mat({ color: '#ffffff', roughness: 0.9 })

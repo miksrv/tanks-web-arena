@@ -56,7 +56,11 @@ export const mapKey = (c: MapChoice) => `${c.map}|${c.mode}|${c.weather}`
 export function generateMap(hud: Hud, req: MapRequest): GeneratedMap {
 	const terrain = new Terrain(req.seed ?? Math.floor(Math.random() * 1e6), req.spec)
 	const minimap = hud.bakeMap(terrain)
-	return { terrain, props: new Props(terrain), buildings: new Buildings(terrain), minimap, key: req.key }
+	// Buildings first: the props are scattered around them
+	const buildings = new Buildings(terrain)
+	const out = { x: 0, z: 0 }
+	const props = new Props(terrain, (x, z, r) => buildings.collideCircle(x, z, r, out))
+	return { terrain, props, buildings, minimap, key: req.key }
 }
 
 /** Run `work` (a map generation: ~0.1 s on the main thread) a moment later, once the current screen is up. */

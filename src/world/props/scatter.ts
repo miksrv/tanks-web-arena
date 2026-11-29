@@ -3,6 +3,8 @@ import type { Terrain, TreeSpecies } from '../terrain'
 import type { PropSet, Rock } from './types'
 
 type Rnd = () => number
+/** A circle of radius r at (x, z) overlaps a building. */
+export type Blocked = (x: number, z: number, r: number) => boolean
 
 /** Where vegetation may stand: not in water, mud, roads, bases, the town, the mountains, on a beach or a railway. */
 function okGround(t: Terrain, x: number, z: number): boolean {
@@ -34,9 +36,17 @@ class Scatter {
 	constructor(
 		private readonly t: Terrain,
 		private readonly rnd: Rnd,
+		private readonly blocked: Blocked,
 	) {}
 
+	/** Vegetation ground (see okGround), off the road centre and clear of the buildings by r. */
+	private ok(x: number, z: number, r: number): boolean {
+		return okGround(this.t, x, z) && this.t.roads.dist(x, z) > PROPS.roadClear && !this.blocked(x, z, r)
+	}
+
+	/** A tree with its crown clear of the buildings, off the roads. */
 	private tree(x: number, z: number, species: TreeSpecies, s: number) {
+		if (!this.ok(x, z, PROPS.crownClear * s)) return
 		this.set.trees.push({ x, z, h: this.t.height(x, z), s, species, fallen: false, fallT: 0, dirX: 1, dirZ: 0 })
 	}
 
@@ -149,7 +159,7 @@ class Scatter {
 					if (Math.abs(k) < 2) continue // the road itself stays open
 					const x = px + (-dz / l) * k * 3.3
 					const z = pz + (dx / l) * k * 3.3
-					if (!okGround(t, x, z) || !farFromPlaces(t, x, z, 4)) continue
+					if (!okGround(t, x, z) || !farFromPlaces(t, x, z, 4) || this.blocked(x, z, 1.1)) continue
 					this.set.rocks.push({ x, z, r: 1.1, kind: kind === 'hedgehogs' ? 'hedgehog' : 'tooth' })
 				}
 			}
@@ -175,8 +185,9 @@ class Scatter {
 			for (let k = 0; k < n; k++) {
 				const x = cx + (rnd() - 0.5) * 16
 				const z = cz + (rnd() - 0.5) * 16
-				if (!okGround(t, x, z)) continue
-				this.set.bushes.push({ x, z, r: 2.2 + rnd() * 1.6 })
+				const r = 2.2 + rnd() * 1.6
+				if (!this.ok(x, z, r)) continue
+				this.set.bushes.push({ x, z, r })
 			}
 		}
 	}
@@ -193,7 +204,7 @@ class Scatter {
 			if (edge ? b !== 'mountain' : b !== 'meadow' && b !== 'forest') continue
 			if (rocks.some((o) => Math.hypot(o.x - x, o.z - z) < 6)) continue
 			const rock: Rock = { x, z, r: 1.2 + rnd() * 2.2, kind: 'rock' }
-			rocks.push(rock)
+			if (this.ok(x, z, rock.r)) rocks.push(rock)
 		}
 	}
 
@@ -204,7 +215,7 @@ class Scatter {
 		for (let k = 0; k < n * 3 && this.set.hay.length < n; k++) {
 			const x = (rnd() * 2 - 1) * (WORLD_HALF - 120)
 			const z = (rnd() * 2 - 1) * (WORLD_HALF - 120)
-			if (t.biome(x, z) !== 'field') continue
+			if (t.biome(x, z) !== 'field' || this.blocked(x, z, 2)) continue
 			this.set.hay.push({ x, z, crushed: false })
 		}
 	}
@@ -226,6 +237,7 @@ class Scatter {
 					const x = x0 + Math.cos(dir) * d
 					const z = z0 + Math.sin(dir) * d
 					if (t.biome(x, z) === 'water') break
+					if (this.blocked(x, z, 1.6)) continue
 					this.set.fences.push({ x, z, rot: -dir, down: false })
 				}
 			}
@@ -234,8 +246,8 @@ class Scatter {
 }
 
 /** Scatter vegetation and clutter over a map. The order of the steps is fixed: it is the map's RNG sequence. */
-export function scatterProps(terrain: Terrain): PropSet {
-	const s = new Scatter(terrain, terrain.rnd)
+export function scatterProps(terrain: Terrain, blocked: Blocked): PropSet {
+	const s = new Scatter(terrain, terrain.rnd, blocked)
 	s.forests()
 	s.loneTrees()
 	s.alleys()

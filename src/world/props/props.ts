@@ -3,7 +3,7 @@ import { DRIVE, PROPS } from '../../config'
 import { SpatialGrid } from '../../core/spatialGrid'
 import type { Terrain, TreeSpecies } from '../terrain'
 import { PropMeshes } from './meshes'
-import { scatterProps } from './scatter'
+import { scatterProps, type Blocked } from './scatter'
 import type { Bush, Fence, Hay, Rock, Tree } from './types'
 
 function gridOf<T extends { x: number; z: number }>(items: T[]): SpatialGrid<T> {
@@ -35,8 +35,12 @@ export class Props {
 	private readonly dirtySpecies = new Set<TreeSpecies>()
 	private readonly scratch: (Tree | Bush | Rock | Hay | Fence)[] = []
 
-	constructor(private readonly terrain: Terrain) {
-		const set = scatterProps(terrain)
+	/** `blocked` tells where the map's buildings stand: nothing grows through them. */
+	constructor(
+		private readonly terrain: Terrain,
+		blocked: Blocked,
+	) {
+		const set = scatterProps(terrain, blocked)
 		;({ trees: this.trees, bushes: this.bushes, rocks: this.rocks, hay: this.hay, fences: this.fences } = set)
 		this.treeGrid = gridOf(this.trees)
 		this.bushGrid = gridOf(this.bushes)
