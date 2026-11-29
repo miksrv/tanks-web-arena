@@ -373,9 +373,10 @@ export class Terrain implements LayoutTarget {
 		for (const b of this.bases) if (Math.hypot(x - b.x, z - b.z) < TERRAIN_GEN.baseBiomeRadius) return 'base'
 		const nb = this.neutral
 		if (nb && Math.hypot(x - nb.x, z - nb.z) < CAPTURE.biomeRadius) return 'base'
-		for (const s of this.settlements) if (Math.hypot(x - s.x, z - s.z) < s.r) return s.kind
+		// Roads before settlements: a road through a village or the town keeps its paint, its speed and its houses off it
 		const road = this.roads.dist(x, z)
 		if (road < 4.5) return 'road'
+		for (const s of this.settlements) if (Math.hypot(x - s.x, z - s.z) < s.r) return s.kind
 		if (this.railway?.onTrack(x, z, road)) return 'rail'
 		for (const f of this.forests) if (Math.hypot(x - f.x, z - f.z) < f.r) return 'forest'
 		const zone = this.noise.fbm(x * 0.006 + 11, z * 0.006 - 5, 2)

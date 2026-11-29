@@ -84,10 +84,30 @@ export function frameAt(cx: number, cz: number, rot: number) {
 	return (a: number, s: number): [number, number] => [cx + sx * a - sz * s, cz + sz * a + sx * s]
 }
 
-/** Biome check shared by the generators: houses and walls never stand on water, a road or the railway. */
+/** Ground check shared by the generators: houses and walls never stand on water, a road or the railway. */
 export function isWetOrRoad(t: Terrain, x: number, z: number): boolean {
 	const bm = t.biome(x, z)
-	return bm === 'water' || bm === 'road' || bm === 'rail' || nearRailway(t, x, z, STRUCTURES.railClear)
+	if (bm === 'water' || bm === 'road' || bm === 'rail') return true
+	return t.roads.dist(x, z) < STRUCTURES.roadClear || nearRailway(t, x, z, STRUCTURES.railClear)
+}
+
+/**
+ * The whole w × d footprint (a grid of samples finer than a road is wide, corners included) is on dry ground off the
+ * roads and the railway. `rot` is the builder's box convention.
+ */
+export function footprintClear(t: Terrain, x: number, z: number, w: number, d: number, rot: number): boolean {
+	const c = Math.cos(rot)
+	const s = Math.sin(rot)
+	const nw = Math.ceil(w / STRUCTURES.footprintStep)
+	const nd = Math.ceil(d / STRUCTURES.footprintStep)
+	for (let i = 0; i <= nw; i++) {
+		for (let j = 0; j <= nd; j++) {
+			const lx = w * (i / nw - 0.5)
+			const lz = d * (j / nd - 0.5)
+			if (isWetOrRoad(t, x + lx * c + lz * s, z - lx * s + lz * c)) return false
+		}
+	}
+	return true
 }
 
 /** Within `d` of the railway's centre line (false on a map without one). */

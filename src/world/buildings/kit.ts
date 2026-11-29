@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { placeY } from '../../render/geometryBuilder'
-import type { Terrain } from '../terrain'
-import { C, isWetOrRoad, type BuildContext } from './builder'
+import { C, type BuildContext } from './builder'
 
 // Building variants a map may roll (BUILDING_KIT): brick houses, kolkhoz warehouses, chapels and water towers.
 
@@ -10,19 +9,6 @@ function boxFrame(x: number, z: number, rot: number) {
 	const c = Math.cos(rot)
 	const s = Math.sin(rot)
 	return (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c]
-}
-
-/** The centre and the four corners of a w × d footprint are on dry ground off the roads and the railway. */
-export function footprintClear(t: Terrain, x: number, z: number, w: number, d: number, rot: number): boolean {
-	const at = boxFrame(x, z, rot)
-	const pts: [number, number][] = [
-		[0, 0],
-		[w / 2, d / 2],
-		[-w / 2, d / 2],
-		[w / 2, -d / 2],
-		[-w / 2, -d / 2],
-	]
-	return pts.every(([lx, lz]) => !isWetOrRoad(t, ...at(lx, lz)))
 }
 
 /** Two-storey brick or plaster house: two rows of windows, a cornice between the floors, a chimney. */

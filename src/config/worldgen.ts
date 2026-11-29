@@ -159,6 +159,8 @@ const houseStyle: Record<Archetype, HouseStyle> = {
 export const STRUCTURES = {
 	houseStyle,
 	railClear: 6, // m kept clear of houses and walls on each side of the track centre
+	roadClear: 5, // m kept clear of houses and walls from a road's centre line (the painted road is 4.5)
+	footprintStep: 7, // m between the ground samples of a building's footprint (finer than a road is wide)
 	sleeperStep: 1.6, // m
 	railSegment: 6, // m: rails follow the ground in pieces this long
 	gauge: 1.52, // m (Russian broad gauge)

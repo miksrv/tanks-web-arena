@@ -1,8 +1,11 @@
 import * as THREE from 'three'
 import { STRUCTURES } from '../../config'
 import type { Settlement } from '../terrain'
-import { C, isWetOrRoad, type BuildContext } from './builder'
-import { brickHouse, chapel, footprintClear, warehouse, waterTower } from './kit'
+import { C, footprintClear, isWetOrRoad, type BuildContext } from './builder'
+import { brickHouse, chapel, warehouse, waterTower } from './kit'
+
+/** The largest w × d footprint of each kind of house (with the roof's overhang). */
+const LARGEST = { house: [8.3, 9.6], barn: [10.8, 14.6], brickHouse: [8.5, 11] } as const
 
 /** House or barn with a gable roof, windows on the long sides and a chimney, in the style of the map's country. */
 export function house(ctx: BuildContext, x: number, z: number, rot: number, kind: 'house' | 'barn') {
@@ -114,6 +117,7 @@ export function village(ctx: BuildContext, s: Settlement) {
 		const hrot = -lane + (rnd() - 0.5) * 0.3
 		const barn = rnd() < 0.25
 		const store = barn && kit.warehouse
+		const brick = !barn && rnd() < kit.brick
 		const room = store ? 11 : 7
 		const crowded = placed.some((p) => Math.hypot(p.x - x, p.z - z) < p.room + room)
 		if (crowded || isWetOrRoad(t, x, z)) continue
@@ -122,8 +126,14 @@ export function village(ctx: BuildContext, s: Settlement) {
 			const d = 17 + rnd() * 4
 			if (!footprintClear(t, x, z, w, d, hrot)) continue
 			warehouse(ctx, x, z, hrot, w, d)
-		} else if (barn) house(ctx, x, z, hrot, 'barn')
-		else if (rnd() < kit.brick) brickHouse(ctx, x, z, hrot)
+			placed.push({ x, z, room })
+			continue
+		}
+		// The largest footprint of the kind (its size is rolled when it is built)
+		const [fw, fd] = barn ? LARGEST.barn : brick ? LARGEST.brickHouse : LARGEST.house
+		if (!footprintClear(t, x, z, fw, fd, hrot)) continue
+		if (barn) house(ctx, x, z, hrot, 'barn')
+		else if (brick) brickHouse(ctx, x, z, hrot)
 		else house(ctx, x, z, hrot, 'house')
 		placed.push({ x, z, room })
 	}

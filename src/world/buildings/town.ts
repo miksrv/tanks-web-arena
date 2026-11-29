@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { C, frameAt, isWetOrRoad, nearRailway, type BuildContext } from './builder'
+import { C, footprintClear, frameAt, isWetOrRoad, nearRailway, type BuildContext } from './builder'
 import { church } from './village'
 
 type Hall = [along: number, across: number, length: number, depth: number, ruined: boolean]
@@ -65,7 +65,9 @@ export function town(ctx: BuildContext, cx: number, cz: number, r: number, rot: 
 			if (isWetOrRoad(t, x, z) || nearRailway(t, x, z, 14) || rnd() < 0.15) continue
 			const bw = 8 + rnd() * 7
 			const bd = 8 + rnd() * 7
-			ruin(ctx, x, z, bw, bd, -rot + (rnd() - 0.5) * 0.2)
+			const brot = -rot + (rnd() - 0.5) * 0.2
+			if (!footprintClear(t, x, z, bw, bd, brot)) continue
+			ruin(ctx, x, z, bw, bd, brot)
 		}
 	}
 }
@@ -84,16 +86,8 @@ export function factory(ctx: BuildContext, cx: number, cz: number, r: number, ro
 	]
 	const fits = (x: number, z: number, hl: number, hd: number) => {
 		if (Math.hypot(x - cx, z - cz) > r - 8 || Math.abs(t.riverDist(x, z)) < w + hd / 2 + 10) return false
-		// Every corner and the centre must be on dry ground off the roads
-		const corner = frameAt(x, z, rot)
-		const corners = [
-			[0, 0],
-			[hl / 2, hd / 2],
-			[-hl / 2, hd / 2],
-			[hl / 2, -hd / 2],
-			[-hl / 2, -hd / 2],
-		]
-		if (corners.some(([ca, cs]) => isWetOrRoad(t, ...corner(ca, cs)))) return false
+		// The whole footprint must be on dry ground off the roads (boxes turn opposite to the district's heading)
+		if (!footprintClear(t, x, z, hl, hd, -rot)) return false
 		if (nearRailway(t, x, z, Math.hypot(hl, hd) / 2 + 6)) return false
 		return ctx.list.every((o) => o.kind !== 'factory' || Math.hypot(o.box.x - x, o.box.z - z) > (hl + hd) / 2 + 4)
 	}

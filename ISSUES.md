@@ -53,7 +53,7 @@ Measured baseline (production build, headless Chrome): steady 60 fps, JS about 6
 
 Audit of 159 maps (150 random seeds and the 9 named ones). Any fix of the first four changes the layouts: re-run `scripts/map-previews.mjs` afterwards.
 
-- [ ] **[V]** Buildings stand on roads inside settlements (131 of 159 maps): `biomeAnalytic` returns `village`/`town` before the road test, so `isWetOrRoad` never sees a road there; road paint and the road speed bonus vanish inside settlements too. `src/world/terrain/terrain.ts:353-355`, `src/world/buildings/builder.ts:88-91`
+- [x] ~~**[V]** Buildings stand on roads inside settlements (131 of 159 maps): `biomeAnalytic` returns `village`/`town` before the road test, so `isWetOrRoad` never sees a road there; road paint and the road speed bonus vanish inside settlements too. `src/world/terrain/terrain.ts:353-355`, `src/world/buildings/builder.ts:88-91`~~
 - [ ] **[A]** Farms and churches have no road check at all. `src/world/buildings/village.ts:79-90,102-104`, `src/world/buildings/town.ts:54-57`
 - [ ] **[A]** Bunkers never check roads (3 maps with a pillbox within 8.5 m of a centre line). `src/world/terrain/layout.ts:325-349`
 - [ ] **[A]** Trees and bushes grow through buildings (106 of 159 maps; rocks on 12, haystacks on 8, trees within 2 m of a road centre on 29): props are built before buildings. Crown and bark colours must move to their own RNG stream first. `src/game/world.ts:59`, `src/world/props/scatter.ts:67-75,160-181`, `src/world/props/meshes.ts:95,102`
