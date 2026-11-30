@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.6
+
+Garage polish.
+
+### Patch Changes
+
+- Garage: the selected vehicle turns smoothly
+- Garage: a still background instead of the battlefield behind the menu, less load on the GPU
+
 ## 0.2.5
 
 ### Patch Changes

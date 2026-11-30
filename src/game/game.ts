@@ -56,7 +56,7 @@ export class Game {
 	private map!: GeneratedMap
 	/** The next map, generated while the result screen is up. */
 	private nextMap: GeneratedMap | null = null
-	/** The garage backdrop is a fresh map: the first round plays it instead of generating another. */
+	/** The map loaded at start is fresh: the first round plays it instead of generating another. */
 	private mapPlayed = false
 	private tanks: Tank[] = []
 	private readonly zoneMarkers = new ZoneMarkers(this.worldGroup)
@@ -245,7 +245,7 @@ export class Game {
 
 	private readonly frame = (now: number) => {
 		requestAnimationFrame(this.frame)
-		// Frame cap: 60 fps in battle on any refresh rate; the garage backdrop runs at a low rate
+		// Frame cap: 60 fps in battle on any refresh rate; the garage (sound and HUD only, no scene) runs at a low rate
 		const targetFps = this.match.phase === 'garage' ? RENDER.garageFps : RENDER.maxFps
 		if (!this.pacer.shouldRender(now, targetFps)) return
 		if (this.opts.debug) this.debugLog(now)
@@ -378,8 +378,10 @@ export class Game {
 		playEngines(this.audio, this.match.phase === 'garage', player, this.tanks)
 		// A paused battle stands still: the picture is drawn again only when the view changes (a shake settling, a
 		// resize, another render scale)
+		// The garage has a still CSS backdrop: the scene is not drawn behind it
 		const view = paused ? this.viewKey() : ''
-		if (!paused || view !== this.pausedView) this.renderer.render(this.env.scene, rig.camera)
+		const garage = this.match.phase === 'garage'
+		if (!garage && (!paused || view !== this.pausedView)) this.renderer.render(this.env.scene, rig.camera)
 		this.pausedView = view
 		this.hud.update({
 			dt,
