@@ -372,7 +372,8 @@ export class Garage {
 			return
 		}
 		requestAnimationFrame(this.spin)
-		if (!this.pacer.shouldRender(now, RENDER.garageFps)) return
+		// The turntable is one small canvas: full rate, so the turn is smooth
+		if (!this.pacer.shouldRender(now, RENDER.maxFps)) return
 		this.yaw += TankPreview.spin((now - this.lastFrame) / 1000)
 		this.lastFrame = now
 		const card = this.cards.get(this.tankId)

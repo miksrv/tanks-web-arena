@@ -1323,10 +1323,14 @@
 				color: #9ccbff;
 			}
 			/* garage */
+			/* A still backdrop: the 3D scene is not drawn behind the garage */
 			#garage {
 				position: absolute;
 				inset: 0;
-				background: rgba(10, 13, 11, 0.9);
+				background:
+					radial-gradient(ellipse 90% 70% at 50% 35%, rgba(216, 194, 122, 0.07), transparent 70%),
+					repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 9px),
+					linear-gradient(180deg, #161c18 0%, #0c100d 60%, #080a09 100%);
 				display: none;
 				pointer-events: auto;
 				overflow: auto;
@@ -1988,9 +1992,6 @@
 					Copyright &copy;
 					<a href="https://miksoft.pro" target="_blank" rel="noopener">Mik</a>
 					<span id="copyYear"></span>, v<span id="appVersion"></span>
-					<a href="https://github.com/miksrv/tanks-web-arena" target="_blank" rel="noopener nofollow"
-						>GitHub</a
-					>
 				</div>
 			</div>
 		</div>

@@ -56,7 +56,7 @@ export class Game {
 	private map!: GeneratedMap
 	/** The next map, generated while the result screen is up. */
 	private nextMap: GeneratedMap | null = null
-	/** The garage backdrop is a fresh map: the first round plays it instead of generating another. */
+	/** The map loaded at start is fresh: the first round plays it instead of generating another. */
 	private mapPlayed = false
 	private tanks: Tank[] = []
 	private readonly zoneMarkers = new ZoneMarkers(this.worldGroup)
@@ -122,6 +122,9 @@ export class Game {
 		this.composeTeams()
 		this.rig.yaw = this.player.yaw
 		this.renderer.compile(this.env.scene, this.rig.camera) // every shader program now, not on the first battle frame
+		// One frame behind the opaque garage puts the first map's buffers, textures and shadow map on the GPU, so
+		// the first battle frame does not upload them all at once
+		this.drawScene(0, false, this.controller.cameraTarget(this.player))
 		this.exposeDebugHandles()
 		window.addEventListener('resize', () => {
 			this.renderer.setSize(window.innerWidth, window.innerHeight)
@@ -245,7 +248,7 @@ export class Game {
 
 	private readonly frame = (now: number) => {
 		requestAnimationFrame(this.frame)
-		// Frame cap: 60 fps in battle on any refresh rate; the garage backdrop runs at a low rate
+		// Frame cap: 60 fps in battle on any refresh rate; the garage (sound and HUD only, no scene) runs at a low rate
 		const targetFps = this.match.phase === 'garage' ? RENDER.garageFps : RENDER.maxFps
 		if (!this.pacer.shouldRender(now, targetFps)) return
 		if (this.opts.debug) this.debugLog(now)
@@ -255,8 +258,9 @@ export class Game {
 		const dt = paused ? 0 : Math.min(RENDER.maxStep, raw) * this.timeScale
 		this.last = now
 		this.time += dt
-		// A paused frame draws nothing (see `render`) and says nothing about the GPU
-		if (!paused) this.resolution.update(raw, Math.min(targetFps, this.pacer.refreshRate))
+		// A paused frame or the garage draws nothing (see `render`) and says nothing about the GPU
+		if (!paused && this.match.phase !== 'garage')
+			this.resolution.update(raw, Math.min(targetFps, this.pacer.refreshRate))
 		this.fps.count(raw)
 		this.audio.setPaused(paused)
 
@@ -360,27 +364,11 @@ export class Game {
 	private render(dt: number, paused: boolean) {
 		const { rig, player, world } = this
 		const camTarget = this.controller.cameraTarget(player)
-		const focus = camTarget.pos
-		this.audio.listen(focus.x, focus.z, rig.yaw)
-		rig.update(dt, camTarget, world)
-		// The reticle and the arty arc read the player's barrel now; every other tank's matrices are left to the
-		// renderer (a shot brings its own tank's up to date, see `launch`)
-		player.view.group.updateMatrixWorld()
-		this.artyView.update(rig.mode === 'arty' && player.alive, player, rig, world, this.shells)
-		// The satellite view looks at the aim point, far from the tank: light and shadows belong there
-		this.env.update(dt, rig.mode, rig.mode === 'arty' ? rig.artyPoint : focus)
-		freezeShadows(this.renderer, paused || this.match.phase === 'garage')
-		// Point sizes are in drawing-buffer pixels: scale by the render pixel ratio so particles keep their size
-		const bufferHeight = window.innerHeight * this.renderer.getPixelRatio()
-		this.particles.setScale(bufferHeight, rig.camera.fov)
-		this.precip.setScale(bufferHeight, rig.camera.fov)
-		this.precip.update(dt, rig.camera, rig.mode === 'arty')
-		playEngines(this.audio, this.match.phase === 'garage', player, this.tanks)
-		// A paused battle stands still: the picture is drawn again only when the view changes (a shake settling, a
-		// resize, another render scale)
-		const view = paused ? this.viewKey() : ''
-		if (!paused || view !== this.pausedView) this.renderer.render(this.env.scene, rig.camera)
-		this.pausedView = view
+		this.audio.listen(camTarget.pos.x, camTarget.pos.z, rig.yaw)
+		const garage = this.match.phase === 'garage'
+		playEngines(this.audio, garage, player, this.tanks)
+		// The garage has a still CSS backdrop: the scene is neither updated nor drawn behind it
+		if (!garage) this.drawScene(dt, paused, camTarget)
 		this.hud.update({
 			dt,
 			time: this.time,
@@ -399,12 +387,36 @@ export class Game {
 			resupplying: this.resupplying && this.match.phase === 'battle',
 			stats: {
 				fps: this.fps.value,
-				calls: this.renderer.info.render.calls,
+				calls: garage ? 0 : this.renderer.info.render.calls,
 				shells: this.shells.list.length,
 				particles: this.particles.count,
 				scale: this.resolution.scale,
 			},
 		})
+	}
+
+	/** Camera, lights, weather and the picture itself (battle phases only). */
+	private drawScene(dt: number, paused: boolean, camTarget: ReturnType<PlayerController['cameraTarget']>) {
+		const { rig, player, world } = this
+		const focus = camTarget.pos
+		rig.update(dt, camTarget, world)
+		// The reticle and the arty arc read the player's barrel now; every other tank's matrices are left to the
+		// renderer (a shot brings its own tank's up to date, see `launch`)
+		player.view.group.updateMatrixWorld()
+		this.artyView.update(rig.mode === 'arty' && player.alive, player, rig, world, this.shells)
+		// The satellite view looks at the aim point, far from the tank: light and shadows belong there
+		this.env.update(dt, rig.mode, rig.mode === 'arty' ? rig.artyPoint : focus)
+		freezeShadows(this.renderer, paused)
+		// Point sizes are in drawing-buffer pixels: scale by the render pixel ratio so particles keep their size
+		const bufferHeight = window.innerHeight * this.renderer.getPixelRatio()
+		this.particles.setScale(bufferHeight, rig.camera.fov)
+		this.precip.setScale(bufferHeight, rig.camera.fov)
+		this.precip.update(dt, rig.camera, rig.mode === 'arty')
+		// A paused battle stands still: the picture is drawn again only when the view changes (a shake settling, a
+		// resize, another render scale)
+		const view = paused ? this.viewKey() : ''
+		if (!paused || view !== this.pausedView) this.renderer.render(this.env.scene, rig.camera)
+		this.pausedView = view
 	}
 
 	// ---------------------------------------------------------------- debugging

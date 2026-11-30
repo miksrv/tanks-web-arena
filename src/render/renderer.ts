@@ -29,7 +29,7 @@ export function onPixelRatioChange(cb: () => void) {
 }
 
 /**
- * Nothing moves (the garage backdrop, a paused battle): render the shadow map once more and keep it, instead of
+ * Nothing moves (the garage, a paused battle): render the shadow map once more and keep it, instead of
  * redrawing every caster each frame.
  */
 export function freezeShadows(renderer: THREE.WebGLRenderer, still: boolean) {
