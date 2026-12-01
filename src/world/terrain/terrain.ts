@@ -91,8 +91,11 @@ export class Terrain implements LayoutTarget {
 	readonly mode: BattleMode
 	/** Assault: the side that holds its base. */
 	readonly defender: 0 | 1
-	/** Encounter: the neutral base in the middle (equally far from both bases). */
-	neutral: Point | null = null
+	/**
+	 * Circles nobody owns at the start, equally far from both bases: the encounter's one base in the middle, the
+	 * frontline's three points across it (from one flank to the other).
+	 */
+	readonly neutrals: Point[] = []
 	readonly relief_: Relief
 	readonly features: Features
 	/** Tree species planted on this map. */
@@ -143,8 +146,8 @@ export class Terrain implements LayoutTarget {
 		const wantsRail = extra() < this.params.railway
 		const zoneCut = -0.15 + 0.4 * r()
 		this.zoneCut = this.params.fields ?? zoneCut
-		// The encounter base sits in the open middle of the map: no river runs through it
-		this.hasRiver = r() < this.params.riverChance && this.mode !== 'encounter'
+		// The encounter base and the frontline's points sit in the open middle of the map: no river runs through them
+		this.hasRiver = r() < this.params.riverChance && this.mode !== 'encounter' && this.mode !== 'frontline'
 		this.riverWidth = WORLD.riverWidth[0] + r() * (WORLD.riverWidth[1] - WORLD.riverWidth[0])
 		// The river flows roughly perpendicular to the base axis; its "across" direction is tilted off the axis a little
 		const riverRot = laneRot + (r() - 0.5) * 0.7
@@ -234,7 +237,7 @@ export class Terrain implements LayoutTarget {
 		// A settlement is level out to where its outermost buildings stand
 		for (const s of this.settlements) h = this.flattened(h, x, z, s.x, s.z, s.r, TERRAIN_GEN.settlementFlat)
 		for (const b of this.bases) h = this.flattened(h, x, z, b.x, b.z, TERRAIN_GEN.baseFlatRadius)
-		if (this.neutral) h = this.flattened(h, x, z, this.neutral.x, this.neutral.z, CAPTURE.flatRadius)
+		for (const n of this.neutrals) h = this.flattened(h, x, z, n.x, n.z, CAPTURE.flatRadius)
 		if (this.hasRiver) h = this.withRiverValley(h, x, z)
 		this.lakes.forEach((l, i) => (h = this.withLake(h, l, i, x, z)))
 		this.bogs.forEach((l, i) => (h = this.withBog(h, l, i, x, z)))
@@ -371,8 +374,7 @@ export class Terrain implements LayoutTarget {
 		for (let i = 0; i < this.lakes.length; i++) if (this.lakeD(this.lakes[i], i, x, z) < 0.8) return 'mud'
 		for (let i = 0; i < this.bogs.length; i++) if (this.lakeD(this.bogs[i], i + 40, x, z) < 1.45) return 'mud'
 		for (const b of this.bases) if (Math.hypot(x - b.x, z - b.z) < TERRAIN_GEN.baseBiomeRadius) return 'base'
-		const nb = this.neutral
-		if (nb && Math.hypot(x - nb.x, z - nb.z) < CAPTURE.biomeRadius) return 'base'
+		for (const n of this.neutrals) if (Math.hypot(x - n.x, z - n.z) < CAPTURE.biomeRadius) return 'base'
 		// Roads before settlements: a road through a village or the town keeps its paint, its speed and its houses off it
 		const road = this.roads.dist(x, z)
 		if (road < 4.5) return 'road'

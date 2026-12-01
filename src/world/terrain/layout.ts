@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { shuffled } from '../../core/math'
-import { COAST, TERRAIN_GEN, WORLD, WORLD_HALF, type ArchetypeDef, type BattleMode } from '../../config'
+import { COAST, FRONTLINE, TERRAIN_GEN, WORLD, WORLD_HALF, type ArchetypeDef, type BattleMode } from '../../config'
 import type { Railway } from './railway'
 import { crossingPath, type River } from './river'
 import type { RoadNetwork } from './roadNetwork'
@@ -41,7 +41,7 @@ export interface LayoutTarget {
 	readonly params: ArchetypeDef
 	readonly relief_: Relief
 	readonly railway: Railway | null
-	neutral: Point | null
+	readonly neutrals: Point[]
 	windmill: { x: number; z: number; rot: number } | null
 	heightAnalytic(x: number, z: number, withBridges?: boolean): number
 	reliefAt(x: number, z: number): number
@@ -83,11 +83,11 @@ export class MapLayout {
 
 	/** Clear of every settlement, the bases (neutral one too), the railway, and inland of a coast. */
 	private clearOfPlaces(x: number, z: number, rr: number) {
-		const { settlements, bases, neutral, railway } = this.t
+		const { settlements, bases, neutrals, railway } = this.t
 		return (
 			settlements.every((s) => Math.hypot(s.x - x, s.z - z) > s.r + rr + 20) &&
 			bases.every((b) => Math.hypot(b.x - x, b.z - z) > rr + 90) &&
-			(!neutral || Math.hypot(neutral.x - x, neutral.z - z) > rr + 70) &&
+			neutrals.every((n) => Math.hypot(n.x - x, n.z - z) > rr + 70) &&
 			(!railway || railway.dist(x, z) > rr + 18) &&
 			this.t.seaward(x, z) < COAST.start - rr - 30
 		)
@@ -141,7 +141,8 @@ export class MapLayout {
 	/**
 	 * No river: three open lane anchors across the axis; the town sits on the middle one (a railway, which runs along
 	 * the same line, goes through it as a station). In an encounter the middle anchor is the neutral base instead (on
-	 * the line equally far from both bases, nearest the map centre) and the town moves to a flank.
+	 * the line equally far from both bases, nearest the map centre) and the town moves to a flank. In a frontline
+	 * all three anchors are its points, on that same line, and the town stands around the middle one.
 	 */
 	private anchorsAndTown() {
 		const { t, r } = this
@@ -159,19 +160,31 @@ export class MapLayout {
 			const sb = t.seaward(b.x, b.z)
 			return sa === sb ? (r() < 0.5 ? a : b) : sa < sb ? a : b
 		}
+		// The point of the line equally far from both bases that is nearest the map centre, and the line's direction
+		const [W, E] = t.bases
+		const mx = (W.x + E.x) / 2
+		const mz = (W.z + E.z) / 2
+		const l = Math.hypot(E.x - W.x, E.z - W.z) || 1
+		let bx = -(E.z - W.z) / l
+		let bz = (E.x - W.x) / l
+		// …pointing the way the anchors are ordered, so the points keep the lanes' sides
+		if (bx * px + bz * pz < 0) [bx, bz] = [-bx, -bz]
+		const k = -(mx * bx + mz * bz)
+		const onLine = (v: number): Point => ({ x: mx + bx * (k + v), z: mz + bz * (k + v) })
 		if (t.mode === 'encounter') {
-			const [W, E] = t.bases
-			const mx = (W.x + E.x) / 2
-			const mz = (W.z + E.z) / 2
-			const l = Math.hypot(E.x - W.x, E.z - W.z) || 1
-			const bx = -(E.z - W.z) / l // along the bisector
-			const bz = (E.x - W.x) / l
-			const k = -(mx * bx + mz * bz)
-			t.neutral = { x: mx + bx * k, z: mz + bz * k }
-			t.anchors[1] = { ...t.neutral, fixed: true }
+			t.neutrals.push(onLine(0))
+			t.anchors[1] = { ...t.neutrals[0], fixed: true }
 			const f = flank()
 			this.addTown(f.x, f.z, Math.atan2(dz, dx))
 			return
+		}
+		if (t.mode === 'frontline') {
+			const tight = t.relief_ === 'pass' || t.seaward(0, 0) !== -Infinity
+			const spread = tight ? FRONTLINE.spreadTight : FRONTLINE.spread
+			;[-spread, 0, spread].forEach((v, i) => {
+				t.neutrals.push(onLine(v))
+				t.anchors[i] = { ...t.neutrals[i], fixed: true }
+			})
 		}
 		const a = t.anchors[1]
 		this.addTown(a.x, a.z, Math.atan2(dz, dx))
