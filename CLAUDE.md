@@ -13,7 +13,7 @@ npm run format       # / format:check
 npm run check        # typecheck + lint + format:check — before every commit
 ```
 
-Test URL parameters (`src/game/testHooks.ts`): `?autostart&seed=N&tank=id&map=classic|steppe|swamp|pass|coast|lakes&mode=standard|encounter|assault&weather=clear|overcast|dawn|dusk|fog|rain|snow&speed=K&view=top&debug`.
+Test URL parameters (`src/game/testHooks.ts`): `?autostart&seed=N&tank=id&map=classic|steppe|swamp|pass|coast|lakes&mode=standard|encounter|assault|frontline&weather=clear|overcast|dawn|dusk|fog|rain|snow&speed=K&view=top&debug`.
 
 ## Architecture
 
@@ -21,6 +21,7 @@ The layout is described in `README.md` (Project structure); the rules and number
 
 - `src/config/` holds every tunable number; one file per vehicle in `config/vehicles/{ussr,germany}`. Change balance there, not in the systems.
 - `src/game/game.ts` is the loop and the round lifecycle; systems (`tank/`, `combat/`, `ai/`, `world/`, `hud/`, `fx/`) are called from it and do not import each other's internals.
+- Bots: `src/ai/roles/` holds the shared rules of each vehicle class; what a battle mode adds is in `src/ai/modes/<mode>/` (`tactics.ts`: the tactics a team picks from, `index.ts`: the team's brief and the mode's own class behaviour). A new tactic is a line in `tactics.ts`; a new mode is a folder there and a line in `MODE_AI` (`src/ai/modes/index.ts`).
 - Everything visual is procedural: no files under `public/` except `.htaccess` and `og-image.jpg` (the link preview, cropped from `docs/screenshots/battle.jpg`); a new file there must also be added to the upload step in `.github/workflows/deploy.yml`.
 - The only pictures in the bundle are the map shots of the garage's map dialog, `src/assets/maps/<id>.webp`: small WebP screenshots of the game's own maps made by `scripts/map-previews.mjs` (re-run it after a change to map generation or a new entry in `MAP_PRESETS`).
 - Deferred plans live in `docs/TODO-progression.md`, `docs/TODO-gameplay.md` and `docs/TODO-server.md`.
