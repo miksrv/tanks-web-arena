@@ -1,6 +1,7 @@
 import { ARCHETYPES, HIT_PART_LABEL, HIT_ZONE_LABEL, HUD, NATION_LABEL, SEASON_LABEL, WEATHER } from '../config'
 import { RAD_TO_DEG } from '../core/math'
 import type { Terrain } from '../world/terrain'
+import type { CaptureZone } from './capture'
 import type { Outcome } from './match'
 import type { Medal } from './medals'
 import type { HitResult } from '../combat/armor'
@@ -47,47 +48,97 @@ const OUTCOME: Record<Outcome, (side: string) => string> = {
 	time: (side) => `${side}: время вышло, у них больше машин`,
 	defended: (side) => `${side}: оборона выстояла`,
 	left: () => 'Вы покинули бой',
+	reserves: (side) => `${side}: резервы противника исчерпаны`,
+	points: (side) => `${side}: время вышло, у них больше резервов`,
 }
 
-/** Result screen for the finished round: who won and why, the player's numbers and medals. */
-export function resultHtml(winner: 0 | 1 | -1 | null, outcome: Outcome, player: Tank, medals: Medal[]): string {
+/** Why nobody won. */
+const DRAW: Partial<Record<Outcome, string>> = {
+	destroyed: 'Все машины уничтожены',
+	capture: 'Обе базы захвачены',
+	reserves: 'Резервы обеих сторон исчерпаны',
+	points: 'Время вышло, резервы равны',
+}
+
+/** "точки Б", "нашей базы": the circle `z` as `team` sees it, in the genitive (for «Захват …»). */
+export function zoneOf(z: CaptureZone, team: 0 | 1): string {
+	if (z.label) return `точки ${z.label}`
+	if (z.home !== null) return z.home === team ? 'нашей базы' : 'базы противника'
+	return z.owner === -1 ? 'нейтральной базы' : z.owner === team ? 'нашей базы' : 'базы противника'
+}
+
+/** A frontline's circle changed hands: the line for the feed, as `team` sees it. */
+export function takenText(z: CaptureZone, by: 0 | 1, team: 0 | 1): string {
+	const ours = by === team
+	if (z.label) return ours ? `Точка ${z.label} взята` : `Противник взял точку ${z.label}`
+	if (z.home === team) return ours ? 'Наша база отбита' : 'Противник взял нашу базу'
+	return ours ? 'База противника взята' : 'Противник отбил свою базу'
+}
+
+/** The enemy has started on a circle: the warning for the log, as `team` sees it. */
+export function threatText(z: CaptureZone, team: 0 | 1): string {
+	if (z.label) return `Противник захватывает точку ${z.label}!`
+	if (z.home === 1 - team) return 'Противник отбивает свою базу!'
+	return z.owner === -1 ? 'Противник захватывает базу!' : 'Нашу базу захватывают!'
+}
+
+/**
+ * Result screen for the finished round: who won and why, the player's numbers and medals. A frontline adds each
+ * side's reserves (`reserves`) and the vehicles the player lost.
+ */
+export function resultHtml(
+	winner: 0 | 1 | -1 | null,
+	outcome: Outcome,
+	player: Tank,
+	medals: Medal[],
+	reserves: readonly [number, number] | null = null,
+): string {
 	const title = winner === -1 ? 'Ничья' : winner === player.team ? 'Победа!' : 'Поражение'
 	const reason =
 		winner === -1 || winner === null
-			? outcome === 'destroyed'
-				? 'Все машины уничтожены'
-				: outcome === 'capture'
-					? 'Обе базы захвачены'
-					: 'Время вышло'
+			? (DRAW[outcome] ?? 'Время вышло')
 			: OUTCOME[outcome](NATION_LABEL[winner === 0 ? 'ussr' : 'germany'])
 	const s = player.stats
-	const stats = [
+	const parts = [
 		`урон ${r(player.damageDealt)}`,
 		`по засвету ${r(s.assist)}`,
 		`заблокировано ${r(s.blocked)}`,
 		`уничтожено ${player.kills}`,
 		`обнаружено ${player.spots}`,
-	].join(' · ')
+	]
+	if (reserves) parts.push(`потеряно машин ${player.deaths}`)
+	const stats = parts.join(' · ')
+	const score = reserves
+		? `<small>Резервы: ${NATION_LABEL.ussr} ${Math.ceil(reserves[0])} · ${NATION_LABEL.germany} ${Math.ceil(reserves[1])}</small>`
+		: ''
 	const list = medals.map((m) => `<span class="medal"><b>${m.name}</b>${m.why}</span>`).join('')
 	return (
-		`${title}<small>${reason}</small><small>${stats}</small>` +
+		`${title}<small>${reason}</small>${score}<small>${stats}</small>` +
 		(list ? `<div class="medals">${list}</div>` : '') +
 		`<small>Возврат в гараж через несколько секунд</small>`
 	)
 }
 
 export function countdownHtml(timer: number, howitzer: boolean): string {
-	const hint = howitzer ? ' · колесо вперёд или Shift — артиллерийский вид' : ''
-	return `${Math.ceil(timer)}<br><small>Приготовиться${hint}</small>`
+	const hint = howitzer ? '<small>Колесо вперёд или Shift — артиллерийский вид</small>' : ''
+	return `${Math.ceil(timer)}<small>Приготовиться</small>${hint}`
 }
 
 /** The player's tank is knocked out: the camera stays on the wreck for `timer` more seconds. */
 export function wreckHtml(timer: number): string {
-	return `Танк подбит<br><small>Наблюдение за боем через ${Math.ceil(timer)} с · Enter — завершить бой</small>`
+	return `Танк подбит<small>Наблюдение за боем через ${Math.ceil(timer)} с</small><small>Enter — завершить бой</small>`
 }
 
-/** The slim line under the screen while the dead player watches a teammate. */
-export const SPECTATE_HTML = '<small>Наблюдение · Пробел — следующий союзник · Enter — завершить бой</small>'
+/** A frontline: the player's tank is knocked out and will be back at the base in `timer` seconds. */
+export function respawnHtml(timer: number, slim: boolean): string {
+	const back = `<small>Возвращение на базу через ${Math.ceil(timer)} с</small>`
+	const leave = '<small>Enter — завершить бой</small>'
+	return slim ? `${back}<small>Пробел — следующий союзник</small>${leave}` : `Танк подбит${back}${leave}`
+}
+
+/** The slim lines low on the screen while the dead player watches a teammate: one thing per line. */
+export const SPECTATE_HTML =
+	'<small>Наблюдение</small><small>Пробел — следующий союзник</small><small>Enter — завершить бой</small>'
 
 export function killHtml(t: Tank, by: Tank | null): string {
 	const who = by ? `<b>${by.name}</b> (${by.def.name})` : 'Кто-то'

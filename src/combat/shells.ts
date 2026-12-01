@@ -249,6 +249,14 @@ export class Shells {
 
 	/** Damage and module effects of a direct hit on a live tank. */
 	private applyHit(s: Shell, target: Tank, hit: HitResult) {
+		// A tank just back at its base (a frontline) takes nothing: the shell counts as stopped
+		if (target.shield > 0) {
+			hit.damage = 0
+			hit.penetrated = hit.tracked = hit.fire = hit.gunHit = hit.engine = hit.ring = false
+			hit.crew = hit.ammoRack = null
+			this.onTankHit?.(target, s.owner, hit, s.spec)
+			return
+		}
 		this.tally(s, target, hit)
 		if (hit.damage > 0) {
 			if (hit.tracked && target.tracked <= 0) target.tracked = COMBAT.trackRepair
@@ -297,7 +305,7 @@ export class Shells {
 		const trackChance = s.shock ? MORTAR.trackChance : COMBAT.splashTrackChance
 		const crewChance = s.shock ? MORTAR.crewChance : CREW.splashChance
 		for (const t of w.tanks) {
-			if (!t.alive || t === direct) continue
+			if (!t.alive || t === direct || t.shield > 0) continue
 			// Height counts too: a burst on a roof or a cliff top is far from a tank below it
 			const top = t.pos.y + t.view.hullTop + t.def.shape.tH
 			const dy = imp.y < t.pos.y ? t.pos.y - imp.y : imp.y > top ? imp.y - top : 0

@@ -5,7 +5,7 @@ import type { CameraRig } from '../camera'
 import type { Hud } from '../hud'
 import type { Tank, WorldRefs } from '../tank/tank'
 import type { Capture, CaptureZone } from './capture'
-import { COLOR } from './messages'
+import { COLOR, takenText, threatText } from './messages'
 import type { Signal } from './playerController'
 
 /** The player's side: who sends the signal and who answers it. */
@@ -34,6 +34,13 @@ export class TeamSignals {
 		this.capturing = []
 		capture.onReset = (_z, by, pts) => {
 			if (by === player) this.hud.log(`Захват сбит: −${Math.round(pts)}`, COLOR.good)
+		}
+		// A frontline: every point that changes hands is called out
+		capture.onTaken = (z, by) => {
+			const text = takenText(z, by, player.team)
+			this.hud.announce(`<b>${text}</b>`)
+			this.hud.log(text, by === player.team ? COLOR.good : COLOR.bad)
+			this.hud.ping(z.x, z.z, by === 0 ? COLOR.bad : COLOR.info)
 		}
 	}
 
@@ -75,7 +82,13 @@ export class TeamSignals {
 			for (const b of bots) b.order(world, { x: p.pos.x, z: p.pos.z }, time, SIGNALS.orderHold)
 			reply(bots, 'Иду на помощь!')
 		} else {
-			const zone = world.zones.find((z) => z.owner === p.team) ?? world.zones.find((z) => z.owner === -1)
+			// Ours: the one the enemy is taking first (the nearest such), then our own base; else the neutral one
+			const ours = world.zones.filter((z) => z.owner === p.team)
+			const taken = ours
+				.filter((z) => z.capturing === 1 - p.team)
+				.sort((a, b) => Math.hypot(a.x - p.pos.x, a.z - p.pos.z) - Math.hypot(b.x - p.pos.x, b.z - p.pos.z))
+			const zone =
+				taken[0] ?? ours.find((z) => z.home === p.team) ?? ours[0] ?? world.zones.find((z) => z.owner === -1)
 			if (!zone) {
 				hud.log('Нашей базы на этой карте нет', COLOR.warn)
 				return
@@ -99,7 +112,7 @@ export class TeamSignals {
 			const was = this.capturing[i] ?? null
 			this.capturing[i] = z.capturing
 			if (z.capturing === null || z.capturing === was || z.capturing === team || z.owner === 1 - team) return
-			this.hud.log(z.owner === -1 ? 'Противник захватывает базу!' : 'Нашу базу захватывают!', COLOR.bad)
+			this.hud.log(threatText(z, team), COLOR.bad)
 		})
 	}
 }

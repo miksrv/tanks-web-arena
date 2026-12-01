@@ -96,6 +96,12 @@ export class Tank {
 	viewMult = 1
 	kills = 0
 	damageDealt = 0
+	/** Damage taken in the battle, over every life. */
+	damageTaken = 0
+	/** Times knocked out in the battle (more than one only where tanks come back: a frontline). */
+	deaths = 0
+	/** s left in which nothing hurts the tank (just back at its base in a frontline); its first shot ends it. */
+	shield = 0
 	spots = 0
 	/** Battle stats behind the ribbons and medals. */
 	readonly stats = freshStats()
@@ -266,6 +272,7 @@ export class Tank {
 		this.spotter = [null, null]
 		this.lastSeen = [-99, -99]
 		this.salvoLeft = 0
+		this.shield = 0
 		this.lastHitBy = null
 		this.aimTarget.set(x + this.fx * 100, this.pos.y + 1.5, z + this.fz * 100)
 		this.view.setWreck(false)
@@ -291,7 +298,8 @@ export class Tank {
 	 * Friendly fire hurts but earns the shooter nothing: only damage and kills on the enemy count in the score.
 	 */
 	damage(amount: number, from: Tank | null, impact = true): boolean {
-		if (!this.alive || amount <= 0) return false
+		if (!this.alive || amount <= 0 || this.shield > 0) return false
+		this.damageTaken += Math.min(amount, this.hp)
 		this.hp -= amount
 		const enemy = from !== null && from.team !== this.team
 		if (from) this.lastHitBy = from
@@ -311,6 +319,7 @@ export class Tank {
 		if (this.hp > 0) return false
 		this.hp = 0
 		this.alive = false
+		this.deaths++
 		this.burning = this.tracked = 0
 		this.throttle = this.steer = this.speed = 0
 		this.view.setWreck(true)
@@ -357,6 +366,7 @@ export class Tank {
 			return null
 		}
 		const g = this.def.gun
+		this.shield = 0
 		this.reload = this.reloadFull = this.reloadTime
 		this.ammoCount[this.ammo]--
 		this.camoFire = SPOTTING.firePenaltyTime
@@ -410,6 +420,7 @@ export class Tank {
 
 	/** Reload, repairs and fire damage. Returns true when the fire destroyed the tank. */
 	private tickModules(dt: number): boolean {
+		this.shield = Math.max(0, this.shield - dt)
 		this.reload = Math.max(0, this.reload - dt * (this.loadingStalled ? MORTAR.movingReload : 1))
 		this.camoFire = Math.max(0, this.camoFire - dt)
 		this.gunDamaged = Math.max(0, this.gunDamaged - dt)
