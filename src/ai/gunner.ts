@@ -56,6 +56,11 @@ export class BotGunner {
 	private hopelessFor: Tank | null = null
 	/** Scout discipline: shoot only to break a track (or to finish a weak target), otherwise stay hidden. */
 	trackHunter = false
+	/**
+	 * A scout's harassing fire: at a target within `snapRange` it shoots on the move as soon as the gun is loaded,
+	 * without stopping, the reticle wide open, at any plate.
+	 */
+	snapShots = false
 	/** The target's hull is hidden from our gun but its turret is not: lay on the turret. */
 	private aimTurret = false
 	/** The last line-of-fire probe: its target, age (s), result and, when blocked, what blocks it. */
@@ -90,9 +95,10 @@ export class BotGunner {
 	}
 
 	/** Loaded, the target in the line of fire, only the motion in the way: ask for a short halt. */
-	private haltForShot(hold: HoldFire) {
+	private haltForShot(hold: HoldFire, d: number) {
 		const cfg = BOT_AI.gunner
 		if (hold !== 'bloom' || !this.sight || this.haltGap > 0) return
+		if (this.snapShots && d < cfg.snapRange) return
 		if (Math.abs(this.me.speed) < cfg.haltSpeed && Math.abs(this.me.yawRate) < 0.2) return
 		this.haltLeft = cfg.haltTime + cfg.haltAim * this.me.def.gun.aimTime * this.me.crew.aim
 		this.haltGap = this.haltLeft + cfg.haltGap
@@ -131,7 +137,7 @@ export class BotGunner {
 		const d = Math.hypot(target.pos.x - me.pos.x, target.pos.z - me.pos.z)
 		const side = this.trackHunter ? trackSide(me, target) : 0
 		this.lay(target, d, side)
-		if (this.trackHunter && !(side && target.tracked <= 0) && target.hpFrac > BOT_AI.gunner.scoutFinishHp) {
+		if (this.savesShot(target, d, side)) {
 			this.why = 'stealth'
 			return
 		}
@@ -156,20 +162,21 @@ export class BotGunner {
 		}
 		const facing = facingArmor(me, target, this.aimTurret)
 		if (!g.howitzer) this.chooseAmmo(facing)
-		const hold = this.readiness() ?? (g.howitzer ? null : this.lineOfFireHold(w, target, d, facing))
+		const hold = this.readiness(d) ?? (g.howitzer ? null : this.lineOfFireHold(w, target, d, facing))
 		if (hold) {
 			this.why = hold
-			if (!g.howitzer) this.haltForShot(hold)
+			if (!g.howitzer) this.haltForShot(hold, d)
 			return
 		}
 		// The turret must actually be on target
 		const want = wrapAngle(Math.atan2(me.aimTarget.x - me.pos.x, me.aimTarget.z - me.pos.z) - me.worldTurretYaw)
-		if (Math.abs(want) > 0.03 + 2 / d) {
+		const loose = this.snapShots && d < BOT_AI.gunner.snapRange ? BOT_AI.gunner.snapLaying : 1
+		if (Math.abs(want) > (0.03 + 2 / d) * loose) {
 			this.why = 'turret'
 			return
 		}
 		// …and so must the elevation: a howitzer lobbing with the barrel stuck at its stop lands far off
-		const laying = this.elevationHold(d, dt)
+		const laying = this.elevationHold(d, dt, loose)
 		if (laying) {
 			this.why = laying
 			return
@@ -192,11 +199,20 @@ export class BotGunner {
 		}
 	}
 
+	/**
+	 * Scout discipline beyond its harassing range: no shot unless a track shows (`side`) and is still whole, or the
+	 * target is weak enough to finish.
+	 */
+	private savesShot(target: Tank, d: number, side: number): boolean {
+		if (!this.trackHunter || (this.snapShots && d < BOT_AI.gunner.snapRange)) return false
+		return !(side && target.tracked <= 0) && target.hpFrac > BOT_AI.gunner.scoutFinishHp
+	}
+
 	/** Gun not yet at the elevation the shot needs, or unable to get there from this slope. */
-	private elevationHold(d: number, dt: number): HoldFire | null {
+	private elevationHold(d: number, dt: number, loose: number): HoldFire | null {
 		const me = this.me
 		const g = me.def.gun
-		const tol = g.howitzer ? BOT_AI.gunner.artyPitchTolerance : 0.004 + 1.5 / d
+		const tol = g.howitzer ? BOT_AI.gunner.artyPitchTolerance : (0.004 + 1.5 / d) * loose
 		if (Math.abs(me.pitchWant - me.gunPitch) <= tol) {
 			this.elevTimer = 0
 			return null
@@ -298,7 +314,7 @@ export class BotGunner {
 	}
 
 	/** Loaded, settled and past the reaction delay? */
-	private readiness(): HoldFire | null {
+	private readiness(d: number): HoldFire | null {
 		const me = this.me
 		const g = me.def.gun
 		if (me.reload > 0) {
@@ -307,8 +323,10 @@ export class BotGunner {
 			return 'reload'
 		}
 		// Aimed fire: the better the gunner, the further it lets the reticle settle (artillery a little further still)
-		if (me.bloom > (BOTS.aimBloomMax - BOTS.aimBloomSkill * this.skill) * (g.howitzer ? 0.85 : 1)) return 'bloom'
-		if (this.reaction > 0) return 'reaction'
+		const snap = this.snapShots && d < BOT_AI.gunner.snapRange
+		const settled = (BOTS.aimBloomMax - BOTS.aimBloomSkill * this.skill) * (g.howitzer ? 0.85 : 1)
+		if (me.bloom > (snap ? BOT_AI.gunner.snapBloom : settled)) return 'bloom'
+		if (this.reaction > 0 && !snap) return 'reaction'
 		return null
 	}
 
@@ -333,6 +351,8 @@ export class BotGunner {
 			return 'laying'
 		}
 		if (friendInLine(w, me, t, d)) return 'friend'
+		// Harassing fire does not wait for a plate it can go through
+		if (this.snapShots && d < BOT_AI.gunner.snapRange) return null
 		// Wait for a better angle (the driver looks for one), but not for ever
 		if (
 			penChance(me.shellPen, facing) < BOT_AI.gunner.hopelessPenChance &&
