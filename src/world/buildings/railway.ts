@@ -9,9 +9,7 @@ const wagonPaint = STRUCTURES.wagonPaint.map((c) => new THREE.Color(c))
 const steel = new THREE.Color(STRUCTURES.steel)
 
 const nearBase = (t: Terrain, x: number, z: number) =>
-	[...t.bases, ...(t.neutral ? [t.neutral] : [])].some(
-		(b) => Math.hypot(b.x - x, b.z - z) < STRUCTURES.wagonBaseClear,
-	)
+	[...t.bases, ...t.neutrals].some((b) => Math.hypot(b.x - x, b.z - z) < STRUCTURES.wagonBaseClear)
 
 /** Sleepers and rails along the track, and one or two goods trains standing on it (solid cover). */
 export function railway(ctx: BuildContext, rw: Railway) {

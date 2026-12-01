@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+
+A new battle mode, Frontline, and sneakier scouts.
+
+### Minor Changes
+
+- New mode "Frontline": five points to hold, both bases and three across the middle
+- Frontline: each side has reserves, shown as two bars at the top; out of reserves means defeat
+- Frontline: a knocked-out tank is back at its base in 15 seconds
+- Frontline: shells are topped up on any point your side holds, not only at the base
+- The USSR is red and Germany blue everywhere in battle; the "spotted" lamp is a bulb on the vehicle panel
+- Bots: each side picks one of several tactics for a Frontline battle, so no two play alike
+- Bots: scouts go round the edge of the map into the enemy rear, for the artillery first
+- Bots: scouts fire on the move almost without a pause and take points nobody guards
+
 ## 0.2.6
 
 Garage polish.

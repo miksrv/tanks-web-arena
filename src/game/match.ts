@@ -1,13 +1,27 @@
-import { BOT_NAMES, MATCH, TANKS, tanksOf, type BattleMode, type Nation, type Role, type TankDef } from '../config'
+import {
+	BOT_NAMES,
+	FRONTLINE,
+	MATCH,
+	TANKS,
+	tanksOf,
+	type BattleMode,
+	type Nation,
+	type Role,
+	type TankDef,
+} from '../config'
 import { shuffled } from '../core/math'
 import { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 
 import { Capture, type CaptureZone } from './capture'
+import { Frontline } from './frontline'
 
 export type Phase = 'garage' | 'countdown' | 'battle' | 'result'
-/** Why the battle ended. */
-export type Outcome = 'destroyed' | 'capture' | 'time' | 'defended' | 'left'
+/**
+ * Why the battle ended. A frontline ends with 'reserves' (a side's reserves ran out) or 'points' (time ran out: the
+ * side with more reserves left).
+ */
+export type Outcome = 'destroyed' | 'capture' | 'time' | 'defended' | 'left' | 'reserves' | 'points'
 
 const nationOfTeam: Nation[] = ['ussr', 'germany']
 
@@ -69,6 +83,19 @@ export function pickRosters(playerDef: TankDef, playerTeam: 0 | 1): string[][] {
 	return rosters
 }
 
+/**
+ * Seconds a bot waits at the base at the start: rows leave one after another (the front row first) so the formation
+ * does not jam at the gate; the row is read from where the tank actually stands behind the base centre.
+ */
+export function departDelay(t: Tank, terrain: Terrain): number {
+	const base = terrain.bases[t.team]
+	const enemy = terrain.bases[1 - t.team]
+	const l = Math.hypot(enemy.x - base.x, enemy.z - base.z) || 1
+	const behind = -((t.pos.x - base.x) * (enemy.x - base.x) + (t.pos.z - base.z) * (enemy.z - base.z)) / l
+	const row = Math.max(0, Math.round(behind / MATCH.spawn.rowGap))
+	return row * MATCH.departRow + Math.random() * MATCH.departJitter
+}
+
 /** Team composition and round flow. The player's team gets the player's tank plus bots that fill the composition. */
 export class Match {
 	phase: Phase = 'garage'
@@ -81,6 +108,10 @@ export class Match {
 	/** Assault: the side holding its base. */
 	defender: 0 | 1 = 0
 	capture = new Capture([])
+	/** The frontline's reserves and returning tanks; null in the other modes. */
+	frontline: Frontline | null = null
+	/** Frontline: the tanks whose wait ended in the last `update` (the game puts them back at their base). */
+	returning: Tank[] = []
 	/** Most enemies alive while the player was the last of their team (the Kolobanov medal). */
 	lastStand = 0
 
@@ -134,7 +165,9 @@ export class Match {
 		this.outcome = 'destroyed'
 		this.mode = mode
 		this.defender = defender
-		this.capture = new Capture(zones)
+		this.capture = new Capture(zones, mode === 'frontline')
+		this.frontline = mode === 'frontline' ? new Frontline() : null
+		this.returning = []
 		this.lastStand = 0
 		this.round++
 	}
@@ -142,7 +175,8 @@ export class Match {
 	/** Mode, base capture and outcome for the debug log. */
 	debugText(): string {
 		const caps = this.capture.zones.map((z) => `${z.owner}:${Math.round(z.points)}/${z.capturing}`)
-		return `mode=${this.mode} capture=${caps.join(',')} outcome=${this.outcome}`
+		const reserves = this.frontline ? ` reserves=${this.frontline.reserves.map(Math.round).join('/')}` : ''
+		return `mode=${this.mode} capture=${caps.join(',')}${reserves} outcome=${this.outcome}`
 	}
 
 	/** The player leaves the battle: their side loses it there and then. Returns false outside a battle. */
@@ -159,6 +193,32 @@ export class Match {
 		this.timer = MATCH.resultTime
 	}
 
+	/**
+	 * A frontline: `t` is back at its base, on a free spot of the formation, facing the enemy, and for a moment
+	 * nothing hurts it.
+	 */
+	respawn(t: Tank, tanks: readonly Tank[], terrain: Terrain) {
+		const base = terrain.bases[t.team]
+		const enemy = terrain.bases[1 - t.team]
+		const taken = tanks.filter((o) => o !== t && o.alive).map((o) => ({ x: o.pos.x, z: o.pos.z }))
+		const spot = terrain.findSpot(base.x, base.z, MATCH.spawn.colGap * 3, taken, MATCH.spawn.colGap)
+		t.spawn(spot.x, spot.z, Math.atan2(enemy.x - base.x, enemy.z - base.z), terrain)
+		t.shield = FRONTLINE.shield
+	}
+
+	/** A frontline's battle: no side is ever destroyed; the reserves and the clock decide. */
+	private updateFrontline(dt: number, tanks: Tank[], front: Frontline) {
+		this.capture.update(dt, tanks)
+		this.returning = front.update(dt, tanks, this.capture)
+		const [a, b] = front.reserves
+		if (a <= 0 || b <= 0) this.finish(a === b ? -1 : a <= 0 ? 1 : 0, 'reserves')
+		else if (this.roundLeft <= 0) {
+			// Whole points decide: a fraction of one is no lead
+			const [ra, rb] = [Math.ceil(a), Math.ceil(b)]
+			this.finish(ra === rb ? -1 : ra > rb ? 0 : 1, 'points')
+		}
+	}
+
 	/** Advance the round clock; returns true when the phase changed this frame. */
 	update(dt: number, tanks: Tank[]): boolean {
 		if (this.phase === 'countdown') {
@@ -171,6 +231,10 @@ export class Match {
 		}
 		if (this.phase === 'battle') {
 			this.roundLeft -= dt
+			if (this.frontline) {
+				this.updateFrontline(dt, tanks, this.frontline)
+				return this.phase !== 'battle'
+			}
 			const alive = [0, 1].map((team) => tanks.filter((t) => t.team === team && t.alive).length)
 			const player = tanks[0]
 			if (player.alive && alive[player.team] === 1)

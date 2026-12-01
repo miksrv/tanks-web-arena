@@ -7,6 +7,7 @@ import { PALETTE, type Biome, type Terrain } from '../world/terrain'
 type Rgb = [number, number, number]
 
 const SIZE = HUD.minimap.size // canvas pixels
+const PAINT = HUD.minimap.colors
 /** Half the side of the mapped square, m: the battlefield up to the foot of the mountains, not the ridge around it. */
 const MAP_HALF = WORLD_HALF - WORLD.mountainBand + HUD.minimap.rim
 const SCALE = SIZE / (MAP_HALF * 2)
@@ -139,9 +140,9 @@ export class Minimap {
 		if (!this.backdrop) return
 		const ctx = this.ctx
 		ctx.drawImage(this.backdrop, 0, 0)
-		for (const z of zones) this.drawZone(z, player.team)
+		for (const z of zones) this.drawZone(z)
 		for (const t of tanks) {
-			if (t !== player && Spotting.visibleTo(player.team, t, time)) this.drawTank(t, t.team === player.team)
+			if (t !== player && Spotting.visibleTo(player.team, t, time)) this.drawTank(t)
 		}
 		this.drawPlayer(player, cameraYaw)
 		for (const p of this.pings) this.drawPing(p)
@@ -163,26 +164,34 @@ export class Minimap {
 	}
 
 	/** A base circle in its side's colour, with the capture progress as an arc. */
-	private drawZone(z: CaptureZone, team: 0 | 1) {
+	private drawZone(z: CaptureZone) {
 		const ctx = this.ctx
 		const r = CAPTURE.radius * SCALE
 		ctx.lineWidth = 1.5
-		ctx.strokeStyle = z.owner === -1 ? '#f2ecd8' : z.owner === team ? '#8fd36b' : '#ff5a5a'
+		ctx.strokeStyle = z.owner === -1 ? PAINT.neutral : PAINT.team[z.owner]
 		ctx.beginPath()
 		ctx.arc(mx(z.x), mz(z.z), r, 0, Math.PI * 2)
 		ctx.stroke()
+		if (z.label) {
+			// A frontline's middle point: its letter in the circle
+			ctx.fillStyle = ctx.strokeStyle
+			ctx.font = 'bold 10px sans-serif'
+			ctx.textAlign = 'center'
+			ctx.textBaseline = 'middle'
+			ctx.fillText(z.label, mx(z.x), mz(z.z) + 0.5)
+		}
 		if (z.points <= 0 || z.capturing === null) return
 		ctx.lineWidth = 3
-		ctx.strokeStyle = z.capturing === team ? '#8fd36b' : '#ff5a5a'
+		ctx.strokeStyle = PAINT.team[z.capturing]
 		ctx.beginPath()
 		ctx.arc(mx(z.x), mz(z.z), r + 2.5, -Math.PI / 2, -Math.PI / 2 + (z.points / CAPTURE.points) * Math.PI * 2)
 		ctx.stroke()
 		ctx.lineWidth = 1
 	}
 
-	private drawTank(t: Tank, ally: boolean) {
+	private drawTank(t: Tank) {
 		const ctx = this.ctx
-		ctx.fillStyle = !t.alive ? '#444' : ally ? '#8fd36b' : '#ff5a5a'
+		ctx.fillStyle = !t.alive ? PAINT.wreck : PAINT.team[t.team]
 		ctx.beginPath()
 		ctx.arc(mx(t.pos.x), mz(t.pos.z), 3, 0, Math.PI * 2)
 		ctx.fill()

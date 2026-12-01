@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { AMMO_LOAD, BOT_AI, BOTS } from '../config'
+import { AMMO_LOAD, BOT_AI, BOTS, type BattleMode } from '../config'
 import type { Shells } from '../combat/shells'
 import { wrapAngle } from '../core/math'
 import { Spotting } from '../game/spotting'
@@ -72,13 +72,16 @@ export class BotBrain implements Bot {
 	/** The circle this bot was last sent to defend (counts while the team keeps it among its defenders). */
 	private defendZone: CaptureZone | null = null
 
-	constructor(readonly tank: Tank) {
+	constructor(
+		readonly tank: Tank,
+		battle: BattleMode = 'standard',
+	) {
 		this.avoidance = new Avoidance(tank)
 		this.skill = BOTS.skillMin + Math.random() * (BOTS.skillMax - BOTS.skillMin)
 		this.lastHits = tank.hits
 		this.gunner = new BotGunner(tank, this.skill)
 		this.fighter = new Fighter(tank, this.gunner)
-		this.role = createRoleAi(tank)
+		this.role = createRoleAi(tank, battle)
 	}
 
 	/** Debug: why the last gunnery pass did not fire. */
@@ -120,13 +123,19 @@ export class BotBrain implements Bot {
 		return !!z && inZone(z, this.tank.pos.x, this.tank.pos.z)
 	}
 
-	/** Called at round start: the role plans the route from our base. */
+	/**
+	 * Called at round start, and again when the tank comes back to its base in a frontline: the role plans the route
+	 * from our base.
+	 */
 	plan(w: WorldRefs, tactics: TeamTactics, slot: number, slots: number, departDelay = 0, time = 0) {
 		this.team = tactics
 		this.slot = slot
 		this.slots = slots
 		this.departAt = time + departDelay
 		this.target = null
+		this.captureZone = this.defendZone = null
+		this.orderUntil = -Infinity
+		this.repairAt = this.extinguishAt = this.medkitAt = null
 		this.gunner.resetRound()
 		this.evadeTimer = 0
 		this.fighter.reset()
@@ -234,13 +243,23 @@ export class BotBrain implements Bot {
 		const me = this.tank
 		const z = this.tactics.zoneToTake(w, me)
 		if (!z) return false
+		if (!inZone(z, me.pos.x, me.pos.z) && !force && Math.random() >= this.tactics.captureChance(w)) return false
+		this.occupy(w, z)
+		return true
+	}
+
+	/** Into the circle `z` (a spot of its own in it), or stay where it stands if that is in it already. */
+	occupy(w: WorldRefs, z: CaptureZone) {
+		const me = this.tank
 		const here = inZone(z, me.pos.x, me.pos.z)
-		if (!here && !force && Math.random() >= this.tactics.captureChance(w)) return false
 		const spot = here ? { x: me.pos.x, z: me.pos.z } : spotInZone(w, z)
 		this.setPath(here ? [] : routeAcross(w.terrain, { x: me.pos.x, z: me.pos.z }, spot), spot)
 		this.mode = here ? 'hold' : 'advance'
 		this.captureZone = z
-		return true
+	}
+
+	dropCapture() {
+		this.captureZone = null
 	}
 
 	/** Where the bot stops to hold; teammates keep clear of it (see `claimSpot`). */

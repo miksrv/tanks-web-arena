@@ -69,6 +69,14 @@ const MODE_ART: Record<BattleMode, string> = {
 			'<path d="M62,17 A26,26 0 0 0 62,57" class="wall"/>' +
 			[15, 37, 59].map((y) => arrow(10, y, 50, 37 + (y - 37) * 0.5, 'a')).join(''),
 	),
+	frontline: diagram(
+		base(12, 37, 'a') +
+			base(88, 37, 'b') +
+			[13, 37, 61].map((y) => `<circle cx="50" cy="${y}" r="7" class="base n"/>`).join('') +
+			[13, 37, 61]
+				.map((y) => arrow(24, 37 + (y - 37) * 0.4, 39, y, 'a') + arrow(76, 37 + (y - 37) * 0.4, 61, y, 'b'))
+				.join(''),
+	),
 }
 
 /** Aerial shots of the named maps, by file path (made by `scripts/map-previews.mjs`). */
@@ -155,7 +163,7 @@ const MODE_ITEMS: ChoiceItem[] = [
 	{
 		id: 'random',
 		name: 'Случайный',
-		note: 'Режим выпадает перед боем: стандартный, встречный или штурм.',
+		note: 'Режим выпадает перед боем: стандартный, встречный, штурм или линия фронта.',
 		art: RANDOM_ART,
 	},
 	...(Object.keys(MODE_LABEL) as BattleMode[]).map((m) => ({

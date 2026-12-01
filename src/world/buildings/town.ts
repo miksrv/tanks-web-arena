@@ -1,8 +1,14 @@
 import * as THREE from 'three'
+import { CAPTURE } from '../../config'
+import type { Terrain } from '../terrain'
 import { C, footprintClear, frameAt, groundUnder, isWetOrRoad, nearRailway, type BuildContext } from './builder'
 import { church } from './village'
 
 type Hall = [along: number, across: number, length: number, depth: number, ruined: boolean]
+
+/** Inside a capture circle in the town (a frontline's middle point), with `margin` m to spare: nothing is built there. */
+const inCircle = (t: Terrain, x: number, z: number, margin: number) =>
+	t.neutrals.some((n) => Math.hypot(n.x - x, n.z - z) < CAPTURE.radius + margin)
 
 /**
  * Brick or plaster shell: four walls of random surviving height with window holes, rubble inside. Every standing
@@ -55,7 +61,9 @@ export function town(ctx: BuildContext, cx: number, cz: number, r: number, rot: 
 	// A railway or a road through the middle of the town: the church moves along the main street, off them
 	const chRot = -rot + 0.2
 	const free = (p: [number, number]) =>
-		!nearRailway(t, p[0], p[1], 18) && footprintClear(t, p[0], p[1], 8.6, 14.4, chRot)
+		!nearRailway(t, p[0], p[1], 18) &&
+		!inCircle(t, p[0], p[1], 10) &&
+		footprintClear(t, p[0], p[1], 8.6, 14.4, chRot)
 	let ch: [number, number] | null = at((t.hasRiver ? w + 36 : 20) * side, 18)
 	for (let k = 1; k < 4 && !free(ch); k++) ch = at((20 + k * 14) * side, 18)
 	if (!free(ch)) ch = null
@@ -67,7 +75,7 @@ export function town(ctx: BuildContext, cx: number, cz: number, r: number, rot: 
 			const [x, z] = at(ga * pitch + (rnd() - 0.5) * 4, gs * pitch + (rnd() - 0.5) * 4)
 			if (Math.hypot(x - cx, z - cz) > r - 10) continue
 			if (Math.abs(t.riverDist(x, z)) < w + 24) continue
-			if (Math.hypot(x - chx, z - chz) < 16) continue
+			if (Math.hypot(x - chx, z - chz) < 16 || inCircle(t, x, z, 12)) continue
 			if (isWetOrRoad(t, x, z) || nearRailway(t, x, z, 14) || rnd() < 0.15) continue
 			const bw = 8 + rnd() * 7
 			const bd = 8 + rnd() * 7
@@ -94,7 +102,7 @@ export function factory(ctx: BuildContext, cx: number, cz: number, r: number, ro
 		if (Math.hypot(x - cx, z - cz) > r - 8 || Math.abs(t.riverDist(x, z)) < w + hd / 2 + 10) return false
 		// The whole footprint must be on dry ground off the roads (boxes turn opposite to the district's heading)
 		if (!footprintClear(t, x, z, hl, hd, -rot)) return false
-		if (nearRailway(t, x, z, Math.hypot(hl, hd) / 2 + 6)) return false
+		if (nearRailway(t, x, z, Math.hypot(hl, hd) / 2 + 6) || inCircle(t, x, z, Math.hypot(hl, hd) / 2)) return false
 		return ctx.list.every((o) => o.kind !== 'factory' || Math.hypot(o.box.x - x, o.box.z - z) > (hl + hd) / 2 + 4)
 	}
 	let any = false
@@ -148,6 +156,7 @@ function chimney(ctx: BuildContext, at: (a: number, s: number) => [number, numbe
 	const blocked = (x: number, z: number) => Math.abs(t.riverDist(x, z)) < riverHalf + 12 || isWetOrRoad(t, x, z)
 	let [x, z] = at(-50, 12)
 	for (let k = 0; k < 4 && blocked(x, z); k++) [x, z] = at(-50 - k * 10, 12 + k * 6)
+	if (inCircle(t, x, z, 4)) return
 	if (Math.abs(t.riverDist(x, z)) <= riverHalf + 12 || t.biome(x, z) === 'water') return
 	const y = t.height(x, z) - 0.3
 	b.shape(
@@ -165,7 +174,7 @@ function yardWalls(ctx: BuildContext, at: (a: number, s: number) => [number, num
 		for (let a = -70; a <= 70; a += 24) {
 			if (rnd() < 0.3) continue
 			const [x, z] = at(a, s * 14)
-			if (Math.abs(t.riverDist(x, z)) < riverHalf + 20 || isWetOrRoad(t, x, z)) continue
+			if (Math.abs(t.riverDist(x, z)) < riverHalf + 20 || isWetOrRoad(t, x, z) || inCircle(t, x, z, 9)) continue
 			const y = t.height(x, z) - 0.3
 			b.box(16, 2.0, 0.5, C.brick, x, y + 1.0, z, -rot)
 			ctx.place('wall', x, z, 16, 0.5, -rot, y, 2.0)

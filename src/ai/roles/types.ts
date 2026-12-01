@@ -1,3 +1,4 @@
+import type { CaptureZone } from '../../game/capture'
 import type { Tank, WorldRefs } from '../../tank/tank'
 import type { Fighter } from '../fight'
 import type { BotGunner } from '../gunner'
@@ -36,6 +37,10 @@ export interface Bot {
 	seek(w: WorldRefs, time: number): void
 	/** Take a base circle (always with `force`, else by the team's odds); false when there is none to take. */
 	capture(w: WorldRefs, force: boolean): boolean
+	/** Drive into the circle `z` and stay in it (to take it, or to keep it). */
+	occupy(w: WorldRefs, z: CaptureZone): void
+	/** Give up the circle it was taking (the next move is the role's). */
+	dropCapture(): void
 	dist(p: Pt | Tank): number
 }
 

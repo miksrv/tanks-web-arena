@@ -18,13 +18,13 @@
 
 ## Features
 
-- **Three game modes**: Standard (a base on each side), Encounter (one neutral base) and Assault (one side defends). Two teams of 7, no respawn, 6-minute rounds, WoT-style base capture.
+- **Four game modes**: Standard (a base on each side), Encounter (one neutral base), Assault (one side defends) and Frontline (five points to hold, reserves that run down, knocked-out tanks come back at the base). Two teams of 7, 6-minute rounds, WoT-style base capture.
 - **A new map every battle**: 900 × 900 m, six terrain types (central Russia, steppe, swamps, mountain pass, coast, lake country), nine named maps, seven kinds of weather and time of day, three seasons. Rivers with bridges and fords, railways, villages, a ruined town or a factory district, pillboxes, Czech hedgehogs, forests where trees fall under your tank.
 - **32 historical vehicles** in five classes: light, medium and heavy tanks, tank destroyers and SPGs. T-34, KV-1, IS-2, SU-152, Katyusha; Pz. IV, Panther, Tiger I, StuG III, Ferdinand, Sturmtiger, Nebelwerfer and more. Each has its own armour layout, gun, speed, view range and camouflage.
 - **World of Tanks style armour model**: hull and turret plates by projection, impact angle, normalisation, ricochet, the three-calibre rule, weak zones (lower glacis, cupola, mantlet), side skirts against HE. Three shell types: AP, APCR, HE with splash.
 - **Modules and crew**: tracks, engine, turret ring, gun, ammo rack (with detonation), fire; wounded commander, gunner, driver and loader. Repair kit, first aid kit and fire extinguisher. Ramming.
 - **Spotting**: view range vs camouflage, line of sight through terrain and buildings, bushes and forests, shared team vision, sixth sense. Unspotted enemies are not drawn.
-- **Team bots with roles**: scouts spot from bushes, strike groups push lanes together, tank destroyers cover from high ground, SPGs fire from the rear at spotted targets. Bots pick shells by target armour, angle their hull and retreat when low.
+- **Team bots with roles**: scouts sneak round the edge of the map into the enemy rear, strike groups push lanes together, tank destroyers cover from high ground, SPGs fire from the rear at spotted targets. Each side picks a tactic for the battle, from a list of its own for every mode. Bots pick shells by target armour, angle their hull and retreat when low.
 - **Arcade, sniper and artillery views**, a reticle coloured by penetration chance, a reload ring, a dispersion circle on the gun's line of fire that shows where the shell may really land, an artillery trajectory and dispersion ellipse.
 - **Battle feedback**: ribbons, medals, hit log, scoreboard, minimap, hit direction indicator, a post-battle report and per-vehicle battle statistics in the garage, team signals to bots, procedural sound with stereo panning: every engine and gun has its own voice.
 
@@ -73,7 +73,7 @@ src/
   world/        procedural terrain, rivers, roads, railways, villages, towns, props
   tank/         tank state, movement, suspension, crew, modules, ammo, hit boxes, procedural models
   combat/       armour model, shells, ballistics, tracing
-  ai/           bot core, team tactics and per-class roles
+  ai/           bot core, team tactics, per-class roles (roles/) and per-mode tactics and behaviour (modes/<mode>/)
   render/       renderer, environment, adaptive resolution
   hud/          garage, reticle, minimap, ribbons, scoreboard
   fx/           particles, ground marks, precipitation, procedural audio

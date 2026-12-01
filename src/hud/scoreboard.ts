@@ -1,8 +1,8 @@
-import { HUD, NATION_LABEL, SCOREBOARD_HEADER } from '../config'
+import { HUD, NATION_LABEL, SCOREBOARD_HEADER, SCOREBOARD_LOSSES } from '../config'
 import type { Tank } from '../tank/tank'
 import { $, show } from './dom'
 
-function rowHtml(t: Tank, player: Tank): string {
+function rowHtml(t: Tank, player: Tank, losses: boolean): string {
 	const cls = `${t === player ? 'me' : ''} ${t.alive ? '' : 'dead'}`
 	const cells = [
 		`<td class="${t.def.nation}">${NATION_LABEL[t.def.nation]}</td>`,
@@ -14,14 +14,15 @@ function rowHtml(t: Tank, player: Tank): string {
 		`<td>${t.kills}</td>`,
 		`<td>${t.spots}</td>`,
 	]
+	if (losses) cells.push(`<td>${t.deaths}</td>`)
 	return `<tr class="${cls}">${cells.join('')}</tr>`
 }
 
-/** The Tab score table: both teams sorted by damage dealt. */
+/** The Tab score table: both teams sorted by damage dealt. A frontline adds the vehicles each tanker has lost. */
 export class Scoreboard {
 	private timer = 0
 
-	update(dt: number, visible: boolean, tanks: Tank[], player: Tank) {
+	update(dt: number, visible: boolean, tanks: Tank[], player: Tank, losses: boolean) {
 		this.timer -= dt
 		if (!visible) {
 			show($('scores'), false)
@@ -33,7 +34,8 @@ export class Scoreboard {
 		const el = $('scores')
 		show(el, true)
 		const rows = [...tanks].sort((a, b) => a.team - b.team || b.damageDealt - a.damageDealt)
-		const head = `<tr>${SCOREBOARD_HEADER.map((h) => `<th>${h}</th>`).join('')}</tr>`
-		el.innerHTML = `<table>${head}${rows.map((t) => rowHtml(t, player)).join('')}</table>`
+		const titles = losses ? [...SCOREBOARD_HEADER, SCOREBOARD_LOSSES] : SCOREBOARD_HEADER
+		const head = `<tr>${titles.map((h) => `<th>${h}</th>`).join('')}</tr>`
+		el.innerHTML = `<table>${head}${rows.map((t) => rowHtml(t, player, losses)).join('')}</table>`
 	}
 }

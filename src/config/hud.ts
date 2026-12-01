@@ -34,6 +34,8 @@ export const HUD = {
 		rim: 40, // m of the mountain foot the map shows around the battlefield (as far as a tank can climb)
 		redrawInterval: 1 / 20, // s: nothing on the map moves faster than that
 		pingLife: 3, // s
+		/** Tanks, base circles and captures by side: the USSR red, Germany blue; a circle nobody holds is pale. */
+		colors: { team: ['#ff5a5a', '#5aa0e0'], neutral: '#f2ecd8', wreck: '#444' },
 	},
 	radial: {
 		itemR: 105, // px from the centre to an option
@@ -43,7 +45,8 @@ export const HUD = {
 	/** Names and health bars over the tanks. */
 	labels: {
 		aboveTurret: 1.2, // m above the turret roof
-		colors: { allyName: '#8fd36b', enemyName: '#ff8a80', allyBar: '#8fd36b', enemyBar: '#ff5a5a' },
+		/** By side, as everywhere in the battle: the USSR red, Germany blue. */
+		colors: { name: ['#ff8a80', '#9cc9f5'], bar: ['#ff5a5a', '#5aa0e0'] },
 	},
 	/** The garage's vehicle preview: a three-quarter view from the front left, a little from above. */
 	preview: {

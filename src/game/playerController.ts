@@ -6,7 +6,7 @@ import type { Hud } from '../hud'
 import type { Input } from '../input'
 import type { Tank } from '../tank/tank'
 import type { Phase } from './match'
-import { COLOR, SPECTATE_HTML, wreckHtml } from './messages'
+import { COLOR, SPECTATE_HTML, respawnHtml, wreckHtml } from './messages'
 import { Spotting } from './spotting'
 
 /**
@@ -41,6 +41,8 @@ export class PlayerController {
 	private seen = false
 	/** The reticle has opened up since it last converged: the next convergence gets the "aimed" cue. */
 	private aimArmed = false
+	/** A frontline: seconds until the player's knocked-out tank is back at its base (null: it stays a wreck). */
+	respawnIn: number | null = null
 	/** A team signal key was pressed (the game hands it to the bots). */
 	onSignal: ((s: Signal) => void) | null = null
 	/** The dead player asked to leave the battle (Enter). */
@@ -58,7 +60,16 @@ export class PlayerController {
 		this.spectating = null
 		this.wreckView = 0
 		this.dead = false
+		this.respawnIn = null
 		this.queuedShot = this.loading = this.seen = this.aimArmed = false
+	}
+
+	/** A frontline: the player's tank is back at its base, the camera with it. */
+	respawned(player: Tank) {
+		this.resetRound()
+		this.rig.setMode('chase', player)
+		this.rig.snap(player.yaw, 0.3)
+		this.hud.center('')
 	}
 
 	/** The tank the camera should follow this frame. */
@@ -124,10 +135,18 @@ export class PlayerController {
 			this.dead = true
 			this.wreckView = MATCH.wreckView
 		}
-		if (this.wreckView <= 0) return
+		const wait = this.respawnIn
+		if (this.wreckView <= 0) {
+			// The wait for the base is counted down on the slim line too
+			if (wait !== null && phase === 'battle') this.hud.centerSlim(respawnHtml(wait, true))
+			return
+		}
 		this.wreckView -= dt
 		if (phase !== 'battle') return
-		if (this.wreckView > 0) this.hud.center(wreckHtml(this.wreckView))
+		if (wait !== null) {
+			if (this.wreckView > 0) this.hud.center(respawnHtml(wait, false))
+			else this.hud.centerSlim(respawnHtml(wait, true))
+		} else if (this.wreckView > 0) this.hud.center(wreckHtml(this.wreckView))
 		else this.hud.centerSlim(SPECTATE_HTML)
 	}
 

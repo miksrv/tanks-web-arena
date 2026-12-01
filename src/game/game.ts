@@ -3,7 +3,7 @@ import { BotBrain } from '../ai/bot'
 import { TeamTactics } from '../ai/team'
 import { CameraRig } from '../camera'
 import { Shells } from '../combat/shells'
-import { MATCH, MODE_LABEL, RENDER, TANKS, WEATHER } from '../config'
+import { FRONTLINE, MATCH, MODE_LABEL, RENDER, TANKS, WEATHER } from '../config'
 import { ArtyView } from '../fx/artyView'
 import { Audio } from '../fx/audio'
 import { Particles } from '../fx/particles'
@@ -15,11 +15,11 @@ import { AdaptiveResolution } from '../render/adaptiveResolution'
 import { Environment } from '../render/environment'
 import { FpsCounter, FramePacer } from '../render/framePacer'
 import { createRenderer, freezeShadows, onPixelRatioChange } from '../render/renderer'
-import { resupplyAll } from '../tank/ammo'
+import { resupplyAll, type Resupply } from '../tank/ammo'
 import { type Tank, type WorldRefs } from '../tank/tank'
 import { ZoneMarkers, zonesFor } from './capture'
 import { CombatFeedback } from './combatFeedback'
-import { Match } from './match'
+import { Match, departDelay } from './match'
 import { BattleReport } from './battleReport'
 import { awardMedals } from './medals'
 import { COLOR, countdownHtml, mapTitle, resultHtml } from './messages'
@@ -75,8 +75,8 @@ export class Game {
 	private timeScale: number
 	private readonly fps = new FpsCounter()
 	private debugAt = 0
-	/** The player's tank is being topped up at the base this frame. */
-	private resupplying = false
+	/** Where the player's tank is being topped up this frame (its base, a held point), if anywhere. */
+	private resupplying: Resupply = null
 	private seed: number | null
 
 	constructor(private readonly opts: TestOptions) {
@@ -198,7 +198,7 @@ export class Game {
 		this.world.zones = this.match.capture.zones
 		this.signals.reset(this.match.capture, this.player)
 		this.zoneMarkers.show(this.world.zones, terrain)
-		this.bots = this.tanks.filter((t) => !t.isPlayer).map((t) => new BotBrain(t))
+		this.bots = this.tanks.filter((t) => !t.isPlayer).map((t) => new BotBrain(t, terrain.mode))
 		this.teamBots = [0, 1].map((team) => this.bots.filter((b) => b.tank.team === team))
 		this.tactics = ([0, 1] as const).map(
 			(team) =>
@@ -208,28 +208,13 @@ export class Game {
 					this.teamBots[team].map((b) => b.tank),
 				),
 		)
-		// Rows leave the base one after another (front row first) so the formation does not jam at the gate;
-		// the row is read from where the tank actually stands behind the base centre
-		const { bases } = this.world.terrain
 		for (const b of this.bots) {
-			const t = b.tank
-			const base = bases[t.team]
-			const enemy = bases[1 - t.team]
-			const l = Math.hypot(enemy.x - base.x, enemy.z - base.z) || 1
-			const behind = -((t.pos.x - base.x) * (enemy.x - base.x) + (t.pos.z - base.z) * (enemy.z - base.z)) / l
-			const row = Math.max(0, Math.round(behind / MATCH.spawn.rowGap))
-			const mates = this.teamBots[t.team]
-			b.plan(
-				this.world,
-				this.tactics[t.team],
-				mates.indexOf(b),
-				mates.length,
-				row * MATCH.departRow + Math.random() * MATCH.departJitter,
-				this.time,
-			)
+			const mates = this.teamBots[b.tank.team]
+			const wait = departDelay(b.tank, terrain)
+			b.plan(this.world, this.tactics[b.tank.team], mates.indexOf(b), mates.length, wait, this.time)
 		}
 		this.controller.resetRound()
-		this.resupplying = false
+		this.resupplying = null
 		this.report.reset()
 		this.rig.setMode('chase', this.player)
 		this.rig.snap(this.player.yaw, 0.3)
@@ -266,6 +251,7 @@ export class Game {
 
 		if (!paused) this.updatePhase(dt)
 		const inBattle = this.match.phase !== 'garage'
+		this.controller.respawnIn = this.match.frontline?.respawnIn(this.player) ?? null
 		if (inBattle) this.controller.update(this.player, this.tanks, this.match.phase, this.time, dt)
 		if (inBattle && !paused) this.simulate(dt)
 		this.render(dt, paused)
@@ -285,6 +271,8 @@ export class Game {
 	private updatePhase(dt: number) {
 		const { match, hud } = this
 		const changed = match.update(dt, this.tanks)
+		// A frontline: the tanks whose wait is over are back at their bases
+		if (match.phase === 'battle') for (const t of match.returning) this.putBack(t)
 		if (changed && match.phase === 'result') this.showResult()
 		if (changed && match.phase === 'garage') {
 			hud.showResult('')
@@ -302,13 +290,26 @@ export class Game {
 		if (match.phase === 'countdown') hud.center(countdownHtml(match.timer, !!this.player.def.gun.howitzer))
 	}
 
+	/** A frontline: `t` returns to its base; a bot plans its battle anew from there, the player gets the camera back. */
+	private putBack(t: Tank) {
+		this.match.respawn(t, this.tanks, this.map.terrain)
+		const mates = this.teamBots[t.team]
+		const bot = mates.find((b) => b.tank === t)
+		if (bot) bot.plan(this.world, this.tactics[t.team], mates.indexOf(bot), mates.length, 0, this.time)
+		else {
+			this.controller.respawned(t)
+			this.hud.playerBack(t)
+			this.hud.log('Вы снова в бою', COLOR.good)
+		}
+	}
+
 	/** The battle is over: the result screen, the report for the garage and the next map. */
 	private showResult() {
 		const { match, hud } = this
 		// The bots stop thinking now: let them roll to a halt instead of driving on blind for the whole result screen
 		for (const b of this.bots) b.tank.throttle = b.tank.steer = 0
 		const medals = match.outcome === 'left' ? [] : awardMedals(this.player, this.tanks, match)
-		hud.showResult(resultHtml(match.winner, match.outcome, this.player, medals))
+		hud.showResult(resultHtml(match.winner, match.outcome, this.player, medals, match.frontline?.reserves))
 		// Automated runs (`?autostart`) and changed rules (`?round`, `?speed`) leave the history alone
 		if (!this.opts.unrecorded) this.records.add(this.player, match, medals, this.report.totals())
 		hud.center('')
@@ -331,7 +332,7 @@ export class Game {
 		}
 		for (const t of tanks) t.update(dt, world)
 		// Tanks standing at their own base take on shells; the player hears when the rack is full again
-		const topUp = this.match.phase === 'battle' && resupplyAll(tanks, this.map.terrain.bases, dt)
+		const topUp = this.match.phase === 'battle' ? resupplyAll(tanks, this.map.terrain.bases, world.zones, dt) : null
 		if (this.resupplying && !topUp && this.player.ammoShare >= 1) this.hud.log('Пополнение завершено', COLOR.good)
 		this.resupplying = topUp
 		for (const t of tanks) {
@@ -341,6 +342,7 @@ export class Game {
 		shells.update(dt, world)
 		this.feedback.flushMissMarker()
 		this.signals.watchCapture(this.player, this.world.zones)
+		this.zoneMarkers.update(this.world.zones)
 		this.spotting.update(dt, world, this.time)
 		this.map.props.update(dt)
 		// Visibility: enemies are drawn only while the team sees them, and so are their dust, exhaust and fire
@@ -366,6 +368,7 @@ export class Game {
 		const camTarget = this.controller.cameraTarget(player)
 		this.audio.listen(camTarget.pos.x, camTarget.pos.z, rig.yaw)
 		const garage = this.match.phase === 'garage'
+		const front = this.match.frontline
 		playEngines(this.audio, garage, player, this.tanks)
 		// The garage has a still CSS backdrop: the scene is neither updated nor drawn behind it
 		if (!garage) this.drawScene(dt, paused, camTarget)
@@ -384,7 +387,8 @@ export class Game {
 			artyBlocked: this.artyView.blocked,
 			paused,
 			canLeave: paused && this.match.phase === 'battle',
-			resupplying: this.resupplying && this.match.phase === 'battle',
+			resupplying: this.match.phase === 'battle' ? this.resupplying : null,
+			front: front && { reserves: front.reserves, full: FRONTLINE.reserves },
 			stats: {
 				fps: this.fps.value,
 				calls: garage ? 0 : this.renderer.info.render.calls,
