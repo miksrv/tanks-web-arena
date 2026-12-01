@@ -1,6 +1,7 @@
 import { BOT_AI, CAPTURE, MATCH, WORLD, WORLD_HALF } from '../config'
 import { capturableBy, inZone, type CaptureZone } from '../game/capture'
 import type { Tank, WorldRefs } from '../tank/tank'
+import { MODE_AI, type LanePlan, type Stance, type TeamPlan } from './modes'
 import { scatterNear } from './positions'
 import type { BotMode, Pt } from './types'
 
@@ -36,6 +37,23 @@ export function spotInZone(w: WorldRefs, z: CaptureZone): Pt {
 	return { x: z.x, z: z.z }
 }
 
+/**
+ * The lanes of the strike groups for a tactic, out of `lanes` (ordered across the axis): one lane with one group, or
+ * when the map has a single lane or the team too few tanks to split (`canSplit`).
+ */
+function chooseLanes(lanes: number[], plan: LanePlan, canSplit: boolean): number[] {
+	const flanks = [lanes[0], lanes[lanes.length - 1]]
+	const centre = lanes[Math.floor(lanes.length / 2)]
+	if (plan.groups === 1 || !canSplit || lanes.length < 2) {
+		if (plan.lanes === 'centre') return [centre]
+		return [pick(plan.lanes === 'flank' || plan.lanes === 'flanks' ? flanks : lanes)]
+	}
+	if (plan.lanes === 'flanks') return flanks
+	const a = plan.lanes === 'fork' ? pick(flanks) : pick(lanes)
+	const b = plan.lanes === 'fork' && centre !== a ? centre : pick(lanes.filter((l) => l !== a))
+	return [a, b]
+}
+
 /** Lane indices ordered across the axis (one flank, the middle, the other flank). */
 function lanesAcross(w: WorldRefs): number[] {
 	const { px, pz } = w.terrain.axis
@@ -51,8 +69,8 @@ function lanesAcross(w: WorldRefs): number[] {
 /**
  * One side's shared picture: the strike groups (mediums + heavies) and the lanes they take, how far up its lane each
  * group's assault (mediums) and the whole group have got, where each enemy was last seen, and the last enemy standing.
- * The plan varies by round: one group on a flank or in the middle, or two groups on two lanes (left and right, or a
- * flank and the middle).
+ * What varies by battle comes from the mode (`modes/`): the tactic picked for it (where the groups go), how the side
+ * stands (`stance`), and, in a mode with objectives of its own, the plan that deals the bots over them (`plan`).
  */
 export class TeamTactics {
 	/** Lane (index into `terrain.lanes`) of each strike group. */
@@ -77,19 +95,24 @@ export class TeamTactics {
 	readonly defenders = new Set<Tank>()
 	/** The enemy the player called everyone onto, and until when. */
 	private focus: { tank: Tank; until: number } | null = null
+	/** The tactic of this battle (its id in the mode's `tactics.ts`). */
+	readonly tactic: string
+	/** How the side stands in this battle, by its mode. */
+	readonly stance: Stance
+	/** The mode's plan for its own objectives (a frontline's points); null in a mode without one. */
+	readonly plan: TeamPlan | null
 
 	constructor(
 		readonly team: 0 | 1,
 		w: WorldRefs,
 		bots: readonly Tank[],
 	) {
-		const lanes = lanesAcross(w)
+		const brief = MODE_AI[w.terrain.mode].brief(team, w)
+		this.tactic = brief.tactic
+		this.stance = brief.stance
+		this.plan = brief.plan
 		const strike = bots.filter((t) => t.def.role === 'medium' || t.def.role === 'heavy')
-		if (lanes.length >= 2 && strike.length >= 3 && Math.random() < BOT_AI.team.twoGroupsChance) {
-			// Two different lanes: both flanks, or a flank and the middle
-			const a = pick(lanes)
-			this.groupLanes = [a, pick(lanes.filter((l) => l !== a))]
-		} else this.groupLanes = [pick(lanes)]
+		this.groupLanes = chooseLanes(lanesAcross(w), brief.lanes, strike.length >= 3)
 		// Deal the mediums, then the heavies, so each group gets a share of both
 		const n = this.groupLanes.length
 		let k = Math.floor(Math.random() * n)
@@ -102,13 +125,13 @@ export class TeamTactics {
 
 	/**
 	 * Our base (or the neutral one) is being taken: the nearest bots that are not busy fighting go back to it
-	 * (artillery never does) — more of them in an assault's defence and against more capturers, and those in a fight
-	 * too once the capture is far gone (or it is the assault's only base). They are released once the capture is down
-	 * to zero.
+	 * (artillery never does) — more of them by the mode's number and against more capturers, and those in a fight
+	 * too once the capture is far gone (or the side stands in defence: it is its only base). They are released once
+	 * the capture is down to zero.
 	 */
 	private defendBases(w: WorldRefs, members: readonly Member[]) {
 		const mode = w.terrain.mode
-		const defence = mode === 'assault' && w.terrain.defender === this.team
+		const { defence } = this.stance
 		for (const z of w.zones) {
 			const threatened = z.capturing !== null && z.capturing !== this.team && z.points > 0
 			if (!threatened) continue
@@ -171,7 +194,7 @@ export class TeamTactics {
 	/** Chance that an idle bot goes for the base rather than for the enemy. */
 	captureChance(w: WorldRefs): number {
 		const mode = w.terrain.mode
-		if (mode === 'assault' && w.terrain.defender === this.team) return 0
+		if (this.stance.defence) return 0
 		return Math.max(BOT_AI.team.captureChance[mode], this.late ? BOT_AI.team.captureChanceLate[mode] : 0)
 	}
 
@@ -190,6 +213,8 @@ export class TeamTactics {
 
 	update(w: WorldRefs, members: readonly Member[], time: number, dt: number) {
 		for (const o of w.tanks) {
+			// A wreck is no lead: where a tank was lost is not where it is when it comes back (a frontline)
+			if (!o.alive) this.seen.delete(o)
 			if (o.team !== this.team && o.alive && o.spottedBy[this.team]) {
 				const s = this.seen.get(o)
 				if (!s) this.seen.set(o, { x: o.pos.x, z: o.pos.z, t: time })
@@ -199,6 +224,10 @@ export class TeamTactics {
 					s.t = time
 				}
 			}
+		}
+		if (this.plan) {
+			this.updateWithPlan(this.plan, w, members, time, dt)
+			return
 		}
 		this.timer -= dt
 		if (this.timer > 0) return
@@ -210,20 +239,40 @@ export class TeamTactics {
 			this.enemyStart = enemies.length
 		}
 		this.fewEnemies = enemies.length <= Math.ceil(this.enemyStart * BOT_AI.team.fewEnemies)
-		// An assault's defence does not tire of waiting: only losses send it forward. The attack presses on sooner.
-		const mode = w.terrain.mode
-		const defence = mode === 'assault' && w.terrain.defender === this.team
-		const lateTime = mode === 'assault' ? BOT_AI.team.assaultLateTime : BOT_AI.team.lateTime
+		// A side in defence does not tire of waiting: only losses send it forward
+		const { defence, lateTime, rush } = this.stance
 		this.late = this.fewEnemies || (!defence && time - this.start > lateTime)
 		this.defendBases(w, members)
-		if (mode !== 'standard' && !defence && time - this.start > MATCH.roundTime - BOT_AI.team.hurryTime)
-			this.rush(w, members)
+		if (rush && time - this.start > MATCH.roundTime - BOT_AI.team.hurryTime) this.rush(w, members)
 		this.fronts = this.groupLanes.map(() => [])
 		for (const m of members) {
 			const g = this.groupOf.get(m.tank)
 			// Only the tanks still in the push: not those fallen back hurt, defending a base or gone for shells
 			if (g === undefined || !m.tank.alive || m.mode === 'retreat' || m.fellBack) continue
 			if (m.defending || m.resupplying) continue
+			this.fronts[g].push({ tank: m.tank, progress: this.progress(w, m.tank.pos.x, m.tank.pos.z) })
+		}
+	}
+
+	/**
+	 * A mode with a plan of its own (a frontline): nobody is ever the last enemy and no side is thinned out for good
+	 * (tanks come back), so there is no hunt and no scouts' raid; the plan deals the bots over its objectives, and
+	 * after the stance's `lateTime` everyone closes in.
+	 */
+	private updateWithPlan(plan: TeamPlan, w: WorldRefs, members: readonly Member[], time: number, dt: number) {
+		this.start ??= time
+		this.late = time - this.start > this.stance.lateTime
+		// Bots the player sent to a base stay its defenders only while the order holds
+		for (const m of members)
+			if (this.defenders.has(m.tank) && !(m.onOrder && m.tank.alive)) this.defenders.delete(m.tank)
+		plan.update(w, members, time, dt)
+		this.timer -= dt
+		if (this.timer > 0) return
+		this.timer = BOT_AI.team.updateInterval
+		this.fronts = this.groupLanes.map(() => [])
+		for (const m of members) {
+			const g = this.groupOf.get(m.tank)
+			if (g === undefined || !m.tank.alive) continue
 			this.fronts[g].push({ tank: m.tank, progress: this.progress(w, m.tank.pos.x, m.tank.pos.z) })
 		}
 	}

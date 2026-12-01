@@ -50,18 +50,36 @@ export const BOT_AI = {
 		 * Bots sent back to break up a capture, by battle mode (at least one more than the capturers in the circle).
 		 * An assault's defence has one base and loses with it; a neutral circle is half the map's worth.
 		 */
-		defenders: { standard: 2, encounter: 3, assault: 4 },
+		defenders: { standard: 2, encounter: 3, assault: 4, frontline: 2 },
 		defendUrgent: 50, // capture points past which bots already in a fight are pulled back to the circle too
 		/** Share of idle bots that go and take a base instead of looking for the enemy, by battle mode. */
-		captureChance: { standard: 0.3, encounter: 0.5, assault: 0.7 },
-		captureChanceLate: { standard: 0.55, encounter: 0.8, assault: 1 },
+		captureChance: { standard: 0.3, encounter: 0.5, assault: 0.7, frontline: 1 },
+		captureChanceLate: { standard: 0.55, encounter: 0.8, assault: 1, frontline: 1 },
 		/** s before the end: a side that can only win by a capture (the assault's attack, both sides of an encounter) rushes the base. */
 		hurryTime: 110,
 		/** The enemy is "thinned out" (scouts raid, everyone closes in) at this share of its starting strength or less. */
 		fewEnemies: 0.6,
 		lateTime: 120, // s into the battle after which everyone closes in anyway, so the round does not drag on
 		assaultLateTime: 80, // s, the same in an assault
-		twoGroupsChance: 0.55, // chance of splitting the strike group in two (two lanes and enough tanks)
+	},
+	/**
+	 * A frontline: the team deals its bots out over the five points by one of several tactics, picked at random for
+	 * the battle (`src/ai/modes/frontline/tactics.ts`), and deals them again as points change hands.
+	 */
+	front: {
+		assignInterval: 1.5, // s between two deals
+		threatRange: 90, // m from a point: a seen enemy this close is after it
+		maxDefenders: 4, // bots sent to one threatened point at most (one more than the enemies there)
+		baseAfter: 2, // middle points to hold before anyone goes for the enemy base
+		keepJob: 0.3, // × the travel time to a threatened point for a bot whose point it already is
+		scoutFar: 1.4, // × the distance for a scout choosing a point: the middle one and the bases count as farther
+		leaveFight: 1.6, // × contactRange: a fight with a target farther than this is left for the point
+		homeWeight: 3, // weight of our own base once the enemy holds it: getting it back comes first
+		finalPush: 75, // s before the end everyone closes in
+		contactRange: 110, // m: an enemy this close on the way to a point is fought first; farther ones are shot from short halts
+		coverBack: 110, // m short of its point (toward our base) a tank destroyer takes its firing spot
+		coverIdle: 12, // s there with nobody in reach before it drives into the circle itself
+		relocateCooldown: 12, // s between two moves of a tank destroyer flushed out of its firing spot
 	},
 	/** The gunfight: firing positions and cover. */
 	fight: {
@@ -113,6 +131,13 @@ export const BOT_AI = {
 		haltAim: 1.5,
 		haltGap: 4,
 		haltSpeed: 1, // m/s: slower than this the bot is standing anyway
+		/**
+		 * A scout's harassing fire: at a target this close (m) it shoots on the move as fast as the gun loads, with the
+		 * reticle this wide open, whatever the plate (its rack is deep); farther off it waits for a track to show.
+		 */
+		snapRange: 250,
+		snapBloom: 16, // = DRIVE.maxBloom: it does not wait for the reticle at all
+		snapLaying: 3, // × the usual tolerance of the turret's and the gun's laying before such a shot
 	},
 	roles: {
 		common: {
@@ -145,6 +170,11 @@ export const BOT_AI = {
 			pause: [2, 5] as const, // s a scout stops at a lookout before driving on
 			raidReplan: 10, // s between re-plans of a raid route (the enemy artillery may have moved)
 			flank: 150, // m off the straight line a raid swings round a flank
+			sneakChance: 0.7, // share of battles a scout starts by going round the edge of the map into the enemy rear
+			edgeMargin: 55, // m from the foot of the mountains its way round runs
+			raidRest: 30, // s after a raid found no artillery before it looks for it again
+			prowl: [70, 230] as const, // m from the enemy base toward the middle: where it lurks in their rear
+			pointCheck: 3, // s between its looks for a point nobody guards (a frontline)
 		},
 		td: {
 			/** Contact closer than this (m) while moving up turns into a fight; from an ambush spot it shoots from there. */

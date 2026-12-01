@@ -24,10 +24,6 @@ export abstract class StrikeAi implements RoleAi {
 	private regroupTimer = 0
 	private regroupCooldown = 0
 	private readonly idle = new IdleClock()
-	/** An assault's defender: holds the middle until late in the battle. */
-	private defence = false
-	/** An assault's attacker. */
-	private attack = false
 
 	/** The furthest progress (m along the axis) the team allows us, or null for no limit. */
 	protected abstract limit(bot: Bot, w: WorldRefs, engaged: boolean): number | null
@@ -50,10 +46,8 @@ export abstract class StrikeAi implements RoleAi {
 		const across = lane[Math.max(c + 1, lane.length - CENTRE_INDEX)] // just past the middle, on the enemy side
 		// Clear of the spots the group's earlier tanks have taken: they all pick around the same point
 		const holdSpot = vantage(w, around, 35, { watch: watchPoint(t, across), avoid: friendSpots(w, bot.tank) })
-		// An assault's defenders hold the middle: they never push on into the attackers' half
-		this.defence = t.mode === 'assault' && t.defender === bot.tank.team
-		this.attack = t.mode === 'assault' && !this.defence
-		this.push = this.defence ? null : lane.slice(c).map(spread)
+		// A side in defence (an assault's) holds the middle: it never pushes on into the attackers' half
+		this.push = bot.tactics.stance.defence ? null : lane.slice(c).map(spread)
 		this.regroupSpot = null
 		this.regroupTimer = this.regroupCooldown = 0
 		this.idle.reset()
@@ -125,14 +119,15 @@ export abstract class StrikeAi implements RoleAi {
 	/** Nobody in reach for a while: from the centre push on up the lane; after that go looking for the enemy. */
 	private moveOnWhenQuiet(bot: Bot, f: Frame) {
 		const idle = this.idle.tick(bot, f.dt)
-		if (bot.defending || bot.capturing || (this.defence && !bot.tactics.late)) return
+		const { defence, wave, captureFirst } = bot.tactics.stance
+		if (bot.defending || bot.capturing || (defence && !bot.tactics.late)) return
 		const patience = bot.tactics.late ? BOT_AI.roles.common.lateIdle : 1
 		if (this.push) {
 			if (idle <= cfg.centreIdle * patience) return
-			// The assault's attack goes in as one wave, once the battle turns late, not tank by tank into the guns
-			if (this.attack && !bot.tactics.late) return
+			// An attack in a wave (an assault's) goes in once the battle turns late, not tank by tank into the guns
+			if (wave && !bot.tactics.late) return
 			// Past the middle, a base to take beats driving on: the neutral one, or the defence's in an assault
-			if (!(f.w.terrain.mode !== 'standard' && bot.capture(f.w, true))) {
+			if (!(captureFirst && bot.capture(f.w, true))) {
 				bot.setPath(this.push, null)
 				bot.mode = 'advance'
 			}
