@@ -1,4 +1,5 @@
 import { AMMO, AMMO_IDS, AMMO_LOAD, CREW_ROLES, HUD, ROLE_LABEL, type AmmoId } from '../config'
+import type { Resupply } from '../tank/ammo'
 import type { Tank } from '../tank/tank'
 import { $, createEl, setClass, setStyle, setText, show } from './dom'
 import { TankSchema, type HitZone } from './tankSchema'
@@ -53,8 +54,9 @@ export class StatusPanel {
 		}
 	}
 
-	reset() {
-		this.lastHits = 0
+	/** A new battle, or (with the player's hit count so far) the player's tank back at its base in a frontline. */
+	reset(hits = 0) {
+		this.lastHits = hits
 		this.hpShown = 0
 		this.schema?.reset()
 	}
@@ -69,11 +71,20 @@ export class StatusPanel {
 		this.schema?.hitAt(zone)
 	}
 
-	update(dt: number, player: Tank, tanks: Tank[], roundLeft: number, resupplying: boolean) {
+	update(
+		dt: number,
+		player: Tank,
+		tanks: Tank[],
+		roundLeft: number,
+		resupplying: Resupply,
+		front: { reserves: readonly [number, number]; full: number } | null,
+	) {
 		this.updateVehicle(dt, player)
-		this.updateAmmo(player, resupplying)
+		this.updateAmmo(player, resupplying, front !== null)
 		this.updateHitFlash(dt, player)
-		this.updateTeams(tanks)
+		setClass($('top'), front ? 'panel reserves' : 'panel')
+		if (front) this.updateReserves(front.reserves, front.full)
+		else this.updateTeams(tanks)
 		setText($('timer'), formatClock(roundLeft))
 	}
 
@@ -118,7 +129,7 @@ export class StatusPanel {
 	 * One tile per shell type: its key, a drawing of the shell, its name and the rounds left; the loaded type is
 	 * lit. A type the vehicle does not carry is hidden. Under them, the base top-up line.
 	 */
-	private updateAmmo(player: Tank, resupplying: boolean) {
+	private updateAmmo(player: Tank, resupplying: Resupply, points: boolean) {
 		this.ammoEls.forEach((el, i) => {
 			const id = AMMO_IDS[i]
 			const cnt = player.ammoCount[id]
@@ -128,10 +139,14 @@ export class StatusPanel {
 		})
 		const low = player.alive && player.ammoShare < AMMO_LOAD.lowShare
 		const line = $('resupply')
-		show(line, resupplying || low)
+		show(line, resupplying !== null || low)
 		setText(
 			line,
-			resupplying ? 'пополнение: снаряды и расходники' : 'боекомплект на исходе — пополнение на своей базе',
+			resupplying === 'base'
+				? 'пополнение: снаряды и расходники'
+				: resupplying
+					? 'пополнение: снаряды'
+					: `боекомплект на исходе — пополнение на своей базе${points ? ' или точке' : ''}`,
 		)
 		setClass(line, resupplying ? 'on' : 'low')
 	}
@@ -147,6 +162,25 @@ export class StatusPanel {
 		setStyle($('hit'), 'background', bg)
 	}
 
+	/** A frontline: each side's reserves as a bar that runs down toward the clock, with the number beside it. */
+	private updateReserves(reserves: readonly [number, number], full: number) {
+		for (const [id, team] of [
+			['teamA', 0],
+			['teamB', 1],
+		] as const) {
+			const el = $(id)
+			if (!el.querySelector('.reserve')) el.innerHTML = '<div class="reserve"><i></i></div><b></b>'
+			const left = Math.ceil(reserves[team])
+			setStyle(
+				el.querySelector<HTMLElement>('i') ?? el,
+				'width',
+				`${((reserves[team] / full) * 100).toFixed(1)}%`,
+			)
+			setText(el.querySelector<HTMLElement>('b') ?? el, String(left))
+			setClass(el.querySelector<HTMLElement>('.reserve') ?? el, left <= full * 0.2 ? 'reserve low' : 'reserve')
+		}
+	}
+
 	/** One pip per tank in each team, dimmed when it is destroyed. */
 	private updateTeams(tanks: Tank[]) {
 		for (const [id, team] of [
@@ -156,7 +190,8 @@ export class StatusPanel {
 			const el = $(id)
 			let n = 0
 			for (const t of tanks) if (t.team === team) n++
-			if (el.childElementCount !== n) el.innerHTML = '<div class="pip"></div>'.repeat(n)
+			if (el.childElementCount !== n || !el.querySelector('.pip'))
+				el.innerHTML = '<div class="pip"></div>'.repeat(n)
 			let i = 0
 			for (const t of tanks) {
 				if (t.team === team) setClass(el.children[i++] as HTMLElement, t.alive ? 'pip' : 'pip dead')

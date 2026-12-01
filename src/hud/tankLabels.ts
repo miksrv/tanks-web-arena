@@ -27,7 +27,7 @@ export class TankLabels {
 			const visible = t !== player && t.alive && Spotting.visibleTo(player.team, t, time)
 			const p = visible ? this.project(t, camera) : null
 			show(el.root, !!p)
-			if (p) this.fill(el, t, p, t.team === player.team)
+			if (p) this.fill(el, t, p)
 		}
 	}
 
@@ -51,15 +51,15 @@ export class TankLabels {
 		return ndcToScreen(p.x, p.y)
 	}
 
-	private fill(el: LabelEl, t: Tank, s: { x: number; y: number }, ally: boolean) {
+	private fill(el: LabelEl, t: Tank, s: { x: number; y: number }) {
 		setStyle(el.root, 'transform', `translate(${Math.round(s.x)}px, ${Math.round(s.y)}px) translate(-50%, -100%)`)
 		const txt = `${t.name} · ${t.def.name}`
 		if (el.last !== txt) {
 			el.name.textContent = txt
 			el.last = txt
-			el.name.style.color = ally ? HUD.labels.colors.allyName : HUD.labels.colors.enemyName
+			el.name.style.color = HUD.labels.colors.name[t.team]
 		}
 		setStyle(el.bar, 'width', `${(t.hpFrac * 100).toFixed(0)}%`)
-		setStyle(el.bar, 'background', ally ? HUD.labels.colors.allyBar : HUD.labels.colors.enemyBar)
+		setStyle(el.bar, 'background', HUD.labels.colors.bar[t.team])
 	}
 }

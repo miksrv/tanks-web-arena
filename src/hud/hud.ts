@@ -2,6 +2,7 @@ import type * as THREE from 'three'
 import type { CameraRig, CamMode } from '../camera'
 import { HUD } from '../config'
 import type { Records } from '../game/records'
+import type { Resupply } from '../tank/ammo'
 import type { Tank, WorldRefs } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 import { CaptureBar } from './captureBar'
@@ -46,7 +47,9 @@ export interface HudFrame {
 	/** The pause shows the «Завершить бой» (Leave the battle) button. */
 	canLeave: boolean
 	/** The player's tank is taking on shells at its base. */
-	resupplying: boolean
+	resupplying: Resupply
+	/** A frontline: each side's reserves and what they started with; null in the other modes. */
+	front: { reserves: readonly [number, number]; full: number } | null
 	/** Artillery view: the planned arc is blocked short of the aim point. */
 	artyBlocked: boolean
 	stats: HudStats
@@ -176,7 +179,7 @@ export class Hud {
 
 	// ---------------------------------------------------------------- per frame
 	update(f: HudFrame) {
-		this.status.update(f.dt, f.player, f.tanks, f.roundLeft, f.resupplying)
+		this.status.update(f.dt, f.player, f.tanks, f.roundLeft, f.resupplying, f.front)
 		this.ribbons.update(f.dt, f.player)
 		this.captureBar.update(f.world.zones, f.player)
 		this.reticle.update(f.dt, f.player, f.rig, f.world, f.locked, f.mode, f.artyBlocked)
@@ -192,13 +195,13 @@ export class Hud {
 		if (askForLock)
 			setHtml(
 				$('hint'),
-				f.paused ? 'Пауза · кликните по экрану, чтобы продолжить' : 'Кликните по экрану, чтобы захватить мышь',
+				f.paused ? 'Пауза<br>Кликните по экрану, чтобы продолжить' : 'Кликните по экрану, чтобы захватить мышь',
 			)
 		show($('leaveBtn'), askForLock && f.canLeave)
 		this.labels.update(f.player, f.tanks, f.rig.camera, f.time)
 		this.notifications.update(f.dt, f.rig.camera)
 		this.minimap.update(f.dt, f.player, f.tanks, f.world.zones, f.rig.yaw, f.time)
-		this.scoreboard.update(f.dt, f.showScores, f.tanks, f.player)
+		this.scoreboard.update(f.dt, f.showScores, f.tanks, f.player, f.front !== null)
 		this.updateFps(f.stats)
 	}
 
@@ -208,6 +211,12 @@ export class Hud {
 		if (!this.showFps) return
 		const parts = [`${s.fps} fps`, `${s.calls} draw`, `масштаб ${s.scale.toFixed(3)}`]
 		setText(el, [...parts, `снарядов ${s.shells}`, `частиц ${s.particles}`].join(' · '))
+	}
+
+	/** A frontline: the player's tank is back at its base, whole: the panel forgets the old damage. */
+	playerBack(player: Tank) {
+		this.sixthTimer = 0
+		this.status.reset(player.hits)
 	}
 
 	reset() {

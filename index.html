@@ -183,11 +183,119 @@
 				background: #3a3a38 !important;
 				opacity: 0.55;
 			}
+			/* the USSR is red and Germany blue everywhere, as on the garage's flags */
+			#top .germany .pip {
+				background: var(--blue);
+			}
 			#top .ussr .pip {
 				background: var(--red);
 			}
-			#top .germany .pip {
+			/* frontline: reserves as bars that run down toward the clock */
+			#top.reserves .team {
+				gap: 8px;
+				align-items: center;
+				font-weight: bold;
+				font-size: 15px;
+			}
+			#top.reserves #teamA {
+				flex-direction: row;
+			}
+			#top.reserves #teamB {
+				flex-direction: row-reverse;
+			}
+			#top .team b {
+				min-width: 30px;
+				text-align: center;
+			}
+			#top .reserve {
+				display: flex;
+				width: 150px;
+				height: 10px;
+				background: rgba(0, 0, 0, 0.55);
+			}
+			#teamA .reserve {
+				justify-content: flex-end;
+			}
+			#top .reserve i {
+				display: block;
+				height: 100%;
+				transition: width 0.3s linear;
+			}
+			#top .germany .reserve i {
 				background: var(--blue);
+			}
+			#top .ussr .reserve i {
+				background: var(--red);
+			}
+			#top .reserve.low {
+				animation: reserveLow 0.9s ease-in-out infinite alternate;
+			}
+			@keyframes reserveLow {
+				to {
+					opacity: 0.45;
+				}
+			}
+			/* frontline: the five points under the clock, each with the capture going on in it */
+			#zones {
+				position: absolute;
+				left: 50%;
+				top: 60px;
+				transform: translateX(-50%);
+				display: none;
+				gap: 4px;
+			}
+			#zones .zone {
+				position: relative;
+				min-width: 38px;
+				padding: 3px 8px 8px;
+				font-size: 11px;
+				font-weight: bold;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				text-align: center;
+				color: #14181a;
+				background: #b9b7a8;
+			}
+			#zones .zone.germany {
+				background: var(--blue);
+				color: #fff;
+			}
+			#zones .zone.ussr {
+				background: var(--red);
+				color: #fff;
+			}
+			/* the capture bar along the bottom of the point's tile */
+			#zones .zone u {
+				position: absolute;
+				left: 0;
+				right: 0;
+				bottom: 0;
+				height: 5px;
+				background: rgba(0, 0, 0, 0.5);
+			}
+			#zones .zone i {
+				position: absolute;
+				left: 0;
+				bottom: 0;
+				height: 5px;
+			}
+			#zones .zone i.germany {
+				background: #a9d6ff;
+			}
+			#zones .zone i.ussr {
+				background: #ffa39a;
+			}
+			#zones .zone.taking {
+				animation: zoneTaking 0.6s ease-in-out infinite alternate;
+			}
+			#zones .zone.frozen {
+				animation: none;
+				opacity: 0.6;
+			}
+			@keyframes zoneTaking {
+				to {
+					filter: brightness(1.6);
+				}
 			}
 			#timer {
 				min-width: 58px;
@@ -225,11 +333,11 @@
 			.cap-bar .fill {
 				height: 100%;
 			}
-			.cap-bar.ours .fill {
-				background: var(--ok);
+			.cap-bar.germany .fill {
+				background: var(--blue);
 			}
-			.cap-bar.theirs .fill {
-				background: var(--bad);
+			.cap-bar.ussr .fill {
+				background: var(--red);
 			}
 			.cap-bar.frozen {
 				opacity: 0.65;
@@ -729,24 +837,34 @@
 				background: var(--panel);
 				border-bottom: 1px solid var(--khaki-dim);
 			}
-			/* sixth sense: the enemy has just spotted the player */
+			/* sixth sense: a light bulb on the vehicle panel, lit while the enemy has just spotted the player */
 			#sixth {
 				position: absolute;
-				left: calc(50% - 200px);
-				top: 14px;
-				transform: translateX(-50%);
+				left: 0;
+				top: -42px;
 				display: none;
 				width: 30px;
 				height: 30px;
-				border: 2px solid #1a1a1a;
-				border-radius: 50%;
-				background: var(--warn);
-				color: #1a1a1a;
-				font-size: 20px;
-				font-weight: bold;
-				line-height: 30px;
-				text-align: center;
-				text-shadow: none;
+				color: #ffd84a;
+				filter: drop-shadow(0 0 6px rgba(255, 200, 40, 0.9));
+				animation: sixthGlow 0.5s ease-in-out infinite alternate;
+			}
+			/* on the vehicle's diagram: the free corner above it */
+			#status.schema #sixth {
+				left: 6px;
+				top: 6px;
+				width: 26px;
+				height: 26px;
+			}
+			#sixth svg {
+				display: block;
+				width: 100%;
+				height: 100%;
+			}
+			@keyframes sixthGlow {
+				to {
+					filter: drop-shadow(0 0 12px rgba(255, 220, 90, 1));
+				}
 			}
 			#aimInfo {
 				position: absolute;
@@ -1867,6 +1985,7 @@
 				<div id="timer">8:00</div>
 				<div class="team germany" id="teamB"></div>
 			</div>
+			<div id="zones"></div>
 			<div id="capture"></div>
 			<div id="log"></div>
 			<div id="feed"></div>
@@ -1878,10 +1997,21 @@
 			<div id="gunCircle"></div>
 			<div id="aimInfo"></div>
 			<div id="freeLook">обзор · наводка удерживается</div>
-			<div id="sixth" title="Вас обнаружили">!</div>
 			<div id="hitdir"></div>
 			<div id="radial"></div>
 			<div id="status" class="panel">
+				<div id="sixth" title="Вас обнаружили">
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path
+							fill="currentColor"
+							d="M12 2a7 7 0 0 0-4.2 12.6c.75.6 1.2 1.4 1.2 2.3V17h6v-.1c0-.9.45-1.7 1.2-2.3A7 7 0 0 0 12 2Z"
+						/>
+						<path
+							fill="currentColor"
+							d="M9 18.5h6V20a1 1 0 0 1-1 1h-.5a1.5 1.5 0 0 1-3 0H10a1 1 0 0 1-1-1v-1.5Z"
+						/>
+					</svg>
+				</div>
 				<div id="schema"></div>
 				<div class="info">
 					<div><b id="tankName"></b><span id="tankRole"></span><span id="hpText"></span></div>
