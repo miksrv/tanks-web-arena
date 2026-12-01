@@ -8,7 +8,7 @@ export interface TankRecord {
 	battles: number
 	wins: number
 	draws: number
-	/** Battles the vehicle was still alive at the end of. */
+	/** Battles the vehicle was never knocked out in. */
 	survived: number
 	kills: number
 	damage: number
@@ -133,11 +133,11 @@ export class TankRecords {
 		rec.battles++
 		if (match.winner === player.team) rec.wins++
 		else if (match.winner === -1) rec.draws++
-		// Leaving the battle is a loss, not a survival
-		if (player.alive && match.outcome !== 'left') rec.survived++
+		// Leaving the battle is a loss, not a survival; in a frontline, coming back after a loss is not one either
+		if (player.deaths === 0 && match.outcome !== 'left') rec.survived++
 		rec.kills += player.kills
 		rec.damage += damage
-		rec.taken += Math.round(player.def.hp - Math.max(0, player.hp))
+		rec.taken += Math.round(player.damageTaken)
 		rec.assist += Math.round(player.stats.assist)
 		rec.blocked += Math.round(player.stats.blocked)
 		rec.spots += player.spots

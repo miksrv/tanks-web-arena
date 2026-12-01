@@ -14,7 +14,8 @@ interface Row {
 	damage: number
 	/** Module and crew criticals. */
 	crits: number
-	killed: boolean
+	/** Times it was knocked out (more than once only in a frontline, where tanks come back). */
+	kills: number
 	/** Where the shells landed: "башня", "нижний лист", … with a count. */
 	places: Map<string, number>
 }
@@ -62,8 +63,8 @@ export class BattleReport {
 
 	destroyed(t: Tank, by: Tank | null, player: Tank) {
 		if (!by || by.team === t.team) return
-		if (by === player) this.row(this.dealt, t).killed = true
-		else if (t === player) this.row(this.taken, by).killed = true
+		if (by === player) this.row(this.dealt, t).kills++
+		else if (t === player) this.row(this.taken, by).kills++
 	}
 
 	/** The player's shooting: shots fired, direct hits on enemies and penetrations. */
@@ -107,7 +108,7 @@ export class BattleReport {
 				blocked: 0,
 				damage: 0,
 				crits: 0,
-				killed: false,
+				kills: 0,
 				places: new Map(),
 			}
 			map.set(tank, row)
@@ -124,9 +125,9 @@ function table(title: string, who: string, rows: Row[], killClass: string): stri
 		.map((x) => {
 			const places = [...x.places].map(([p, n]) => (n > 1 ? `${p} ×${n}` : p)).join(', ')
 			return (
-				`<tr${x.killed ? ` class="${killClass}"` : ''}><td>${x.tank.name} <small>${x.tank.def.name}</small></td>` +
+				`<tr${x.kills ? ` class="${killClass}"` : ''}><td>${x.tank.name} <small>${x.tank.def.name}</small></td>` +
 				`<td>${x.hits}</td><td>${x.pens}</td><td>${x.ricochets}</td><td>${x.blocked}</td><td>${x.crits}</td>` +
-				`<td>${r(x.damage)}</td><td>${places || '—'}</td><td>${x.killed ? '✕' : ''}</td></tr>`
+				`<td>${r(x.damage)}</td><td>${places || '—'}</td><td>${x.kills > 1 ? `✕ ×${x.kills}` : x.kills ? '✕' : ''}</td></tr>`
 			)
 		})
 		.join('')
