@@ -56,6 +56,12 @@ export interface Stance {
 	lateTime: number
 }
 
+/** A bot's job in a mode with a plan: the circle to take, or the circle of ours to stand on. */
+export interface Objective {
+	zone: CaptureZone
+	kind: 'take' | 'hold'
+}
+
 /**
  * A team's plan for a mode with objectives of its own (a frontline's points): it deals the bots out every frame, and
  * answers what the shared roles ask about the objectives.
@@ -66,6 +72,8 @@ export interface TeamPlan {
 	enemiesAt(w: WorldRefs, z: CaptureZone, time: number): number
 	/** A circle a scout may take on its own, or null. */
 	freePoint(w: WorldRefs, me: Tank, time: number): CaptureZone | null
+	/** The job of `t`, in a plan that gives every bot one (`FrontAi` follows it). */
+	objectiveOf?(w: WorldRefs, t: Tank, time: number): Objective
 }
 
 /** A tactic from `list`, at random by the weights. */

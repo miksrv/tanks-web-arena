@@ -23,6 +23,16 @@ export const BOT_AI = {
 	/** Obstacle avoidance, traffic and unsticking. */
 	avoidance: {
 		stuckTime: 2.5, // s of no progress before backing out
+		edgeBand: 20, // m along the edge of the map the bots take for a wall
+		// The steepest climb (rise per metre, ≈ 18°) a bot starts up off its lanes: beyond it a hull crawls at a fifth
+		// of its speed long before the slope becomes a wall (`DRIVE.maxSlope`), which is as good as being stuck
+		climb: 0.33,
+		climbLane: 7, // m from a bot lane within which only the physics' own limit holds: the lanes are laid to be driven
+		climbLook: 3, // hull lengths ahead the ground is checked for such a climb
+		// Woods on the way (`roundWoods`): a leg passing the centre closer than `woodsCut` × the wood's radius goes round it
+		woodsCut: 0.85,
+		woodsClear: 14, // m outside the wood's edge: where the way round it runs
+		woodsRoad: 9, // m: a leg this close to a road or a lane inside the wood follows that through it
 		reverseTime: 1.8, // s of backing out (or pivoting) after getting stuck
 		stuckEventsToReroute: 3, // times stuck in a row before the route is redirected
 		stuckClearDistance: 15, // m away from where it last got stuck that wipe the count of times stuck
@@ -50,11 +60,11 @@ export const BOT_AI = {
 		 * Bots sent back to break up a capture, by battle mode (at least one more than the capturers in the circle).
 		 * An assault's defence has one base and loses with it; a neutral circle is half the map's worth.
 		 */
-		defenders: { standard: 2, encounter: 3, assault: 4, frontline: 2 },
+		defenders: { standard: 2, encounter: 3, assault: 4, frontline: 2, breakthrough: 2 },
 		defendUrgent: 50, // capture points past which bots already in a fight are pulled back to the circle too
 		/** Share of idle bots that go and take a base instead of looking for the enemy, by battle mode. */
-		captureChance: { standard: 0.3, encounter: 0.5, assault: 0.7, frontline: 1 },
-		captureChanceLate: { standard: 0.55, encounter: 0.8, assault: 1, frontline: 1 },
+		captureChance: { standard: 0.3, encounter: 0.5, assault: 0.7, frontline: 1, breakthrough: 1 },
+		captureChanceLate: { standard: 0.55, encounter: 0.8, assault: 1, frontline: 1, breakthrough: 1 },
 		/** s before the end: a side that can only win by a capture (the assault's attack, both sides of an encounter) rushes the base. */
 		hurryTime: 110,
 		/** The enemy is "thinned out" (scouts raid, everyone closes in) at this share of its starting strength or less. */
@@ -109,6 +119,8 @@ export const BOT_AI = {
 	/** Gunnery. */
 	gunner: {
 		aimErrorReroll: 1.5, // s
+		/** With no target the turret sweeps: rad to each side of the hull's heading, s per full sweep, m to the aim point. */
+		scan: { arc: 0.85, period: 7, reach: 150 },
 		minReaction: 0.3, // s after a target appears
 		artyMinRange: 60, // m
 		artyMaxReach: 0.95, // × HOWITZER.maxRange: the farthest a bot's artillery fires (and picks targets)

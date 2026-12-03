@@ -5,12 +5,13 @@ import { IdleClock } from '../../roles/common'
 import type { Bot, Frame, RoleAi, RoundPlan } from '../../roles/types'
 import { watchPoint } from '../../routes'
 import { friendSpots } from '../../steering'
-import { FrontPlan, type Objective } from './plan'
+import type { Objective } from '../types'
 
 const cfg = BOT_AI.front
 
 /**
- * A frontline's mediums, heavies and tank destroyers: each has a point from the team's plan (`plan.ts`) and goes
+ * A frontline's mediums, heavies and tank destroyers (a breakthrough's scouts too): each has a point from the team's
+ * plan (`objectiveOf`) and goes
  * there again after every return to the base. Mediums and heavies drive into the circle and fight from it; an enemy
  * that gets within `contactRange` on the way is fought first. A tank destroyer covers its point from a firing spot
  * `coverBack` short of it, and drives in itself only when nobody else does. Nobody falls back hurt: a lost tank is
@@ -38,7 +39,7 @@ export class FrontAi implements RoleAi {
 	think(bot: Bot, f: Frame) {
 		const front = bot.tactics.plan
 		// The player's order comes first, for as long as it holds
-		if (!(front instanceof FrontPlan) || bot.onOrder || bot.defending) {
+		if (!front?.objectiveOf || bot.onOrder || bot.defending) {
 			this.job = null
 			return
 		}

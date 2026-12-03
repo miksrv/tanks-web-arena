@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { BOT_AI, DRIVE, WORLD_HALF } from '../config'
+import { leavesArena } from '../world/terrain/arena'
 import { wrapAngle } from '../core/math'
 import type { Tank, WorldRefs } from '../tank/tank'
 import { routeAcross } from './routes'
@@ -192,17 +193,39 @@ export class Avoidance {
 		const dz = Math.cos(me.yaw + ang)
 		const x = me.pos.x + dx * len
 		const z = me.pos.z + dz * len
-		if (Math.abs(x) > WORLD_HALF - 20 || Math.abs(z) > WORLD_HALF - 20) return true
+		if (Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF - BOT_AI.avoidance.edgeBand) return true
+		if (leavesArena(w.terrain.arena, x, z, me.pos.x, me.pos.z, BOT_AI.avoidance.edgeBand)) return true
 		if (w.terrain.waterDepth(x, z) > 1.0) return true
-		// Slope: both the average rise to the probe and the local gradient there (the physics uses the local one)
+		// Slope: both the average rise to the probe and the local gradient there (the physics uses the local one).
+		// Off the lanes a bot keeps to what it can climb at a fair speed, not to what it can climb at all
+		const steep = this.climbLimit(w, x, z)
 		const h0 = w.terrain.height(me.pos.x, me.pos.z)
 		const h1 = w.terrain.height(x, z)
-		if ((h1 - h0) / len > DRIVE.maxSlope * 0.8) return true
+		if ((h1 - h0) / len > steep) return true
 		w.terrain.gradient(x, z, tmpGrad)
-		if (tmpGrad.x * dx + tmpGrad.y * dz > DRIVE.maxSlope * 0.85) return true
+		if (tmpGrad.x * dx + tmpGrad.y * dz > steep) return true
 		const probeR = me.def.shape.hullW * 0.6
 		if (w.buildings.collideCircle(x, z, probeR, tmpPush)) return true
-		return w.props.rockAt(x, z, probeR)
+		return w.props.rockAt(x, z, probeR) || w.props.treeAt(x, z, probeR)
+	}
+
+	/** The steepest rise per metre the bot drives up at (x, z): its own limit, or the physics' on a lane. */
+	private climbLimit(w: WorldRefs, x: number, z: number): number {
+		const { climb, climbLane } = BOT_AI.avoidance
+		return w.terrain.tracks.dist(x, z) < climbLane ? DRIVE.maxSlope * 0.8 : climb
+	}
+
+	/** Whether the ground rises too steeply for the bot straight ahead of it, here or a few hull lengths on. */
+	private facesClimb(w: WorldRefs): boolean {
+		const me = this.me
+		const L = me.def.shape.hullL
+		for (let k = 0; k <= BOT_AI.avoidance.climbLook; k++) {
+			const x = me.pos.x + me.fx * L * k
+			const z = me.pos.z + me.fz * L * k
+			w.terrain.gradient(x, z, tmpGrad)
+			if (tmpGrad.x * me.fx + tmpGrad.y * me.fz > this.climbLimit(w, x, z) * 0.85) return true
+		}
+		return false
 	}
 
 	/** Stuck detection: wanted to move but did not. */
@@ -230,7 +253,10 @@ export class Avoidance {
 		const s = t?.bearing ? Math.sign(t.bearing) : -this.side // side the obstacle is on
 		this.pivot = this.blockedBehind(w)
 		this.unstickSteer = this.pivot ? -s : s
-		if (++this.stuckEvents < BOT_AI.avoidance.stuckEventsToReroute) return null
+		// Stopped by a climb: the same slope will stop it again, so it backs down and takes another way at once
+		const climbing = me.throttle > 0 && this.facesClimb(w)
+		if (climbing) this.pivot = false
+		if (++this.stuckEvents < BOT_AI.avoidance.stuckEventsToReroute && !climbing) return null
 		// Repeatedly stuck: give up on this leg and head for the nearest lane waypoint (never a base centre) instead
 		this.stuckEvents = 0
 		let best: Pt | null = null
