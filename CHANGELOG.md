@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0
+
+A 3D hangar for a garage, a new look of the maps, heavier-feeling tanks and a prototype of the Breakthrough mode.
+
+### Minor Changes
+
+- Garage: a 3D hangar of your nation with the selected vehicle on a turntable; drag to look around it
+- No named maps any more: pick a season (spring is new), a weather and a mode; the country is new every battle
+- Maps: a low-poly look with softer light, a light haze and cartoon clouds
+- Maps: many kinds of houses, trees and rocks, a few of them on each map; villages, towns and factories differ
+- Maps: roads are the country's own and leave the map through tunnels; smoother hills; ways round on the flanks
+- Trees: a tank fells a tree at speed and loses speed; light tanks fell none
+- New mode "Breakthrough" (a prototype, picked in the garage): take three sectors one after another, or hold them
+- Breakthrough: a larger map, tanks come back, the attackers have limited reserves, 8-minute battles
+- Tanks rock on their suspension: from their own shot, a hit, a blast nearby, pulling away, braking and turning
+- The camera is knocked by shots, hits and blasts from the side they come from
+- Explosions, shell bursts and hits are bigger and brighter: fire, smoke, flying earth, a flash of light
+- The top of the battle screen is the same in every mode: bars from the clock and the circles by their letters
+- Bots keep away from the map's edge and from woods, and go back for shells
+
 ## 0.3.0
 
 A new battle mode, Frontline, and sneakier scouts.
