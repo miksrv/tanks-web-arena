@@ -149,7 +149,7 @@ export function surfaceTexture(): THREE.DataTexture {
 
 /** Links one tile of the track texture holds along the belt. */
 export const TRACK_TILE_LINKS = 4
-/** The belt takes this share of the texture's width; the rest is the dark side of the band. */
+/** The belt takes this share of the texture's width; the rest is the side of the band, seen between the wheels. */
 export const TRACK_BELT_U = 0.875
 
 let track: THREE.DataTexture | null = null
@@ -167,7 +167,7 @@ export function trackTexture(): THREE.DataTexture {
 		for (let x = 0; x < w; x++) {
 			const u = (x + 0.5) / w / TRACK_BELT_U
 			let v = 62
-			if (u > 1) v = 20
+			if (u > 1) v = TANK_PAINT.trackSide
 			else {
 				if (t > 0.36 && t < 0.64)
 					v = t < 0.45 ? 118 : 92 // grouser, lit from above
@@ -178,9 +178,11 @@ export function trackTexture(): THREE.DataTexture {
 				v += (rnd() - 0.5) * 16
 			}
 			const i = (y * w + x) * 4
-			data[i] = v * 1.04
-			data[i + 1] = v * 0.98
-			data[i + 2] = v * 0.9
+			// Worn steel, not black: the belt is lifted so the links read against the dark of the wheel wells
+			const k = TANK_PAINT.trackTone
+			data[i] = Math.min(255, v * 1.04 * k)
+			data[i + 1] = Math.min(255, v * 0.98 * k)
+			data[i + 2] = Math.min(255, v * 0.9 * k)
 			data[i + 3] = 255
 		}
 	}

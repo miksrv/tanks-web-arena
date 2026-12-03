@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { CamMode } from '../camera'
 import { ENVIRONMENT, SKY, WEATHER, WEATHER_LOOK, type Weather } from '../config'
 import type { Season } from '../world/terrain'
+import { Clouds } from './clouds'
 
 const tint = new THREE.Color()
 const UP = new THREE.Vector3(0, 1, 0)
@@ -20,13 +21,14 @@ export class Environment {
 	private fogBase = { near: 250, far: 1100 }
 	private artyFog = ENVIRONMENT.artyFog
 	private sunOffset = ENVIRONMENT.sunOffset
+	private readonly clouds = new Clouds()
 
 	constructor() {
 		this.scene.background = this.background
 		this.scene.fog = this.fog
 		this.scene.add(this.hemi)
 		this.configureSun()
-		this.scene.add(this.sun, this.sun.target)
+		this.scene.add(this.sun, this.sun.target, this.clouds.mesh, this.clouds.puffs.group)
 	}
 
 	private configureSun() {
@@ -59,10 +61,11 @@ export class Environment {
 		this.artyFog = { near: ENVIRONMENT.artyFog.near * w.artyFog, far: ENVIRONMENT.artyFog.far * w.artyFog }
 		mixed(this.hemi.color, k.sky)
 		this.hemi.groundColor.set(k.ground)
-		this.hemi.intensity = 0.7 * look.hemiI
+		this.hemi.intensity = k.hemiI * look.hemiI
 		this.sun.color.set(look.sun ?? k.sun)
 		this.sun.intensity = k.sunI * look.sunI
 		this.sunOffset = look.sunOffset ?? ENVIRONMENT.sunOffset
+		this.clouds.setWeather(weather, this.background, this.sunOffset)
 	}
 
 	/** Weak GPUs: a smaller shadow map for the rest of the session. */
@@ -79,6 +82,7 @@ export class Environment {
 		const k = Math.min(1, 4 * dt)
 		this.fog.near += (want.near - this.fog.near) * k
 		this.fog.far += (want.far - this.fog.far) * k
+		this.clouds.update(dt, mode === 'arty')
 		const o = this.sunOffset
 		const at = this.snapToTexels(snapped.set(target.x, 0, target.z))
 		this.sun.position.set(at.x + o.x, at.y + o.y, at.z + o.z)

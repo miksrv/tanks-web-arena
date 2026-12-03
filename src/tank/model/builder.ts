@@ -8,8 +8,8 @@ import { MergedGeometryBuilder, placeEuler, type Painter } from '../../render/ge
 /** Tank palette. `paint` is the tint of painted parts: their colour comes from the nation's paint texture. */
 export const C = {
 	paint: new THREE.Color('#ffffff'),
-	track: new THREE.Color('#2a2724'),
-	rubber: new THREE.Color('#1c1b1a'),
+	track: new THREE.Color('#3f3b36'),
+	rubber: new THREE.Color('#45423d'),
 	steel: new THREE.Color('#3a3a3a'),
 	white: new THREE.Color('#e8e8e8'),
 	red: new THREE.Color('#c62828'),
