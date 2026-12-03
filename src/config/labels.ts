@@ -10,6 +10,15 @@ export const ROLE_LABEL: Record<Role, string> = {
 	spg: 'САУ',
 }
 
+/** What a vehicle class is for: the line under the vehicle's name in the garage. */
+export const ROLE_NOTE: Record<Role, string> = {
+	light: 'Быстрая и незаметная разведка: находит противника для своих и не ввязывается в размен.',
+	medium: 'Универсальная машина: подвижность, броня и орудие в равновесии. Хороша и на фланге, и в поддержке.',
+	heavy: 'Толстая броня и мощное орудие: идёт первым, держит направление и принимает удар на себя.',
+	td: 'Мощное орудие и низкий силуэт: бьёт издалека из засады, в ближнем бою уязвима.',
+	spg: 'Артиллерия: навесной огонь через всю карту по разведанным целям. Вблизи беззащитна.',
+}
+
 /** Armour zone names in the aim readout. */
 export const ARMOR_ZONE_LABEL = { lower: 'нижний лист', mantlet: 'маска', cupola: 'башенка', screen: 'экран' } as const
 /** Battle mode descriptions on the mode cards of the garage. */
@@ -19,6 +28,8 @@ export const MODE_NOTE: Record<BattleMode, string> = {
 	assault: 'Одна команда обороняет базу, другая её штурмует. Время на стороне обороны.',
 	frontline:
 		'Пять точек: две базы и три в центре. Кто держит меньше, теряет резервы. Подбитый танк возвращается на базу.',
+	breakthrough:
+		'Прототип. Одна команда берёт секторы один за другим, другая их держит. Взятая точка становится базой, фронт сдвигается. Потери атакующих стоят резервов.',
 }
 /** Where a hit landed, for the battle log and the report: the struck part, or the special zone on it. */
 export const HIT_PART_LABEL = { hull: 'корпус', turret: 'башня', tracks: 'гусеница' }
@@ -28,7 +39,7 @@ export const HIT_ZONE_LABEL = {
 	cupola: 'командирская башенка',
 	screen: 'экран',
 }
-export const SEASON_LABEL = { summer: 'лето', autumn: 'осень', winter: 'зима' } as const
+export const SEASON_LABEL = { spring: 'весна', summer: 'лето', autumn: 'осень', winter: 'зима' } as const
 export const SCOREBOARD_HEADER = [
 	'Команда',
 	'Танкист',

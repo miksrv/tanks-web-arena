@@ -1,11 +1,10 @@
 import {
-	ARCHETYPES,
 	HUD,
-	MAP_PRESETS,
 	MODE_LABEL,
 	MODE_NOTE,
 	RENDER,
 	ROLE_LABEL,
+	ROLE_NOTE,
 	SEASON_LABEL,
 	TANKS,
 	tanksOf,
@@ -14,6 +13,7 @@ import {
 	WEATHER_CHOICES,
 	type BattleMode,
 	type Nation,
+	type SeasonId,
 	type TankDef,
 	type WeatherChoice,
 } from '../config'
@@ -22,23 +22,23 @@ import type { MapChoice } from '../game/world'
 import { FramePacer } from '../render/framePacer'
 import { ChoiceDialog, type ChoiceItem } from './choiceDialog'
 import { $, show } from './dom'
+import { Hangar } from './hangar'
 import { recordBadge } from './statsDialog'
-import { TankPreview } from './tankPreview'
 
 function statBar(label: string, v: number, max: number, text: string): string {
 	const width = Math.min(100, (v / max) * 100).toFixed(0)
 	return `<div class="stat"><span>${label}</span><div class="sbar"><div style="width:${width}%"></div></div><b>${text}</b></div>`
 }
 
-function vehicleCardHtml(d: TankDef): string {
+/** The selected vehicle's numbers as bars. */
+function statsHtml(d: TankDef): string {
 	const dmg = d.gun.dmg * (d.gun.salvo ?? 1)
 	return (
-		`<span class="role">${ROLE_LABEL[d.role]}</span><b>${d.name}</b>` +
-		statBar('прочность', d.hp, HUD.garage.statMax.hp, String(d.hp)) +
-		statBar('скорость', d.speed, HUD.garage.statMax.speed, `${Math.round(d.speed * 3.6)}`) +
-		statBar('пробитие', d.gun.pen, HUD.garage.statMax.pen, String(d.gun.pen)) +
-		statBar('урон', dmg, HUD.garage.statMax.dmg, String(dmg)) +
-		statBar('броня', d.armor.front, HUD.garage.statMax.armor, `${d.armor.front}`)
+		statBar('Прочность', d.hp, HUD.garage.statMax.hp, String(d.hp)) +
+		statBar('Скорость', d.speed, HUD.garage.statMax.speed, `${Math.round(d.speed * 3.6)}`) +
+		statBar('Пробитие', d.gun.pen, HUD.garage.statMax.pen, String(d.gun.pen)) +
+		statBar('Урон', dmg, HUD.garage.statMax.dmg, String(dmg)) +
+		statBar('Броня', d.armor.front, HUD.garage.statMax.armor, `${d.armor.front}`)
 	)
 }
 
@@ -77,27 +77,40 @@ const MODE_ART: Record<BattleMode, string> = {
 				.map((y) => arrow(24, 37 + (y - 37) * 0.4, 39, y, 'a') + arrow(76, 37 + (y - 37) * 0.4, 61, y, 'b'))
 				.join(''),
 	),
+	breakthrough: diagram(
+		base(10, 37, 'a') +
+			[34, 56, 78].map((x) => base(x, 37, 'b')).join('') +
+			[34, 56, 78].map((x) => arrow(x - 16, 37, x - 11, 37, 'a')).join(''),
+	),
 }
 
-/** Aerial shots of the named maps, by file path (made by `scripts/map-previews.mjs`). */
+/** An aerial shot of a map of each season, by file path (made by `scripts/map-previews.mjs`). */
 const MAP_SHOTS = import.meta.glob<string>('../assets/maps/*.webp', { eager: true, query: '?url', import: 'default' })
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** What a season is like, for its card. The country is new every battle whatever the season. */
+const SEASON_NOTE: Record<SeasonId, string> = {
+	spring: 'Молодая зелень и цветущие сады, дороги раскисли после снега. Листва уже скрывает машину.',
+	summer: 'Густая листва, спелые поля и сухие дороги: в лесах и кустах легко укрыться.',
+	autumn: 'Золотые и красные леса, часть деревьев уже облетела. Чаще дождь и туман.',
+	winter: 'Снег, голые деревья и кусты почти не прячут машину. Вместо дождя идёт снег.',
+}
 
 const MAP_ITEMS: ChoiceItem[] = [
 	{
 		id: 'random',
 		name: 'Случайная',
-		meta: 'любая местность',
-		note: 'Каждый бой на новой карте: местность и время года выпадают случайно.',
+		meta: 'любое время года',
+		note: 'Время года выпадает перед боем. Местность в любом случае новая: степь, леса, болота, озёра, горы или берег моря.',
 		art: RANDOM_ART,
 	},
-	...MAP_PRESETS.map((p) => ({
-		id: p.id,
-		name: p.name,
-		meta: `${ARCHETYPES[p.archetype].label} · ${SEASON_LABEL[p.season]}`,
-		note: p.note,
-		art: `<img src="${MAP_SHOTS[`../assets/maps/${p.id}.webp`] ?? ''}" alt="" loading="lazy" />`,
+	...(Object.keys(SEASON_NOTE) as SeasonId[]).map((s) => ({
+		id: s,
+		name: cap(SEASON_LABEL[s]),
+		meta: 'местность случайная',
+		note: SEASON_NOTE[s],
+		art: `<img src="${MAP_SHOTS[`../assets/maps/${s}.webp`] ?? ''}" alt="" loading="lazy" />`,
 	})),
 ]
 
@@ -180,12 +193,12 @@ const STORE_KEY = 'tanks-web-arena.battle'
 function loadChoice(): MapChoice {
 	try {
 		const c = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}') as Partial<MapChoice>
-		const map = typeof c.map === 'string' && MAP_PRESETS.some((p) => p.id === c.map) ? c.map : 'random'
+		const season = c.season && c.season in SEASON_LABEL ? c.season : 'random'
 		const mode = c.mode && (c.mode === 'random' || c.mode in MODE_LABEL) ? c.mode : 'random'
 		const weather = c.weather && c.weather in WEATHER_CHOICES ? c.weather : 'random'
-		return { map, mode, weather }
+		return { season, mode, weather }
 	} catch {
-		return { map: 'random', mode: 'random', weather: 'random' }
+		return { season: 'random', mode: 'random', weather: 'random' }
 	}
 }
 
@@ -197,26 +210,29 @@ function saveChoice(c: MapChoice) {
 	}
 }
 
-/** Vehicle selection screen: nation tabs, a carousel of vehicle cards with 3D portraits and the "to battle" button. */
+/**
+ * The main screen: the hangar of the player's nation with the selected vehicle in it, to the right of the middle. The
+ * left column has the battle choices, the row of vehicles and the selected one's name, numbers and battle record;
+ * the "to battle" button is alone at the top right.
+ */
 export class Garage {
 	nation: Nation = 'ussr'
 	tankId = DEFAULT_TANK.ussr
 	/** Map and battle mode for the next battles. */
 	readonly choice: MapChoice = loadChoice()
 	onGo: (() => void) | null = null
-	/** The player's battle history; a card shows its numbers only for a vehicle that has fought. */
+	/** The player's battle history; the vehicle's card shows its numbers only for a vehicle that has fought. */
 	records: Records = {}
-	/** The battle numbers of a card were clicked. */
+	/** The battle numbers of the vehicle were clicked. */
 	onStats: ((tankId: string) => void) | null = null
-	private readonly preview = new TankPreview()
+	private readonly hangar = new Hangar($('hangar') as HTMLCanvasElement)
 	private readonly picker = new ChoiceDialog()
 	private readonly pacer = new FramePacer()
 	private cards = new Map<string, { el: HTMLElement; canvas: HTMLCanvasElement }>()
 	/** Nation the cards were built for. */
 	private builtFor: Nation | null = null
-	private yaw = 0
 	private lastFrame = 0
-	private spinning = false
+	private running = false
 
 	constructor() {
 		for (const n of this.nationTabs()) {
@@ -228,6 +244,7 @@ export class Garage {
 			}
 		}
 		$('goBtn').onclick = () => this.onGo?.()
+		$('pickRec').onclick = () => this.onStats?.(this.tankId)
 		$('copyYear').textContent = String(new Date().getFullYear())
 		$('appVersion').textContent = __APP_VERSION__
 		for (const c of Array.from($('garage').querySelectorAll<HTMLElement>('[data-count]')))
@@ -253,13 +270,13 @@ export class Garage {
 			// Enter on a focused button is that button's click, not «В бой» (To battle)
 			else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) this.onGo?.()
 		})
-		// Dragging the window edge fires a stream of resizes: redraw the cards (a WebGL render each) once it settles
+		// The hall follows the window at once; the portraits (a render each) are redrawn once the size settles
 		let resizeTimer = 0
 		window.addEventListener('resize', () => {
+			if (!this.isOpen) return
+			this.fit()
 			clearTimeout(resizeTimer)
-			resizeTimer = window.setTimeout(() => {
-				if (this.isOpen) this.drawAll()
-			}, HUD.garage.resizeDelay * 1000)
+			resizeTimer = window.setTimeout(() => this.isOpen && this.drawAll(), HUD.garage.resizeDelay * 1000)
 		})
 	}
 
@@ -271,19 +288,22 @@ export class Garage {
 		show($('garage'), on)
 		if (on) {
 			this.builtFor = null // the window may have changed size while the battle ran
+			this.fit()
 			this.render()
 		}
-		if (on && !this.spinning) {
-			this.spinning = true
+		if (on && !this.running) {
+			this.running = true
 			this.lastFrame = performance.now()
-			requestAnimationFrame(this.spin)
+			requestAnimationFrame(this.frame)
 		}
 	}
 
-	/** The «Карта» (Map), «Режим» (Mode) and «Погода» (Weather) buttons: each opens a dialog of cards and shows what is picked. */
+	/** The «Время года» (Season), «Режим» (Mode) and «Погода» (Weather) buttons: each opens a dialog of cards and shows what is picked. */
 	private buildChoices() {
 		$('mapPick').onclick = () =>
-			this.picker.open('Карта', MAP_ITEMS, this.choice.map, (id) => this.pick({ ...this.choice, map: id }))
+			this.picker.open('Время года', MAP_ITEMS, this.choice.season, (id) =>
+				this.pick({ ...this.choice, season: id as MapChoice['season'] }),
+			)
 		$('modePick').onclick = () =>
 			this.picker.open('Режим боя', MODE_ITEMS, this.choice.mode, (id) =>
 				this.pick({ ...this.choice, mode: id as MapChoice['mode'] }),
@@ -298,7 +318,7 @@ export class Garage {
 	private pick(c: MapChoice) {
 		Object.assign(this.choice, c)
 		saveChoice(this.choice)
-		$('mapPickName').textContent = MAP_ITEMS.find((m) => m.id === c.map)?.name ?? ''
+		$('mapPickName').textContent = MAP_ITEMS.find((m) => m.id === c.season)?.name ?? ''
 		$('modePickName').textContent = MODE_ITEMS.find((m) => m.id === c.mode)?.name ?? ''
 		$('weatherPickName').textContent = WEATHER_ITEMS.find((m) => m.id === c.weather)?.name ?? ''
 	}
@@ -317,45 +337,51 @@ export class Garage {
 	private select(id: string) {
 		if (id === this.tankId) return
 		this.tankId = id
-		this.yaw = 0
 		this.render()
 	}
 
 	private render() {
 		for (const n of this.nationTabs()) n.classList.toggle('on', n.dataset.n === this.nation)
+		this.hangar.setNation(this.nation)
+		this.hangar.setTank(TANKS[this.tankId])
 		if (this.builtFor !== this.nation) this.build()
 		for (const [id, c] of this.cards) c.el.classList.toggle('on', id === this.tankId)
 		const ids = tanksOf(this.nation)
 		const i = ids.indexOf(this.tankId)
 		;($('carPrev') as HTMLButtonElement).disabled = i <= 0
 		;($('carNext') as HTMLButtonElement).disabled = i >= ids.length - 1
-		this.cards.get(this.tankId)?.el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+		$('pickPlace').textContent = `${i + 1} / ${ids.length}`
+		// Within the row only: `scrollIntoView` would also scroll the page
+		const card = this.cards.get(this.tankId)?.el
+		const list = $('tankList')
+		if (card)
+			list.scrollTo({ left: card.offsetLeft - (list.clientWidth - card.offsetWidth) / 2, behavior: 'smooth' })
+		this.describe(TANKS[this.tankId])
 	}
 
-	/** Cards for the current nation, each with a still portrait; the selected one turns in `spin`. */
+	/** The selected vehicle's name, class, numbers and battle record. */
+	private describe(def: TankDef) {
+		$('pickName').textContent = def.name
+		$('pickRole').textContent = ROLE_LABEL[def.role]
+		$('pickNote').textContent = ROLE_NOTE[def.role]
+		$('pickStats').innerHTML = statsHtml(def)
+		const record = this.records[def.id]
+		show($('pickRec'), !!record, 'flex')
+		if (record) $('pickRec').innerHTML = recordBadge(record)
+	}
+
+	/** The row of the current nation's vehicles, each with a still portrait. */
 	private build() {
 		const list = $('tankList')
 		list.innerHTML = ''
 		this.cards.clear()
 		for (const id of tanksOf(this.nation)) {
+			// Not a button: Enter must stay «В бой» (To battle) after a click on a card
 			const el = document.createElement('div')
 			el.className = 'tank'
 			const canvas = document.createElement('canvas')
-			canvas.className = 'model'
 			el.appendChild(canvas)
-			el.insertAdjacentHTML('beforeend', vehicleCardHtml(TANKS[id]))
-			const record = this.records[id]
-			if (record) {
-				const line = document.createElement('button')
-				line.className = 'rec'
-				line.innerHTML = recordBadge(record)
-				line.title = 'Статистика машины'
-				line.onclick = (e) => {
-					e.stopPropagation()
-					this.onStats?.(id)
-				}
-				el.appendChild(line)
-			}
+			el.insertAdjacentHTML('beforeend', `<b>${TANKS[id].name}</b><small>${ROLE_LABEL[TANKS[id].role]}</small>`)
 			el.onclick = () => this.select(id)
 			list.appendChild(el)
 			this.cards.set(id, { el, canvas })
@@ -370,21 +396,34 @@ export class Garage {
 		for (const [id, { canvas }] of this.cards) {
 			canvas.width = Math.round(canvas.clientWidth * dpr)
 			canvas.height = Math.round(canvas.clientHeight * dpr)
-			this.preview.draw(TANKS[id], canvas, id === this.tankId ? this.yaw : 0)
+			this.hangar.portrait(TANKS[id], canvas)
 		}
+		// The portraits were drawn over a corner of the hall
+		this.hangar.render()
 	}
 
-	private readonly spin = (now: number) => {
+	/** Tell the hangar where the vehicle shows: right of the left column, under the top bar. */
+	private fit() {
+		const left = $('garageLeft').getBoundingClientRect().right
+		const top = $('garageBar').getBoundingClientRect().bottom
+		// A window too narrow for the room beside the column: the vehicle stands behind it, in the middle
+		const wide = window.innerWidth - left > HUD.garage.minGap
+		this.hangar.resize({
+			left: wide ? left : 0,
+			width: window.innerWidth - (wide ? left : 0),
+			top,
+			height: window.innerHeight - top,
+		})
+	}
+
+	private readonly frame = (now: number) => {
 		if (!this.isOpen) {
-			this.spinning = false
+			this.running = false
 			return
 		}
-		requestAnimationFrame(this.spin)
-		// The turntable is one small canvas: full rate, so the turn is smooth
+		requestAnimationFrame(this.frame)
 		if (!this.pacer.shouldRender(now, RENDER.maxFps)) return
-		this.yaw += TankPreview.spin((now - this.lastFrame) / 1000)
+		this.hangar.frame(Math.min(RENDER.maxRawFrame, (now - this.lastFrame) / 1000))
 		this.lastFrame = now
-		const card = this.cards.get(this.tankId)
-		if (card) this.preview.draw(TANKS[this.tankId], card.canvas, this.yaw)
 	}
 }
