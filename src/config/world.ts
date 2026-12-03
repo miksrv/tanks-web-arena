@@ -1,14 +1,25 @@
 // World size and map generation. Units: metres.
 
-export const WORLD_HALF = 450 // playable area is [-450, 450] on X and Z (900 × 900 m)
-export const TERRAIN_RES = 256 // heightmap resolution (≈ 3.5 m per cell)
+const STANDARD_HALF = 450
+/**
+ * Half the side of the map, m: the playable area is [-WORLD_HALF, WORLD_HALF] on X and Z (900 × 900 m; a breakthrough
+ * has a larger one, `BREAKTHROUGH.worldHalf`). It is the size of the map being generated or played right now: set by
+ * `setWorldHalf` around a map's generation and when a map is loaded, never read into a module-level constant.
+ */
+export let WORLD_HALF = STANDARD_HALF
+export function setWorldHalf(half = STANDARD_HALF) {
+	WORLD_HALF = half
+}
+/** Area of the current map against the standard one: what the counts of woods, villages and the like are scaled by. */
+export const worldArea = () => (WORLD_HALF / STANDARD_HALF) ** 2
+export const TERRAIN_RES = 256 // heightmap resolution (≈ 3.5 m per cell on a standard map)
 export const GRAVITY = 9.8
 
 export const WORLD = {
 	hills: 17, // m amplitude of rolling terrain (each map scales it 0.75–1.2)
 	maxSlope: 0.3, // steepest natural slope (rise/run ≈ 17°): anything steeper is levelled off into plateaus and basins
-	detail: 2, // m amplitude of the small bumps on top of the hills
-	mountainBand: 110, // m from the edge where the terrain climbs into mountains
+	detail: 1.3, // m amplitude of the small bumps on top of the hills
+	mountainBand: 80, // m from the edge where the terrain climbs into mountains
 	mountainHeight: 70,
 	// Forest, village, lake, bush and haystack counts and the river chance are per archetype (ARCHETYPES)
 	riverWidth: [14, 26] as const, // m, bed width range of the meandering stream
@@ -18,13 +29,16 @@ export const WORLD = {
 	bridgeRamp: [60, 110] as const, // m, embankment from each deck end up to the natural ground: longer for a higher bank
 }
 
+/** The time of year of a battle: the player picks one in the garage or leaves it to chance. */
+export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter'
+
 /** What kind of country a map is: each archetype sets its own layout numbers, relief and seasons. */
 export type Archetype = 'classic' | 'steppe' | 'swamp' | 'pass' | 'coast' | 'lakes'
 
 export interface ArchetypeDef {
 	label: string
 	weight: number // share of random maps
-	seasons: { summer: number; autumn: number; winter: number }
+	seasons: Record<SeasonId, number>
 	riverChance: number
 	forests: readonly [number, number]
 	villages: readonly [number, number]
@@ -43,7 +57,7 @@ export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 	classic: {
 		label: 'средняя полоса',
 		weight: 0.34,
-		seasons: { summer: 0.5, autumn: 0.25, winter: 0.25 },
+		seasons: { spring: 0.2, summer: 0.35, autumn: 0.22, winter: 0.23 },
 		riverChance: 0.5,
 		forests: [7, 12],
 		villages: [1, 3],
@@ -59,7 +73,7 @@ export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 	steppe: {
 		label: 'степь',
 		weight: 0.16,
-		seasons: { summer: 0.6, autumn: 0.28, winter: 0.12 },
+		seasons: { spring: 0.2, summer: 0.45, autumn: 0.23, winter: 0.12 },
 		riverChance: 0.3,
 		forests: [1, 4],
 		villages: [2, 3],
@@ -75,7 +89,7 @@ export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 	swamp: {
 		label: 'болота',
 		weight: 0.14,
-		seasons: { summer: 0.45, autumn: 0.45, winter: 0.1 },
+		seasons: { spring: 0.2, summer: 0.3, autumn: 0.38, winter: 0.12 },
 		riverChance: 0.45,
 		forests: [11, 16],
 		villages: [1, 2],
@@ -91,7 +105,7 @@ export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 	pass: {
 		label: 'перевал',
 		weight: 0.12,
-		seasons: { summer: 0.35, autumn: 0.25, winter: 0.4 },
+		seasons: { spring: 0.15, summer: 0.3, autumn: 0.2, winter: 0.35 },
 		riverChance: 0,
 		forests: [6, 10],
 		villages: [1, 2],
@@ -107,7 +121,7 @@ export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 	coast: {
 		label: 'побережье',
 		weight: 0.14,
-		seasons: { summer: 0.6, autumn: 0.3, winter: 0.1 },
+		seasons: { spring: 0.2, summer: 0.45, autumn: 0.23, winter: 0.12 },
 		riverChance: 0.5,
 		forests: [5, 9],
 		villages: [1, 3],
@@ -123,7 +137,7 @@ export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 	lakes: {
 		label: 'озёрный край',
 		weight: 0.1,
-		seasons: { summer: 0.5, autumn: 0.3, winter: 0.2 },
+		seasons: { spring: 0.2, summer: 0.38, autumn: 0.22, winter: 0.2 },
 		riverChance: 0.25,
 		forests: [9, 13],
 		villages: [1, 2],
@@ -238,4 +252,28 @@ export const BUILDING_KIT = {
 	brickShare: [0.15, 0.4] as const, // their share of a village's houses on such a map
 	warehouse: 0.5, // barns in the villages are long kolkhoz warehouses
 	waterTower: 0.45, // a water tower at the edge of one village
+	// Forms of the village houses and barns (src/world/buildings/houses.ts): how many the game has, how many a map builds
+	houseForms: { of: 6, perMap: [2, 3] as const },
+	barnForms: { of: 4, perMap: [1, 2] as const },
+	roofTone: 0.1, // ± share: one roof lighter or darker than the next
+	logCourses: 6, // courses of logs in a log house's wall
+	trims: ['trim', 'trimBlue', 'trimGreen', 'trimOchre'] as const, // window frame colours: a map has one
+	// Things in the yards (a woodpile, an outhouse, a root cellar, a shed, a cart, a table): kinds in the game, per map
+	yard: { of: 6, perMap: [2, 3] as const },
+	yardChance: 0.7, // of the houses have one
+	// Houses of the town (src/world/buildings/ruins.ts): two to four floors under one of four kinds of roof (hipped,
+	// gabled, flat behind a parapet, with a corner turret); a map's town has a few of the kinds
+	townRoofs: { of: 4, perMap: [2, 3] as const },
+	townFloors: [2, 4] as const,
+	floor: 3, // m a floor
+	// How badly a zone was hit, 0 (whole) to 1 (flattened): each town, factory and village rolls its own in this range,
+	// and each of its buildings its own state from that
+	damage: { town: [0.3, 0.9] as const, factory: [0.15, 0.75] as const, village: [0, 0.4] as const, point: 0.8 },
+	hallRoofs: 3, // factory roofs: a gable, a saw-tooth, flat with a lantern; a map has one
+	// Public buildings of a village (src/world/buildings/public.ts): a school, a shop, a smithy, a granary on stilts,
+	// a fire watchtower, the village council
+	publicForms: { of: 6, perMap: [2, 3] as const },
+	publicPerVillage: 2, // at most
+	wells: 3, // a roofed well, a sweep well, a windlass under a lid; a map has one
+	woodChurch: 0.45, // a map's churches are wooden tent churches instead of stone ones
 }

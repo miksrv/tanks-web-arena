@@ -12,6 +12,9 @@ export class RoadNetwork {
 	private readonly segments: Segment[] = [] // ≈ 12 m each
 	private readonly grid = new Map<number, number[]>() // cell → indices into `segments`
 
+	/** Half the side of the map the roads were laid on. */
+	private readonly half = WORLD_HALF
+
 	add(path: Point[]) {
 		this.paths.push(path)
 		for (let j = 0; j + 1 < path.length; j++)
@@ -21,7 +24,7 @@ export class RoadNetwork {
 	/** Index the segments; call once every road is added. */
 	buildGrid() {
 		this.grid.clear()
-		const cell = (v: number) => Math.floor((v + WORLD_HALF) / CELL)
+		const cell = (v: number) => Math.floor((v + this.half) / CELL)
 		this.segments.forEach(([ax, az, bx, bz], idx) => {
 			const i0 = cell(Math.min(ax, bx) - REACH)
 			const i1 = cell(Math.max(ax, bx) + REACH)
@@ -41,7 +44,7 @@ export class RoadNetwork {
 	/** Distance to the nearest road centre-line. Exact within 24 m (grid lookup); beyond that a full scan when `far`. */
 	dist(x: number, z: number, far = false): number {
 		if (far) return this.nearest(x, z, this.segments.keys())
-		const key = Math.floor((x + WORLD_HALF) / CELL) * 1024 + Math.floor((z + WORLD_HALF) / CELL)
+		const key = Math.floor((x + this.half) / CELL) * 1024 + Math.floor((z + this.half) / CELL)
 		const list = this.grid.get(key)
 		return list ? this.nearest(x, z, list) : REACH
 	}

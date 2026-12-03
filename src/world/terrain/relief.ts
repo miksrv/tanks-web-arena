@@ -6,9 +6,33 @@ import type { LayoutAxis, Relief } from './types'
 const { smoothstep } = THREE.MathUtils
 
 /** Grid step in metres. */
-export const CELL_SIZE = (WORLD_HALF * 2) / (TERRAIN_RES - 1)
+/** m between heightmap samples on the current map. */
+export const cellSize = () => (WORLD_HALF * 2) / (TERRAIN_RES - 1)
 
-/** Height of the base relief at (x, z) for each relief style, before erosion. */
+/**
+ * Knolls (kurgans) on a plain: at most one per `knollCell`, its place, size and height from the noise. Each is a low
+ * rounded mound a tank can sit hull-down behind.
+ */
+function knolls(n: Simplex2D, x: number, z: number): number {
+	const { knollCell: cell, knollRadius, knollHeight } = RELIEF
+	const ci = Math.floor(x / cell)
+	const cj = Math.floor(z / cell)
+	let h = 0
+	for (let j = cj - 1; j <= cj + 1; j++) {
+		for (let i = ci - 1; i <= ci + 1; i++) {
+			if (n.noise(i * 5.13 + 9, j * 4.37 - 2) < RELIEF.knollCut) continue
+			const kx = (i + 0.5 + 0.35 * n.noise(i * 7.31 + 1, j * 3.17)) * cell
+			const kz = (j + 0.5 + 0.35 * n.noise(i * 2.71 - 4, j * 9.13 + 2)) * cell
+			const size = 0.5 + 0.5 * n.noise(i * 3.3 + 20, j * 6.1 - 11)
+			const r = knollRadius[0] + (knollRadius[1] - knollRadius[0]) * size
+			const top = knollHeight[0] + (knollHeight[1] - knollHeight[0]) * size
+			h = Math.max(h, top * (1 - smoothstep(Math.hypot(x - kx, z - kz), r * 0.2, r)))
+		}
+	}
+	return h
+}
+
+/** Height of the base relief at (x, z) for each relief style, before erosion. `side`: the flank of the heights. */
 function reliefNoise(
 	style: Relief,
 	n: Simplex2D,
@@ -16,6 +40,7 @@ function reliefNoise(
 	axis: LayoutAxis,
 	rc: number,
 	rs: number,
+	side: number,
 	x: number,
 	z: number,
 ): number {
@@ -55,8 +80,26 @@ function reliefNoise(
 			const ridge = RELIEF.ridgeHeight * (1 - smoothstep(u, ...RELIEF.ridgeSpan)) * (1 - 0.85 * saddle)
 			return hills * 0.5 * n.fbm(x * 0.0038, z * 0.0038, 4) + ridge + bumps()
 		}
+		case 'heights': {
+			// One broad hill on a flank, on the line between the two sides, and a lowland on the other flank: the hill
+			// overlooks the middle of the map, so the flank is worth a fight
+			const u = x * axis.dx + z * axis.dz
+			const p = x * axis.px + z * axis.pz
+			const [r0, r1] = RELIEF.heightsRadius
+			const hill = 1 - smoothstep(Math.hypot(u / 1.25, p - side * RELIEF.heightsAt), r0, r1)
+			const low = 1 - smoothstep(Math.hypot(u / 1.25, p + side * RELIEF.heightsAt), r0, r1 * 1.15)
+			const ground = hills * 0.35 * n.fbm(x * 0.0038, z * 0.0038, 3)
+			return ground + RELIEF.heightsTop * hill - RELIEF.heightsLow * low + bumps()
+		}
+		case 'knolls':
+			return hills * 0.3 * n.fbm(x * 0.0028, z * 0.0028, 3) + knolls(n, x, z) + 0.6 * bumps()
 		default:
-			return hills * n.fbm(x * 0.0038, z * 0.0038, 4) + bumps()
+			// Long swells under the hills: the ground rises and falls over half the map, not only from hill to hill
+			return (
+				hills * 0.8 * n.fbm(x * 0.0038, z * 0.0038, 4) +
+				hills * RELIEF.swell * n.noise(x * 0.0016 + 31, z * 0.0016 - 17) +
+				bumps()
+			)
 	}
 }
 
@@ -66,7 +109,7 @@ function reliefNoise(
  */
 function erode(g: Float32Array) {
 	const r = TERRAIN_RES
-	const lim = WORLD.maxSlope * CELL_SIZE
+	const lim = WORLD.maxSlope * cellSize()
 	const limD = lim * Math.SQRT2
 	const settle = (a: number, b: number, l: number) => {
 		const d = g[a] - g[b]
@@ -94,22 +137,53 @@ function erode(g: Float32Array) {
 }
 
 /**
- * The rolling base relief on the heightmap grid: fbm hills plus small bumps, then thermal erosion. Hilly maps keep
- * their valleys and crests but lose the cliffs: tall hills turn into plateaus with climbable sides, hollows into
- * flat-bottomed basins. `ridgeAngle` orients the ridges style.
+ * Rounds what the erosion leaves: it caps every slope at one gradient, so a hill's side meets its top and its foot
+ * in a crease. A few passes of a 1-2-1 blur along both axes turn the creases into curves (and only ever make a
+ * slope gentler).
  */
-export function bakeRelief(style: Relief, n: Simplex2D, hills: number, axis: LayoutAxis, ridgeAngle: number) {
+function smooth(g: Float32Array) {
+	const r = TERRAIN_RES
+	const tmp = new Float32Array(g.length)
+	const at = (i: number) => Math.min(r - 1, Math.max(0, i))
+	for (let pass = 0; pass < RELIEF.smoothPasses; pass++) {
+		for (let j = 0; j < r; j++)
+			for (let i = 0; i < r; i++)
+				tmp[j * r + i] = (g[j * r + at(i - 1)] + 2 * g[j * r + i] + g[j * r + at(i + 1)]) / 4
+		for (let j = 0; j < r; j++)
+			for (let i = 0; i < r; i++)
+				g[j * r + i] = (tmp[at(j - 1) * r + i] + 2 * tmp[j * r + i] + tmp[at(j + 1) * r + i]) / 4
+	}
+}
+
+/**
+ * The rolling base relief on the heightmap grid: fbm hills plus small bumps, then thermal erosion and a smoothing.
+ * Hilly maps keep their valleys and crests but lose the cliffs: tall hills turn into rounded plateaus with climbable
+ * sides, hollows into basins. `ridgeAngle` orients the ridges style, `side` (±1) is the flank of the heights style.
+ */
+export function bakeRelief(
+	style: Relief,
+	n: Simplex2D,
+	hills: number,
+	axis: LayoutAxis,
+	ridgeAngle: number,
+	side: number,
+) {
 	const g = new Float32Array(TERRAIN_RES * TERRAIN_RES)
 	const rc = Math.cos(ridgeAngle)
 	const rs = Math.sin(ridgeAngle)
+	const CELL_SIZE = cellSize()
 	for (let j = 0; j < TERRAIN_RES; j++) {
 		for (let i = 0; i < TERRAIN_RES; i++) {
 			const x = -WORLD_HALF + i * CELL_SIZE
 			const z = -WORLD_HALF + j * CELL_SIZE
-			g[j * TERRAIN_RES + i] = reliefNoise(style, n, hills, axis, rc, rs, x, z)
+			g[j * TERRAIN_RES + i] = reliefNoise(style, n, hills, axis, rc, rs, side, x, z)
 		}
 	}
 	erode(g)
+	smooth(g)
+	// The lowest ground settles into a flat-bottomed lowland just above the water, never a flood
+	const [low, deep] = RELIEF.floor
+	for (let i = 0; i < g.length; i++) if (g[i] < low) g[i] = low - deep * Math.tanh((low - g[i]) / deep)
 	return g
 }
 
@@ -127,4 +201,14 @@ export function sampleClamped(g: Float32Array, x: number, z: number): number {
 		(g[j * r + i] * (1 - tx) + g[j * r + i + 1] * tx) * (1 - tz) +
 		(g[(j + 1) * r + i] * (1 - tx) + g[(j + 1) * r + i + 1] * tx) * tz
 	)
+}
+
+/** Lakes sit in hollows: the centre and a ring at 2.5 r must all be low ground (`relief`: the baked relief's sampler). */
+export function inHollow(relief: (x: number, z: number) => number, x: number, z: number, rr: number): boolean {
+	if (8 + relief(x, z) > 13) return false
+	for (let a = 0; a < 8; a++) {
+		const h = 8 + relief(x + Math.cos(a * 0.785) * rr * 2.5, z + Math.sin(a * 0.785) * rr * 2.5)
+		if (h > 15) return false
+	}
+	return true
 }

@@ -117,3 +117,18 @@ export function deckAt(crossings: readonly Crossing[], x: number, z: number): Cr
 	}
 	return null
 }
+
+/** On the embankment road of a bridge: from under the deck's end out to the end of its ramp. */
+export function onBridgeRamp(crossings: readonly Crossing[], x: number, z: number): boolean {
+	for (const c of crossings) {
+		if (c.kind !== 'bridge') continue
+		const dx = x - c.x
+		const dz = z - c.z
+		const reach = c.half + c.ramp + 12
+		if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue
+		const along = Math.abs(dx * c.nx + dz * c.nz)
+		const across = Math.abs(-dx * c.nz + dz * c.nx)
+		if (along >= c.half - 3 && along <= c.half + c.ramp && across <= c.hw + 1) return true
+	}
+	return false
+}

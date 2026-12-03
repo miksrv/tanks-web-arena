@@ -1,6 +1,14 @@
 // Map data types shared by the terrain modules, the props and the buildings.
 
-import { TERRAIN_GEN, type Archetype, type BattleMode, type TreeSpecies, type Weather } from '../../config'
+import {
+	TERRAIN_GEN,
+	type BUILDING_KIT,
+	type Archetype,
+	type BattleMode,
+	type SeasonId,
+	type TreeSpecies,
+	type Weather,
+} from '../../config'
 
 export type Biome =
 	| 'field'
@@ -50,19 +58,17 @@ export interface Settlement extends Patch {
 	walls: boolean
 	orchard: boolean
 }
-export type Season = 'summer' | 'autumn' | 'winter'
+export type Season = SeasonId
 export type { Archetype, TreeSpecies, Weather }
 
 /** What a map is asked to be; anything left out is rolled from the seed. */
 export interface MapSpec {
 	season?: Season
 	weather?: Weather | 'precip'
-	/** Rolls the weather when none is asked for (a named map has one seed but a new weather every battle). */
-	weatherSeed?: number
 	mode?: BattleMode
 	archetype?: Archetype
 }
-export type Relief = 'rolling' | 'plains' | 'ridges' | 'valley' | 'steppe' | 'pass'
+export type Relief = 'rolling' | 'plains' | 'ridges' | 'valley' | 'steppe' | 'pass' | 'heights' | 'knolls'
 /** Map-wide extras: each map mixes a few so no two feel alike. */
 export interface Features {
 	alleys: boolean
@@ -70,7 +76,7 @@ export interface Features {
 	obstacles: 'none' | 'hedgehogs' | 'teeth'
 	windmill: boolean
 	farms: boolean
-	/** Earth tank revetments (hull-down cover) in front of the bases and on high ground. */
+	/** Earth tank revetments on the flank heights too (the bases and the neutral circles always have theirs). */
 	revetments: boolean
 }
 /** The few tree species a map plants, by role (see FLORA). */
@@ -83,6 +89,11 @@ export interface Flora {
 	/** Share of conifers in the forests. */
 	coniferShare: number
 }
+/** The stones of a map: which of the game's stone kinds lie on it and the colour of its rock (see ROCKS). */
+export interface Stone {
+	kinds: number[]
+	tone: string
+}
 /** Building variants a map's villages use (see BUILDING_KIT). */
 export interface BuildingKit {
 	chapel: boolean
@@ -90,6 +101,20 @@ export interface BuildingKit {
 	brick: number
 	warehouse: boolean
 	waterTower: boolean
+	/** The forms of house and of barn its villages are built of (indices into the game's forms). */
+	houseForms: number[]
+	barnForms: number[]
+	/** The roofs of its town's houses, the forms of its villages' public buildings, the roof of its factory halls, its well. */
+	townRoofs: number[]
+	publicForms: number[]
+	hallRoof: number
+	well: number
+	/** Its churches are wooden tent churches. */
+	woodChurch: boolean
+	/** The kinds of thing that stand in its yards. */
+	yard: number[]
+	/** The colour of its window frames (a key of the building palette). */
+	trim: (typeof BUILDING_KIT.trims)[number]
 }
 export interface Bunker {
 	x: number
@@ -125,6 +150,22 @@ export type Rnd = () => number
 export interface Point {
 	x: number
 	z: number
+}
+
+/** What stands at a frontline's middle point (`open`: a bare circle in the field). */
+export type PointPlace = 'town' | 'hamlet' | 'church' | 'yard' | 'height' | 'grove' | 'open'
+/** A circle nobody owns at the start; a frontline's also say what kind of place they are. */
+export interface NeutralPoint extends Point {
+	place?: PointPlace
+	/** m the ground of the point is raised above what lies around it (a height). */
+	lift?: number
+}
+
+/** The square of the map a battle is fought in right now (a breakthrough's sector): centre and half its side, m. */
+export interface Arena {
+	x: number
+	z: number
+	half: number
 }
 
 /** Unit vectors of the layout: `d` from bases[0] toward bases[1], `p` perpendicular to it. */
