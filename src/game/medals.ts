@@ -16,7 +16,7 @@ export function awardMedals(player: Tank, tanks: readonly Tank[], match: Match):
 	const out: Medal[] = []
 	const add = (on: boolean, name: string, why: string) => on && out.push({ name, why })
 	// A frontline's tanks come back and so do their targets: every count there is worth half
-	const front = match.mode === 'frontline'
+	const front = match.mode === 'frontline' || match.mode === 'breakthrough'
 	const k = front ? MEDALS.frontlineScale : 1
 	add(won && match.lastStand >= 3, 'Медаль Колобанова', `победа в одиночку против ${match.lastStand}`)
 	add(player.kills >= 3 * k, 'Воин', `уничтожено ${player.kills}`)

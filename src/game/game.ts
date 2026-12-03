@@ -3,7 +3,7 @@ import { BotBrain } from '../ai/bot'
 import { TeamTactics } from '../ai/team'
 import { CameraRig } from '../camera'
 import { Shells } from '../combat/shells'
-import { FRONTLINE, MATCH, MODE_LABEL, RENDER, TANKS, WEATHER } from '../config'
+import { CAMERA, MATCH, RENDER, TANKS, WEATHER } from '../config'
 import { ArtyView } from '../fx/artyView'
 import { Audio } from '../fx/audio'
 import { Particles } from '../fx/particles'
@@ -17,19 +17,21 @@ import { FpsCounter, FramePacer } from '../render/framePacer'
 import { createRenderer, freezeShadows, onPixelRatioChange } from '../render/renderer'
 import { resupplyAll, type Resupply } from '../tank/ammo'
 import { type Tank, type WorldRefs } from '../tank/tank'
+import { ArenaBorder } from './arenaBorder'
 import { ZoneMarkers, zonesFor } from './capture'
 import { CombatFeedback } from './combatFeedback'
 import { Match, departDelay } from './match'
 import { BattleReport } from './battleReport'
 import { awardMedals } from './medals'
-import { COLOR, countdownHtml, mapTitle, resultHtml } from './messages'
+import { COLOR, countdownHtml, introHtml, resultHtml, scoreLine } from './messages'
 import { playEngines } from './engineAudio'
 import { PlayerController } from './playerController'
 import { TankRecords } from './records'
 import { Spotting } from './spotting'
 import { TeamSignals, type Squad } from './teamSignals'
 import { exposeOnWindow, type TestOptions } from './testHooks'
-import { afterPaint, disposeMap, generateMap, mapKey, mapRequest, type GeneratedMap, type MapRequest } from './world'
+import { afterPaint, disposeMap, enterMap, generateMap, mapKey, mapRequest } from './world'
+import type { GeneratedMap, MapRequest } from './world'
 
 /** Owns the renderer, the systems and the round lifecycle; `start()` runs the frame loop. */
 export class Game {
@@ -60,6 +62,7 @@ export class Game {
 	private mapPlayed = false
 	private tanks: Tank[] = []
 	private readonly zoneMarkers = new ZoneMarkers(this.worldGroup)
+	private readonly border = new ArenaBorder(this.env.scene)
 	private bots: BotBrain[] = []
 	/** Each side's shared tactical picture, and its bots. */
 	private tactics: TeamTactics[] = []
@@ -95,10 +98,16 @@ export class Game {
 			shells: this.shells,
 			report: this.report,
 			player: () => this.player,
+			tanks: () => this.tanks,
 		})
 		this.controller.onLeave = this.hud.onLeave = () => this.leave()
 		this.controller.onSignal = (sig) => this.signals.send(sig, this.squad(), this.time)
 		this.signals = new TeamSignals(this.hud, this.rig)
+		// A breakthrough: the front is in the next sector, the bases and the battle's square with it
+		this.match.onSector = () => {
+			this.border.show(this.map.terrain)
+			for (const b of this.bots) if (b.tank.alive) this.brief(b)
+		}
 		this.hud.setRecords(this.records.all)
 		this.timeScale = opts.timeScale
 		this.seed = opts.seed
@@ -107,9 +116,8 @@ export class Game {
 			this.hud.garage.nation = TANKS[opts.tankId].nation
 		}
 		const { scene } = this.env
-		scene.add(this.particles.points, this.particles.marks.rings, this.precip.points)
-		scene.add(this.artyView.group)
-		scene.add(this.shells.lines)
+		scene.add(this.particles.points, this.particles.marks.rings, this.particles.flash, this.precip.points)
+		scene.add(this.artyView.group, this.shells.lines)
 		scene.add(this.worldGroup)
 	}
 
@@ -146,12 +154,11 @@ export class Game {
 	private loadMap() {
 		if (this.map) disposeMap(this.map)
 		this.worldGroup.clear()
-		this.map = this.nextMap ?? generateMap(this.hud, this.request())
+		this.map = enterMap(this.nextMap ?? generateMap(this.hud, this.request()))
 		this.nextMap = null
 		const { terrain, props, buildings } = this.map
 		this.env.applyMap(terrain.season, terrain.weather)
 		this.precip.setWeather(terrain.weather)
-		this.audio.rain(terrain.weather === 'rain' ? 0.1 : 0)
 		this.hud.setMap(this.map.minimap)
 		this.worldGroup.add(terrain.mesh, terrain.water, props.group, buildings.group)
 		this.particles.clear()
@@ -198,31 +205,22 @@ export class Game {
 		this.world.zones = this.match.capture.zones
 		this.signals.reset(this.match.capture, this.player)
 		this.zoneMarkers.show(this.world.zones, terrain)
+		this.border.show(terrain)
 		this.bots = this.tanks.filter((t) => !t.isPlayer).map((t) => new BotBrain(t, terrain.mode))
 		this.teamBots = [0, 1].map((team) => this.bots.filter((b) => b.tank.team === team))
-		this.tactics = ([0, 1] as const).map(
-			(team) =>
-				new TeamTactics(
-					team,
-					this.world,
-					this.teamBots[team].map((b) => b.tank),
-				),
-		)
-		for (const b of this.bots) {
-			const mates = this.teamBots[b.tank.team]
-			const wait = departDelay(b.tank, terrain)
-			b.plan(this.world, this.tactics[b.tank.team], mates.indexOf(b), mates.length, wait, this.time)
-		}
+		const crew = (team: 0 | 1) => this.teamBots[team].map((b) => b.tank)
+		this.tactics = ([0, 1] as const).map((team) => new TeamTactics(team, this.world, crew(team)))
+		for (const b of this.bots) this.brief(b, departDelay(b.tank, terrain))
 		this.controller.resetRound()
 		this.resupplying = null
 		this.report.reset()
 		this.rig.setMode('chase', this.player)
-		this.rig.snap(this.player.yaw, 0.3)
+		this.rig.snap(this.player.yaw, CAMERA.pitch)
 		this.hud.showGarage(false)
 		this.hud.showResult('')
 		this.hud.center('')
 		this.input.overlay = false
-		this.hud.announce(`Бой ${this.match.round}: ${MODE_LABEL[terrain.mode]} · ${mapTitle(terrain)}`)
+		this.hud.announce(introHtml(this.match, terrain))
 	}
 
 	private autostartSoon() {
@@ -233,7 +231,7 @@ export class Game {
 
 	private readonly frame = (now: number) => {
 		requestAnimationFrame(this.frame)
-		// Frame cap: 60 fps in battle on any refresh rate; the garage (sound and HUD only, no scene) runs at a low rate
+		// Frame cap: 60 fps in battle on any refresh rate; the garage (sound and HUD only; its hangar has a loop of its own) runs at a low rate
 		const targetFps = this.match.phase === 'garage' ? RENDER.garageFps : RENDER.maxFps
 		if (!this.pacer.shouldRender(now, targetFps)) return
 		if (this.opts.debug) this.debugLog(now)
@@ -251,7 +249,7 @@ export class Game {
 
 		if (!paused) this.updatePhase(dt)
 		const inBattle = this.match.phase !== 'garage'
-		this.controller.respawnIn = this.match.frontline?.respawnIn(this.player) ?? null
+		this.controller.respawn = this.match.respawnTicket(this.player, this.tanks, this.map.terrain)
 		if (inBattle) this.controller.update(this.player, this.tanks, this.match.phase, this.time, dt)
 		if (inBattle && !paused) this.simulate(dt)
 		this.render(dt, paused)
@@ -287,20 +285,25 @@ export class Game {
 			this.rig.artyPoint.set(0, 0, 0)
 			this.rig.distance = 520
 		}
-		if (match.phase === 'countdown') hud.center(countdownHtml(match.timer, !!this.player.def.gun.howitzer))
+		if (match.phase === 'countdown') hud.center(countdownHtml(match, this.player))
 	}
 
 	/** A frontline: `t` returns to its base; a bot plans its battle anew from there, the player gets the camera back. */
 	private putBack(t: Tank) {
-		this.match.respawn(t, this.tanks, this.map.terrain)
-		const mates = this.teamBots[t.team]
-		const bot = mates.find((b) => b.tank === t)
-		if (bot) bot.plan(this.world, this.tactics[t.team], mates.indexOf(bot), mates.length, 0, this.time)
+		if (!this.match.respawn(t, this.tanks, this.map.terrain)) return
+		const bot = this.bots.find((b) => b.tank === t)
+		if (bot) this.brief(bot)
 		else {
 			this.controller.respawned(t)
 			this.hud.playerBack(t)
 			this.hud.log('Вы снова в бою', COLOR.good)
 		}
+	}
+
+	/** A bot plans its battle from where it stands (round start, back at the base, the front has moved). */
+	private brief(b: BotBrain, wait = 0) {
+		const mates = this.teamBots[b.tank.team]
+		b.plan(this.world, this.tactics[b.tank.team], mates.indexOf(b), mates.length, wait, this.time)
 	}
 
 	/** The battle is over: the result screen, the report for the garage and the next map. */
@@ -309,7 +312,7 @@ export class Game {
 		// The bots stop thinking now: let them roll to a halt instead of driving on blind for the whole result screen
 		for (const b of this.bots) b.tank.throttle = b.tank.steer = 0
 		const medals = match.outcome === 'left' ? [] : awardMedals(this.player, this.tanks, match)
-		hud.showResult(resultHtml(match.winner, match.outcome, this.player, medals, match.frontline?.reserves))
+		hud.showResult(resultHtml(match.winner, match.outcome, this.player, medals, scoreLine(match)))
 		// Automated runs (`?autostart`) and changed rules (`?round`, `?speed`) leave the history alone
 		if (!this.opts.unrecorded) this.records.add(this.player, match, medals, this.report.totals())
 		hud.center('')
@@ -368,9 +371,9 @@ export class Game {
 		const camTarget = this.controller.cameraTarget(player)
 		this.audio.listen(camTarget.pos.x, camTarget.pos.z, rig.yaw)
 		const garage = this.match.phase === 'garage'
-		const front = this.match.frontline
 		playEngines(this.audio, garage, player, this.tanks)
-		// The garage has a still CSS backdrop: the scene is neither updated nor drawn behind it
+		this.audio.rain(!garage && this.map.terrain.weather === 'rain' ? 0.1 : 0) // the garage is silent
+		// The garage draws its own hangar: the battle scene is neither updated nor drawn behind it
 		if (!garage) this.drawScene(dt, paused, camTarget)
 		this.hud.update({
 			dt,
@@ -388,7 +391,7 @@ export class Game {
 			paused,
 			canLeave: paused && this.match.phase === 'battle',
 			resupplying: this.match.phase === 'battle' ? this.resupplying : null,
-			front: front && { reserves: front.reserves, full: FRONTLINE.reserves },
+			front: this.match.score,
 			stats: {
 				fps: this.fps.value,
 				calls: garage ? 0 : this.renderer.info.render.calls,

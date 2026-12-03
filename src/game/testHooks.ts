@@ -1,11 +1,23 @@
-import { ARCHETYPES, MATCH, MODE_LABEL, TANKS, WEATHER, type Archetype, type BattleMode, type Weather } from '../config'
+import {
+	ARCHETYPES,
+	BREAKTHROUGH,
+	MATCH,
+	MODE_LABEL,
+	SEASON_LABEL,
+	TANKS,
+	WEATHER,
+	type Archetype,
+	type BattleMode,
+	type SeasonId,
+	type Weather,
+} from '../config'
 
 /**
  * Test hooks read from the URL:
  * - `?autostart` skips the garage (and restarts after each result)
  * - `&seed=N` fixes the first map, `&tank=id` picks the player's vehicle
  * - `&round=N` shortens the round, `&speed=K` scales game time
- * - `&weather=fog` forces the weather of every map, `&mode=encounter` the battle mode, `&map=steppe` the archetype
+ * - `&weather=fog` forces the weather of every map, `&season=spring` its season, `&mode=encounter` the battle mode, `&map=steppe` the archetype
  * - `&view=top` puts the satellite camera over the map centre (screenshots of the whole map)
  * - `&debug` logs the match state every 5 s to the console
  *
@@ -23,6 +35,7 @@ export interface TestOptions {
 	weather: Weather | null
 	mode: BattleMode | null
 	archetype: Archetype | null
+	season: SeasonId | null
 }
 
 export function readTestOptions(search = location.search): TestOptions {
@@ -40,7 +53,7 @@ export function readTestOptions(search = location.search): TestOptions {
 	const seed = params.has('seed') ? Number(params.get('seed')) : NaN
 	const round = positive('round')
 	const speed = positive('speed')
-	if (round !== null) MATCH.roundTime = round
+	if (round !== null) MATCH.roundTime = BREAKTHROUGH.roundTime = round
 	return {
 		autostart: params.has('autostart'),
 		unrecorded: params.has('autostart') || round !== null || (speed !== null && speed !== 1),
@@ -52,6 +65,7 @@ export function readTestOptions(search = location.search): TestOptions {
 		weather: key<Weather>('weather', WEATHER),
 		mode: key<BattleMode>('mode', MODE_LABEL),
 		archetype: key<Archetype>('map', ARCHETYPES),
+		season: key<SeasonId>('season', SEASON_LABEL),
 	}
 }
 

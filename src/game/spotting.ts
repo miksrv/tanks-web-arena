@@ -7,6 +7,7 @@ const eyeB = new THREE.Vector3()
 
 /**
  * WoT-style spotting: a tank is visible to a team when any teammate sees it; the team remembers it for a short while.
+ * A crew sees inside its view range and its view sector (around where the turret points); right next to it, all round.
  * A bush hides a tank completely, unless it has just fired or an enemy has come right up to it.
  */
 export class Spotting {
@@ -21,7 +22,9 @@ export class Spotting {
 			t.spottedBy[0] = t.team === 0
 			t.spottedBy[1] = t.team === 1
 		}
-		const inBush = tanks.map((t) => t.alive && t.camoFire <= 0 && w.props.bushAt(t.pos.x, t.pos.z))
+		// A winter bush is bare rods: it hides nobody outright
+		const leafy = w.terrain.season !== 'winter'
+		const inBush = tanks.map((t) => leafy && t.alive && t.camoFire <= 0 && w.props.bushAt(t.pos.x, t.pos.z))
 		for (const a of tanks) {
 			if (!a.alive) continue
 			a.eye(eyeA)
@@ -33,6 +36,8 @@ export class Spotting {
 				} // wrecks are common knowledge
 				const d = Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)
 				if (d > a.viewRange || (inBush[i] && d > SPOTTING.minRange)) continue
+				// Honest eyes: beyond arm's length only what the crew is looking at
+				if (d > SPOTTING.minRange && !a.looksAt(b.pos.x, b.pos.z)) continue
 				const range = a.viewRange * (1 - b.camo(w.props, w.terrain))
 				if (d > Math.max(SPOTTING.minRange, range)) continue
 				b.eye(eyeB)
