@@ -21,6 +21,7 @@ export const kv1: TankDef = {
 	gun: turretGun(76, 90, 115, 4.2, 0.42, 2.6, 680),
 	armor: { front: 95, side: 75, rear: 70, top: 30, tFront: 95, tSide: 75, tRear: 75 },
 	viewRange: 340,
+	viewSector: 44,
 	camo: 0.07,
 	shape: {
 		hullL: 6.7,

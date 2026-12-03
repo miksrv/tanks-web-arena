@@ -22,6 +22,7 @@ export const pz2f: TankDef = {
 	gun: autocannon(20, 35, 14, 0.55, 0.48, 1.2, 780),
 	armor: { front: 35, side: 20, rear: 15, top: 10, tFront: 30, tSide: 15, tRear: 15 },
 	viewRange: 380,
+	viewSector: 66,
 	camo: 0.32,
 	shape: {
 		hullL: 4.6,

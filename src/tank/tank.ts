@@ -20,6 +20,7 @@ import { resolveCollisions } from './collisions'
 import { Crew, freshStats } from './crew'
 import { drive } from './drive'
 import { launch, layGun, updateBloom } from './gunnery'
+import { HullRock } from './hullRock'
 import { hullPose, type HullPose } from './suspension'
 import { TankView } from './tankView'
 import type { ShotParams, WorldRefs } from './types'
@@ -57,7 +58,13 @@ export class Tank {
 	stillTime = 0
 	/** World point the gun is laid on. */
 	aimTarget = new THREE.Vector3()
+	/** The player's camera heading while it is what the crew looks along (null: the turret's way). */
+	lookYaw: number | null = null
+	/** × the view sector: under 1 while the player looks through the gun sight. */
+	lookNarrow = 1
 	aimDist = 100
+	/** The hull rocking on its springs (looks only). */
+	readonly rock = new HullRock()
 	/** Driver inputs, −1..1. */
 	throttle = 0
 	steer = 0
@@ -170,6 +177,19 @@ export class Tank {
 	get viewRange() {
 		return this.def.viewRange * this.viewMult * this.crew.view
 	}
+	/** Where the crew looks (rad, world): along the turret, or where the player's camera does. */
+	get viewYaw() {
+		return this.lookYaw ?? this.worldTurretYaw
+	}
+	/** Half of the view sector now, rad: the vehicle's, narrower through the gun sight. */
+	get viewHalf() {
+		return (((this.def.viewSector ?? SPOTTING.sector[this.def.role]) * Math.PI) / 360) * this.lookNarrow
+	}
+	/** Is the point inside the view sector (the range is the caller's business)? */
+	looksAt(x: number, z: number): boolean {
+		const off = Math.atan2(x - this.pos.x, z - this.pos.z) - this.viewYaw
+		return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= this.viewHalf
+	}
 	/** Bloom at top speed: how wide this vehicle's dispersion circle opens on the move. */
 	get aimSpread() {
 		return this.def.aimSpread ?? DRIVE.aimSpread[this.def.role]
@@ -241,7 +261,8 @@ export class Tank {
 	/** Concealment 0..1 at this moment. */
 	camo(props: Props, terrain: Terrain): number {
 		let c = this.def.camo
-		if (props.bushAt(this.pos.x, this.pos.z)) c += SPOTTING.bushCamo
+		if (props.bushAt(this.pos.x, this.pos.z))
+			c += terrain.season === 'winter' ? SPOTTING.bareBushCamo : SPOTTING.bushCamo
 		else if (terrain.biome(this.pos.x, this.pos.z) === 'forest') c += SPOTTING.forestCamo
 		if (Math.abs(this.speed) > 0.5 || Math.abs(this.yawRate) > 0.1) c -= SPOTTING.movingPenalty[this.def.role]
 		if (this.camoFire > 0) c -= SPOTTING.firePenalty * Math.min(1, this.camoFire)
@@ -277,6 +298,7 @@ export class Tank {
 		this.aimTarget.set(x + this.fx * 100, this.pos.y + 1.5, z + this.fz * 100)
 		this.view.setWreck(false)
 		this.view.group.visible = true
+		this.rock.reset()
 		this.updatePose(terrain)
 	}
 
@@ -402,6 +424,11 @@ export class Tank {
 	update(dt: number, w: WorldRefs) {
 		this.view.update(dt)
 		if (!this.alive) {
+			// A wreck still rocks out the blast that killed it
+			if (this.rock.active) {
+				this.rock.update(dt, 0, 0)
+				this.placeView()
+			}
 			placeBoxes(this)
 			return
 		}
@@ -441,10 +468,24 @@ export class Tank {
 		this.pitch += (pose.pitch - this.pitch) * k
 		this.roll += (pose.roll - this.roll) * k
 		this.pos.y = pose.y
-		const g = this.view.group
-		g.position.copy(this.pos)
-		g.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ')
+		this.rock.update(dt, this.speed, this.yawRate)
+		this.placeView()
 		this.view.setTurret(this.turretYaw, this.gunPitch)
+	}
+
+	private placeView() {
+		this.view.place(this.pos, this.pitch, this.yaw, this.roll, this.rock.pitch, this.rock.roll)
+	}
+
+	/**
+	 * A shove on the top of the hull along the world direction (dx, dz), swinging it about `peak` rad on its springs:
+	 * the recoil of its own gun, a shell striking it, a blast beside it. Looks only.
+	 */
+	shove(dx: number, dz: number, peak: number) {
+		const l = Math.hypot(dx, dz)
+		if (l < 1e-6 || peak <= 0) return
+		// Hull frame: z forward, x to the left
+		this.rock.shove((dx * this.fz - dz * this.fx) / l, (dx * this.fx + dz * this.fz) / l, peak)
 	}
 
 	/** Cheap pre-filter: does the ground-plane segment pass within reach of this tank? */

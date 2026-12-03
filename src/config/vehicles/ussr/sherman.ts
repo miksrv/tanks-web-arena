@@ -21,6 +21,7 @@ export const sherman: TankDef = {
 	gun: turretGun(75, 90, 115, 3.6, 0.39, 1.8, 620, -0.17, 0.3),
 	armor: { front: 90, side: 38, rear: 38, top: 20, tFront: 88, tSide: 51, tRear: 51 },
 	viewRange: 380,
+	viewSector: 58,
 	camo: 0.12,
 	shape: {
 		hullL: 5.9,

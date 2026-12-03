@@ -1,8 +1,9 @@
 import type { Weather } from './weather'
+import type { SeasonId } from './world'
 
 export const RENDER = {
 	maxFps: 60, // frame-rate cap on any refresh rate (high-refresh displays would otherwise multiply the GPU load and heat)
-	garageFps: 10, // the garage loop: sound and HUD only, no scene behind its still backdrop (the turntable runs at maxFps)
+	garageFps: 10, // the garage loop: sound and HUD only, the battle scene is not drawn behind it (the hangar runs at maxFps)
 	maxScale: 1.25, // render scale ceiling (× devicePixelRatio capped here); the adaptive scaler works below it
 	minScale: 0.75,
 	earlySlack: 2, // ms: a frame may come this early and still count as on time (rAF stamps jitter)
@@ -31,39 +32,54 @@ export interface SkyDef {
 	ground: string
 	sun: string
 	sunI: number
+	hemiI: number // sky light: what the shadows are lit by
 }
 
 /** Sky, haze and light per season. */
-export const SKY: Record<'summer' | 'autumn' | 'winter', SkyDef> = {
+export const SKY: Record<SeasonId, SkyDef> = {
+	spring: {
+		bg: '#a8d2f2',
+		fog: '#b8d8ee',
+		fogNear: 105,
+		fogFar: 820,
+		sky: '#c0dcfa',
+		ground: '#8ea866',
+		sun: '#fff0d2',
+		sunI: 1.4,
+		hemiI: 1.2,
+	},
 	summer: {
-		bg: '#9fbdd6',
-		fog: '#aac4d8',
-		fogNear: 250,
-		fogFar: 1100,
-		sky: '#cfe0f0',
-		ground: '#4a5a3a',
-		sun: '#fff1dc',
-		sunI: 1.9,
+		bg: '#a6cdf0',
+		fog: '#b2d2ee',
+		fogNear: 100,
+		fogFar: 840,
+		sky: '#bcd8fa',
+		ground: '#8c9c66',
+		sun: '#ffeccb',
+		sunI: 1.45,
+		hemiI: 1.2,
 	},
 	autumn: {
-		bg: '#b6c0ca',
-		fog: '#c2c9d0',
-		fogNear: 220,
-		fogFar: 1000,
-		sky: '#d8dde3',
-		ground: '#5a4a2a',
-		sun: '#ffe2bc',
-		sunI: 1.6,
+		bg: '#a9c9ea',
+		fog: '#bcd2e6',
+		fogNear: 115,
+		fogFar: 780,
+		sky: '#c4d8f2',
+		ground: '#8a743e',
+		sun: '#ffdfa8',
+		sunI: 1.5,
+		hemiI: 1.1,
 	},
 	winter: {
-		bg: '#c8d1d9',
-		fog: '#d5dce3',
-		fogNear: 180,
-		fogFar: 850,
-		sky: '#e2e7ee',
-		ground: '#8a8f96',
-		sun: '#eef2fa',
-		sunI: 1.45,
+		bg: '#b2d0ee',
+		fog: '#c6daee',
+		fogNear: 130,
+		fogFar: 720,
+		sky: '#c2d8f6',
+		ground: '#aab4c4',
+		sun: '#fff4e2',
+		sunI: 1.3,
+		hemiI: 1.0,
 	},
 }
 
@@ -91,6 +107,52 @@ export const WEATHER_LOOK: Record<Weather, WeatherLook> = {
 	snow: { tint: '#c4cbd2', k: 0.6, sunI: 0.4, hemiI: 1.2, fogToBg: true },
 }
 
+/** The cloud layer of a weather: how much of the sky it covers and how it is lit. */
+export interface CloudLook {
+	cover: number // 0..1: share of the noise that becomes cloud (≈ share of the sky)
+	soft: number // width of the cloud's edge in noise units: small = crisp heaps, large = a blurred sheet
+	light: string // the side lit by the sun
+	shade: string // the thick middle and the side away from the sun
+	speed: number // m/s of drift
+	/** Cartoon clouds instead of the noise layer: how many heaps drift over the map (`src/render/puffs.ts`). */
+	puffs?: number
+}
+/** Weathers with clouds; fog and snowfall hide the sky behind a solid haze and have none. */
+export const CLOUD_LOOK: Partial<Record<Weather, CloudLook>> = {
+	clear: { cover: 0.42, soft: 0.1, light: '#ffffff', shade: '#a9c0e0', speed: 6, puffs: 22 },
+	overcast: { cover: 0.8, soft: 0.3, light: '#c9ced3', shade: '#7f878e', speed: 14 },
+	dawn: { cover: 0.48, soft: 0.14, light: '#ffe2c0', shade: '#b895a4', speed: 5, puffs: 26 },
+	dusk: { cover: 0.52, soft: 0.14, light: '#ffb878', shade: '#8a6a80', speed: 5, puffs: 26 },
+	rain: { cover: 0.9, soft: 0.32, light: '#8d969d', shade: '#565e66', speed: 20 },
+}
+/** The cloud layer as a whole (`src/render/clouds.ts`). */
+export const CLOUDS = {
+	noiseSize: 256, // px: side of the noise texture drawn at start
+	octaves: 5,
+	height: 900, // m above the camera: how fast the layer slides back as the tank drives under it
+	scale: 0.11, // noise repeats per layer height: smaller = bigger clouds
+	horizon: 0.16, // the clouds fade out below this sine of the elevation (≈ 9°), into the haze
+	skyShare: 0.18, // how much of the sky's own colour is mixed into the cloud colours
+	windBearing: 0.6, // rad
+	// The cartoon heaps of a fair sky: faceted, flat underneath, a handful of shapes instanced
+	puffs: {
+		seed: 77,
+		shapes: 5,
+		max: 30,
+		span: 1500, // m either way from the map's middle: they drift across this square and come back in at its edge
+		height: [240, 420] as const, // m, the flat bottom
+		size: [110, 260] as const, // m long
+		tall: 0.75, // × the length
+		deep: 0.8,
+	},
+}
+
+/** The picture's colour grade, applied with the tone mapping (no extra pass). */
+export const GRADE = {
+	exposure: 1.6,
+	saturation: 1.0, // × after the filmic curve, which washes colours out: 1 = as the curve leaves them
+}
+
 /** Scene light and fog that do not depend on the season. */
 export const ENVIRONMENT = {
 	/** The satellite view looks down from a few hundred metres: haze that suits the ground view would wash it out. */
@@ -107,10 +169,11 @@ export const ENVIRONMENT = {
 }
 
 export const CAMERA = {
-	distance: 14, // m behind the tank
-	minDistance: 7,
+	distance: 12, // m behind the tank
+	minDistance: 6,
 	maxDistance: 32,
-	height: 5,
+	height: 2.4, // m: how far above the hull the chase camera rides (low: the view of a man standing behind the tank)
+	pitch: 0.14, // rad down at the start of a battle
 	sniperFov: [16, 8, 4], // deg zoom steps
 	fov: 55,
 	artyHeight: [90, 520, 260] as const, // satellite view height above the aim point: min, max, default (wheel zooms)
@@ -122,6 +185,33 @@ export const CAMERA = {
 	wheelNotch: 90, // wheel pixels per notch (a mouse click is ~100; see `Input`)
 	wheelQuietMs: 120, // a burst of small wheel deltas ends after this long without wheel input
 	wheelModeLockMs: 350, // after the wheel switched the camera mode, it does not switch again for this long
+	/**
+	 * Shake: every event adds "trauma" (0..1, it drains at `decay` per second) and the camera trembles by trauma²;
+	 * events with a direction also knock it along that direction on a spring.
+	 */
+	shake: {
+		strength: 1, // × everything below (0 switches the shake off)
+		decay: 1.5, // trauma per second
+		sway: 0.2, // m: tremble of the position at full trauma
+		roll: 0.022, // rad: …of the horizon
+		turn: 0.011, // rad: …of the heading and the pitch (× the zoom in the gun sight)
+		sniperRoll: 0.4, // × the roll in the gun sight
+		frequency: 34, // rad/s: base frequency of the tremble
+		kickFrequency: 15, // rad/s: the knock's spring
+		kickDamping: 0.55,
+		push: 0.45, // m: a knock of strength 1 moves the chase camera this far (× `sniperPush` in the gun sight)
+		sniperPush: 0.25,
+		rise: 0.018, // rad: the player's own shot of strength 1 throws the view up (× the zoom in the gun sight)
+		tilt: 0.03, // rad: a hit of strength 1 from the side tilts the horizon
+		shot: [0.12, 1 / 200] as const, // own shot: trauma = [0] + calibre mm × [1] (an autocannon burst must not add up)
+		rocket: 0.2, // one rocket of a salvo leaving the rails
+		hit: [0.5, 0.45] as const, // hit taken: [0] + [1] × the damage as a share of `hitFull` of the hit points
+		hitFull: 0.3,
+		splash: 0.5, // fragments of a blast reached the player
+		blastReach: [25, 70] as const, // m: a blast is felt this far: [0] + [1] × its power
+		nearShot: 1 / 420, // another vehicle's shot nearby: blast power per mm of calibre…
+		nearShotMax: 0.36, // …at most
+	},
 }
 
 /** Player controls. */

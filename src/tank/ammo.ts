@@ -41,6 +41,11 @@ export class AmmoRack {
 		return full ? left / full : 0
 	}
 
+	/** How far the next top-up is, 0..1 (0 when not at a base or full). */
+	get progress() {
+		return this.timer / AMMO_LOAD.resupplyStep
+	}
+
 	refill() {
 		this.count = { ...this.full }
 		this.timer = 0
@@ -90,7 +95,7 @@ export type Resupply = 'base' | 'point' | null
 function onHeldPoint(t: Tank, zones: readonly CaptureZone[]): boolean {
 	return zones.some(
 		(z) =>
-			(z.label !== '' || z.home !== null) &&
+			(z.point || z.home !== null) &&
 			z.home !== t.team &&
 			z.owner === t.team &&
 			z.capturing === null &&

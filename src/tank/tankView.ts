@@ -11,6 +11,7 @@ import { buildCasemate, buildTurret, turretLook } from './model/turret'
 import { wheelGeometry, wheelLayout, type Wheel } from './model/wheels'
 
 const { wreckColor, blownUp, blownOut, recoilPerMm, recoilLimits, recoilTime } = TANK_VIEW
+const ONE = new THREE.Vector3(1, 1, 1)
 
 /** Road wheel geometry by disc colour: one per nation and season, shared by every tank and never disposed. */
 const wheels = new Map<string, THREE.BufferGeometry>()
@@ -53,6 +54,9 @@ export class TankView {
 	private readonly tmpV = new THREE.Vector3()
 	private readonly tmpS = new THREE.Vector3()
 	private readonly flipQ = new THREE.Quaternion().setFromAxisAngle(AXIS_Y, Math.PI)
+	/** The hull on the ground, without the rocking of its springs: what the gun is laid and fired from. */
+	private readonly hullMatrix = new THREE.Matrix4()
+	private readonly gunMatrix = new THREE.Matrix4()
 	/** Metres run by the left and the right track. */
 	private readonly travelled = [0, 0]
 	private flashTimer = 0
@@ -137,7 +141,7 @@ export class TankView {
 			bumpMap: links,
 			bumpScale: 2,
 			roughness: 0.85,
-			metalness: 0.3,
+			metalness: 0.15,
 		})
 		material.onBeforeCompile = (shader) => scrollTracks(shader, this.trackScroll)
 		this.trackMaterial = material
@@ -181,15 +185,35 @@ export class TankView {
 		this.gun.rotation.x = -pitch
 	}
 
-	/** World muzzle position and forward direction (the gun's world matrix must be current). */
-	/** The gun's pivot in the world (the breech end of the barrel). */
-	breech(out: THREE.Vector3) {
-		return out.setFromMatrixPosition(this.gun.matrixWorld)
+	/**
+	 * Put the model in the world: the hull's pose on the ground (pitch nose up, roll left side up) plus the rocking
+	 * of its springs. The rocking is drawn but never aimed with: `muzzle` and `breech` read the pose on the ground.
+	 */
+	place(pos: THREE.Vector3, pitch: number, yaw: number, roll: number, rockPitch = 0, rockRoll = 0) {
+		const g = this.group
+		g.position.copy(pos)
+		g.rotation.set(-pitch, yaw, roll, 'YXZ')
+		this.hullMatrix.compose(pos, this.tmpQ.setFromEuler(g.rotation), ONE)
+		if (rockPitch !== 0 || rockRoll !== 0) g.rotation.set(-pitch - rockPitch, yaw, roll + rockRoll, 'YXZ')
 	}
 
+	/** The gun's frame in the world as the turret and the gun stand right now, on the unrocked hull. */
+	private aimMatrix(): THREE.Matrix4 {
+		this.turret.updateMatrix()
+		this.gun.updateMatrix()
+		return this.gunMatrix.multiplyMatrices(this.hullMatrix, this.turret.matrix).multiply(this.gun.matrix)
+	}
+
+	/** The gun's pivot in the world (the breech end of the barrel). */
+	breech(out: THREE.Vector3) {
+		return out.setFromMatrixPosition(this.aimMatrix())
+	}
+
+	/** World muzzle position and forward direction. */
 	muzzle(out: THREE.Vector3, dir?: THREE.Vector3) {
-		out.copy(this.muzzleLocal).applyMatrix4(this.gun.matrixWorld)
-		if (dir) dir.set(0, 0, 1).transformDirection(this.gun.matrixWorld)
+		const m = this.aimMatrix()
+		out.copy(this.muzzleLocal).applyMatrix4(m)
+		if (dir) dir.set(0, 0, 1).transformDirection(m)
 		return out
 	}
 

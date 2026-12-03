@@ -21,6 +21,7 @@ export const tiger: TankDef = {
 	gun: turretGun(88, 150, 245, 7.2, 0.33, 2.2, 810, -0.14, 0.28),
 	armor: { front: 105, side: 82, rear: 82, top: 30, tFront: 110, tSide: 82, tRear: 82, lowerFront: 100 },
 	viewRange: 370,
+	viewSector: 58,
 	camo: 0.06,
 	shape: {
 		hullL: 6.3,
