@@ -2,18 +2,16 @@ import { STRUCTURES, WORLD_HALF } from '../../config'
 import type { OBB } from '../obb'
 
 const { gridCell: CELL, gridPad: PAD } = STRUCTURES
-const EXTENT = WORLD_HALF + STRUCTURES.gridMargin // m: the grid reaches past the playable edge
-const SIZE = Math.ceil((2 * EXTENT) / CELL)
-
-const index = (v: number) => Math.floor((v + EXTENT) / CELL)
-const inside = (i: number, j: number) => i >= 0 && j >= 0 && i < SIZE && j < SIZE
 
 /**
  * Uniform grid over the map for a fixed set of boxes. A box is listed in every cell its footprint touches, so a
  * query only has to look at the cells it covers; each box is reported once per query.
  */
 export class BoxGrid {
-	private readonly cells = new Array<number[] | undefined>(SIZE * SIZE)
+	/** m from the middle of the map the grid reaches: past the playable edge of the map it was built for. */
+	private readonly extent = WORLD_HALF + STRUCTURES.gridMargin
+	private readonly size = Math.ceil((2 * this.extent) / CELL)
+	private readonly cells = new Array<number[] | undefined>(this.size * this.size)
 	/** Query number that last reported each box (dedup without a Set). */
 	private readonly stamp: Uint32Array
 	private query = 0
@@ -23,11 +21,11 @@ export class BoxGrid {
 		boxes.forEach((b, n) => {
 			const ex = Math.abs(b.cos) * b.hw + Math.abs(b.sin) * b.hd + PAD
 			const ez = Math.abs(b.sin) * b.hw + Math.abs(b.cos) * b.hd + PAD
-			const i0 = Math.max(0, index(b.x - ex))
-			const i1 = Math.min(SIZE - 1, index(b.x + ex))
-			const j0 = Math.max(0, index(b.z - ez))
-			const j1 = Math.min(SIZE - 1, index(b.z + ez))
-			for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) (this.cells[i * SIZE + j] ??= []).push(n)
+			const i0 = Math.max(0, this.index(b.x - ex))
+			const i1 = Math.min(this.size - 1, this.index(b.x + ex))
+			const j0 = Math.max(0, this.index(b.z - ez))
+			const j1 = Math.min(this.size - 1, this.index(b.z + ez))
+			for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) (this.cells[i * this.size + j] ??= []).push(n)
 		})
 	}
 
@@ -35,10 +33,10 @@ export class BoxGrid {
 	near(x: number, z: number, r: number, out: number[]): number[] {
 		out.length = 0
 		this.query++
-		const i0 = Math.max(0, index(x - r))
-		const i1 = Math.min(SIZE - 1, index(x + r))
-		const j0 = Math.max(0, index(z - r))
-		const j1 = Math.min(SIZE - 1, index(z + r))
+		const i0 = Math.max(0, this.index(x - r))
+		const i1 = Math.min(this.size - 1, this.index(x + r))
+		const j0 = Math.max(0, this.index(z - r))
+		const j1 = Math.min(this.size - 1, this.index(z + r))
 		for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) this.collect(i, j, out)
 		return out
 	}
@@ -47,18 +45,18 @@ export class BoxGrid {
 	along(ax: number, az: number, bx: number, bz: number, out: number[]): number[] {
 		out.length = 0
 		this.query++
-		let i = index(ax)
-		let j = index(az)
+		let i = this.index(ax)
+		let j = this.index(az)
 		const dx = bx - ax
 		const dz = bz - az
 		const si = Math.sign(dx)
 		const sj = Math.sign(dz)
 		// Segment parameter at the next vertical / horizontal cell edge, and its increment per cell
-		let tx = si ? ((i + (si > 0 ? 1 : 0)) * CELL - EXTENT - ax) / dx : Infinity
-		let tz = sj ? ((j + (sj > 0 ? 1 : 0)) * CELL - EXTENT - az) / dz : Infinity
+		let tx = si ? ((i + (si > 0 ? 1 : 0)) * CELL - this.extent - ax) / dx : Infinity
+		let tz = sj ? ((j + (sj > 0 ? 1 : 0)) * CELL - this.extent - az) / dz : Infinity
 		const stepX = si ? CELL / Math.abs(dx) : Infinity
 		const stepZ = sj ? CELL / Math.abs(dz) : Infinity
-		let left = Math.abs(index(bx) - i) + Math.abs(index(bz) - j)
+		let left = Math.abs(this.index(bx) - i) + Math.abs(this.index(bz) - j)
 		this.collect(i, j, out)
 		while (left-- > 0) {
 			if (tx < tz) {
@@ -74,13 +72,21 @@ export class BoxGrid {
 	}
 
 	private collect(i: number, j: number, out: number[]) {
-		if (!inside(i, j)) return
-		const c = this.cells[i * SIZE + j]
+		if (!this.inside(i, j)) return
+		const c = this.cells[i * this.size + j]
 		if (!c) return
 		for (const n of c) {
 			if (this.stamp[n] === this.query) continue
 			this.stamp[n] = this.query
 			out.push(n)
 		}
+	}
+
+	private index(v: number) {
+		return Math.floor((v + this.extent) / CELL)
+	}
+
+	private inside(i: number, j: number) {
+		return i >= 0 && j >= 0 && i < this.size && j < this.size
 	}
 }

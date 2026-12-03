@@ -48,7 +48,7 @@ function trains(ctx: BuildContext, rw: Railway, rot: number) {
 			const s = rw.s0 + 60 + rnd() * (rw.s1 - rw.s0 - 120 - len)
 			if (taken.some(([a, b]) => s < b + 30 && s + len > a - 30)) continue
 			const clear = Array.from({ length: count + 1 }, (_, i) => rw.at(s + i * (WAGON.length + WAGON.gap)))
-			if (clear.some((p) => t.roads.dist(p.x, p.z) < STRUCTURES.wagonRoadClear || nearBase(t, p.x, p.z))) continue
+			if (clear.some((p) => t.routeDist(p.x, p.z) < STRUCTURES.wagonRoadClear || nearBase(t, p.x, p.z))) continue
 			taken.push([s, s + len])
 			for (let i = 0; i < count; i++) wagon(ctx, rw, s + i * (WAGON.length + WAGON.gap) + WAGON.length / 2, rot)
 			break

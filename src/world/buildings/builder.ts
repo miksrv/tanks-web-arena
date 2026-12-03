@@ -90,6 +90,8 @@ export interface BuildContext {
 	t: Terrain
 	b: BuildingBuilder
 	rnd: () => number
+	/** A stream of its own for looks (forms, tints, which end the door is in): it never shifts the map's layout. */
+	look: () => number
 	/** Solid footprint: w × d centred at (x, z), turned by `rot`, from y0 − 0.5 up to y0 + h. */
 	place(kind: BuildingKind, x: number, z: number, w: number, d: number, rot: number, y0: number, h: number): void
 	/** Colliders placed so far. */
@@ -107,7 +109,7 @@ export function frameAt(cx: number, cz: number, rot: number) {
 export function isWetOrRoad(t: Terrain, x: number, z: number): boolean {
 	const bm = t.biome(x, z)
 	if (bm === 'water' || bm === 'road' || bm === 'rail') return true
-	return t.roads.dist(x, z) < STRUCTURES.roadClear || nearRailway(t, x, z, STRUCTURES.railClear)
+	return t.routeDist(x, z) < STRUCTURES.roadClear || nearRailway(t, x, z, STRUCTURES.railClear)
 }
 
 /**

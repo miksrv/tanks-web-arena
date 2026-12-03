@@ -1,59 +1,23 @@
 import * as THREE from 'three'
-import { CAPTURE } from '../../config'
+import { BUILDING_KIT, CAPTURE } from '../../config'
 import type { Terrain } from '../terrain'
 import { C, footprintClear, frameAt, groundUnder, isWetOrRoad, nearRailway, type BuildContext } from './builder'
+import { zoneDamage } from './damage'
+import { roofColor } from './houses'
+import { ruin } from './ruins'
 import { church } from './village'
 
-type Hall = [along: number, across: number, length: number, depth: number, ruined: boolean]
+type Hall = [along: number, across: number, length: number, depth: number]
 
 /** Inside a capture circle in the town (a frontline's middle point), with `margin` m to spare: nothing is built there. */
 const inCircle = (t: Terrain, x: number, z: number, margin: number) =>
 	t.neutrals.some((n) => Math.hypot(n.x - x, n.z - z) < CAPTURE.radius + margin)
 
-/**
- * Brick or plaster shell: four walls of random surviving height with window holes, rubble inside. Every standing
- * wall is its own collider as tall as it is drawn; a demolished side is open.
- */
-function ruin(ctx: BuildContext, x: number, z: number, w: number, d: number, rot: number) {
-	const { t, b, rnd } = ctx
-	const y = groundUnder(t, x, z, w, d, rot) - 0.3
-	const c = Math.cos(rot)
-	const s = Math.sin(rot)
-	const col = rnd() < 0.5 ? C.brick : C.plaster
-	const toWorld = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c]
-	// Four walls [lx, lz, width, depth]; one or two may be gone entirely
-	const walls: [number, number, number, number][] = [
-		[-w / 2, 0, 0.5, d],
-		[w / 2, 0, 0.5, d],
-		[0, -d / 2, w, 0.5],
-		[0, d / 2, w, 0.5],
-	]
-	for (const [lx, lz, ww, dd] of walls) {
-		const h = rnd() < 0.2 ? 0.6 : 2 + rnd() * 5
-		const [wx, wz] = toWorld(lx, lz)
-		b.box(ww, h, dd, col, wx, y + h / 2, wz, rot)
-		if (h > 1.5) ctx.place('ruin', wx, wz, ww, dd, rot, y, h)
-		if (h <= 3) continue
-		// Window holes as dark patches along the wall
-		const alongX = ww > dd
-		for (let k = -1; k <= 1; k += 2) {
-			const [hx, hz] = toWorld(lx + (alongX ? k * ww * 0.3 : 0), lz + (alongX ? 0 : k * dd * 0.3))
-			b.box(alongX ? 1 : 0.6, 1.2, alongX ? 0.6 : 1, C.window, hx, y + 2, hz, rot)
-		}
-	}
-	for (let k = 0; k < 4; k++) {
-		const rx = (rnd() - 0.5) * w * 0.8
-		const rz = (rnd() - 0.5) * d * 0.8
-		const rs = 0.8 + rnd() * 1.6
-		const [px, pz] = toWorld(rx, rz)
-		b.rubble(px, y, pz, rs, rnd)
-	}
-}
-
-/** Ruined town: blocks on a street grid aligned with the main street (the bridge road), skipping the river. */
+/** The town: houses of two to four floors, each hit as hard as the zone's damage rolls, on a street grid aligned with the main street (the bridge road), skipping the river. */
 export function town(ctx: BuildContext, cx: number, cz: number, r: number, rot: number) {
 	const { t, rnd } = ctx
-	const pitch = 26
+	const pitch = 24
+	const damage = zoneDamage(cx, cz, BUILDING_KIT.damage.town)
 	const w = t.riverWidth / 2
 	const at = frameAt(cx, cz, rot)
 	// The church stands on one bank beside the main street
@@ -77,26 +41,26 @@ export function town(ctx: BuildContext, cx: number, cz: number, r: number, rot: 
 			if (Math.abs(t.riverDist(x, z)) < w + 24) continue
 			if (Math.hypot(x - chx, z - chz) < 16 || inCircle(t, x, z, 12)) continue
 			if (isWetOrRoad(t, x, z) || nearRailway(t, x, z, 14) || rnd() < 0.15) continue
-			const bw = 8 + rnd() * 7
-			const bd = 8 + rnd() * 7
+			const bw = 9 + rnd() * 5
+			const bd = 9 + rnd() * 5
 			const brot = -rot + (rnd() - 0.5) * 0.2
 			if (!footprintClear(t, x, z, bw, bd, brot)) continue
-			ruin(ctx, x, z, bw, bd, brot)
+			ruin(ctx, x, z, bw, bd, brot, damage)
 		}
 	}
 }
 
-/** Factory district in the centre: brick halls with window rows and a chimney, a yard wall, one hall in ruins. */
+/** Factory district in the centre: brick halls and a chimney behind a yard wall, each hall hit as the zone's damage rolls. */
 export function factory(ctx: BuildContext, cx: number, cz: number, r: number, rot: number) {
 	const { t, rnd } = ctx
 	const w = t.riverWidth / 2
 	const at = frameAt(cx, cz, rot)
 	const halls: Hall[] = [
-		[-34, 30, 30, 15, false],
-		[-34, -30, 24, 14, true],
-		[34, 32, 28, 15, false],
-		[34, -28, 26, 13, rnd() < 0.5],
-		[0, 55, 22, 12, false],
+		[-34, 30, 30, 15],
+		[-34, -30, 24, 14],
+		[34, 32, 28, 15],
+		[34, -28, 26, 13],
+		[0, 55, 22, 12],
 	]
 	const fits = (x: number, z: number, hl: number, hd: number) => {
 		if (Math.hypot(x - cx, z - cz) > r - 8 || Math.abs(t.riverDist(x, z)) < w + hd / 2 + 10) return false
@@ -106,8 +70,12 @@ export function factory(ctx: BuildContext, cx: number, cz: number, r: number, ro
 		return ctx.list.every((o) => o.kind !== 'factory' || Math.hypot(o.box.x - x, o.box.z - z) > (hl + hd) / 2 + 4)
 	}
 	let any = false
-	for (const [a0, s0, hl, hd, ruined] of halls) {
+	const damage = zoneDamage(cx, cz, BUILDING_KIT.damage.factory)
+	for (const [a0, s0, hl, hd] of halls) {
 		if (rnd() < 0.2) continue
+		// Down to half its walls, or gutted (the walls stand, the roof is gone), or whole
+		const hit = rnd()
+		const state = hit < damage * 0.6 ? 'ruined' : hit < damage ? 'gutted' : 'whole'
 		// Slide the hall away from the river (and sideways) until it fits; a meander or a road may be in the way
 		let spot: [number, number] | null = null
 		for (let k = 0; k < 6 && !spot; k++) {
@@ -115,39 +83,99 @@ export function factory(ctx: BuildContext, cx: number, cz: number, r: number, ro
 			if (fits(p[0], p[1], hl, hd)) spot = p
 		}
 		if (!spot) continue
-		hall(ctx, spot[0], spot[1], hl, hd, rot, ruined)
+		hall(ctx, spot[0], spot[1], hl, hd, rot, state)
 		any = true
 	}
 	if (any) chimney(ctx, at, w)
 	yardWalls(ctx, at, w, rot)
 }
 
-function hall(ctx: BuildContext, x: number, z: number, hl: number, hd: number, rot: number, ruined: boolean) {
+type HallState = 'whole' | 'gutted' | 'ruined'
+
+/**
+ * A factory hall. Whole, it is a brick block with piers, tall windows and the map's roof; gutted, its four walls
+ * stand open to the sky over the roof's trusses; ruined, the walls are broken down in steps round a floor of rubble.
+ */
+function hall(ctx: BuildContext, x: number, z: number, hl: number, hd: number, rot: number, state: HallState) {
 	const { t, b, rnd } = ctx
 	const y = groundUnder(t, x, z, hl, hd, -rot) - 0.3
-	const h = ruined ? 4 : 8
+	const h = 8
 	const col = rnd() < 0.5 ? C.brick : C.brickDark
 	const local = frameAt(x, z, rot)
 	// `rot` is the district's heading in the frameAt convention; boxes and colliders turn the other way (see yardWalls)
-	b.box(hl, h, hd, col, x, y + h / 2, z, -rot)
-	if (!ruined) {
-		b.prism(hl + 0.6, 2.2, hd + 0.4, C.roofGrey, x, y + h, z, -rot)
-		for (const side of [1, -1]) {
+	b.box(hl + 0.3, 0.9, hd + 0.3, C.stone, x, y + 0.3, z, -rot)
+	// `wh`: how tall the wall stands at window column k of long side i (0: the +1 side, 1: the −1 side)
+	const glazing = (wall: (k: number, i: number) => number) => {
+		for (const [i, side] of [1, -1].entries()) {
+			const wh = (k: number) => wall(k, i)
 			for (let k = -2; k <= 2; k++) {
-				const [wx, wz] = local(k * hl * 0.17, side * (hd / 2 + 0.03))
-				b.box(2.0, 2.4, 0.05, C.window, wx, y + h * 0.55, wz, -rot)
+				if (wh(k) < h * 0.55 + 1.4) continue
+				const [wx, wz] = local(k * hl * 0.17, side * (hd / 2 - 0.3))
+				b.box(2.0, 2.4, 0.66, C.window, wx, y + h * 0.55, wz, -rot)
+			}
+			// Brick piers between the windows
+			for (let k = -3; k <= 2; k++) {
+				const ph = Math.min(wh(k), wh(k + 1))
+				const [px, pz] = local((k + 0.5) * hl * 0.17, side * (hd / 2 + 0.06))
+				if (ph > 1) b.box(0.55, ph, 0.14, C.brickDark, px, y + ph / 2, pz, -rot)
 			}
 		}
-	} else {
-		for (let k = 0; k < 3; k++) {
-			const rx = (rnd() - 0.5) * hl * 0.8
-			const rz = (rnd() - 0.5) * hd * 0.8
-			const rs = 1 + rnd() * 1.8
-			const [px, pz] = local(rx, rz)
-			b.rubble(px, y, pz, rs, rnd)
-		}
 	}
-	ctx.place('factory', x, z, hl, hd, -rot, y, h + (ruined ? 0 : 2))
+	if (state === 'whole') {
+		b.box(hl, h, hd, col, x, y + h / 2, z, -rot)
+		hallRoof(ctx, x, y + h, z, hl, hd, rot)
+		glazing(() => h)
+		ctx.place('factory', x, z, hl, hd, -rot, y, h + 2)
+		return
+	}
+	// The walls in pieces: the long ones in six, the ends in two; each piece its own height and its own collider
+	const ruined = state === 'ruined'
+	const tall = () => (!ruined ? h : rnd() < 0.2 ? 0.8 : 2 + rnd() * 6)
+	const long = [1, -1].map(() => Array.from({ length: 6 }, tall))
+	;[1, -1].forEach((side, i) => {
+		long[i].forEach((ph, k) => {
+			const [px, pz] = local(((k + 0.5) / 6 - 0.5) * hl, side * (hd / 2 - 0.3))
+			b.box(hl / 6, ph, 0.6, col, px, y + ph / 2, pz, -rot)
+			if (ph > 1.5) ctx.place('factory', px, pz, hl / 6, 0.6, -rot, y, ph)
+		})
+		for (const k of [0, 1]) {
+			const ph = tall()
+			const [px, pz] = local(side * (hl / 2 - 0.3), (k - 0.5) * hd * 0.5)
+			b.box(0.6, ph, hd / 2, col, px, y + ph / 2, pz, -rot)
+			if (ph > 1.5) ctx.place('factory', px, pz, 0.6, hd / 2, -rot, y, ph)
+			if (!ruined) b.prism(hd / 2, 1, 0.6, col, px, y + ph, pz, -rot + Math.PI / 2)
+		}
+	})
+	glazing((k, i) => long[i][Math.max(0, Math.min(5, k + 3))])
+	// What is left of the roof: bare trusses over a gutted hall, heaps on the floor of a ruined one
+	for (let k = -2; k <= 2 && !ruined; k++) {
+		if (rnd() < 0.3) continue
+		const [tx, tz] = local(k * hl * 0.17, 0)
+		b.box(0.3, 0.3, hd, C.slate, tx, y + h - 0.2, tz, -rot)
+		b.prism(0.3, 1.6, hd, C.slate, tx, y + h, tz, -rot + Math.PI / 2)
+	}
+	for (let k = 0; k < (ruined ? 5 : 2); k++) {
+		const [px, pz] = local((rnd() - 0.5) * hl * 0.8, (rnd() - 0.5) * hd * 0.7)
+		b.rubble(px, y, pz, 1 + rnd() * 1.8, rnd)
+	}
+}
+
+/** A hall's roof at `y`, of the kind the map's kit rolled: one wide gable, a saw-tooth of skylights, or flat with a lantern. */
+function hallRoof(ctx: BuildContext, x: number, y: number, z: number, hl: number, hd: number, rot: number) {
+	const { b, t } = ctx
+	const roof = roofColor(ctx, C.roofGrey)
+	if (t.kit.hallRoof === 1) {
+		const local = frameAt(x, z, rot)
+		const n = Math.max(3, Math.round(hl / 6))
+		for (let k = 0; k < n; k++) {
+			const [px, pz] = local(((k + 0.5) / n - 0.5) * hl, 0)
+			b.prism(hl / n, 1.9, hd + 0.4, roof, px, y, pz, -rot)
+		}
+	} else if (t.kit.hallRoof === 2) {
+		b.box(hl + 0.5, 0.5, hd + 0.5, C.brickDark, x, y + 0.25, z, -rot)
+		b.box(hl * 0.7, 1.4, hd * 0.3, C.window, x, y + 1.1, z, -rot)
+		b.box(hl * 0.7 + 0.6, 0.22, hd * 0.3 + 0.6, roof, x, y + 1.9, z, -rot)
+	} else b.prism(hl + 0.6, 2.2, hd + 0.4, roof, x, y, z, -rot)
 }
 
 /** Chimney beside the main hall, moved along until it is clear of the river and the roads. */
