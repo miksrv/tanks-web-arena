@@ -3,8 +3,16 @@ import { DRIVE, PROPS } from '../../config'
 import { SpatialGrid } from '../../core/spatialGrid'
 import type { Terrain } from '../terrain'
 import { PropMeshes } from './meshes'
+import { rockTopOf } from './rocks'
 import { scatterProps, type Blocked } from './scatter'
 import type { Bush, Fence, Hay, Rock, Tree } from './types'
+
+/** What `crush` writes: the push-out of the hull and the share of its speed it keeps after felling a tree. */
+export interface CrushResult {
+	x: number
+	z: number
+	kept: number
+}
 
 function gridOf<T extends { x: number; z: number }>(items: T[]): SpatialGrid<T> {
 	const g = new SpatialGrid<T>(PROPS.gridCell)
@@ -12,8 +20,8 @@ function gridOf<T extends { x: number; z: number }>(items: T[]): SpatialGrid<T> 
 	return g
 }
 
-/** Height of a rock's top above the ground (the stone mesh rises to ~1.1 r; hedgehogs and teeth stand ~1.5 m). */
-const rockTop = (rk: Rock) => (rk.kind === 'rock' ? rk.r * 1.1 : 1.5)
+/** Height of a rock's top above the ground (by its stone kind; hedgehogs and teeth stand ~1.5 m). */
+const rockTop = (rk: Rock) => (rk.kind === 'rock' ? rk.r * rockTopOf(rk.variant) : 1.5)
 
 /**
  * Vegetation and clutter: trees that tanks knock flat, bushes that hide tanks, rocks that stop them,
@@ -54,26 +62,30 @@ export class Props {
 	}
 
 	/**
-	 * A vehicle of radius r at (x,z) moving (vx,vz): trees go down when hit fast enough (slower, the trunk stops the
-	 * hull), hay and fences flatten, rocks push back. Writes the push-out into `out`; returns a slowdown factor.
+	 * A vehicle of radius r and mass `mass` at (x,z) moving (vx,vz): a heavy enough hull brings a tree down when it
+	 * hits it fast enough, losing speed (else the trunk stops it), hay and fences flatten, rocks push back. Writes the
+	 * push-out and the speed kept into `out`; returns the slowdown factor of soft props.
 	 */
-	crush(x: number, z: number, r: number, vx: number, vz: number, out: { x: number; z: number }): number {
+	crush(x: number, z: number, r: number, vx: number, vz: number, mass: number, out: CrushResult): number {
 		out.x = out.z = 0
-		const slowTrees = this.crushTrees(x, z, r, vx, vz, out)
+		out.kept = this.crushTrees(x, z, r, vx, vz, mass, out)
 		this.pushOutOfRocks(x, z, r, out)
 		const slowHay = this.crushHay(x, z, r)
 		this.flattenFences(x, z, r)
-		return Math.min(slowTrees, slowHay)
+		return slowHay
 	}
 
-	private crushTrees(x: number, z: number, r: number, vx: number, vz: number, out: { x: number; z: number }) {
+	/** Returns the share of its speed the vehicle keeps: below 1 when it has just brought a tree down. */
+	private crushTrees(x: number, z: number, r: number, vx: number, vz: number, mass: number, out: CrushResult) {
 		let slow = 1
 		const speed = Math.hypot(vx, vz)
+		const T = DRIVE.tree
+		const heft = Math.min(1, (mass - T.minMass) / (T.fullMass - T.minMass))
 		for (const t of this.treeGrid.near(x, z, r + 2, this.scratch as Tree[])) {
 			if (t.fallen) continue
 			const d = Math.hypot(t.x - x, t.z - z)
 			if (d > r + 0.4) continue
-			if (speed < DRIVE.treeKnock) {
+			if (heft < 0 || speed < T.knock * t.s) {
 				const push = (r + 0.4 - d) / (d || 1)
 				out.x += (x - t.x) * push
 				out.z += (z - t.z) * push
@@ -84,7 +96,7 @@ export class Props {
 			t.dirX = vx / speed
 			t.dirZ = vz / speed
 			this.falling.push(t)
-			slow = Math.min(slow, DRIVE.treeSlow)
+			slow = Math.min(slow, T.kept[0] + (T.kept[1] - T.kept[0]) * heft)
 		}
 		return slow
 	}
@@ -105,7 +117,7 @@ export class Props {
 	}
 
 	private pushOutOfRocks(x: number, z: number, r: number, out: { x: number; z: number }) {
-		for (const rk of this.rockGrid.near(x, z, r + 4, this.scratch as Rock[])) {
+		for (const rk of this.rockGrid.near(x, z, r + 5, this.scratch as Rock[])) {
 			const d = Math.hypot(rk.x - x, rk.z - z)
 			const m = r + rk.r * 0.9
 			if (d >= m) continue
@@ -186,9 +198,15 @@ export class Props {
 		return best
 	}
 
-	/** Is a rock within r of (x,z)? Bots probe this when steering (trees they just push over or stop at). */
+	/** Is a standing tree within r of (x,z)? Bots steer round trees: felling one costs speed, a light hull fells none. */
+	treeAt(x: number, z: number, r: number): boolean {
+		const near = this.treeGrid.near(x, z, r + 2, this.scratch as Tree[])
+		return near.some((t) => !t.fallen && Math.hypot(t.x - x, t.z - z) < r + 0.6)
+	}
+
+	/** Is a rock within r of (x,z)? Bots probe this when steering. */
 	rockAt(x: number, z: number, r: number): boolean {
-		const near = this.rockGrid.near(x, z, r + 4, this.scratch as Rock[])
+		const near = this.rockGrid.near(x, z, r + 5, this.scratch as Rock[])
 		return near.some((rk) => Math.hypot(rk.x - x, rk.z - z) < r + rk.r)
 	}
 
