@@ -1,10 +1,12 @@
-import { AMMO, AMMO_IDS, CONTROLS, DRIVE, MATCH } from '../config'
+import { AMMO, AMMO_IDS, CAMERA, CONTROLS, DRIVE, MATCH, SPOTTING } from '../config'
 import type { CameraRig } from '../camera'
 import type { Shells } from '../combat/shells'
 import type { Audio } from '../fx/audio'
 import type { Hud } from '../hud'
 import type { Input } from '../input'
 import type { Tank } from '../tank/tank'
+import { respawnFoldedHtml } from '../hud/respawnPick'
+import type { RespawnTicket } from './frontline'
 import type { Phase } from './match'
 import { COLOR, SPECTATE_HTML, respawnHtml, wreckHtml } from './messages'
 import { Spotting } from './spotting'
@@ -41,8 +43,10 @@ export class PlayerController {
 	private seen = false
 	/** The reticle has opened up since it last converged: the next convergence gets the "aimed" cue. */
 	private aimArmed = false
-	/** A frontline: seconds until the player's knocked-out tank is back at its base (null: it stays a wreck). */
-	respawnIn: number | null = null
+	/** A frontline: the wait of the player's knocked-out tank for its return (null: it stays a wreck). */
+	respawn: RespawnTicket | null = null
+	/** The map of places to come back on is unfolded (Space folds it to watch the battle, a click or a number opens it). */
+	private pickOpen = true
 	/** A team signal key was pressed (the game hands it to the bots). */
 	onSignal: ((s: Signal) => void) | null = null
 	/** The dead player asked to leave the battle (Enter). */
@@ -60,7 +64,7 @@ export class PlayerController {
 		this.spectating = null
 		this.wreckView = 0
 		this.dead = false
-		this.respawnIn = null
+		this.respawn = null
 		this.queuedShot = this.loading = this.seen = this.aimArmed = false
 	}
 
@@ -68,7 +72,7 @@ export class PlayerController {
 	respawned(player: Tank) {
 		this.resetRound()
 		this.rig.setMode('chase', player)
-		this.rig.snap(player.yaw, 0.3)
+		this.rig.snap(player.yaw, CAMERA.pitch)
 		this.hud.center('')
 	}
 
@@ -90,7 +94,7 @@ export class PlayerController {
 		}
 		if (!player.alive) {
 			this.queuedShot = false
-			this.spectate(player, tanks)
+			this.spectate(player, tanks, phase === 'battle' && this.pickInput())
 			if (phase === 'battle' && this.input.justPressed('Enter')) this.onLeave?.()
 			return
 		}
@@ -100,6 +104,9 @@ export class PlayerController {
 		this.cameraModeKeys(player)
 		this.drive(player, phase)
 		if (!this.freeLook) player.aimTarget.copy(this.rig.aimPoint)
+		// The crew looks where the camera does (free look too); from the satellite view, along the gun
+		player.lookYaw = this.rig.mode === 'arty' ? null : this.rig.yaw
+		player.lookNarrow = this.rig.mode === 'sniper' ? SPOTTING.sniperSector : 1
 		this.consumables(player)
 		this.ammoKeys(player)
 		if (phase === 'battle')
@@ -130,12 +137,28 @@ export class PlayerController {
 	 * a teammate. The count stops with the battle (the result screen takes the centre).
 	 */
 	private wreckWatch(player: Tank, phase: Phase, dt: number) {
+		// With a choice of where to come back, the enlarged map takes the place of the centre messages
+		const choice = !player.alive && phase === 'battle' && this.respawn?.options.length ? this.respawn : null
+		const pick = this.pickOpen ? choice : null
+		this.hud.respawnPick(pick)
 		if (player.alive) return
 		if (!this.dead) {
 			this.dead = true
 			this.wreckView = MATCH.wreckView
+			this.pickOpen = true
 		}
-		const wait = this.respawnIn
+		if (pick) {
+			this.wreckView -= dt
+			this.hud.center('')
+			return
+		}
+		if (choice) {
+			// Folded: the battle is in view, the slim line keeps the count and the way back to the map
+			this.wreckView -= dt
+			this.hud.centerSlim(respawnFoldedHtml(choice))
+			return
+		}
+		const wait = this.respawn?.timer ?? null
 		if (this.wreckView <= 0) {
 			// The wait for the base is counted down on the slim line too
 			if (wait !== null && phase === 'battle') this.hud.centerSlim(respawnHtml(wait, true))
@@ -182,15 +205,38 @@ export class PlayerController {
 		if (input.justPressed('KeyM')) hud.announce(this.audio.toggleMute() ? 'Звук выключен' : 'Звук включён')
 	}
 
-	private spectate(player: Tank, tanks: Tank[]) {
+	/**
+	 * The unfolded map of places to come back on: the mouse moves its pointer, a click or a number chooses, Space folds
+	 * the map to watch the battle; folded, a click or a number brings it back. True while the map has the mouse.
+	 */
+	private pickInput(): boolean {
+		const { input, respawn } = this
+		if (!respawn?.options.length) return false
+		respawn.options.forEach((_, i) => {
+			if (!input.justPressed(`Digit${i + 1}`)) return
+			respawn.choose(i)
+			this.pickOpen = true
+		})
+		if (!this.pickOpen) {
+			if (input.leftClicked) this.pickOpen = true
+			return false
+		}
+		const over = this.hud.pickPointer(input.mouseDx, input.mouseDy)
+		if (input.leftClicked && over >= 0) respawn.choose(over)
+		if (input.justPressed('Space')) this.pickOpen = false
+		return true
+	}
+
+	/** `picking`: the map of places to come back on has the mouse and Space. */
+	private spectate(player: Tank, tanks: Tank[], picking: boolean) {
 		const allies = tanks.filter((t) => t.team === player.team && t.alive)
 		if (!this.spectating?.alive) this.spectating = allies[0] ?? null
-		if (this.wreckView <= 0 && this.input.justPressed('Space') && allies.length) {
+		if (!picking && this.wreckView <= 0 && this.input.justPressed('Space') && allies.length) {
 			const i = this.spectating ? allies.indexOf(this.spectating) : -1
 			this.spectating = allies[(i + 1) % allies.length]
 		}
 		if (this.rig.mode !== 'spectate') this.rig.setMode('spectate', player)
-		this.rig.turn(this.input.mouseDx, this.input.mouseDy, this.input.wheel, null)
+		this.rig.turn(picking ? 0 : this.input.mouseDx, picking ? 0 : this.input.mouseDy, this.input.wheel, null)
 	}
 
 	private cameraModeKeys(player: Tank) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { STRUCTURES } from '../../config'
+import { POINTS, STRUCTURES } from '../../config'
 import type { Terrain } from '../terrain'
 import { frameAt, type BuildContext } from './builder'
 
@@ -13,7 +13,7 @@ function fits(ctx: BuildContext, x: number, z: number): boolean {
 	if (STRUCTURES.revetment.badGround.includes(t.biome(x, z)) || !t.passable(x, z) || t.waterDepth(x, z) > 0)
 		return false
 	// Off the bots' routes: a tank driving along a lane must not blunder into the U
-	if (t.roads.dist(x, z) < ROUTE_CLEAR) return false
+	if (t.routeDist(x, z) < ROUTE_CLEAR) return false
 	if (t.lanes.some((lane) => lane.some((p) => Math.hypot(p.x - x, p.z - z) < ROUTE_CLEAR))) return false
 	const h = t.height(x, z)
 	for (const [dx, dz] of [
@@ -55,43 +55,60 @@ function revetment(ctx: BuildContext, x: number, z: number, face: number) {
 }
 
 /**
- * Tank revetments: two or three in front of each base, facing the enemy, and a few on the high ground of each half
- * of the map. Spots are drawn from the map's RNG and kept only on open, level ground.
+ * Tank revetments. Always: two or three beyond the bank of each base, facing the enemy, and one or two on each
+ * side's approach to every neutral circle (cover for whoever comes to take it). With `features.revetments`: one more
+ * on the highest open ground of each flank in each half of the map, where it overlooks the middle. Spots are drawn
+ * from the map's RNG and kept only on open, level ground.
  */
 export function revetments(ctx: BuildContext) {
 	const { t, rnd } = ctx
 	const { dx, dz, px, pz } = t.axis
+	const cfg = STRUCTURES.revetment
 	const spots: { x: number; z: number }[] = []
+	const span = (r: readonly [number, number]) => r[0] + rnd() * (r[1] - r[0])
+	const put = (x: number, z: number, clear: number, face = facing(t, x, z)): boolean => {
+		if (!fits(ctx, x, z) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < clear)) return false
+		spots.push({ x, z })
+		revetment(ctx, x, z, face)
+		return true
+	}
 	for (const [i, base] of t.bases.entries()) {
 		const f = i === 0 ? 1 : -1
 		const n = 2 + Math.floor(rnd() * 2)
 		for (let k = 0, tries = 0; k < n && tries < 40; tries++) {
-			const ahead = 70 + rnd() * 40
-			const across = (rnd() - 0.5) * 110
-			const x = base.x + dx * f * ahead + px * across
-			const z = base.z + dz * f * ahead + pz * across
-			if (!fits(ctx, x, z) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 20)) continue
-			spots.push({ x, z })
-			revetment(ctx, x, z, facing(t, x, z))
-			k++
+			const ahead = span(cfg.baseAhead)
+			const across = (rnd() - 0.5) * cfg.baseAcross
+			if (put(base.x + dx * f * ahead + px * across, base.z + dz * f * ahead + pz * across, 20)) k++
 		}
 	}
-	// High ground: the highest of a few candidates in each half
+	// A neutral circle: each side finds cover on its own approach, just outside the ring
+	for (const p of t.neutrals) {
+		for (const f of [-1, 1]) {
+			const n = p.place === 'height' ? POINTS.heightRevetments : 1 + Math.floor(rnd() * 2)
+			// It faces across the point, whichever half of the map the point lies in
+			const face = Math.atan2(-dx * f, -dz * f)
+			for (let k = 0, tries = 0; k < n && tries < 30; tries++) {
+				const back = span(cfg.pointBack)
+				const across = (rnd() < 0.5 ? -1 : 1) * span(cfg.pointAcross)
+				if (put(p.x + dx * f * back + px * across, p.z + dz * f * back + pz * across, 22, face)) k++
+			}
+		}
+	}
+	if (!t.features.revetments) return
+	// Flank heights: the highest of a few candidates on each flank of each half
 	for (const f of [-1, 1]) {
-		for (let k = 0; k < 2; k++) {
+		for (const side of [-1, 1]) {
 			let best: { x: number; z: number; h: number } | null = null
 			for (let c = 0; c < 30; c++) {
-				const u = f * (60 + rnd() * 180)
-				const v = (rnd() - 0.5) * 500
+				const u = f * span(cfg.flankAlong)
+				const v = side * span(cfg.flankAcross)
 				const x = dx * u + px * v
 				const z = dz * u + pz * v
 				if (!fits(ctx, x, z) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 40)) continue
 				const h = t.height(x, z)
 				if (!best || h > best.h) best = { x, z, h }
 			}
-			if (!best) continue
-			spots.push(best)
-			revetment(ctx, best.x, best.z, facing(t, best.x, best.z))
+			if (best) put(best.x, best.z, 0)
 		}
 	}
 }

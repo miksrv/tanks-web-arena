@@ -13,17 +13,21 @@ npm run format       # / format:check
 npm run check        # typecheck + lint + format:check — before every commit
 ```
 
-Test URL parameters (`src/game/testHooks.ts`): `?autostart&seed=N&tank=id&map=classic|steppe|swamp|pass|coast|lakes&mode=standard|encounter|assault|frontline&weather=clear|overcast|dawn|dusk|fog|rain|snow&speed=K&view=top&debug`.
+Test URL parameters (`src/game/testHooks.ts`): `?autostart&seed=N&tank=id&map=classic|steppe|swamp|pass|coast|lakes&season=spring|summer|autumn|winter&mode=standard|encounter|assault|frontline|breakthrough&weather=clear|overcast|dawn|dusk|fog|rain|snow&speed=K&view=top&debug`.
 
 ## Architecture
 
 The layout is described in `README.md` (Project structure); the rules and numbers of each area are in `docs/mechanics/`. Key points:
 
 - `src/config/` holds every tunable number; one file per vehicle in `config/vehicles/{ussr,germany}`. Change balance there, not in the systems.
+- The map's size is `WORLD_HALF` (`src/config/world.ts`), a live value, not a constant: `setWorldHalf` sets it around a map's generation and when a map is loaded (`generateMap`, `enterMap` in `src/game/world.ts`); a breakthrough's map is larger. Read it where it is used, never into a module-level constant; an object that outlives a map's generation keeps the size it was built for.
 - `src/game/game.ts` is the loop and the round lifecycle; systems (`tank/`, `combat/`, `ai/`, `world/`, `hud/`, `fx/`) are called from it and do not import each other's internals.
 - Bots: `src/ai/roles/` holds the shared rules of each vehicle class; what a battle mode adds is in `src/ai/modes/<mode>/` (`tactics.ts`: the tactics a team picks from, `index.ts`: the team's brief and the mode's own class behaviour). A new tactic is a line in `tactics.ts`; a new mode is a folder there and a line in `MODE_AI` (`src/ai/modes/index.ts`).
 - Everything visual is procedural: no files under `public/` except `.htaccess` and `og-image.jpg` (the link preview, cropped from `docs/screenshots/battle.jpg`); a new file there must also be added to the upload step in `.github/workflows/deploy.yml`.
-- The only pictures in the bundle are the map shots of the garage's map dialog, `src/assets/maps/<id>.webp`: small WebP screenshots of the game's own maps made by `scripts/map-previews.mjs` (re-run it after a change to map generation or a new entry in `MAP_PRESETS`).
+- The garage is a 3D hangar of the player's nation with the selected vehicle on a turntable (`src/hud/hangar.ts`, the hall in `src/hud/hangarScene.ts`, numbers and each nation's colours in `src/config/hangar.ts`). It has its own canvas and renderer, which also draws the small portraits of the vehicle row; only one vehicle model exists at a time. A new nation needs a look in `HANGAR.looks`.
+- There are no named maps: the garage offers a season, a weather and a mode, and every battle is on a new map. The only pictures in the bundle are the season shots of the garage's season dialog, `src/assets/maps/<season>.webp`: small WebP screenshots of the game's own maps made by `scripts/map-previews.mjs` (re-run it after a change to map generation or to the look of the world).
+- The battle screen, the garage and the dialogs share one look (the rules above `#hud` and the `--hud-*` variables in `index.html`): the bundled Roboto typeface, a little narrowed (`@fontsource-variable/roboto`, its width in `--hud-stretch`; the only font in the bundle); dark slate panels with a hairline edge and a small rounding (`--hud-radius` 6px, `--hud-radius-s` 4px for the tiles inside); the khaki yellow `--khaki` as the only accent (the clock, keys, the selected tile's frame); the USSR `--team-red`, Germany `--team-blue`. A new HUD or garage element follows these, with no new colours or corner styles.
+- `scripts/heatmap.mjs` plays bot battles on the dev server and prints where the tanks spend their time and are lost across the map: run it before and after a change to map generation or bot routes (the flanks must not be empty).
 - Deferred plans live in `docs/TODO-progression.md`, `docs/TODO-gameplay.md` and `docs/TODO-server.md`.
 
 ## Language

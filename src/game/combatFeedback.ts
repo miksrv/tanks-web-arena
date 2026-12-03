@@ -1,11 +1,12 @@
 import * as THREE from 'three'
-import { CREW, MORTAR, type CrewRole } from '../config'
+import { CAMERA, CREW, HULL_ROCK, MORTAR, type CrewRole } from '../config'
 import type { CameraRig } from '../camera'
 import type { HitResult } from '../combat/armor'
 import type { Impact, Shells } from '../combat/shells'
 import type { Audio } from '../fx/audio'
 import type { Particles } from '../fx/particles'
 import type { Hud } from '../hud'
+import { rockAngle } from '../tank/hullRock'
 import { Tank, type ShotParams } from '../tank/tank'
 import type { BattleReport } from './battleReport'
 import { COLOR, hitTakenText, killHtml, playerHitText } from './messages'
@@ -19,7 +20,11 @@ export interface FeedbackDeps {
 	report: BattleReport
 	/** The current round's player tank (it changes every round). */
 	player: () => Tank
+	/** Every vehicle of the round. */
+	tanks: () => readonly Tank[]
 }
+
+const SHAKE = CAMERA.shake
 
 /** "ранен наводчик", "контужен командир". */
 function woundedText(r: CrewRole): string {
@@ -73,7 +78,34 @@ export class CombatFeedback {
 			const howitzer = gun.howitzer === true || gun.derp === true || gun.mortar === true
 			audio.shot({ caliber: p.caliber, velocity: p.speed, brake, howitzer }, at)
 		}
-		if (owner === player) rig.addShake(p.shock ? MORTAR.shake : p.rocket ? 0.12 : 0.3 + p.caliber / 300)
+		if (owner === player) {
+			// The player's own shot: the camera is thrown back against it and the view jumps up
+			const k = p.shock ? MORTAR.shake : p.rocket ? SHAKE.rocket : SHAKE.shot[0] + p.caliber * SHAKE.shot[1]
+			rig.addShake(k)
+			rig.knock(-p.dir.x, -p.dir.z, k, p.rocket ? 0 : k)
+		} else if (!p.rocket) {
+			// Somebody else's gun going off close by
+			rig.blast(p.origin.x, p.origin.y, p.origin.z, Math.min(SHAKE.nearShotMax, p.caliber * SHAKE.nearShot))
+		}
+	}
+
+	/**
+	 * A blast of `power` (about 0..1.2) in the world: the camera feels it by the distance, and the vehicles within
+	 * `radius` m rock away from it (`except`: the one that was hit directly or is going up itself).
+	 */
+	private blast(x: number, y: number, z: number, power: number, radius: number, except: Tank | null = null) {
+		this.d.rig.blast(x, y, z, power)
+		for (const t of this.d.tanks()) {
+			if (t === except || !t.view.group.visible) continue
+			const dx = t.pos.x - x
+			const dz = t.pos.z - z
+			const d = Math.hypot(dx, dz)
+			if (d >= radius) continue
+			const k = power * (1 - d / radius) * Math.sqrt(HULL_ROCK.refHp / t.def.hp)
+			// Right on top of it there is no "away": any way will do
+			if (d < 0.5) t.shove(Math.random() - 0.5, Math.random() - 0.5, HULL_ROCK.blast * k)
+			else t.shove(dx, dz, HULL_ROCK.blast * k)
+		}
 	}
 
 	private onTankHit(target: Tank, by: Tank, hit: HitResult) {
@@ -82,6 +114,11 @@ export class CombatFeedback {
 		this.d.report.hit(target, by, player, hit)
 		particles.armorHit(hit.x, hit.y, hit.z, hit.penetrated, hit.ricochet)
 		audio.hit(hit, hit.penetrated, hit.ricochet)
+		// The shell's way, near enough: from the gun that fired to the vehicle it struck
+		const wayX = target.pos.x - by.pos.x
+		const wayZ = target.pos.z - by.pos.z
+		const bounce = hit.penetrated ? 1 : HULL_ROCK.bounce
+		target.shove(wayX, wayZ, rockAngle(by.def.gun.caliber, target.def.hp) * HULL_ROCK.hit * bounce)
 		if (by === player) {
 			this.pendingDirect += hit.damage
 			const msg = playerHitText(hit)
@@ -98,7 +135,10 @@ export class CombatFeedback {
 			}
 		}
 		if (target === player) {
-			rig.addShake(0.5)
+			const hurt = Math.min(1, hit.damage / (player.def.hp * SHAKE.hitFull))
+			const k = SHAKE.hit[0] + SHAKE.hit[1] * hurt
+			rig.addShake(k)
+			rig.knock(wayX, wayZ, k)
 			const msg = hitTakenText(hit, by)
 			hud.log(msg.text, msg.color)
 			if (hit.tracked) hud.log('Вам сбили гусеницу — R для ремонта', COLOR.damage)
@@ -140,13 +180,17 @@ export class CombatFeedback {
 		const { particles, audio } = this.d
 		const player = this.d.player()
 		const big = imp.he && imp.splash > 3
-		particles.impact(imp.x, imp.y, imp.z, imp.he ? Math.min(1.5, imp.splash / 4) : 0.2)
+		particles.impact(imp.x, imp.y, imp.z, imp.he ? Math.min(1.5, imp.splash / 4) : 0.2, imp.he)
 		if (big) particles.marks.splashRing(imp.x, imp.y, imp.z, imp.splash)
 		audio.impact(imp, big)
 		if (imp.shock) {
-			// A rocket mortar round: a fireball and a column of smoke, as when a tank goes up
-			particles.explosion(imp.x, imp.y, imp.z)
+			// A rocket mortar round: a fireball and a column of smoke, bigger than a tank going up
+			particles.explosion(imp.x, imp.y, imp.z, 1.25)
 			audio.explosion(imp)
+		}
+		if (imp.he) {
+			const power = imp.shock ? 1.2 : Math.min(1, Math.max(0.15, imp.splash / 6))
+			this.blast(imp.x, imp.y, imp.z, power, imp.splash * HULL_ROCK.blastReach)
 		}
 		if (by === player) {
 			if (player.def.gun.howitzer) {
@@ -167,7 +211,7 @@ export class CombatFeedback {
 		}
 		if (target === player) {
 			hud.log(`Осколки: −${Math.round(dmg)} (${by.def.name})`, COLOR.bad)
-			rig.addShake(0.4)
+			rig.addShake(SHAKE.splash)
 		}
 	}
 
@@ -175,13 +219,16 @@ export class CombatFeedback {
 		const { particles, audio, hud } = this.d
 		const player = this.d.player()
 		this.d.report.destroyed(t, by, player)
-		particles.explosion(t.pos.x, t.pos.y, t.pos.z)
+		particles.explosion(t.pos.x, t.pos.y, t.pos.z, t.detonated ? 1.15 : 1)
 		audio.explosion(t.pos)
 		if (t.detonated) {
 			// The rack going up: a second, taller blast where the turret was
-			particles.explosion(t.pos.x, t.pos.y + 2.5, t.pos.z)
+			particles.explosion(t.pos.x, t.pos.y + 2.5, t.pos.z, 1.3)
 			audio.explosion(t.pos)
 		}
+		// The wreck lurches, its neighbours rock away and the camera feels it by the distance
+		t.shove(Math.random() - 0.5, Math.random() - 0.5, HULL_ROCK.death * (t.detonated ? 1.6 : 1))
+		this.blast(t.pos.x, t.pos.y + 1, t.pos.z, t.detonated ? 1.2 : 0.85, HULL_ROCK.wreckReach, t)
 		hud.announce(killHtml(t, by))
 		if (t === player) hud.log('Ваш танк уничтожен', COLOR.bad)
 		if (by === player) hud.log(`Уничтожен ${t.def.name}!${t.detonated ? ' Боеукладка!' : ''}`, COLOR.good)

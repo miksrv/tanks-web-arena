@@ -21,6 +21,7 @@ export const t70: TankDef = {
 	gun: turretGun(45, 62, 55, 2.4, 0.42, 1.6, 760),
 	armor: { front: 50, side: 25, rear: 20, top: 15, tFront: 45, tSide: 30, tRear: 25 },
 	viewRange: 400,
+	viewSector: 56,
 	camo: 0.28,
 	shape: {
 		hullL: 4.3,

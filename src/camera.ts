@@ -2,6 +2,19 @@ import * as THREE from 'three'
 import type { Tank, WorldRefs } from './tank/tank'
 import { hitBoxes } from './combat/armor'
 import { CAMERA } from './config'
+import { Spring } from './core/spring'
+
+const S = CAMERA.shake
+const kickSpring = () => new Spring(S.kickFrequency, S.kickDamping)
+
+/** A smooth tremble in −1..1: three sines that never line up, so it does not read as a hum. */
+function tremble(t: number, phase: number): number {
+	return (
+		0.55 * Math.sin(t * S.frequency + phase) +
+		0.3 * Math.sin(t * S.frequency * 1.73 + phase * 2.3) +
+		0.15 * Math.sin(t * S.frequency * 2.91 + phase * 4.1)
+	)
+}
 
 export type CamMode = 'chase' | 'sniper' | 'arty' | 'spectate'
 
@@ -13,14 +26,24 @@ export class CameraRig {
 	readonly camera: THREE.PerspectiveCamera
 	mode: CamMode = 'chase'
 	yaw = 0 // orbit heading (world), forward = (sin, 0, cos)
-	pitch = 0.32 // positive = looking down
+	pitch = CAMERA.pitch // positive = looking down
 	distance = CAMERA.distance
 	zoomLevel = 0
 	aimPoint = new THREE.Vector3()
 	aimedTank: Tank | null = null
 	artyPoint = new THREE.Vector3()
 	sensitivity = CAMERA.sensitivity
+	/** × every shake and knock: a player's setting (0 = a steady camera). */
+	shakeScale = 1
+	/** Trauma, 0..1: the tremble is its square. */
 	private shake = 0
+	private shakeTime = 0
+	/** The knock of an event with a direction: a push along the world x and z, the view thrown up, the horizon tilted. */
+	private readonly kickX = kickSpring()
+	private readonly kickZ = kickSpring()
+	private readonly kickRise = kickSpring()
+	private readonly kickTilt = kickSpring()
+	private readonly kicks = [this.kickX, this.kickZ, this.kickRise, this.kickTilt]
 	private pos = new THREE.Vector3()
 	private look = new THREE.Vector3()
 	private dir = new THREE.Vector3()
@@ -32,14 +55,43 @@ export class CameraRig {
 	private wheelLockUntil = 0
 
 	constructor() {
-		this.camera = new THREE.PerspectiveCamera(CAMERA.fov, window.innerWidth / window.innerHeight, 0.5, 2500)
+		this.camera = // Far enough for the clouds in the far corner of their square (`CLOUDS.puffs.span`) from anywhere on the map
+			this.camera = new THREE.PerspectiveCamera(CAMERA.fov, window.innerWidth / window.innerHeight, 0.5, 3000)
 	}
 	resize(w: number, h: number) {
 		this.camera.aspect = w / h
 		this.camera.updateProjectionMatrix()
 	}
+	/** Trauma without a direction: the camera trembles and settles. */
 	addShake(a: number) {
-		this.shake = Math.min(1.5, this.shake + a)
+		this.shake = Math.min(1, this.shake + a)
+	}
+
+	/**
+	 * A knock along the world direction (dx, dz): the camera is thrown that way and swings back, and the horizon
+	 * tilts when it came from the side. `rise` throws the view up as well (the player's own shot).
+	 */
+	knock(dx: number, dz: number, strength: number, rise = 0) {
+		const l = Math.hypot(dx, dz)
+		if (l > 1e-6) {
+			this.kickX.kick((dx / l) * strength * S.push)
+			this.kickZ.kick((dz / l) * strength * S.push)
+			// Screen right is (−cos yaw, sin yaw): pushed to the right, the horizon drops on the right
+			const side = (-dx * Math.cos(this.yaw) + dz * Math.sin(this.yaw)) / l
+			this.kickTilt.kick(-side * strength * S.tilt)
+		}
+		if (rise) this.kickRise.kick(rise * S.rise)
+	}
+
+	/** A blast of `power` (about 0..1.2) at a point in the world: trauma and a knock away from it, by the distance. */
+	blast(x: number, y: number, z: number, power: number) {
+		const c = this.camera.position
+		const reach = S.blastReach[0] + S.blastReach[1] * power
+		const d = Math.hypot(c.x - x, c.y - y, c.z - z)
+		if (d >= reach) return
+		const k = power * (1 - d / reach) ** 2
+		this.addShake(k)
+		this.knock(c.x - x, c.z - z, k * 0.8)
 	}
 
 	/** Mouse input for this frame. */
@@ -146,6 +198,7 @@ export class CameraRig {
 		this.pitch = pitch
 		this.initialized = false
 		this.shake = 0
+		for (const k of this.kicks) k.reset()
 	}
 
 	update(dt: number, target: Tank, w: WorldRefs) {
@@ -156,11 +209,10 @@ export class CameraRig {
 				this.camera.updateProjectionMatrix()
 			}
 		}
-		this.shake = Math.max(0, this.shake - dt * 3)
-		// Paused (dt 0): the shake holds its strength but the picture stays still
-		const k = dt > 0 ? this.shake : 0
-		const sx = (Math.random() - 0.5) * k
-		const sy = (Math.random() - 0.5) * k
+		// Paused (dt 0): the shake holds where it is and the picture stays still
+		this.shake = Math.max(0, this.shake - dt * S.decay)
+		this.shakeTime += dt
+		for (const k of this.kicks) k.step(dt)
 		const t = target
 		const hullTop = t.pos.y + t.view.hullTop
 		if (this.mode === 'arty') {
@@ -204,11 +256,35 @@ export class CameraRig {
 			this.smoothPos.lerp(this.pos, Math.min(1, 12 * dt))
 			this.pos.copy(this.smoothPos)
 		}
-		this.camera.position.set(this.pos.x + sx * 0.3, this.pos.y + sy * 0.3, this.pos.z)
-		this.look.copy(this.camera.position).add(this.dir)
+		this.camera.position.copy(this.pos)
+		this.look.copy(this.pos).add(this.dir)
 		this.camera.lookAt(this.look)
-		this.camera.updateMatrixWorld()
+		// The reticle ray is cast from the steady camera: a shake never moves the aim point
 		this.raycastAim(w, t)
+		this.applyShake()
+		this.camera.updateMatrixWorld()
+	}
+
+	/** Tremble and knock on top of the steady view. */
+	private applyShake() {
+		const scale = S.strength * this.shakeScale
+		if (scale <= 0) return
+		const cam = this.camera
+		const sniper = this.mode === 'sniper'
+		// Through the gun sight an angle is magnified: scale it down with the field of view
+		const zoom = cam.fov / CAMERA.fov
+		const a = this.shake * this.shake * scale
+		const time = this.shakeTime
+		const push = scale * (sniper ? S.sniperPush : 1)
+		cam.position.x += this.kickX.x * push
+		cam.position.z += this.kickZ.x * push
+		if (a > 0 && !sniper) {
+			cam.translateX(tremble(time, 0.3) * a * S.sway)
+			cam.translateY(tremble(time, 1.9) * a * S.sway)
+		}
+		cam.rotateX((this.kickRise.x * scale + tremble(time, 3.1) * a * S.turn) * zoom)
+		cam.rotateY(tremble(time, 4.7) * a * S.turn * zoom)
+		cam.rotateZ((this.kickTilt.x * scale + tremble(time, 6.2) * a * S.roll) * (sniper ? S.sniperRoll : 1))
 	}
 
 	/** Spectator orbit around another tank (same maths, no aiming). */

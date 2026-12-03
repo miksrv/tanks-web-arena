@@ -63,6 +63,9 @@ export class BotGunner {
 	snapShots = false
 	/** The target's hull is hidden from our gun but its turret is not: lay on the turret. */
 	private aimTurret = false
+	/** The idle turret's sweep: its clock and this bot's own phase (a platoon does not sweep in step). */
+	private scanClock = 0
+	private readonly scanPhase = Math.random() * Math.PI * 2
 	/** The last line-of-fire probe: its target, age (s), result and, when blocked, what blocks it. */
 	private sightFor: Tank | null = null
 	private sightAge = Infinity
@@ -111,6 +114,19 @@ export class BotGunner {
 		this.hopelessFor = target
 	}
 
+	/**
+	 * Nobody to shoot at: the turret sweeps from side to side of the hull's heading, so the crew's view sector covers
+	 * more than what is dead ahead (a casemate gun: within its arc).
+	 */
+	private scan(dt: number) {
+		const me = this.me
+		const cfg = BOT_AI.gunner.scan
+		this.scanClock += dt
+		const arc = me.def.shape.turret ? cfg.arc : Math.min(cfg.arc, me.def.gun.arc)
+		const yaw = me.yaw + Math.sin((this.scanClock / cfg.period) * Math.PI * 2 + this.scanPhase) * arc
+		me.aimTarget.set(me.pos.x + Math.sin(yaw) * cfg.reach, me.pos.y + 1.5, me.pos.z + Math.cos(yaw) * cfg.reach)
+	}
+
 	resetRound() {
 		this.fireSpot = null
 		this.hopelessTimer = 0
@@ -129,6 +145,7 @@ export class BotGunner {
 			this.noLosTimer = 0
 			this.elevTimer = 0
 			this.aimTurret = false
+			this.scan(dt)
 			return
 		}
 		const me = this.me

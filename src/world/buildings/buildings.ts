@@ -1,11 +1,14 @@
 import * as THREE from 'three'
+import { STRUCTURES } from '../../config'
+import { mulberry32 } from '../../core/noise'
 import { OBB } from '../obb'
 import { sealBounds } from '../sectors'
 import type { Terrain } from '../terrain'
 import { BoxGrid } from './boxGrid'
 import { BuildingBuilder, type BuildContext, type Building, type BuildingKind } from './builder'
-import { bridge, bunker, windmill } from './landmarks'
+import { bridge, bunker, tunnel, windmill } from './landmarks'
 import { railway } from './railway'
+import { pointPlaces } from './places'
 import { revetments } from './revetments'
 import { factory, town } from './town'
 import { village } from './village'
@@ -31,7 +34,8 @@ export class Buildings {
 
 	constructor(terrain: Terrain) {
 		const b = new BuildingBuilder()
-		const ctx: BuildContext = { t: terrain, b, rnd: terrain.rnd, list: this.list, place: this.place }
+		const look = mulberry32(Math.imul(terrain.seed, 1597334677) + 211)
+		const ctx: BuildContext = { t: terrain, b, rnd: terrain.rnd, look, list: this.list, place: this.place }
 		for (const s of terrain.settlements) {
 			if (s.kind === 'village') village(ctx, s)
 			else if (s.variant === 'factory') factory(ctx, s.x, s.z, s.r, s.rot)
@@ -40,8 +44,10 @@ export class Buildings {
 		for (const c of terrain.crossings) if (c.kind === 'bridge') bridge(ctx, c)
 		for (const bk of terrain.bunkers) bunker(ctx, bk.x, bk.z, bk.rot)
 		if (terrain.windmill) windmill(ctx, terrain.windmill.x, terrain.windmill.z, terrain.windmill.rot)
+		for (const exit of terrain.roadExits) tunnel(ctx, exit)
 		if (terrain.railway) railway(ctx, terrain.railway)
-		if (terrain.features.revetments) revetments(ctx)
+		pointPlaces(ctx)
+		revetments(ctx)
 		const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })
 		for (const geo of b.buildSectors()) {
 			const mesh = new THREE.Mesh(geo, material)
@@ -95,11 +101,16 @@ export class Buildings {
 		return this.raySegment(ax, ay, az, bx, by, bz) >= 0
 	}
 
-	/** Nearest building centre within `maxDist` (bots use it to find cover). */
-	nearest(x: number, z: number, maxDist: number): Building | null {
+	/**
+	 * Nearest building centre within `maxDist` (bots use it to find cover). `cover`: only what hides a tank, not a
+	 * woodpile, a chimney or a stump of a wall.
+	 */
+	nearest(x: number, z: number, maxDist: number, cover = false): Building | null {
 		let best: Building | null = null
 		let bd = maxDist
+		const [size, height] = STRUCTURES.coverSize
 		for (const b of this.list) {
+			if (cover && (Math.max(b.box.hw, b.box.hd) * 2 < size || b.box.y1 - b.box.y0 < height)) continue
 			const d = Math.hypot(b.box.x - x, b.box.z - z)
 			if (d < bd) {
 				bd = d

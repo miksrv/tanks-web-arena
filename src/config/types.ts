@@ -169,6 +169,8 @@ export interface TankDef {
 	gun: GunDef
 	armor: ArmorDef
 	viewRange: number // m
+	/** Full angle of the view sector, degrees; the class value (`SPOTTING.sector`) when not set. */
+	viewSector?: number
 	camo: number // 0..1 base concealment
 	shape: ShapeDef
 }

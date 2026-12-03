@@ -10,7 +10,7 @@ import { BotGunner, type HoldFire } from './gunner'
 import { gunHasLos } from './lineOfFire'
 import { vantage } from './positions'
 import { createRoleAi, type Bot, type Frame, type RoleAi } from './roles'
-import { routeAcross } from './routes'
+import { rearOf, routeAcross } from './routes'
 import { claimSpot, driveToSpot, faceToward, friendSpots, occupied, steerTo } from './steering'
 import { inReach, nearestEnemyDist, pickTarget } from './targeting'
 import { inZone, type CaptureZone } from '../game/capture'
@@ -69,6 +69,8 @@ export class BotBrain implements Bot {
 	private captureZone: CaptureZone | null = null
 	/** Driving back to the base for shells, or taking them on there. */
 	private restocking = false
+	/** The base or the circle the bot went to restock at (as `rearOf` gave it). */
+	private restockAt: Pt | null = null
 	/** The circle this bot was last sent to defend (counts while the team keeps it among its defenders). */
 	private defendZone: CaptureZone | null = null
 
@@ -124,8 +126,8 @@ export class BotBrain implements Bot {
 	}
 
 	/**
-	 * Called at round start, and again when the tank comes back to its base in a frontline: the role plans the route
-	 * from our base.
+	 * Called at round start, and again when the tank comes back in a frontline (at its base or on a circle): the role
+	 * plans the route from where it stands.
 	 */
 	plan(w: WorldRefs, tactics: TeamTactics, slot: number, slots: number, departDelay = 0, time = 0) {
 		this.team = tactics
@@ -326,7 +328,12 @@ export class BotBrain implements Bot {
 				this.restocking = false
 				return false
 			}
-			if (me.ammoShare < BOT_AI.core.resupplyDone) return true
+			if (me.ammoShare < BOT_AI.core.resupplyDone) {
+				// The circle it was heading for has changed hands (a frontline): shells are somewhere else now
+				const rear = rearOf(w, me.team)
+				if (rear !== this.restockAt) this.restockTo(w, rear)
+				return true
+			}
 			this.restocking = false
 			const p = this.role.plan(w, this)
 			this.mode = p.mode
@@ -335,9 +342,13 @@ export class BotBrain implements Bot {
 		}
 		if (me.ammoShare >= AMMO_LOAD.lowShare || this.hunting || busy) return false
 		this.restocking = true
-		const base = w.terrain.bases[me.team]
-		this.goTo(w, w.terrain.findSpot(base.x, base.z, BOT_AI.core.resupplySpot))
+		this.restockTo(w, rearOf(w, me.team))
 		return true
+	}
+
+	private restockTo(w: WorldRefs, rear: Pt) {
+		this.restockAt = rear
+		this.goTo(w, w.terrain.findSpot(rear.x, rear.z, BOT_AI.core.resupplySpot))
 	}
 
 	/** A human-like moment to notice the broken track or the fire before reaching for the kit. */

@@ -1,5 +1,6 @@
-import { PROPS, WORLD_HALF } from '../../config'
+import { PROPS, ROCKS, WORLD_HALF } from '../../config'
 import type { Terrain, TreeSpecies } from '../terrain'
+import { inWood } from '../terrain/patch'
 import type { PropSet, Rock } from './types'
 
 type Rnd = () => number
@@ -32,6 +33,7 @@ function nearWater(t: Terrain, x: number, z: number): boolean {
 
 class Scatter {
 	readonly set: PropSet = { trees: [], bushes: [], rocks: [], hay: [], fences: [] }
+	private readonly outcrops: Rock[] = []
 
 	constructor(
 		private readonly t: Terrain,
@@ -41,7 +43,7 @@ class Scatter {
 
 	/** Vegetation ground (see okGround), off the road centre and clear of the buildings by r. */
 	private ok(x: number, z: number, r: number): boolean {
-		return okGround(this.t, x, z) && this.t.roads.dist(x, z) > PROPS.roadClear && !this.blocked(x, z, r)
+		return okGround(this.t, x, z) && this.t.routeDist(x, z) > PROPS.roadClear && !this.blocked(x, z, r)
 	}
 
 	/** A tree with its crown clear of the buildings, off the roads. */
@@ -61,13 +63,13 @@ class Scatter {
 	forests() {
 		const { t, rnd } = this
 		for (const f of t.forests) {
-			const n = Math.floor(f.r * f.r * 0.02)
+			const n = Math.floor(f.r * f.r * PROPS.forestTrees)
 			for (let k = 0; k < n; k++) {
 				const a = rnd() * Math.PI * 2
 				const d = Math.sqrt(rnd()) * f.r * 0.97
 				const x = f.x + Math.cos(a) * d
 				const z = f.z + Math.sin(a) * d
-				if (!okGround(t, x, z)) continue
+				if (!okGround(t, x, z) || !inWood(f, x, z)) continue
 				this.tree(x, z, this.wildSpecies(x, z, rnd() < t.flora.coniferShare), 0.8 + rnd() * 0.6)
 			}
 		}
@@ -88,7 +90,7 @@ class Scatter {
 	alleys() {
 		const { t, rnd } = this
 		if (!t.features.alleys) return
-		for (const path of t.roadPaths) {
+		for (const path of t.roads.paths) {
 			if (rnd() < 0.4) continue
 			let acc = 0
 			for (let i = 0; i + 1 < path.length; i++) {
@@ -160,7 +162,7 @@ class Scatter {
 					const x = px + (-dz / l) * k * 3.3
 					const z = pz + (dx / l) * k * 3.3
 					if (!okGround(t, x, z) || !farFromPlaces(t, x, z, 4) || this.blocked(x, z, 1.1)) continue
-					this.set.rocks.push({ x, z, r: 1.1, kind: kind === 'hedgehogs' ? 'hedgehog' : 'tooth' })
+					this.set.rocks.push({ x, z, r: 1.1, kind: kind === 'hedgehogs' ? 'hedgehog' : 'tooth', variant: 0 })
 				}
 			}
 		}
@@ -203,8 +205,43 @@ class Scatter {
 			const b = t.biome(x, z)
 			if (edge ? b !== 'mountain' : b !== 'meadow' && b !== 'forest') continue
 			if (rocks.some((o) => Math.hypot(o.x - x, o.z - z) < 6)) continue
-			const rock: Rock = { x, z, r: 1.2 + rnd() * 2.2, kind: 'rock' }
+			if (!edge && rnd() < ROCKS.outcropShare) {
+				this.outcrop(x, z)
+				continue
+			}
+			const [r0, r1] = ROCKS.radius
+			const rock = this.stone(x, z, r0 + rnd() * (r1 - r0))
 			if (this.ok(x, z, rock.r)) rocks.push(rock)
+		}
+	}
+
+	/** A rock of one of the map's stone kinds, picked by its place. */
+	private stone(x: number, z: number, r: number): Rock {
+		const { kinds } = this.t.stone
+		const k = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
+		return { x, z, r, kind: 'rock', variant: kinds[Math.floor(k * kinds.length)] }
+	}
+
+	/** An outcrop: a big stone with smaller ones leaning on it, all clear of the roads, the lanes and the houses. */
+	private outcrop(x: number, z: number) {
+		const { rnd } = this
+		const G = ROCKS
+		if (this.outcrops.some((o) => Math.hypot(o.x - x, o.z - z) < G.outcropApart)) return
+		const big = this.stone(x, z, G.outcropRadius[0] + rnd() * (G.outcropRadius[1] - G.outcropRadius[0]))
+		// The whole group must leave the way open: it is checked as one circle
+		if (!this.ok(x, z, big.r * 2.2) || this.t.routeDist(x, z) < big.r * 2.2 + PROPS.roadClear) return
+		this.outcrops.push(big)
+		this.set.rocks.push(big)
+		const n = G.outcropStones[0] + Math.floor(rnd() * (G.outcropStones[1] - G.outcropStones[0] + 1))
+		const a0 = rnd() * Math.PI * 2
+		for (let i = 0; i < n; i++) {
+			const r = G.outcropStone[0] + rnd() * (G.outcropStone[1] - G.outcropStone[0])
+			const a = a0 + (i / n) * Math.PI * 2 + (rnd() - 0.5) * 0.6
+			const d = (big.r + r) * (0.62 + rnd() * 0.25)
+			const sx = x + Math.cos(a) * d
+			const sz = z + Math.sin(a) * d
+			// Each stone on ground of its own: the group's circle was checked at its centre only
+			if (okGround(this.t, sx, sz) && !this.blocked(sx, sz, r)) this.set.rocks.push(this.stone(sx, sz, r))
 		}
 	}
 

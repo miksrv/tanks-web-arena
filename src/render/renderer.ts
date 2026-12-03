@@ -1,14 +1,26 @@
 import * as THREE from 'three'
+import { GRADE } from '../config'
 
-/** Full-window WebGL renderer with shadows and filmic tone mapping, attached to the page. */
+// The filmic curve, then `GRADE.saturation` around the pixel's luminance: three.js leaves this hook for a custom
+// curve, so the grade costs no extra pass.
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+	'vec3 CustomToneMapping( vec3 color ) { return color; }',
+	`vec3 CustomToneMapping( vec3 color ) {
+	vec3 c = NeutralToneMapping( color );
+	float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+	return clamp( mix( vec3( l ), c, ${GRADE.saturation.toFixed(3)} ), 0.0, 1.0 );
+}`,
+)
+
+/** Full-window WebGL renderer with shadows and the graded filmic tone mapping, attached to the page. */
 export function createRenderer(pixelRatio: number): THREE.WebGLRenderer {
 	const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
 	renderer.setPixelRatio(pixelRatio)
 	renderer.setSize(window.innerWidth, window.innerHeight)
 	renderer.shadowMap.enabled = true
 	renderer.shadowMap.type = THREE.PCFShadowMap // PCFSoft costs ~2× the shadow taps for a barely visible difference
-	renderer.toneMapping = THREE.ACESFilmicToneMapping
-	renderer.toneMappingExposure = 1.0
+	renderer.toneMapping = THREE.CustomToneMapping
+	renderer.toneMappingExposure = GRADE.exposure
 	document.body.prepend(renderer.domElement)
 	return renderer
 }

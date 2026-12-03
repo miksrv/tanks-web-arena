@@ -1,8 +1,9 @@
 import * as THREE from 'three'
-import { DRIVE } from '../config'
+import { DRIVE, HULL_ROCK } from '../config'
 import { howitzerSolve, howitzerSpeed, solveElevation } from '../combat/ballistics'
 import { AXIS_Y, wrapAngle } from '../core/math'
 import { disperse, scatter } from './dispersion'
+import { rockAngle } from './hullRock'
 import type { Tank } from './tank'
 import type { ShotParams } from './types'
 
@@ -18,12 +19,16 @@ const tmpE = new THREE.Euler()
 export function launch(me: Tank): ShotParams {
 	const g = me.def.gun
 	const am = me.ammoDef
-	me.view.group.updateMatrixWorld(true)
 	const origin = new THREE.Vector3()
 	const dir = new THREE.Vector3()
 	me.view.muzzle(origin, dir)
 	const breech = me.view.breech(new THREE.Vector3())
-	if (!g.salvo) me.view.recoil()
+	if (!g.salvo) {
+		me.view.recoil()
+		// The hull kicks back against the shot (a rocket mortar round pushes far less)
+		const kick = rockAngle(g.caliber, me.def.hp) * (g.mortar ? HULL_ROCK.mortarShot : 1)
+		me.shove(-dir.x, -dir.z, kick * Math.hypot(dir.x, dir.z))
+	}
 	const sigma = me.reticle / 100 / 2 // the circle's radius is 2σ at 100 m
 	let speed = g.shellSpeed * am.speedMult
 	if (g.howitzer) {

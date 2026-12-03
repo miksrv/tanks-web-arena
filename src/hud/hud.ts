@@ -1,15 +1,16 @@
 import type * as THREE from 'three'
 import type { CameraRig, CamMode } from '../camera'
 import { HUD } from '../config'
+import type { RespawnTicket } from '../game/frontline'
 import type { Records } from '../game/records'
 import type { Resupply } from '../tank/ammo'
 import type { Tank, WorldRefs } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
-import { CaptureBar } from './captureBar'
 import { ControlsHelp } from './controlsHelp'
-import { $, setHtml, setText, show } from './dom'
+import { $, setClass, setHtml, setText, show } from './dom'
 import { Garage } from './garage'
 import { Minimap, bakeMinimap } from './minimap'
+import { respawnPickHtml } from './respawnPick'
 import { Notifications } from './notifications'
 import { Reticle } from './reticle'
 import { Ribbons } from './ribbons'
@@ -19,6 +20,7 @@ import { StatsDialog } from './statsDialog'
 import { StatusPanel } from './statusPanel'
 import type { HitZone } from './tankSchema'
 import { TankLabels } from './tankLabels'
+import { TopBar, type FrontScore } from './topBar'
 
 export interface HudStats {
 	fps: number
@@ -49,7 +51,7 @@ export interface HudFrame {
 	/** The player's tank is taking on shells at its base. */
 	resupplying: Resupply
 	/** A frontline: each side's reserves and what they started with; null in the other modes. */
-	front: { reserves: readonly [number, number]; full: number } | null
+	front: FrontScore | null
 	/** Artillery view: the planned arc is blocked short of the aim point. */
 	artyBlocked: boolean
 	stats: HudStats
@@ -69,7 +71,7 @@ export class Hud {
 	private readonly labels = new TankLabels()
 	private readonly scoreboard = new Scoreboard()
 	private readonly ribbons = new Ribbons()
-	private readonly captureBar = new CaptureBar()
+	private readonly top = new TopBar()
 	showFps = false
 	private sixthTimer = 0
 	private centerTimer = 0
@@ -146,6 +148,19 @@ export class Hud {
 	setMap(c: HTMLCanvasElement) {
 		this.minimap.setBackdrop(c)
 	}
+	/**
+	 * A frontline: while the player waits to come back, the map grows to the middle of the screen and shows where
+	 * (keys 1…: the base and the points); null puts it back in its corner.
+	 */
+	respawnPick(pick: RespawnTicket | null) {
+		this.minimap.pick = pick
+		setClass($('mapWrap'), pick ? 'panel pick' : 'panel')
+		if (pick) setHtml($('spawnPick'), respawnPickHtml(pick))
+	}
+	/** Move the pointer of the unfolded map by the mouse; the place under it (index in the ticket) or -1. */
+	pickPointer(dx: number, dy: number): number {
+		return this.minimap.movePointer(dx, dy)
+	}
 
 	// ---------------------------------------------------------------- messages
 	popup(text: string, pos: THREE.Vector3, color: string) {
@@ -179,9 +194,9 @@ export class Hud {
 
 	// ---------------------------------------------------------------- per frame
 	update(f: HudFrame) {
-		this.status.update(f.dt, f.player, f.tanks, f.roundLeft, f.resupplying, f.front)
+		this.status.update(f.dt, f.player, f.resupplying, f.front !== null)
+		this.top.update(f.tanks, f.roundLeft, f.front, f.world.zones)
 		this.ribbons.update(f.dt, f.player)
-		this.captureBar.update(f.world.zones, f.player)
 		this.reticle.update(f.dt, f.player, f.rig, f.world, f.locked, f.mode, f.artyBlocked)
 		show($('freeLook'), f.freeLook)
 		if (this.centerTimer > 0 && (this.centerTimer -= f.dt) <= 0) {
@@ -195,12 +210,16 @@ export class Hud {
 		if (askForLock)
 			setHtml(
 				$('hint'),
-				f.paused ? 'Пауза<br>Кликните по экрану, чтобы продолжить' : 'Кликните по экрану, чтобы захватить мышь',
+				f.paused
+					? '<b>Пауза</b>Кликните по экрану, чтобы продолжить'
+					: 'Кликните по экрану, чтобы захватить мышь',
 			)
+		show($('dim'), askForLock && f.paused)
 		show($('leaveBtn'), askForLock && f.canLeave)
 		this.labels.update(f.player, f.tanks, f.rig.camera, f.time)
 		this.notifications.update(f.dt, f.rig.camera)
-		this.minimap.update(f.dt, f.player, f.tanks, f.world.zones, f.rig.yaw, f.time)
+		this.minimap.setView(f.world.terrain.arena)
+		this.minimap.update(f.dt, f.player, f.tanks, f.world.zones, f.time)
 		this.scoreboard.update(f.dt, f.showScores, f.tanks, f.player, f.front !== null)
 		this.updateFps(f.stats)
 	}
@@ -224,6 +243,6 @@ export class Hud {
 		this.labels.reset()
 		this.status.reset()
 		this.ribbons.reset()
-		this.captureBar.reset()
+		this.top.reset()
 	}
 }

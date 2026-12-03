@@ -4,10 +4,13 @@ import { WORLD_HALF } from '../config'
 export class SpatialGrid<T extends { x: number; z: number }> {
 	private readonly cells = new Map<number, T[]>()
 
+	/** Half the side of the map the grid was built for. */
+	private readonly half = WORLD_HALF
+
 	constructor(private readonly cell: number) {}
 
 	private index(v: number) {
-		return Math.floor((v + WORLD_HALF) / this.cell)
+		return Math.floor((v + this.half) / this.cell)
 	}
 
 	private static key(i: number, j: number) {

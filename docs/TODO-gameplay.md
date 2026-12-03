@@ -54,6 +54,47 @@ A choice inside the battle. A consumable that lays a smoke screen for a short ti
 
 Open questions: how many per battle, which vehicle classes carry them, whether bots use them, how smoke interacts with artillery view.
 
+## 5. Frontline: ideas to enrich the mode
+
+Collected on 2026-12-01 from Enlisted, Battlefield V and World of Tanks; nothing here is decided yet. In the order they were recommended:
+
+1. **A vehicle from a platoon on the return** (Enlisted, WoT's Frontline). The player takes two or three vehicles into the battle and picks one, along with the place, on the map of the return.
+2. **Returns in waves** (Enlisted, Battlefield V). Knocked-out tanks come back as a platoon every 15–20 s, not one by one, so bots attack a point together.
+3. **A bonus for each point by its place** (WoT's repair zones, Battlefield V's supply stations). A height is an observation post (shows the enemy around it to the whole side), a yard repairs slowly, a hamlet restocks shells and consumables faster.
+4. **Overtime** (Battlefield). The battle goes on past the clock or the last reserve while a point is being taken, until the capture ends or is knocked down.
+5. **A way back for the losing side**: a shorter wait for the side holding fewer points.
+6. **Ranks and personal reserves inside the battle** (WoT's Frontline). Capturing and damage raise a rank that opens one-use calls: a recon flight (shows a sector of the map for 10 s), a smoke screen, an artillery strike on a circle. A light, personal form of the commander's reinforcements; better designed together with the server (see `TODO-server.md`).
+
+## 6. New battle modes
+
+- **Breakthrough**: a prototype is in the game since 0.4.0 (only when picked in the garage; rules in `docs/mechanics/spotting-bots-match.md`). What is left is in section 7.
+- **Confrontation** (Enlisted's Confrontation, Battlefield V's Frontlines): five points in a row from base to base, only the one on the line of contact is active; taking it moves the front. Always a concentrated fight and a front line to draw on the minimap, but the flanks go empty again.
+- **Armoured train** (Enlisted's train escort): one side brings an armoured train across the map along the railway, the other stops it. The most spectacular and the most work (the train, its guns, new bot rules).
+
+## 7. Breakthrough: from the prototype to a full mode
+
+Collected on 2026-12-02 after the first battles of the prototype; nothing here is decided yet. The prototype is nearly symmetric: the defenders have the clock and endless returns, the attackers only the reserves they get back for a sector. Battlefield V makes the attack stronger in the open (vehicles, the initiative) and the defence stronger on the point (cover, a short way back).
+
+The sides, in the order they were recommended (1 to 3 belong together: each alone tips the balance):
+
+1. **The defenders start on the point and come back nearer to it** than the attackers (about 150 m against 290 m).
+2. **Fortifications at the sector points**: the tank revetments and the earth bank the bases already have, on the attackers' side of each point.
+3. **More vehicles for the attack**: 8 against 6, or more heavies for the attack and more tank destroyers for the defence.
+4. **Overtime**: with the clock or the reserves out, the battle goes on while attackers stand in the circle, until they are knocked out of it.
+5. **The retreat**: after a sector is lost, defenders left behind the new line are shown on the enemy's map after 15 to 20 s.
+
+The crowd on the point (the prototype's bots all drive into the circle):
+
+- **Bots on positions around the point**: two or three in the circle, the rest in cover 60 to 120 m around it (heavies nearer, mediums on the flanks, tank destroyers behind); one attacking group goes for the circle, another round a flank.
+- **Returns in waves** every 20 to 25 s, so a won fight leaves a window to take the point or to catch breath.
+- **A larger circle** for this mode (45 to 50 m against 30 m), and a capture that goes on with any superiority: a lone defender slows it, not stops it.
+- **Smaller teams** (5 against 5 or 6 against 6), if the above is not enough.
+
+The map:
+
+- **A true oblong map** (for example 900 × 1500 m) in place of the larger square one with the bases in its corners. A big rework: the world is square in the height grid, the ground mesh, the mountain rim, roads, bot lanes, scenery and the minimap.
+- **The edge of the battle's square** is only a band on the ground: a translucent wall or a warning on the screen may be needed.
+
 ## Not decided
 
 - **Events on the map** (reinforcements, weather changing mid-battle, a supply crate in the middle): needs more thought, not planned yet.

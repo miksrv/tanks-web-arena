@@ -1,5 +1,7 @@
 // Weather and time of day: rolled per map; the look lives in WEATHER_LOOK (render.ts).
 
+import type { SeasonId } from './world'
+
 export type Weather = 'clear' | 'overcast' | 'dawn' | 'dusk' | 'fog' | 'rain' | 'snow'
 
 export interface WeatherDef {
@@ -35,7 +37,8 @@ export const WEATHER_CHOICES: Record<WeatherChoice, { name: string; note: string
 }
 
 /** Roll weights per season (rain never falls in winter, snow only then). */
-export const WEATHER_ODDS: Record<'summer' | 'autumn' | 'winter', Partial<Record<Weather, number>>> = {
+export const WEATHER_ODDS: Record<SeasonId, Partial<Record<Weather, number>>> = {
+	spring: { clear: 0.34, overcast: 0.16, dawn: 0.1, dusk: 0.1, fog: 0.12, rain: 0.18 },
 	summer: { clear: 0.38, overcast: 0.14, dawn: 0.1, dusk: 0.12, fog: 0.1, rain: 0.16 },
 	autumn: { clear: 0.22, overcast: 0.22, dawn: 0.08, dusk: 0.1, fog: 0.16, rain: 0.22 },
 	winter: { clear: 0.3, overcast: 0.22, dawn: 0.08, dusk: 0.1, fog: 0.12, snow: 0.18 },

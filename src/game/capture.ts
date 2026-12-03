@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CAPTURE, FRONTLINE, type BattleMode } from '../config'
+import { BREAKTHROUGH, CAPTURE, FRONTLINE, type BattleMode } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 
@@ -20,10 +20,14 @@ export interface CaptureZone {
 	contested: boolean
 	/** Frontline: the side whose base this is (it changes hands like any point), null for a middle point. */
 	home: 0 | 1 | null
-	/** Frontline: the letter of a middle point («А», «Б», «В»), '' for a base. */
+	/** Frontline: a middle point (neither side's base). */
+	point: boolean
+	/** The circle's letter, in every mode: «A» is the USSR's base (or the only circle), the last one Germany's. */
 	label: string
 	/** Capture points per second per tank. */
 	rate: number
+	/** Breakthrough: not fought over now (a sector already taken, or one the front has not reached): nobody takes it. */
+	locked: boolean
 }
 
 /** The base circles of a map for its battle mode. */
@@ -36,16 +40,32 @@ export function zonesFor(t: Terrain, mode: BattleMode): CaptureZone[] {
 		capturing: null,
 		contested: false,
 		home: null,
+		point: false,
 		label: '',
 		rate: CAPTURE.rate,
+		locked: false,
 		...more,
 	})
+	return lettered(circles(t, mode, zone))
+}
+
+function circles(
+	t: Terrain,
+	mode: BattleMode,
+	zone: (x: number, z: number, owner: CaptureZone['owner'], more?: Partial<CaptureZone>) => CaptureZone,
+): CaptureZone[] {
 	if (mode === 'frontline') {
-		const { labels, captureRate, baseCaptureRate } = FRONTLINE
+		const { captureRate, baseCaptureRate } = FRONTLINE
 		return [
 			...t.bases.map((b, i) => zone(b.x, b.z, i as 0 | 1, { home: i as 0 | 1, rate: baseCaptureRate })),
-			...t.neutrals.map((n, i) => zone(n.x, n.z, -1, { label: labels[i] ?? '', rate: captureRate })),
+			...t.neutrals.map((n) => zone(n.x, n.z, -1, { point: true, rate: captureRate })),
 		]
+	}
+	if (mode === 'breakthrough') {
+		// The sector points, the defenders' at the start; only the one nearest the attackers is fought over
+		const first = t.defender === 1 ? 0 : t.neutrals.length - 1
+		const rate = BREAKTHROUGH.captureRate
+		return t.neutrals.map((p, i) => zone(p.x, p.z, t.defender, { point: true, rate, locked: i !== first }))
 	}
 	const n = t.neutrals[0]
 	if (mode === 'encounter' && n) return [zone(n.x, n.z, -1)]
@@ -54,6 +74,18 @@ export function zonesFor(t: Terrain, mode: BattleMode): CaptureZone[] {
 		return [zone(b.x, b.z, t.defender)]
 	}
 	return t.bases.map((b, i) => zone(b.x, b.z, i as 0 | 1))
+}
+
+/**
+ * Letters the circles from the USSR's side to Germany's: its base (if it is a circle of this battle), the neutral
+ * ones in their order, the other base. The list keeps its order.
+ */
+function lettered(zones: CaptureZone[]): CaptureZone[] {
+	const side = (z: CaptureZone) => (z.home ?? z.owner) as number
+	const rank = (z: CaptureZone) => (z.point || side(z) === -1 ? 0 : side(z) === 0 ? -1 : 1)
+	const order = [...zones].sort((a, b) => rank(a) - rank(b))
+	order.forEach((z, i) => (z.label = CAPTURE.letters[i] ?? ''))
+	return zones
 }
 
 /** Can `team` take this circle? */
@@ -82,6 +114,7 @@ export class Capture {
 	update(dt: number, tanks: Tank[]): 0 | 1 | -1 | null {
 		let won: 0 | 1 | -1 | null = null
 		for (const z of this.zones) {
+			if (z.locked) continue
 			const side = this.updateZone(z, dt, tanks)
 			if (side === null) continue
 			if (this.changeHands) {
@@ -145,6 +178,11 @@ export class ZoneMarkers {
 		owner: CaptureZone['owner']
 		cloth: THREE.MeshStandardMaterial
 		ring: THREE.MeshBasicMaterial
+		/** The flag (it shrinks to its top part while the circle is being taken) and the taker's colour rising under it. */
+		flag: THREE.Mesh
+		fill: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+		/** Capture progress the flag shows, 0…1 (-1: not drawn yet). */
+		shown: number
 	}[] = []
 
 	constructor(private readonly parent: THREE.Object3D) {}
@@ -156,14 +194,26 @@ export class ZoneMarkers {
 		this.parent.add(this.group)
 	}
 
-	/** A circle that changed hands gets its new owner's colours. */
+	/**
+	 * A circle that changed hands gets its new owner's colours; one being taken has the taker's colour rising up its
+	 * flag from the bottom with the capture (two scaled planes: nothing is rebuilt or uploaded).
+	 */
 	update(zones: readonly CaptureZone[]) {
 		this.painted.forEach((p, i) => {
 			const z = zones[i]
-			if (!z || z.owner === p.owner) return
-			p.owner = z.owner
-			p.cloth.color.set(zoneColour(z))
-			p.ring.color.set(zoneColour(z))
+			if (!z) return
+			if (z.owner !== p.owner) {
+				p.owner = z.owner
+				p.cloth.color.set(zoneColour(z))
+				p.ring.color.set(zoneColour(z))
+			}
+			const k = Math.min(1, z.points / CAPTURE.points)
+			if (z.capturing !== null) p.fill.material.color.set(CAPTURE.teamFlag[z.capturing])
+			if (k === p.shown) return
+			p.shown = k
+			p.fill.visible = k > 0
+			p.fill.scale.y = Math.max(k, 0.001)
+			p.flag.scale.y = Math.max(1 - k, 0.001)
 		})
 	}
 
@@ -182,7 +232,11 @@ const zoneColour = (z: CaptureZone) => (z.owner === -1 ? CAPTURE.neutralFlag : C
 function buildZoneMeshes(g: THREE.Group, zones: CaptureZone[], t: Terrain): ZoneMarkers['painted'] {
 	const painted: ZoneMarkers['painted'] = []
 	const pole = new THREE.CylinderGeometry(0.08, 0.1, CAPTURE.poleHeight, 6).translate(0, CAPTURE.poleHeight / 2, 0)
-	const flag = new THREE.PlaneGeometry(2.6, 1.6).translate(1.3, CAPTURE.poleHeight - 1, 0)
+	// The flag hangs from its top edge and the capture colour stands on its bottom edge: each is scaled along Y
+	const [fw, fh] = CAPTURE.flag
+	const flag = new THREE.PlaneGeometry(fw, fh).translate(fw / 2, -fh / 2, 0)
+	const rising = new THREE.PlaneGeometry(fw, fh).translate(fw / 2, fh / 2, 0)
+	const top = CAPTURE.poleHeight - 0.2
 	const stake = new THREE.CylinderGeometry(0.07, 0.07, 1.2, 5).translate(0, 0.6, 0)
 	const wood = new THREE.MeshStandardMaterial({ color: '#5a4a36', roughness: 0.9 })
 	for (const z of zones) {
@@ -193,9 +247,14 @@ function buildZoneMeshes(g: THREE.Group, zones: CaptureZone[], t: Terrain): Zone
 		p.castShadow = true
 		const cloth = new THREE.MeshStandardMaterial({ color: colour, side: THREE.DoubleSide, roughness: 0.9 })
 		const f = new THREE.Mesh(flag, cloth)
-		f.position.copy(p.position)
+		f.position.set(z.x, y + top, z.z)
 		f.rotation.y = Math.random() * Math.PI * 2
 		f.castShadow = true
+		const fill = new THREE.Mesh(rising, cloth.clone())
+		fill.position.set(z.x, y + top - fh, z.z)
+		fill.rotation.y = f.rotation.y
+		fill.castShadow = true
+		fill.visible = false
 		const stakes = new THREE.InstancedMesh(stake, wood, CAPTURE.stakes)
 		const m = new THREE.Matrix4()
 		for (let i = 0; i < CAPTURE.stakes; i++) {
@@ -206,8 +265,8 @@ function buildZoneMeshes(g: THREE.Group, zones: CaptureZone[], t: Terrain): Zone
 		}
 		stakes.castShadow = true
 		const ring = groundRing(z, t, colour)
-		g.add(p, f, stakes, ring)
-		painted.push({ owner: z.owner, cloth, ring: ring.material })
+		g.add(p, f, fill, stakes, ring)
+		painted.push({ owner: z.owner, cloth, ring: ring.material, flag: f, fill, shown: -1 })
 	}
 	return painted
 }

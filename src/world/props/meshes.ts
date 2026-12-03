@@ -1,9 +1,11 @@
 import * as THREE from 'three'
+import { CROWNS, ROCKS, TWIGS, WORLD_HALF } from '../../config'
 import { AXIS_Y } from '../../core/math'
 import { mulberry32 } from '../../core/noise'
-import type { Terrain, TreeSpecies } from '../terrain'
-import { crownColor, crownGeometry, mergePositions, SPECIES } from './species'
+import { WATER_LEVEL, type Terrain } from '../terrain'
+import { crownColor, crownGeometry, limb, mergePositions, shedsLeaves, SPECIES } from './species'
 import { bySector, sealBounds } from '../sectors'
+import { rockGeometry } from './rocks'
 import type { Fence, Hay, PropSet, Rock, Tree } from './types'
 
 /** Bush: three blobs merged (90 triangles: there are hundreds of bushes on a map). */
@@ -20,6 +22,20 @@ function bushGeometry(): THREE.BufferGeometry {
 			.translate(ox, oy, oz),
 	)
 	return mergePositions(blobs)
+}
+
+/** Winter bush: a tuft of bare rods out of one root, in the leafy bush's outline (fewer triangles than it). */
+function bareBushGeometry(): THREE.BufferGeometry {
+	const g = TWIGS.bush
+	const rods: THREE.BufferGeometry[] = []
+	for (let i = 0; i < g.rods; i++) {
+		const a = i * 2.4 // the golden angle
+		const lean = g.lean[0] + ((i * 0.37) % 1) * (g.lean[1] - g.lean[0])
+		const root = new THREE.Vector3(Math.cos(a) * 0.15, 0, Math.sin(a) * 0.15)
+		const tip = new THREE.Vector3(Math.cos(a) * lean, g.height * (1.15 - 0.4 * lean), Math.sin(a) * lean)
+		rods.push(limb(root, tip, g.rod))
+	}
+	return mergePositions(rods)
 }
 
 /** Steel hedgehog: three crossed beams. */
@@ -71,6 +87,7 @@ export class PropMeshes {
 		this.buildRocks()
 		this.buildHay()
 		this.buildFences()
+		if (terrain.season === 'winter') this.buildFloes()
 	}
 
 	private instanced(geo: THREE.BufferGeometry, material: THREE.Material, n: number): THREE.InstancedMesh {
@@ -93,23 +110,31 @@ export class PropMeshes {
 		// Colours come from a stream of their own: the map's stream lays out the props and buildings
 		const rnd = mulberry32(seed * 48271 + 7)
 		const bark = mat({ color: '#ffffff', roughness: 0.95 }) // tinted per instance
-		const crownMat = mat({ color: '#ffffff', roughness: 0.9 })
+		const crownMat = mat({ color: '#ffffff', roughness: 0.9, flatShading: true, vertexColors: true })
 		const trunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 5, 6, 1, true).translate(0, 2.5, 0) // no caps: crown above, ground below
-		const crownGeo = new Map<TreeSpecies, THREE.BufferGeometry>()
+		const crownGeo = new Map<string, THREE.BufferGeometry>()
 		const col = new THREE.Color()
 		for (const trees of bySector(this.set.trees)) {
 			const trunks = this.instanced(trunkGeo, bark, trees.length)
 			const species = [...new Set(trees.map((t) => t.species))]
 			for (const sp of species) {
-				const list = trees.filter((t) => t.species === sp)
-				let geo = crownGeo.get(sp)
-				if (!geo) crownGeo.set(sp, (geo = crownGeometry(sp, season)))
-				const crown = this.instanced(geo, crownMat, list.length)
-				list.forEach((t, i) => {
-					this.crownOf.set(t, [crown, i])
-					crown.setColorAt(i, crownColor(sp, season, rnd, col))
-				})
-				this.group.add(crown)
+				const all = trees.filter((t) => t.species === sp)
+				// Autumn: some of the leafy trees stand bare already, among the ones still in colour
+				const early = season === 'autumn' && shedsLeaves(sp)
+				const bare = new Set(early ? all.filter(() => rnd() < TWIGS.autumnShare) : [])
+				for (const leafless of [false, true]) {
+					const list = all.filter((t) => bare.has(t) === leafless)
+					if (!list.length) continue
+					const key = `${sp}${leafless ? '-bare' : ''}`
+					let geo = crownGeo.get(key)
+					if (!geo) crownGeo.set(key, (geo = crownGeometry(sp, season, leafless)))
+					const crown = this.instanced(geo, crownMat, list.length)
+					list.forEach((t, i) => {
+						this.crownOf.set(t, [crown, i])
+						crown.setColorAt(i, crownColor(sp, leafless ? 'winter' : season, rnd, col))
+					})
+					this.group.add(crown)
+				}
 			}
 			trees.forEach((t, i) => {
 				this.trunkOf.set(t, [trunks, i])
@@ -128,9 +153,16 @@ export class PropMeshes {
 
 	private buildBushes() {
 		const { season } = this.terrain
-		const color = season === 'winter' ? '#6a5e50' : season === 'autumn' ? '#7d7a2e' : '#4a7d2e'
-		const geo = bushGeometry()
-		const m = mat({ color, roughness: 0.95 })
+		const color =
+			season === 'winter'
+				? '#6a5e50'
+				: season === 'autumn'
+					? '#7d7a2e'
+					: season === 'spring'
+						? '#5f9c3a'
+						: '#4a7d2e'
+		const geo = season === 'winter' ? bareBushGeometry() : bushGeometry()
+		const m = mat({ color, roughness: 0.95, flatShading: true })
 		let k = 0
 		for (const bushes of bySector(this.set.bushes)) {
 			const mesh = this.instanced(geo, m, bushes.length)
@@ -154,22 +186,29 @@ export class PropMeshes {
 		const stones = of('rock')
 		const hogs = of('hedgehog')
 		const teeth = of('tooth')
-		const rockMat = mat({ color: winter ? '#9a9ca0' : '#6e6a62', roughness: 0.95, flatShading: true })
-		const stoneGeo = new THREE.DodecahedronGeometry(1, 0)
-		let k = 0
-		for (const list of bySector(stones)) {
-			const rockMesh = this.instanced(stoneGeo, rockMat, list.length)
-			list.forEach((r, i) => {
-				this.tmp.compose(
-					this.v.set(r.x, this.ground(r.x, r.z) + r.r * 0.3, r.z),
-					this.q.setFromEuler(this.e.set(k * 0.7, k * 1.3, k * 0.4)),
-					this.sc.set(r.r * 1.2, r.r * 0.8, r.r),
-				)
-				k++
-				rockMesh.setMatrixAt(i, this.tmp)
-			})
-			sealBounds(rockMesh)
-			this.group.add(rockMesh)
+		// One colour of rock per map, a mesh per stone kind it has: each stone is tinted and turned on its own
+		const stone = new THREE.Color(this.terrain.stone.tone).multiplyScalar(winter ? ROCKS.winterTone : 1)
+		const rockMat = mat({ color: stone, roughness: 0.95, flatShading: true, vertexColors: true })
+		const snow = winter ? new THREE.Color(CROWNS.snow) : null
+		const tint = new THREE.Color()
+		for (const kind of this.terrain.stone.kinds) {
+			const geo = rockGeometry(kind, snow, stone)
+			for (const list of bySector(stones.filter((r) => r.variant === kind))) {
+				const rockMesh = this.instanced(geo, rockMat, list.length)
+				list.forEach((r, i) => {
+					const turn = (Math.abs(r.x * 3.7 + r.z * 9.1) % 1) * Math.PI * 2
+					this.tmp.compose(
+						this.v.set(r.x, this.ground(r.x, r.z), r.z),
+						this.q.setFromEuler(this.e.set(0, turn, 0)),
+						this.sc.setScalar(r.r),
+					)
+					rockMesh.setMatrixAt(i, this.tmp)
+					const light = ((Math.abs(r.x * 1.3 + r.z * 5.9) % 1) - 0.5) * 2 * ROCKS.tint
+					rockMesh.setColorAt(i, tint.setScalar(1 + light))
+				})
+				sealBounds(rockMesh)
+				this.group.add(rockMesh)
+			}
 		}
 		if (hogs.length) {
 			const m = mat({ color: '#4a4440', roughness: 0.7, metalness: 0.3 })
@@ -197,6 +236,41 @@ export class PropMeshes {
 		return mesh
 	}
 
+	/** Winter: ice floes on the open water, a look only (one mesh, nothing to drive into). */
+	private buildFloes() {
+		const F = ROCKS.floes
+		const rnd = mulberry32(Math.imul(this.terrain.seed, 362437) + 17)
+		const spots: [x: number, z: number, r: number][] = []
+		for (let k = 0; k < F.tries && spots.length < F.count; k++) {
+			const x = (rnd() * 2 - 1) * (WORLD_HALF - 40)
+			const z = (rnd() * 2 - 1) * (WORLD_HALF - 40)
+			const r = F.radius[0] + rnd() * (F.radius[1] - F.radius[0])
+			// Deep enough all round the floe: none lies on a bank
+			const deep = [0, 1, 2, 3].every((i) => {
+				const a = (i * Math.PI) / 2
+				return this.terrain.ground(x + Math.cos(a) * r, z + Math.sin(a) * r) < WATER_LEVEL - F.depth
+			})
+			if (deep) spots.push([x, z, r])
+		}
+		const geo = new THREE.CylinderGeometry(1, 0.9, 1, 6).translate(0, -0.5, 0)
+		const mesh = new THREE.InstancedMesh(
+			geo,
+			mat({ color: CROWNS.snow, roughness: 0.8, flatShading: true }),
+			spots.length || 1,
+		)
+		mesh.count = spots.length
+		spots.forEach(([x, z, r], i) => {
+			this.tmp.compose(
+				this.v.set(x, WATER_LEVEL + F.above, z),
+				this.q.setFromAxisAngle(AXIS_Y, r * 7),
+				this.sc.set(r, F.thick, r * (0.7 + ((r * 3) % 0.3))),
+			)
+			mesh.setMatrixAt(i, this.tmp)
+		})
+		mesh.receiveShadow = true
+		this.group.add(mesh)
+	}
+
 	private buildHay() {
 		const color = this.terrain.season === 'winter' ? '#b8ad8a' : '#c9a84c'
 		const geo = new THREE.ConeGeometry(2.2, 3.2, 9).translate(0, 1.6, 0)
@@ -222,11 +296,13 @@ export class PropMeshes {
 		this.q.setFromAxisAngle(axis, -ang)
 		this.q.multiply(this.q2.setFromAxisAngle(AXIS_Y, (t.x * 13.1 + t.z * 7.7) % 6.28))
 		this.v.set(t.x, t.h - 0.2, t.z)
-		this.tmp.compose(this.v, this.q, this.sc.setScalar(t.s))
+		// Taller or squatter by the tree's own place; the trunk grows with the crown
+		const tall = 1 + ((Math.abs(t.x * 7.3 + t.z * 3.1) % 1) - 0.5) * 2 * CROWNS.stretch
+		this.tmp.compose(this.v, this.q, this.sc.set(t.s, t.s * tall, t.s))
 		const crown = this.crownOf.get(t)
 		crown?.[0].setMatrixAt(crown[1], this.tmp)
 		const [girth, height] = SPECIES[t.species].trunk
-		this.tmp.compose(this.v, this.q, this.sc.set(t.s * girth, t.s * height, t.s * girth))
+		this.tmp.compose(this.v, this.q, this.sc.set(t.s * girth, t.s * height * tall, t.s * girth))
 		const trunk = this.trunkOf.get(t)
 		trunk?.[0].setMatrixAt(trunk[1], this.tmp)
 		if (!partial) return

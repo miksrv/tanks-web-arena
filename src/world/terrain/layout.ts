@@ -1,8 +1,12 @@
 import * as THREE from 'three'
 import { shuffled } from '../../core/math'
-import { COAST, FRONTLINE, TERRAIN_GEN, WORLD, WORLD_HALF, type ArchetypeDef, type BattleMode } from '../../config'
+import { COAST, FLANKS, TERRAIN_GEN, WORLD, WORLD_HALF, type ArchetypeDef, type BattleMode } from '../../config'
 import type { Railway } from './railway'
+import { groves, outerLanePoints } from './flanks'
 import { crossingPath, type River } from './river'
+import { layBreakthrough, layFrontline } from './points'
+import { inHollow } from './relief'
+import { layRoads, type RoadExit } from './roads'
 import type { RoadNetwork } from './roadNetwork'
 import { smoothPath } from './smoothPath'
 import {
@@ -11,6 +15,7 @@ import {
 	type Crossing,
 	type Features,
 	type LanePoint,
+	type NeutralPoint,
 	type LayoutAxis,
 	type Patch,
 	type Point,
@@ -22,6 +27,7 @@ import {
 /** The terrain state the layout fills in (Terrain implements it). */
 export interface LayoutTarget {
 	readonly rnd: Rnd
+	readonly flankRnd: Rnd
 	readonly axis: LayoutAxis
 	readonly bases: Point[]
 	readonly features: Features
@@ -36,12 +42,15 @@ export interface LayoutTarget {
 	readonly bunkers: Bunker[]
 	readonly lanes: LanePoint[][]
 	readonly roads: RoadNetwork
+	readonly tracks: RoadNetwork
+	readonly roadExits: RoadExit[]
+	routeDist(x: number, z: number, far?: boolean): number
 	readonly anchors: LanePoint[]
 	readonly mode: BattleMode
 	readonly params: ArchetypeDef
 	readonly relief_: Relief
 	readonly railway: Railway | null
-	readonly neutrals: Point[]
+	readonly neutrals: NeutralPoint[]
 	windmill: { x: number; z: number; rot: number } | null
 	heightAnalytic(x: number, z: number, withBridges?: boolean): number
 	reliefAt(x: number, z: number): number
@@ -59,6 +68,8 @@ export class MapLayout {
 	private readonly r: Rnd
 	private readonly playable = WORLD_HALF - WORLD.mountainBand
 	private readonly halfRiver: number
+	/** Middle points of the outer roads (a map without a river), one per flank that has room for one. */
+	private readonly outer: LanePoint[] = []
 
 	constructor(private readonly t: LayoutTarget) {
 		this.r = t.rnd
@@ -67,7 +78,11 @@ export class MapLayout {
 
 	run() {
 		if (this.t.hasRiver) this.crossingsAndTown()
-		else this.anchorsAndTown()
+		else {
+			this.anchorsAndTown()
+			this.outer.push(...outerLanePoints(this.t))
+			this.t.anchors.push(...this.outer)
+		}
 		this.villages()
 		this.farmsteads()
 		this.forestPatches()
@@ -120,9 +135,10 @@ export class MapLayout {
 		const nf = Math.floor(r() * (WORLD.fordsMax + 1))
 		const n = nb + nf
 		// On a coast the crossings keep off the beach: the river's length runs roughly across the base axis
-		const span = t.seaward(0, 0) === -Infinity ? 540 : 430
+		const coast = t.seaward(0, 0) !== -Infinity
+		const span = coast ? FLANKS.crossingSpanCoast : FLANKS.crossingSpan
 		const shift = t.seaward(t.axis.px, t.axis.pz) > 0 ? -55 : 55
-		const off = span === 540 ? 0 : shift
+		const off = coast ? shift : 0
 		const step = span / n
 		const vs = Array.from({ length: n }, (_, i) => off - span / 2 + step * (i + 0.5) + (r() - 0.5) * step * 0.5)
 		const mid = vs.reduce((bi, v, i) => (Math.abs(v) < Math.abs(vs[bi]) ? i : bi), 0)
@@ -178,19 +194,23 @@ export class MapLayout {
 			this.addTown(f.x, f.z, Math.atan2(dz, dx))
 			return
 		}
+		if (t.mode === 'breakthrough') {
+			const town = layBreakthrough(t)
+			this.addTown(town.x, town.z, Math.atan2(dz, dx), true)
+			return
+		}
 		if (t.mode === 'frontline') {
-			const tight = t.relief_ === 'pass' || t.seaward(0, 0) !== -Infinity
-			const spread = tight ? FRONTLINE.spreadTight : FRONTLINE.spread
-			;[-spread, 0, spread].forEach((v, i) => {
-				t.neutrals.push(onLine(v))
-				t.anchors[i] = { ...t.neutrals[i], fixed: true }
-			})
+			const town = layFrontline(t, onLine)
+			this.addTown(town.x, town.z, Math.atan2(dz, dx), true)
+			return
 		}
 		const a = t.anchors[1]
 		this.addTown(a.x, a.z, Math.atan2(dz, dx))
 	}
 
-	private addTown(x: number, z: number, rot: number) {
+	/** The town or the factory district; left out on some maps unless `always` (a Frontline's point stands in it). */
+	private addTown(x: number, z: number, rot: number, always = false) {
+		if (!always && this.r() < TERRAIN_GEN.noTown) return
 		const variant = this.r() < 0.35 ? 'factory' : 'ruins'
 		this.t.settlements.push({
 			kind: 'town',
@@ -254,6 +274,7 @@ export class MapLayout {
 	private forestPatches() {
 		const { t, r } = this
 		const nf = pick(r, t.params.forests)
+		t.forests.push(...groves(t, this.outer).filter((g) => this.clearOfPlaces(g.x, g.z, g.r)))
 		for (let f = 0; f < nf; f++) {
 			for (let k = 0; k < PLACE_TRIES; k++) {
 				const rr = 38 + r() * 45
@@ -299,8 +320,12 @@ export class MapLayout {
 			.map((m, i) => ({ i, p: m[0].x * px + m[0].z * pz }))
 			.sort((a, b) => a.p - b.p)
 			.map((o) => o.i)
-		const gate = (base: Point, toward: LanePoint, k: number): Point => {
-			const off = (k - (mids.length - 1) / 2) * 45
+		// An outer road leaves the base by the gate of the lane next to it: the base keeps its three ways out
+		const inner = mids.length - this.outer.length
+		const lowOuter = this.outer.filter((o) => o.x * px + o.z * pz < 0).length
+		const gate = (base: Point, toward: LanePoint, place: number): Point => {
+			const k = THREE.MathUtils.clamp(place - lowOuter, 0, inner - 1)
+			const off = (k - (inner - 1) / 2) * 45
 			const ddx = toward.x - base.x
 			const ddz = toward.z - base.z
 			const l = Math.hypot(ddx, ddz) || 1
@@ -331,9 +356,10 @@ export class MapLayout {
 				E,
 			]
 			t.lanes.push(lane)
-			t.roads.add(smoothPath(lane.slice(1, -1), 12)) // the base centres are where tanks stand, not road
+			t.tracks.add(smoothPath(lane.slice(1, -1), 12)) // the base centres are where tanks stand, not a way
 		})
-		t.roads.buildGrid()
+		t.tracks.buildGrid()
+		layRoads(t)
 	}
 
 	/** Bunkers: concrete pillboxes flanking a lane a little before the crossing on each side. */
@@ -355,7 +381,7 @@ export class MapLayout {
 				const side = r() < 0.5 ? 1 : -1
 				// Off the road: the smoothed road bends away from the lane's leg, so step further out if it is close
 				const off = [17, 24, 31].find(
-					(o) => t.roads.dist(x - (ddz / l) * side * o, z + (ddx / l) * side * o) > 12,
+					(o) => t.routeDist(x - (ddz / l) * side * o, z + (ddx / l) * side * o) > 12,
 				)
 				if (off === undefined) continue
 				const bx = x + (-ddz / l) * side * off
@@ -369,17 +395,6 @@ export class MapLayout {
 		}
 	}
 
-	/** Lakes sit in hollows: the centre and a ring at 2.5 r must all be low ground. */
-	private inHollow(x: number, z: number, rr: number) {
-		const { t } = this
-		if (8 + t.reliefAt(x, z) > 13) return false
-		for (let a = 0; a < 8; a++) {
-			const h = 8 + t.reliefAt(x + Math.cos(a * 0.785) * rr * 2.5, z + Math.sin(a * 0.785) * rr * 2.5)
-			if (h > 15) return false
-		}
-		return true
-	}
-
 	/** Lakes: off the roads, away from everything else. */
 	private lakePatches() {
 		const { t, r } = this
@@ -390,9 +405,9 @@ export class MapLayout {
 				const x = (r() * 2 - 1) * (this.playable - rr - 10)
 				const z = (r() * 2 - 1) * (this.playable - rr - 10)
 				if (this.riverGap(x, z) < rr + 70 || !this.clearOfPlaces(x, z, rr)) continue
-				if (t.roads.dist(x, z, true) < rr + 12) continue
+				if (t.routeDist(x, z, true) < rr + 12) continue
 				if (t.bases.some((b) => Math.hypot(b.x - x, b.z - z) < rr + 100)) continue
-				if (!this.inHollow(x, z, rr)) continue
+				if (!inHollow(t.reliefAt.bind(t), x, z, rr)) continue
 				if (t.forests.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + rr - 15)) continue
 				if (t.lakes.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + rr + 20)) continue
 				if (t.bunkers.some((o) => Math.hypot(o.x - x, o.z - z) < rr * 2.8 + 14)) continue // its bowl and rim
@@ -431,7 +446,7 @@ export class MapLayout {
 		let best: { x: number; z: number; h: number } | null = null
 		for (let k = 0; k < TERRAIN_GEN.windmillCandidates; k++) {
 			const { x, z } = this.randomPoint(50)
-			if (this.riverGap(x, z) < 60 || !this.clearOfPlaces(x, z, 8) || t.roads.dist(x, z, true) < 25) continue
+			if (this.riverGap(x, z) < 60 || !this.clearOfPlaces(x, z, 8) || t.routeDist(x, z, true) < 25) continue
 			if (t.forests.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 12)) continue
 			if (t.lakes.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 35)) continue
 			if (t.bunkers.some((o) => Math.hypot(o.x - x, o.z - z) < 20)) continue

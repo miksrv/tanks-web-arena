@@ -1,3 +1,4 @@
+import { BOT_AI, WORLD_HALF } from '../config'
 import type { Tank, WorldRefs } from '../tank/tank'
 import type { LanePoint, Terrain } from '../world/terrain'
 import { flatSpot } from './positions'
@@ -7,7 +8,7 @@ import type { Pt } from './types'
 export function routeAcross(t: Terrain, from: Pt, to: Pt): Pt[] {
 	const sf = t.riverSide(from.x, from.z)
 	const st = t.riverSide(to.x, to.z)
-	if (sf === 0 || st === 0 || sf === st || !t.crossings.length) return [to]
+	if (sf === 0 || st === 0 || sf === st || !t.crossings.length) return roundWoods(t, from, [to])
 	let best = t.crossings[0]
 	let bd = Infinity
 	for (const c of t.crossings) {
@@ -17,7 +18,44 @@ export function routeAcross(t: Terrain, from: Pt, to: Pt): Pt[] {
 			best = c
 		}
 	}
-	return [...t.crossingPath(best, sf), to]
+	return roundWoods(t, from, [...t.crossingPath(best, sf), to])
+}
+
+/**
+ * The way from `from` through `path`, bent round every wood a leg of it would cut through: trees stop a light hull
+ * and cost a heavy one its speed. A leg that starts or ends inside the wood, or that follows a road or a lane through
+ * it, is left as it is.
+ */
+export function roundWoods(t: Terrain, from: Pt, path: Pt[]): Pt[] {
+	const { woodsCut, woodsClear, woodsRoad } = BOT_AI.avoidance
+	const out: Pt[] = []
+	let a = from
+	for (const b of path) {
+		const dx = b.x - a.x
+		const dz = b.z - a.z
+		const l2 = dx * dx + dz * dz
+		const bends: { s: number; p: Pt }[] = []
+		for (const f of t.forests) {
+			if (l2 < 1 || Math.hypot(a.x - f.x, a.z - f.z) < f.r || Math.hypot(b.x - f.x, b.z - f.z) < f.r) continue
+			const s = ((f.x - a.x) * dx + (f.z - a.z) * dz) / l2
+			if (s <= 0 || s >= 1) continue
+			const cx = a.x + dx * s
+			const cz = a.z + dz * s
+			const off = Math.hypot(cx - f.x, cz - f.z)
+			if (off > f.r * woodsCut || t.routeDist(cx, cz) < woodsRoad) continue
+			// Round the side the leg already passes on
+			const l = Math.sqrt(l2)
+			const side = Math.sign((cx - f.x) * (-dz / l) + (cz - f.z) * (dx / l)) || 1
+			const p = { x: f.x + (-dz / l) * side * (f.r + woodsClear), z: f.z + (dx / l) * side * (f.r + woodsClear) }
+			// Not a bend onto the other bank or into the band along the edge of the map, which the bots take for a wall
+			const inside = Math.max(Math.abs(p.x), Math.abs(p.z)) < WORLD_HALF - BOT_AI.avoidance.edgeBand
+			if (inside && t.passable(p.x, p.z) && t.riverSide(p.x, p.z) === t.riverSide(a.x, a.z)) bends.push({ s, p })
+		}
+		bends.sort((u, v) => u.s - v.s)
+		out.push(...bends.map((u) => u.p), b)
+		a = b
+	}
+	return out
 }
 
 /** Point `ahead` metres toward the enemy base of `team` and `side` metres across the lane axis from (x, z). */
@@ -53,13 +91,27 @@ export function leaveBase(lane: LanePoint[]): LanePoint[] {
 	return lane.slice(1)
 }
 
+/**
+ * Where `team` falls back to and restocks: its base, or in a frontline with the base lost the circle it holds
+ * nearest to it (shells come on any held circle).
+ */
+export function rearOf(w: WorldRefs, team: 0 | 1): Pt {
+	const base = w.terrain.bases[team]
+	const home = w.zones.find((z) => z.home === team)
+	if (!home || home.owner === team) return base
+	const held = w.zones.filter((z) => z.owner === team)
+	if (!held.length) return base
+	const d = (z: Pt) => Math.hypot(z.x - base.x, z.z - base.z)
+	return held.reduce((a, b) => (d(b) < d(a) ? b : a))
+}
+
 /** Fall back toward our own base, behind the nearest building on the way if there is one (artillery: level ground). */
 export function planRetreat(w: WorldRefs, me: Tank): { path: Pt[]; holdSpot: Pt } {
-	const own = w.terrain.bases[me.team]
+	const own = rearOf(w, me.team)
 	const dx = own.x - me.pos.x
 	const dz = own.z - me.pos.z
 	const l = Math.hypot(dx, dz) || 1
-	const cover = w.buildings.nearest(me.pos.x + (dx / l) * 60, me.pos.z + (dz / l) * 60, 80)
+	const cover = w.buildings.nearest(me.pos.x + (dx / l) * 60, me.pos.z + (dz / l) * 60, 80, true)
 	const goal = cover
 		? { x: cover.box.x + (dx / l) * 14, z: cover.box.z + (dz / l) * 14 }
 		: { x: me.pos.x + (dx / l) * 120, z: me.pos.z + (dz / l) * 120 }

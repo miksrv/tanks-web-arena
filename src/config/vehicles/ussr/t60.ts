@@ -21,6 +21,7 @@ export const t60: TankDef = {
 	gun: autocannon(20, 35, 14, 0.55, 0.5, 1.2, 815),
 	armor: { front: 35, side: 15, rear: 15, top: 10, tFront: 25, tSide: 15, tRear: 15 },
 	viewRange: 390,
+	viewSector: 54,
 	camo: 0.34,
 	shape: {
 		hullL: 4.1,

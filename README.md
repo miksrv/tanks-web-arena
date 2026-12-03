@@ -18,8 +18,8 @@
 
 ## Features
 
-- **Four game modes**: Standard (a base on each side), Encounter (one neutral base), Assault (one side defends) and Frontline (five points to hold, reserves that run down, knocked-out tanks come back at the base). Two teams of 7, 6-minute rounds, WoT-style base capture.
-- **A new map every battle**: 900 × 900 m, six terrain types (central Russia, steppe, swamps, mountain pass, coast, lake country), nine named maps, seven kinds of weather and time of day, three seasons. Rivers with bridges and fords, railways, villages, a ruined town or a factory district, pillboxes, Czech hedgehogs, forests where trees fall under your tank.
+- **Five game modes**: Standard (a base on each side), Encounter (one neutral base), Assault (one side defends), Frontline (five points to hold, reserves that run down, knocked-out tanks come back at the base) and Breakthrough, a prototype (one side takes three sectors one after another, the other holds them). Two teams of 7, 6-minute rounds (8 in a Breakthrough), WoT-style base capture.
+- **A new map every battle**: 900 × 900 m (1120 × 1120 m in a Breakthrough), six terrain types (central Russia, steppe, swamps, mountain pass, coast, lake country), the player picks only the season (spring, summer, autumn, winter), the weather and the mode; seven kinds of weather and time of day. Rivers with bridges and fords, railways, villages, a ruined town or a factory district, pillboxes, Czech hedgehogs, forests where trees fall under your tank.
 - **32 historical vehicles** in five classes: light, medium and heavy tanks, tank destroyers and SPGs. T-34, KV-1, IS-2, SU-152, Katyusha; Pz. IV, Panther, Tiger I, StuG III, Ferdinand, Sturmtiger, Nebelwerfer and more. Each has its own armour layout, gun, speed, view range and camouflage.
 - **World of Tanks style armour model**: hull and turret plates by projection, impact angle, normalisation, ricochet, the three-calibre rule, weak zones (lower glacis, cupola, mantlet), side skirts against HE. Three shell types: AP, APCR, HE with splash.
 - **Modules and crew**: tracks, engine, turret ring, gun, ammo rack (with detonation), fire; wounded commander, gunner, driver and loader. Repair kit, first aid kit and fire extinguisher. Ramming.
@@ -75,9 +75,10 @@ src/
   combat/       armour model, shells, ballistics, tracing
   ai/           bot core, team tactics, per-class roles (roles/) and per-mode tactics and behaviour (modes/<mode>/)
   render/       renderer, environment, adaptive resolution
-  hud/          garage, reticle, minimap, ribbons, scoreboard
+  hud/          garage and its hangar, reticle, minimap, ribbons, scoreboard
   fx/           particles, ground marks, precipitation, procedural audio
 docs/mechanics/ the rules and numbers behind combat, tanks, the world, spotting and bots
+scripts/        map-previews.mjs (the garage's map shots), heatmap.mjs (where bot battles happen on the map)
 docs/TODO-*.md  deferred plans: progression and a client-server mode
 ```
 

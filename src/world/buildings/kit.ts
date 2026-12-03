@@ -1,15 +1,9 @@
 import * as THREE from 'three'
 import { placeY } from '../../render/geometryBuilder'
 import { C, groundUnder, type BuildContext } from './builder'
+import { boxFrame, gables, roofColor } from './houses'
 
 // Building variants a map may roll (BUILDING_KIT): brick houses, kolkhoz warehouses, chapels and water towers.
-
-/** Local (lx, lz) → world for a box turned by `rot` (the builder's convention). */
-function boxFrame(x: number, z: number, rot: number) {
-	const c = Math.cos(rot)
-	const s = Math.sin(rot)
-	return (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c]
-}
 
 /** Two-storey brick or plaster house: two rows of windows, a cornice between the floors, a chimney. */
 export function brickHouse(ctx: BuildContext, x: number, z: number, rot: number) {
@@ -19,14 +13,22 @@ export function brickHouse(ctx: BuildContext, x: number, z: number, rot: number)
 	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const h = 6
 	const at = boxFrame(x, z, rot)
-	b.box(w, h, d, rnd() < 0.6 ? C.brick : C.plaster, x, y + h / 2, z, rot)
+	const wall = rnd() < 0.6 ? C.brick : C.plaster
+	b.box(w + 0.24, 0.7, d + 0.24, C.stone, x, y + 0.25, z, rot)
+	b.box(w, h, d, wall, x, y + h / 2, z, rot)
 	b.box(w + 0.2, 0.2, d + 0.2, C.brickDark, x, y + 3.1, z, rot) // cornice
-	b.prism(w + 0.8, 2.4, d + 0.6, rnd() < 0.5 ? C.roof : C.roofGrey, x, y + h, z, rot)
+	b.box(w + 0.3, 0.25, d + 0.3, C.brickDark, x, y + h - 0.1, z, rot) // eaves
+	b.prism(w + 0.9, 2.4, d + 0.7, roofColor(ctx, rnd() < 0.5 ? C.roof : C.roofGrey), x, y + h, z, rot)
+	gables(ctx, at, rot, wall, y + h, [w + 0.9, 2.4, d + 0.7])
+	const [ex, ez] = at(0, d / 2 + 0.03)
+	b.box(1.1, 2.2, 0.06, C.timber, ex, y + 1.4, ez, rot) // door
 	for (const side of [1, -1]) {
 		for (const fy of [1.6, 4.5]) {
 			for (let k = -1; k <= 1; k++) {
 				const [wx, wz] = at(side * (w / 2 + 0.03), k * d * 0.3)
 				b.box(0.05, 1.1, 0.8, C.window, wx, y + fy, wz, rot)
+				const [sx, sz] = at(side * (w / 2 + 0.06), k * d * 0.3)
+				b.box(0.14, 0.1, 1.1, C.trim, sx, y + fy - 0.62, sz, rot) // sill
 			}
 		}
 	}
@@ -41,8 +43,10 @@ export function warehouse(ctx: BuildContext, x: number, z: number, rot: number, 
 	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const h = 4
 	const at = boxFrame(x, z, rot)
-	b.box(w, h, d, rnd() < 0.5 ? C.plank : C.brick, x, y + h / 2, z, rot)
-	b.prism(w + 0.8, 2.6, d + 0.6, C.roofGrey, x, y + h, z, rot)
+	const wall = rnd() < 0.5 ? C.plank : C.brick
+	b.box(w, h, d, wall, x, y + h / 2, z, rot)
+	b.prism(w + 0.8, 2.6, d + 0.6, roofColor(ctx, C.roofGrey), x, y + h, z, rot)
+	gables(ctx, at, rot, wall, y + h, [w + 0.8, 2.6, d + 0.6])
 	for (const end of [1, -1]) {
 		const [dx, dz] = at(0, end * (d / 2 + 0.03))
 		b.box(3.2, 3, 0.05, C.window, dx, y + 1.5, dz, rot)
@@ -64,8 +68,16 @@ export function chapel(ctx: BuildContext, x: number, z: number, rot: number) {
 	const y = groundUnder(t, x, z, w, d, rot) - 0.3
 	const h = 4.2
 	const at = boxFrame(x, z, rot)
+	b.box(w + 0.24, 0.7, d + 0.24, C.stone, x, y + 0.25, z, rot)
 	b.box(w, h, d, C.church, x, y + h / 2, z, rot)
-	b.prism(w + 0.6, 2.2, d + 0.4, C.roofGrey, x, y + h, z, rot)
+	b.prism(w + 0.6, 2.2, d + 0.4, roofColor(ctx, C.roofGrey), x, y + h, z, rot)
+	gables(ctx, at, rot, C.church, y + h, [w + 0.6, 2.2, d + 0.4])
+	for (const side of [1, -1]) {
+		for (const k of [-0.2, 0.25]) {
+			const [wx, wz] = at(side * (w / 2 + 0.03), k * d)
+			b.box(0.06, 1.9, 0.7, C.window, wx, y + 2.3, wz, rot)
+		}
+	}
 	const [bx, bz] = at(0, -d / 2 + 1.2)
 	b.box(2, 2.6, 2, C.church, bx, y + h + 1.3, bz, rot)
 	b.shape(new THREE.ConeGeometry(1.4, 2.6, 4), C.dome, placeY(bx, y + h + 3.9, bz, rot + Math.PI / 4))
@@ -84,7 +96,7 @@ export function waterTower(ctx: BuildContext, x: number, z: number, rot: number)
 	const shaft = 10
 	b.shape(new THREE.CylinderGeometry(2.0, 2.4, shaft, 8), C.brick, placeY(x, y + shaft / 2, z, rot))
 	b.shape(new THREE.CylinderGeometry(3.2, 3.0, 3.6, 10), C.timber, placeY(x, y + shaft + 1.8, z, rot))
-	b.shape(new THREE.ConeGeometry(3.6, 1.8, 10), C.roofGrey, placeY(x, y + shaft + 4.5, z, rot))
+	b.shape(new THREE.ConeGeometry(3.6, 1.8, 10), roofColor(ctx, C.roofGrey), placeY(x, y + shaft + 4.5, z, rot))
 	const at = boxFrame(x, z, rot)
 	const [dx, dz] = at(0, 2.3)
 	b.box(1.1, 2.1, 0.3, C.window, dx, y + 1.05, dz, rot) // door

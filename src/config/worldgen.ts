@@ -6,6 +6,22 @@ import type { Archetype, TreeSpecies } from './world'
 /** Base relief of the heightmap, per relief style. */
 export const RELIEF = {
 	erosionPasses: 40, // thermal erosion passes over the heightmap (~30 reach a fixed point)
+	smoothPasses: 3, // 1-2-1 blur passes after the erosion: rounds the creases it leaves at a hill's top and foot
+	floor: [-6, 1.6] as const, // m: relief below the first is squeezed into at most the second under it (the ground is 8 m higher)
+	swell: 0.4, // × the map's hills: long swells (~600 m) under the hills of the rolling relief
+	// Heights: one broad hill on a flank, on the line between the sides, and a lowland on the other flank
+	heightsAt: 250, // m across the axis: the hill's centre
+	heightsRadius: [45, 190] as const, // m: the flat top, and where the hill is gone
+	heightsTop: 12, // m
+	heightsLow: 4, // m the other flank lies lower
+	heightsChance: 0.18, // of the maps with a rolled relief (central Russia, coast, lake country)
+	// Knolls: low rounded mounds on a plain, at most one per cell
+	knollCell: 150, // m
+	knollCut: -0.15, // noise threshold: about three cells in five get a knoll
+	knollRadius: [38, 62] as const, // m
+	knollHeight: [4.5, 8] as const, // m
+	knollsChance: 0.16, // of the maps with a rolled relief…
+	knollsSteppe: 0.35, // …and of the steppe maps (kurgans instead of gullies)
 	// Steppe gullies (balki): depth, and how thin the noise's zero lines are cut (closer to 1 = narrower)
 	gullyDepth: 6.5, // m
 	gullyEdge: [0.9, 0.985] as const,
@@ -40,9 +56,10 @@ export const TERRAIN_GEN = {
 	baseBiomeRadius: 45, // m of the base biome around each base
 	floodplain: 2.5, // m above the water level: the land beside the river, just above the water
 	riverBank: 22, // m: from the water's edge up to the floodplain
-	maxPassableGradient: 0.95, // rise/run: steeper ground is impassable
+	maxPassableGradient: 0.5, // rise/run: steeper ground is not a place to stand or to route through (a wall is 0.6)
 	outsideHeight: 120, // m: the ground "outside the world" is a wall
 	townRadius: 95, // m, the central town
+	noTown: 0.25, // share of maps with no town or factory at all (a Frontline always has one: its middle point)
 	placeTries: 80, // tries to place one village, farmstead, forest or bog
 	lakeTries: 250, // tries to place one lake
 	windmillCandidates: 60, // spots tried for the windmill
@@ -52,66 +69,67 @@ export const TERRAIN_GEN = {
 	roadCell: 48, // m, cell of the road distance grid
 	roadReach: 24, // m: the grid answers exactly within this distance of a road
 	waterStyle: {
-		summer: { color: '#2f6a8a', roughness: 0.25 },
-		autumn: { color: '#3f6478', roughness: 0.25 },
-		winter: { color: '#4a5f70', roughness: 0.6 },
+		spring: { color: '#3f86c8', roughness: 0.25 },
+		summer: { color: '#3b7cc0', roughness: 0.25 },
+		autumn: { color: '#3a70ae', roughness: 0.25 },
+		winter: { color: '#3d6c9c', roughness: 0.45 },
 	},
 	bogWater: { color: '#3b5238', roughness: 0.5 }, // marsh water: dark and green, whatever the season
+	plots: { size: 64, grain: 0.42, ploughed: 0.28, tone: 0.08 }, // field plots: side in m, shares of ripe grain and of ploughed earth (the rest is green), ± tone between plots
+	facetTone: 0.025, // ± share: how much lighter or darker than its paint one triangle of the ground is
+	facetShare: 0.5, // how much of a ground triangle's paint is the mean of its corners (1 = one flat colour)
 	waterPlane: 6, // × WORLD_HALF: the water plane reaches well past the map edge, so a coast map's sea runs to the horizon
 }
 
-/** Ground and minimap colours per season (hex). */
-export const GROUND_PALETTE = {
-	summer: {
-		field: '#9a8a4a',
-		fieldDark: '#6e5a30',
-		meadow: '#5f9a3c',
-		meadowLight: '#8fb84c',
-		forest: '#3f6b2c',
-		mountain: '#7b7368',
-		snow: '#e8ecf0',
-		road: '#7a6a4e',
-		water: '#3a5a4a',
-		mud: '#6b5a3c',
-		village: '#8c9a52',
-		town: '#8a8580',
-		base: '#7f9a4e',
-		sand: '#cdbb8a',
-		rail: '#6e665c',
-	},
-	autumn: {
-		field: '#8c7a44',
-		fieldDark: '#5c4a2a',
-		meadow: '#8d9a3c',
-		meadowLight: '#c2b452',
-		forest: '#5a5e2a',
-		mountain: '#7c746a',
-		snow: '#e8ecf0',
-		road: '#7a6a4e',
-		water: '#3a5048',
-		mud: '#6b5a3c',
-		village: '#9a9a52',
-		town: '#8a8580',
-		base: '#8c9a4e',
-		sand: '#bfae80',
-		rail: '#6a6258',
-	},
-	winter: {
-		field: '#e4e7ec',
-		fieldDark: '#cfd4db',
-		meadow: '#e8ebf0',
-		meadowLight: '#f3f5f8',
-		forest: '#d6dbe0',
-		mountain: '#c6cad0',
-		snow: '#f4f6f8',
-		road: '#9a9088',
-		water: '#2c3e4c',
-		mud: '#8c8478',
-		village: '#dde1e6',
-		town: '#b8b8ba',
-		base: '#dde2e6',
-		sand: '#d8d6cf',
-		rail: '#8a847c',
+/** The earth bank before a base (always in a frontline, where tanks come back; otherwise on some maps). */
+export const BASE_BANK = {
+	chance: 0.5,
+	radius: 92, // m from the base centre to the crest: outside the level ground of the base
+	half: 14, // m from the crest to the foot on each side
+	height: 3.2, // m: hides a hull standing at the base from level ground beyond it
+	arc: [0.95, 1.3] as const, // rad off the way to the enemy: full height inside, gone outside
+	gap: [7, 17] as const, // m from a road: the bank is cut through where the roads leave the base
+}
+
+/** What the layout puts on the flanks of a map without a river, so the battle is not all in the middle. */
+export const FLANKS = {
+	lane: [292, 312] as const, // m across the axis: the outer roads, one on each flank
+	laneAlong: 110, // m: their middle points lie within half of this of the line between the sides
+	coastClear: 70, // m short of where the ground falls to the sea: no outer road past this
+	grove: [48, 62] as const, // m: radius of the wood an outer road passes through at its middle
+	crossingSpan: 600, // m across the axis the river crossings are spread over (was 540)
+	crossingSpanCoast: 430,
+}
+
+/** A frontline's three middle points: where they lie and what stands at them (`points.ts`, `places.ts`). */
+export const POINTS = {
+	staggerChance: 0.5, // of the maps: the flank points leave the line between the sides, one toward each base
+	stagger: 90, // m along the axis
+	townFlankChance: 0.4, // of the maps: the town stands at a flank point, the middle one is open ground or a height
+	lift: 6, // m a height stands above the ground around it
+	railClear: 90, // m: no height closer to a railway (it would run through the hill in a cutting)
+	grove: 58, // m, radius of the wood around a point in a grove
+	ring: [39, 57] as const, // m from the point's centre: where the buildings of a place stand (the circle is 30)
+	houses: [4, 6] as const, // of a hamlet
+	walls: 3, // stone walls of a hamlet or a yard
+	heightRevetments: 2, // revetments each side finds on its approach to a height (elsewhere one or two)
+}
+
+/** The painted roads (the bots' lanes are apart from them and are not painted). */
+export const ROADS = {
+	bypass: 62, // m to one side of a base: the highway passes it there
+	wander: 50, // m: how far the road across the map strays between two lanes
+	beach: 15, // m past the top of a beach: a road to the sea ends there
+	villageReach: 300, // m: a village farther than this from any road gets no lane to it
+	baseClear: 85, // m: no village lane passes a base or a neutral circle closer
+	// A road that leaves the map stays level and ends at a closed tunnel in the mountains
+	tunnel: {
+		depth: 34, // m into the mountain band: where the portal stands
+		cut: [9, 22] as const, // m from the road: the level floor of the cutting, and the mountains' full height again
+		minRise: 7, // m the ground must climb within `behind` m past the portal, or no portal is built (a low rim)
+		behind: 16,
+		width: 8.4, // m, the opening
+		height: 6,
 	},
 }
 
@@ -119,7 +137,7 @@ export const GROUND_PALETTE = {
 export const BUILDING_PALETTE = {
 	wall: '#c9b89a',
 	wallDark: '#9a8a6c',
-	log: '#7a5a3a',
+	log: '#806448',
 	roof: '#7a3a2a',
 	roofGrey: '#5a5a5a',
 	brick: '#8a5a48',
@@ -129,12 +147,22 @@ export const BUILDING_PALETTE = {
 	window: '#2a2a30',
 	church: '#e0dcd0',
 	dome: '#2a6a9a',
+	domeSnow: '#7fa6c6',
+	gilt: '#d8b24a',
 	concrete: '#9a9890',
 	stone: '#6c6760',
 	plank: '#8a6a44',
 	timber: '#5e4228',
 	logDark: '#4e3a28',
 	whitewash: '#e4dccb',
+	trim: '#e8e2d2',
+	trimBlue: '#4f7fae',
+	trimGreen: '#5c8c62',
+	trimOchre: '#cfa24c',
+	earth: '#6f7a44',
+	snow: '#eef2f6',
+	hay: '#c9a84c',
+	hayPale: '#b8ad8a',
 	thatch: '#b09a5e',
 	tile: '#a8502f',
 	slate: '#4a4e56',
@@ -161,7 +189,8 @@ const houseStyle: Record<Archetype, HouseStyle> = {
 export const STRUCTURES = {
 	houseStyle,
 	railClear: 6, // m kept clear of houses and walls on each side of the track centre
-	roadClear: 5, // m kept clear of houses and walls from a road's centre line (the painted road is 4.5)
+	roadClear: 5, // m kept clear of houses and walls from a road's centre line (the painted road: `ROAD_LOOK`)
+	coverSize: [5, 2.6] as const, // m: the least length and height of a collider a retreating bot takes for cover
 	footprintStep: 7, // m between the ground samples of a building's footprint (finer than a road is wide)
 	sleeperStep: 1.6, // m
 	railSegment: 6, // m: rails follow the ground in pieces this long
@@ -177,6 +206,12 @@ export const STRUCTURES = {
 		thick: 1.4, // m
 		height: 1.25, // m: hull-down for most hulls, the turret free to shoot
 		routeClear: 30, // m from roads and lane waypoints
+		baseAhead: [112, 145] as const, // m before a base, beyond its bank
+		baseAcross: 130, // m: spread across the way to the enemy
+		pointBack: [38, 58] as const, // m from a neutral circle's centre toward the side it covers
+		pointAcross: [30, 55] as const, // m to one side of the way in
+		flankAlong: [40, 200] as const, // m from the line between the sides: the overlooks of each half…
+		flankAcross: [170, 340] as const, // …and how far out on the flank they stand
 		earth: '#6a5a40',
 		sandbag: '#a8976c',
 		// Biomes no revetment stands on
@@ -202,7 +237,8 @@ export const PROPS = {
 	gridCell: 24, // m, spatial hash cell
 	fallSpeed: 0.9, // fallT per second: a knocked tree is flat after 1 / this
 	haySlow: 0.85, // speed multiplier while crushing a haystack
-	rockTopMax: 4, // m above the ground: nothing higher is checked against a rock's top
+	rockTopMax: 8, // m above the ground: nothing higher is checked against a rock's top
+	forestTrees: 0.065, // trees of a wood per m² of its radius squared (≈ one per 8 × 8 m): close enough to stop a hull
 	minWillows: 15, // fewer waterside willows than this on a map are planted as its leafy species instead
 	roadClear: 6, // m from a road's centre line: no tree, bush or rock stands closer
 	crownClear: 2.5, // m per unit of tree scale: a crown's reach, kept clear of the buildings
@@ -223,14 +259,34 @@ export interface TreeLook {
 	winter: string
 }
 
+/** The leafless crown of a tree in winter (and of some in autumn): the bare boughs. */
+export const TWIGS = {
+	/** Share of the leafy trees of an autumn map that have dropped their leaves already. */
+	autumnShare: 0.3,
+	boughs: 6,
+	/** Thickness at the foot, m: the stem inside the crown and a bough (kept thick enough to show from afar). */
+	stem: 0.16,
+	bough: 0.11,
+	/** How steeply a bough climbs: its rise per metre of reach. */
+	rise: 0.55,
+	/** A winter bush, in units of its radius: bare rods out of one root (4-sided, 8 triangles each). */
+	bush: {
+		rods: 9,
+		rod: 0.07,
+		height: 1.5,
+		/** How far a rod's tip leans out from the root: [nearly upright, wide]. */
+		lean: [0.25, 1.15],
+	},
+}
+
 /** Tree species: trunk proportions and colours (the crown meshes are in src/world/props/species.ts). */
 export const TREES: Record<TreeSpecies, TreeLook> = {
-	pine: { conifer: true, trunk: [1, 1], bark: '#6a4630', leaf: '#2d5a2a', autumn: [0, 0, 0], winter: '#4f6a52' },
+	pine: { conifer: true, trunk: [1, 1], bark: '#6a4630', leaf: '#3a7436', autumn: [0, 0, 0], winter: '#4f6a52' },
 	spruce: {
 		conifer: true,
 		trunk: [0.9, 0.8],
 		bark: '#4a3a2e',
-		leaf: '#22432a',
+		leaf: '#2c6238',
 		autumn: [0, 0, 0],
 		winter: '#4a6252',
 	},
@@ -247,7 +303,7 @@ export const TREES: Record<TreeSpecies, TreeLook> = {
 		conifer: true,
 		trunk: [0.8, 0.5],
 		bark: '#5a4a3c',
-		leaf: '#1f4a2c',
+		leaf: '#28583a',
 		autumn: [0, 0, 0],
 		winter: '#3f5c48',
 	},
@@ -295,7 +351,7 @@ export const TREES: Record<TreeSpecies, TreeLook> = {
 		conifer: false,
 		trunk: [0.8, 1],
 		bark: '#3e342c',
-		leaf: '#2f5f2c',
+		leaf: '#3a7032',
 		autumn: [0.2, 0.26, 0.3],
 		winter: '#4a3e36',
 	},

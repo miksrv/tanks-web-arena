@@ -21,6 +21,7 @@ export const pz3j: TankDef = {
 	gun: turretGun(50, 85, 70, 2.4, 0.36, 1.6, 835),
 	armor: { front: 60, side: 30, rear: 30, top: 15, tFront: 55, tSide: 30, tRear: 30 },
 	viewRange: 380,
+	viewSector: 60,
 	camo: 0.2,
 	shape: {
 		hullL: 5.5,

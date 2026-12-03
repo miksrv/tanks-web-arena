@@ -42,6 +42,8 @@ const PLANS: Record<Kind, Plan> = {
 
 /** Half the height of the picture, m: the same for every kind. */
 const VIEW = 4.1
+/** Radius of the arc that shows the side a hit came from, m (it overhangs the picture's sides, inside the panel). */
+const ARC = VIEW * 0.9
 
 const kindOf = (d: TankDef): Kind =>
 	d.shape.launcher !== undefined ? 'rockets' : d.role === 'spg' ? 'spg' : d.shape.turret ? d.role : 'td'
@@ -77,7 +79,7 @@ function schemaSvg(kind: Kind, roles: readonly CrewRole[]): string {
 	const side = (x: number) =>
 		kind === 'rockets'
 			? [-hl + 0.5, hl - 2.3, hl - 1.2].map((y) => rect('trk', x, y, track, 0.9, 0.2)).join('')
-			: rect('trk', x, -hl, track, p.hull[1], 0.12)
+			: rect('trk', x, -hl, track, p.hull[1], 0.18)
 	const running = side(-hw) + side(hw - track)
 	// What a shell may strike, drawn over the picture and lit for a while by a hit: the four plates of the hull,
 	// its roof, either track and the turret
@@ -102,10 +104,10 @@ function schemaSvg(kind: Kind, roles: readonly CrewRole[]): string {
 			: `<path class="gun" d="M0,${n(breech)} V${n(p.muzzle)}"/>`
 	// The ammunition lies behind the turret; an SPG's compartment is at the very rear, so there it lies in front
 	const rackY = kind === 'spg' ? ty - tl / 2 - 0.7 : ty + tl / 2 + 0.1
-	const arc = (a: number) => `${n(Math.sin(a) * VIEW * 0.97)},${n(-Math.cos(a) * VIEW * 0.97)}`
+	const arc = (a: number) => `${n(Math.sin(a) * ARC)},${n(-Math.cos(a) * ARC)}`
 	return (
-		`<svg viewBox="${n(-VIEW * 0.75)} ${n(-VIEW)} ${n(VIEW * 1.5)} ${n(VIEW * 2)}">` +
-		`<g data-part="hit"><path class="hit" d="M${arc(-0.45)} A${n(VIEW * 0.97)},${n(VIEW * 0.97)} 0 0 1 ${arc(0.45)}"/></g>` +
+		`<svg viewBox="${n(-VIEW * 0.65)} ${n(-VIEW)} ${n(VIEW * 1.3)} ${n(VIEW * 2)}">` +
+		`<g data-part="hit"><path class="hit" d="M${arc(-0.45)} A${n(ARC)},${n(ARC)} 0 0 1 ${arc(0.45)}"/></g>` +
 		`<g data-part="tracks">${running}</g>` +
 		rect('hull', -hw + track, -hl, p.hull[0] - track * 2, p.hull[1], 0.25) +
 		`<g data-part="engine">${rect('mod', -hw * 0.5, p.engine - 0.6, hw, 1.2, 0.08)}</g>` +

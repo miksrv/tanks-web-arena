@@ -1,7 +1,7 @@
 import { AMMO, AMMO_IDS, AMMO_LOAD, CREW_ROLES, HUD, ROLE_LABEL, type AmmoId } from '../config'
 import type { Resupply } from '../tank/ammo'
 import type { Tank } from '../tank/tank'
-import { $, createEl, setClass, setStyle, setText, show } from './dom'
+import { $, createEl, setAttr, setClass, setStyle, setText, show } from './dom'
 import { TankSchema, type HitZone } from './tankSchema'
 
 /**
@@ -17,20 +17,13 @@ const SHELL_ART: Record<AmmoId, string> = {
 	he: shell('M5,3 C7.8,3 9,6 9,10 V26 H1 V10 C1,6 2.2,3 5,3 Z', 'M1,11 H9'),
 }
 
-const hpColor = (frac: number) => (frac > 0.5 ? '#8fd36b' : frac > 0.25 ? '#e0a04a' : '#ff5a5a')
-/** Shows a damage tag while its condition holds; returns the condition. */
-const tag = (el: HTMLElement, on: boolean) => {
-	show(el, on, 'inline-block')
-	return on
-}
-const formatClock = (t: number) => {
-	const s = Math.max(0, t)
-	return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-}
+const hpColor = (frac: number) => (frac > 0.5 ? '#4caf3a' : frac > 0.25 ? '#e89a1c' : '#e8392e')
+/** Shows a damage tag while its condition holds. */
+const tag = (el: HTMLElement, on: boolean) => show(el, on, 'inline-block')
 
 /**
  * The player's vehicle panel (the vehicle's diagram or the health bar, by `HUD.status.style`; modules, consumables,
- * ammo), team pips, the round clock and the hit flash.
+ * ammo) and the hit flash.
  */
 export class StatusPanel {
 	private readonly ammoEls: HTMLElement[] = []
@@ -41,8 +34,6 @@ export class StatusPanel {
 	private readonly schema = HUD.status.style === 'schema' ? new TankSchema() : null
 	private hitFlash = 0
 	private lastHits = 0
-	private lastHp = 0
-	private hpShown = 0 // s the health number stays on (schema style)
 
 	constructor() {
 		if (this.schema) $('status').classList.add('schema')
@@ -57,7 +48,6 @@ export class StatusPanel {
 	/** A new battle, or (with the player's hit count so far) the player's tank back at its base in a frontline. */
 	reset(hits = 0) {
 		this.lastHits = hits
-		this.hpShown = 0
 		this.schema?.reset()
 	}
 
@@ -71,21 +61,11 @@ export class StatusPanel {
 		this.schema?.hitAt(zone)
 	}
 
-	update(
-		dt: number,
-		player: Tank,
-		tanks: Tank[],
-		roundLeft: number,
-		resupplying: Resupply,
-		front: { reserves: readonly [number, number]; full: number } | null,
-	) {
+	/** `points`: a frontline, where shells also come on a held point. */
+	update(dt: number, player: Tank, resupplying: Resupply, points: boolean) {
 		this.updateVehicle(dt, player)
-		this.updateAmmo(player, resupplying, front !== null)
+		this.updateAmmo(player, resupplying, points)
 		this.updateHitFlash(dt, player)
-		setClass($('top'), front ? 'panel reserves' : 'panel')
-		if (front) this.updateReserves(front.reserves, front.full)
-		else this.updateTeams(tanks)
-		setText($('timer'), formatClock(roundLeft))
 	}
 
 	private updateVehicle(dt: number, player: Tank) {
@@ -95,31 +75,17 @@ export class StatusPanel {
 		setText($('hpText'), `${Math.ceil(player.hp)} / ${d.hp}`)
 		setStyle($('hpBar'), 'width', `${(player.hpFrac * 100).toFixed(1)}%`)
 		setStyle($('hpBar'), 'background', hpColor(player.hpFrac))
-		if (this.schema) {
-			// The bar carries the health; the exact number shows up only for a moment after it drops
-			this.hpShown = player.hp < this.lastHp ? HUD.status.hpShow : Math.max(0, this.hpShown - dt)
-			this.lastHp = player.hp
-			setStyle($('hpText'), 'opacity', this.hpShown > 0 ? '1' : '0')
-			this.schema.update(dt, player)
-		}
-		// Only what is broken or wounded is listed: a healthy tank shows neither row
+		this.schema?.update(dt, player)
+		// Only what is broken or wounded is listed, as tags above the panel (it keeps its size)
 		setText($('mTrack'), `гусеница ${player.tracked.toFixed(0)}с`)
-		const broken = [
-			tag($('mTrack'), player.tracked > 0),
-			tag($('mEngine'), player.engineDamaged > 0),
-			tag($('mFire'), player.burning > 0),
-			tag($('mGun'), player.gunDamaged > 0),
-			tag($('mRing'), d.shape.turret && player.ringDamaged > 0),
-			tag($('mRack'), player.rackDamaged > 0),
-		]
-		show($('modules'), broken.includes(true))
-		let wounded = false
-		// One line per man: in a small crew the commander's wound is not repeated under the roles he also does
-		CREW_ROLES.forEach((r, i) => {
-			const on = player.crew.wounded[r] && player.crew.seatOf(r) === r
-			wounded = tag(this.crewEls[i], on) || wounded
-		})
-		show($('crew'), wounded)
+		tag($('mTrack'), player.tracked > 0)
+		tag($('mEngine'), player.engineDamaged > 0)
+		tag($('mFire'), player.burning > 0)
+		tag($('mGun'), player.gunDamaged > 0)
+		tag($('mRing'), d.shape.turret && player.ringDamaged > 0)
+		tag($('mRack'), player.rackDamaged > 0)
+		// One tag per man: in a small crew the commander's wound is not repeated under the roles he also does
+		CREW_ROLES.forEach((r, i) => tag(this.crewEls[i], player.crew.wounded[r] && player.crew.seatOf(r) === r))
 		setClass($('cRepair'), player.repairKit ? '' : 'used')
 		setClass($('cExt'), player.extinguisher ? '' : 'used')
 		setClass($('cMed'), player.crew.medkit ? '' : 'used')
@@ -139,16 +105,19 @@ export class StatusPanel {
 		})
 		const low = player.alive && player.ammoShare < AMMO_LOAD.lowShare
 		const line = $('resupply')
-		show(line, resupplying !== null || low)
+		// The ring fills up to the next shells; with a full rack, up to the consumables coming back
+		const next = player.ammoShare < 1 ? player.rack.progress : player.kitTimer / AMMO_LOAD.kitTime
+		setAttr($('resupplyArc'), 'stroke-dasharray', `${Math.round(Math.min(next, 1) * 100)} 100`)
 		setText(
-			line,
+			$('resupplyText'),
 			resupplying === 'base'
 				? 'пополнение: снаряды и расходники'
 				: resupplying
 					? 'пополнение: снаряды'
 					: `боекомплект на исходе — пополнение на своей базе${points ? ' или точке' : ''}`,
 		)
-		setClass(line, resupplying ? 'on' : 'low')
+		// Shown by its class (the ribbons above move up with it)
+		setClass(line, resupplying ? 'on' : low ? 'low' : '')
 	}
 
 	/** Red flash on a hit (fire ticks do not count: `hits` only advances on impacts). */
@@ -160,42 +129,5 @@ export class StatusPanel {
 		this.hitFlash = Math.max(0, this.hitFlash - dt)
 		const bg = this.hitFlash > 0 ? `rgba(255,40,20,${(this.hitFlash * 0.5).toFixed(3)})` : 'transparent'
 		setStyle($('hit'), 'background', bg)
-	}
-
-	/** A frontline: each side's reserves as a bar that runs down toward the clock, with the number beside it. */
-	private updateReserves(reserves: readonly [number, number], full: number) {
-		for (const [id, team] of [
-			['teamA', 0],
-			['teamB', 1],
-		] as const) {
-			const el = $(id)
-			if (!el.querySelector('.reserve')) el.innerHTML = '<div class="reserve"><i></i></div><b></b>'
-			const left = Math.ceil(reserves[team])
-			setStyle(
-				el.querySelector<HTMLElement>('i') ?? el,
-				'width',
-				`${((reserves[team] / full) * 100).toFixed(1)}%`,
-			)
-			setText(el.querySelector<HTMLElement>('b') ?? el, String(left))
-			setClass(el.querySelector<HTMLElement>('.reserve') ?? el, left <= full * 0.2 ? 'reserve low' : 'reserve')
-		}
-	}
-
-	/** One pip per tank in each team, dimmed when it is destroyed. */
-	private updateTeams(tanks: Tank[]) {
-		for (const [id, team] of [
-			['teamA', 0],
-			['teamB', 1],
-		] as const) {
-			const el = $(id)
-			let n = 0
-			for (const t of tanks) if (t.team === team) n++
-			if (el.childElementCount !== n || !el.querySelector('.pip'))
-				el.innerHTML = '<div class="pip"></div>'.repeat(n)
-			let i = 0
-			for (const t of tanks) {
-				if (t.team === team) setClass(el.children[i++] as HTMLElement, t.alive ? 'pip' : 'pip dead')
-			}
-		}
 	}
 }

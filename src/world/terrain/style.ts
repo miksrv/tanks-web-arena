@@ -1,22 +1,27 @@
 import {
 	ARCHETYPES,
+	BASE_BANK,
 	BUILDING_KIT,
 	FLORA,
 	MATCH,
+	RELIEF,
+	ROCKS,
 	WEATHER_ODDS,
+	worldArea,
 	type Archetype,
+	type ArchetypeDef,
 	type BattleMode,
 	type Weather,
 } from '../../config'
 import { mulberry32 } from '../../core/noise'
-import type { BuildingKit, Features, Flora, Relief, Rnd, Season } from './types'
+import type { BuildingKit, Features, Flora, Relief, Rnd, Season, Stone } from './types'
 
 // The rolls that decide what a map is like: season, relief, features, archetype, weather and battle mode.
 
 /** Season, relief style and feature mix of a map, drawn from its RNG. */
 export function rollStyle(r: Rnd) {
 	const sr = r()
-	const season: Season = sr < 0.5 ? 'summer' : sr < 0.75 ? 'autumn' : 'winter'
+	const season: Season = sr < 0.2 ? 'spring' : sr < 0.55 ? 'summer' : sr < 0.77 ? 'autumn' : 'winter'
 	const rr = r()
 	const relief: Relief = rr < 0.4 ? 'rolling' : rr < 0.6 ? 'plains' : rr < 0.8 ? 'ridges' : 'valley'
 	const ob = r()
@@ -62,6 +67,31 @@ export function archetypeRelief(a: Archetype, rolled: Relief): Relief {
 	return rolled
 }
 
+/**
+ * What was added to the maps later, from a stream of its own (so the older rolls of a seed stay as they were): a
+ * relief of the newer styles in place of the rolled one, the flank the heights rise on, the bank before the bases.
+ */
+export function rollLayoutExtras(
+	seed: number,
+	a: Archetype,
+): { relief: Relief | null; side: 1 | -1; baseBank: boolean } {
+	// A multiplicative hash of the seed: neighbouring seeds must not roll alike
+	const r = mulberry32(Math.imul(seed, 2654435761) + 53)
+	const roll = r()
+	const side = r() < 0.5 ? 1 : -1
+	const baseBank = r() < BASE_BANK.chance
+	let relief: Relief | null = null
+	if (a === 'steppe') relief = roll < RELIEF.knollsSteppe ? 'knolls' : null
+	else if (a === 'classic' || a === 'coast' || a === 'lakes')
+		relief =
+			roll < RELIEF.heightsChance
+				? 'heights'
+				: roll < RELIEF.heightsChance + RELIEF.knollsChance
+					? 'knolls'
+					: null
+	return { relief, side, baseBank }
+}
+
 /** Tree species of a map, from a stream of their own: one per role, so a map has two to four of them. */
 export function rollFlora(seed: number, archetype: Archetype): Flora {
 	const r = mulberry32(seed * 48271 + 29)
@@ -75,14 +105,78 @@ export function rollFlora(seed: number, archetype: Archetype): Flora {
 	return { conifer, leafy, alley, waterside: willow ? 'willow' : null, coniferShare }
 }
 
+/** What a map is furnished with: its tree species, its building kit and its stones (a stream each). */
+export const rollLooks = (seed: number, archetype: Archetype) => ({
+	flora: rollFlora(seed, archetype),
+	kit: rollKit(seed),
+	stone: rollStone(seed),
+})
+
+/** `n` different numbers out of 0 … `of` − 1, in a rolled order. */
+export function pickSome(r: Rnd, of: number, n: number): number[] {
+	const all = Array.from({ length: of }, (_, i) => i)
+	for (let i = all.length - 1; i > 0; i--) {
+		const j = Math.floor(r() * (i + 1))
+		;[all[i], all[j]] = [all[j], all[i]]
+	}
+	return all.slice(0, n)
+}
+
+/** The stones of a map, from a stream of their own: a few of the game's kinds and one colour of stone. */
+export function rollStone(seed: number): Stone {
+	const r = mulberry32(Math.imul(seed, 2246822519) + 101)
+	const [n0, n1] = ROCKS.perMap
+	return {
+		kinds: pickSome(r, ROCKS.kinds, n0 + Math.floor(r() * (n1 - n0 + 1))),
+		tone: ROCKS.tones[Math.floor(r() * ROCKS.tones.length)],
+	}
+}
+
 /** Building variants of a map, from a stream of their own. */
 export function rollKit(seed: number): BuildingKit {
 	const r = mulberry32(seed * 69621 + 47)
 	const [b0, b1] = BUILDING_KIT.brickShare
-	return {
+	const kit = {
 		chapel: r() < BUILDING_KIT.chapel,
 		brick: r() < BUILDING_KIT.brickHouses ? b0 + r() * (b1 - b0) : 0,
 		warehouse: r() < BUILDING_KIT.warehouse,
 		waterTower: r() < BUILDING_KIT.waterTower,
+	}
+	const some = (f: { of: number; perMap: readonly [number, number] }) =>
+		pickSome(r, f.of, f.perMap[0] + Math.floor(r() * (f.perMap[1] - f.perMap[0] + 1)))
+	const forms = { houseForms: some(BUILDING_KIT.houseForms), barnForms: some(BUILDING_KIT.barnForms) }
+	const trim = BUILDING_KIT.trims[Math.floor(r() * BUILDING_KIT.trims.length)]
+	const base = { ...kit, ...forms, yard: some(BUILDING_KIT.yard), trim }
+	// Rolled after the older parts of the kit, so adding a pool leaves what the maps already had as it was
+	return {
+		...base,
+		townRoofs: some(BUILDING_KIT.townRoofs),
+		publicForms: some(BUILDING_KIT.publicForms),
+		hallRoof: Math.floor(r() * BUILDING_KIT.hallRoofs),
+		well: Math.floor(r() * BUILDING_KIT.wells),
+		woodChurch: r() < BUILDING_KIT.woodChurch,
+	}
+}
+
+/**
+ * An archetype's numbers for the map being made: on a larger map (a breakthrough's) there is as much more of
+ * everything counted per map as there is ground, so the country is no emptier.
+ */
+export function archetypeParams(id: Archetype): ArchetypeDef {
+	const a = ARCHETYPES[id]
+	const k = worldArea()
+	if (k === 1) return a
+	const n = (v: number) => Math.round(v * k)
+	const range = ([lo, hi]: readonly [number, number]) => [n(lo), n(hi)] as const
+	return {
+		...a,
+		forests: range(a.forests),
+		villages: range(a.villages),
+		lakes: range(a.lakes),
+		lakesDry: range(a.lakesDry),
+		bogs: range(a.bogs),
+		haystacks: n(a.haystacks),
+		bushClusters: n(a.bushClusters),
+		rocks: n(a.rocks),
 	}
 }

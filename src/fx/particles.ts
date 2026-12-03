@@ -1,103 +1,12 @@
-import * as THREE from 'three'
-import { PARTICLES } from '../config'
-import { GroundMarks } from './groundMarks'
-import { PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './particleShader'
+import type * as THREE from 'three'
+import { ParticlePool, rnd, TAU } from './particlePool'
+import { burst, dustColumn, earth, fireball, skirt, sparks } from './puffs'
 
-const { max: maxParticles, maxScreenShare, defaults } = PARTICLES
-const ATTRIBUTES = [
-	['position', 3],
-	['aSize', 1],
-	['aColor', 3],
-	['aAlpha', 1],
-] as const
-
-/** One particle: position, velocity, life, size growth, colour, gravity, drag and opacity. */
-interface P {
-	x: number
-	y: number
-	z: number
-	vx: number
-	vy: number
-	vz: number
-	life: number
-	maxLife: number
-	size: number
-	grow: number
-	r: number
-	g: number
-	b: number
-	gravity: number
-	drag: number
-	alpha: number
-}
-
-/** CPU-simulated point particles (one draw call) plus the ground marks; effect presets are methods. */
-export class Particles {
-	readonly points: THREE.Points
-	/** Particle objects are pooled: the first `live` entries are alive, the rest wait to be reused. */
-	private readonly list: P[] = []
-	private live = 0
-	private pos = new Float32Array(maxParticles * 3)
-	private size = new Float32Array(maxParticles)
-	private col = new Float32Array(maxParticles * 3)
-	private alpha = new Float32Array(maxParticles)
-	private mat: THREE.ShaderMaterial
-	/** Splash rings on the ground. */
-	readonly marks = new GroundMarks()
-
-	constructor() {
-		const geo = new THREE.BufferGeometry()
-		geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3))
-		geo.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1))
-		geo.setAttribute('aColor', new THREE.BufferAttribute(this.col, 3))
-		geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1))
-		this.mat = new THREE.ShaderMaterial({
-			uniforms: { uScale: { value: 600 }, uMaxSize: { value: 400 } },
-			vertexShader: PARTICLE_VERTEX,
-			fragmentShader: PARTICLE_FRAGMENT,
-			transparent: true,
-			depthWrite: false,
-		})
-		this.points = new THREE.Points(geo, this.mat)
-		this.points.frustumCulled = false
-	}
-
-	get count() {
-		return this.live
-	}
-	/** `bufferHeight`: drawing-buffer height in pixels (CSS height × pixel ratio). */
-	setScale(bufferHeight: number, fovDeg: number) {
-		this.mat.uniforms.uScale.value = bufferHeight / (2 * Math.tan((fovDeg * Math.PI) / 360))
-		this.mat.uniforms.uMaxSize.value = bufferHeight * maxScreenShare
-	}
-
-	emit(p: Partial<P> & { x: number; y: number; z: number }) {
-		let q: P
-		if (this.live < maxParticles) {
-			q = this.list[this.live] ??= { ...defaults, x: 0, y: 0, z: 0, maxLife: 1 }
-			this.live++
-		} else q = this.list[Math.floor(Math.random() * maxParticles)]
-		Object.assign(q, defaults, p)
-		q.maxLife = q.life
-	}
-
+/** The game's effects, each a method: muzzle blast, hits, shell bursts, vehicles going up, fire, smoke, dust. */
+export class Particles extends ParticlePool {
 	muzzle(at: THREE.Vector3, dir: THREE.Vector3, caliber: number) {
 		const k = caliber / 75
-		for (let i = 0; i < 4; i++)
-			this.emit({
-				x: at.x + dir.x * 0.6,
-				y: at.y,
-				z: at.z + dir.z * 0.6,
-				vx: dir.x * 12,
-				vy: 0.5,
-				vz: dir.z * 12,
-				life: 0.08,
-				size: 1.4 * k,
-				grow: 18,
-				r: 1,
-				g: 0.75,
-				b: 0.35,
-			})
+		this.light(at.x, at.y, at.z, Math.min(0.5, 0.16 * k), 0.5)
 		for (let i = 0; i < 18; i++) {
 			const s = 6 + Math.random() * 14
 			this.emit({
@@ -115,6 +24,8 @@ export class Particles {
 				b: 0.68,
 				drag: 2.5,
 				alpha: 0.5,
+				hot: i < 6 ? 0.12 : 0,
+				glow: 0.8,
 			})
 		}
 		for (let i = 0; i < 10; i++)
@@ -134,34 +45,34 @@ export class Particles {
 				drag: 2,
 				alpha: 0.35,
 			})
-	}
-
-	/** Shell strikes armour: sparks, and a flash when it went in. */
-	armorHit(x: number, y: number, z: number, penetrated: boolean, ricochet: boolean) {
-		const n = ricochet ? 10 : penetrated ? 26 : 16
-		for (let i = 0; i < n; i++) {
-			const a = Math.random() * Math.PI * 2
-			const s = 4 + Math.random() * 10
-			const e = Math.random() * 1.2
+		// The tongue of flame along the barrel's line
+		for (let i = 0; i < 6; i++) {
+			const s = rnd(6, 20)
 			this.emit({
-				x,
-				y,
-				z,
-				vx: Math.cos(a) * s * Math.cos(e),
-				vy: Math.sin(e) * s + 2,
-				vz: Math.sin(a) * s * Math.cos(e),
-				life: 0.3 + Math.random() * 0.4,
-				size: 0.22,
+				x: at.x + dir.x * 0.4,
+				y: at.y + dir.y * 0.4,
+				z: at.z + dir.z * 0.4,
+				vx: dir.x * s,
+				vy: dir.y * s + 0.5,
+				vz: dir.z * s,
+				life: rnd(0.07, 0.13),
+				size: rnd(0.9, 1.5) * k,
+				grow: 16 * k,
 				r: 1,
-				g: 0.8 + Math.random() * 0.2,
-				b: 0.4,
-				gravity: 15,
-				drag: 1,
+				g: 0.55,
+				b: 0.18,
+				hot: 0.3,
+				glow: 1,
 			})
 		}
+		sparks(this, at.x, at.y, at.z, Math.round(3 + 4 * k), 9, 0.35, 0.1)
+	}
+
+	/** Shell strikes armour: sparks, and a flash, a jet of flame and smoke when it went in. */
+	armorHit(x: number, y: number, z: number, penetrated: boolean, ricochet: boolean) {
 		if (penetrated) {
-			for (let i = 0; i < 3; i++) this.emit({ x, y, z, life: 0.12, size: 2.2, grow: 14, r: 1, g: 0.85, b: 0.5 })
-			for (let i = 0; i < 12; i++)
+			this.light(x, y, z, 0.22, 0.5)
+			for (let i = 0; i < 10; i++)
 				this.emit({
 					x,
 					y,
@@ -178,59 +89,63 @@ export class Particles {
 					drag: 1,
 					alpha: 0.6,
 				})
+			fireball(this, x, y, z, 5, 0.32, 0.17)
 		}
+		sparks(this, x, y, z, ricochet ? 14 : penetrated ? 34 : 22, ricochet ? 16 : 13, penetrated ? 0.75 : 0.55)
+		burst(this, x, y, z, penetrated ? 1.8 : 0.9, 0.1)
 	}
 
-	/** Shell into the ground or a wall. */
-	impact(x: number, y: number, z: number, big: number) {
-		const n = Math.floor(12 + big * 16)
-		for (let i = 0; i < n; i++) {
-			const a = Math.random() * Math.PI * 2
-			const s = 2 + Math.random() * (5 + big * 6)
-			this.emit({
-				x,
-				y: y + 0.2,
-				z,
-				vx: Math.cos(a) * s,
-				vy: 4 + Math.random() * (6 + big * 8),
-				vz: Math.sin(a) * s,
-				life: 0.8 + Math.random() * 0.7,
-				size: 0.35 + big * 0.3,
-				r: 0.45,
-				g: 0.38,
-				b: 0.28,
-				gravity: 18,
-			})
+	/**
+	 * Shell into the ground or a wall. A solid shot (`he` false) throws up a spray of earth; a high-explosive burst
+	 * of size `big` (0.4 a field gun … 1.5 the heaviest) adds the flash, a fireball, a fountain of earth, the column
+	 * of dust standing over it and the skirt of the blast wave.
+	 */
+	impact(x: number, y: number, z: number, big: number, he = true) {
+		if (!he) {
+			earth(this, x, y, z, 14, 0.3, 1)
+			dustColumn(this, x, y, z, 7, 0.25)
+			sparks(this, x, y + 0.1, z, 5, 8, 0.3, 0.1)
+			return
 		}
-		for (let i = 0; i < 8 + big * 8; i++)
-			this.emit({
-				x,
-				y: y + 0.5,
-				z,
-				vx: (Math.random() - 0.5) * 4,
-				vy: 1.5 + Math.random() * 3,
-				vz: (Math.random() - 0.5) * 4,
-				life: 1.6 + big,
-				size: 1.2 + big,
-				grow: 2 + big * 1.5,
-				r: 0.55,
-				g: 0.48,
-				b: 0.38,
-				drag: 1.2,
-				alpha: 0.55,
-			})
-		if (big > 0.5) {
-			for (let i = 0; i < 3; i++)
-				this.emit({ x, y: y + 1, z, life: 0.15, size: 3 + big * 3, grow: 25, r: 1, g: 0.7, b: 0.3 })
-		}
+		this.light(x, y, z, 0.25 + 0.45 * big)
+		earth(this, x, y, z, Math.round(24 + 30 * big), 1 + big, 1 + big * 0.6)
+		dustColumn(this, x, y, z, Math.round(8 + 9 * big), big)
+		skirt(this, x, y, z, Math.round(10 + 10 * big), 7 + 5 * big, 1.1 + 0.6 * big)
+		if (big >= 0.8) for (let i = 0; i < 4; i++) this.fragment(x, y + 0.5, z, rnd(3, 8), rnd(9, 15), 0.7, false)
+		fireball(this, x, y + 0.3, z, Math.round(5 + 7 * big), 0.5 + 0.45 * big, 0.2)
+		sparks(this, x, y + 0.3, z, Math.round(8 + 12 * big), 14 + 6 * big, 0.7)
+		burst(this, x, y + 0.6, z, 2 + 2.6 * big)
 	}
 
-	/** Tank destroyed: fireball, debris, a lingering column of smoke (the wreck keeps smoking via `smoke`). */
-	explosion(x: number, y: number, z: number) {
-		for (let i = 0; i < 6; i++)
-			this.emit({ x, y: y + 1, z, life: 0.25, size: 5, grow: 30, r: 1, g: 0.6 + Math.random() * 0.3, b: 0.2 })
-		for (let i = 0; i < 40; i++) {
-			const a = Math.random() * Math.PI * 2
+	/**
+	 * A vehicle goes up (or a rocket mortar round lands): the flash, a fireball that rolls up into a column of black
+	 * smoke, sparks, debris, burning fragments trailing smoke and the blast wave's skirt of dust. `k` scales it (the
+	 * ammunition going up is bigger). The wreck keeps smoking via `smoke`.
+	 */
+	explosion(x: number, y: number, z: number, k = 1) {
+		this.light(x, y, z, k)
+		skirt(this, x, y, z, 20, 13 * k, 1.7)
+		// Smoke that hangs over the spot after the fire is gone
+		for (let i = 0; i < 10; i++)
+			this.emit({
+				x: x + (Math.random() - 0.5) * 2,
+				y: y + 1,
+				z: z + (Math.random() - 0.5) * 2,
+				vx: (Math.random() - 0.5) * 3,
+				vy: 3 + Math.random() * 5,
+				vz: (Math.random() - 0.5) * 3,
+				life: 3 + Math.random() * 3,
+				size: 1.2 * k,
+				grow: 3.2 * k,
+				r: 0.12,
+				g: 0.11,
+				b: 0.1,
+				drag: 0.8,
+				alpha: 0.7,
+			})
+		// Debris
+		for (let i = 0; i < 26; i++) {
+			const a = Math.random() * TAU
 			const s = 3 + Math.random() * 12
 			this.emit({
 				x,
@@ -240,30 +155,37 @@ export class Particles {
 				vy: 6 + Math.random() * 14,
 				vz: Math.sin(a) * s,
 				life: 1 + Math.random() * 1.5,
-				size: 0.4,
-				r: 0.3,
-				g: 0.25,
-				b: 0.2,
+				size: rnd(0.25, 0.5),
+				r: 0.1,
+				g: 0.085,
+				b: 0.07,
 				gravity: 16,
 			})
 		}
-		for (let i = 0; i < 30; i++)
+		for (let i = 0; i < Math.round(6 * k); i++) this.fragment(x, y + 1.2, z, rnd(3, 10), rnd(8, 16) * k, 0.9, true)
+		fireball(this, x, y + 0.8, z, Math.round(18 * k), 1.15 * k, 0.1)
+		// The core of the fireball climbs on its own heat: this is what turns the ball into a column
+		for (let i = 0; i < 9; i++)
 			this.emit({
-				x: x + (Math.random() - 0.5) * 3,
+				x: x + (Math.random() - 0.5) * 1.2,
 				y: y + 1,
-				z: z + (Math.random() - 0.5) * 3,
-				vx: (Math.random() - 0.5) * 3,
-				vy: 3 + Math.random() * 5,
-				vz: (Math.random() - 0.5) * 3,
-				life: 3 + Math.random() * 3,
-				size: 2.5,
-				grow: 2.5,
-				r: 0.12,
-				g: 0.11,
-				b: 0.1,
-				drag: 0.8,
-				alpha: 0.7,
+				z: z + (Math.random() - 0.5) * 1.2,
+				vx: (Math.random() - 0.5) * 2,
+				vy: rnd(6, 12) * k,
+				vz: (Math.random() - 0.5) * 2,
+				life: rnd(2.6, 4.2),
+				size: 2.2 * k,
+				grow: 2.4 * k,
+				r: 0.1,
+				g: 0.09,
+				b: 0.08,
+				drag: 1.1,
+				alpha: 0.85,
+				hot: rnd(0.7, 1.3),
+				glow: 0.9,
 			})
+		sparks(this, x, y + 1, z, Math.round(40 * k), 24, 1.2)
+		burst(this, x, y + 1.2, z, 6 * k, 0.16)
 	}
 
 	fire(x: number, y: number, z: number) {
@@ -277,10 +199,12 @@ export class Particles {
 			life: 0.4 + Math.random() * 0.3,
 			size: 1.6,
 			grow: -1.2,
-			r: 1,
-			g: 0.5 + Math.random() * 0.3,
-			b: 0.1,
+			r: 0.7,
+			g: 0.16,
+			b: 0.04,
 			alpha: 0.95,
+			hot: 0.6,
+			glow: 1,
 		})
 		if (Math.random() < 0.6) this.smoke(x, y + 0.8, z, 1.2)
 	}
@@ -338,56 +262,5 @@ export class Particles {
 			drag: 1,
 			alpha: 0.35,
 		})
-	}
-
-	update(dt: number) {
-		const l = this.list
-		for (let i = this.live - 1; i >= 0; i--) {
-			const p = l[i]
-			p.life -= dt
-			if (p.life <= 0) {
-				// Swap the dead one past the live end, where `emit` picks it up again
-				this.live--
-				l[i] = l[this.live]
-				l[this.live] = p
-				continue
-			}
-			p.vy -= p.gravity * dt
-			const d = Math.max(0, 1 - p.drag * dt)
-			p.vx *= d
-			p.vy *= d
-			p.vz *= d
-			p.x += p.vx * dt
-			p.y += p.vy * dt
-			p.z += p.vz * dt
-			p.size = Math.max(0.05, p.size + p.grow * dt)
-		}
-		for (let i = 0; i < this.live; i++) {
-			const p = l[i]
-			const t = p.life / p.maxLife
-			this.pos[i * 3] = p.x
-			this.pos[i * 3 + 1] = p.y
-			this.pos[i * 3 + 2] = p.z
-			this.size[i] = p.size
-			this.col[i * 3] = p.r
-			this.col[i * 3 + 1] = p.g
-			this.col[i * 3 + 2] = p.b
-			this.alpha[i] = p.alpha * Math.min(1, t * 3)
-		}
-		const g = this.points.geometry
-		g.setDrawRange(0, this.live)
-		// Upload only the live part of each buffer
-		for (const [name, itemSize] of ATTRIBUTES) {
-			const a = g.attributes[name] as THREE.BufferAttribute
-			a.clearUpdateRanges()
-			a.addUpdateRange(0, this.live * itemSize)
-			a.needsUpdate = true
-		}
-		this.marks.update(dt)
-	}
-
-	clear() {
-		this.live = 0
-		this.marks.clear()
 	}
 }

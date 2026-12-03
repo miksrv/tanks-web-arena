@@ -1,3 +1,4 @@
+import '@fontsource-variable/roboto/wdth.css'
 import { Game } from './game/game'
 import { readTestOptions } from './game/testHooks'
 

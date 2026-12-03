@@ -128,6 +128,7 @@ export class Audio {
 
 	/** Rain hiss on (0…1 level) or off for this map. */
 	rain(level: number) {
+		if (level === this.rainLevel) return
 		this.rainLevel = level
 		if (this.ctx && this.rainGain) this.rainGain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.5)
 	}

@@ -1,6 +1,6 @@
-// Renders the map pictures of the garage's map dialog from the running game: src/assets/maps/<id>.webp, an aerial
-// shot of every named map in clear weather. Run it again after a change to map generation, to the look of the world
-// or to the list of maps.
+// Renders the pictures of the garage's season dialog from the running game: src/assets/maps/<season>.webp, an aerial
+// shot of one map of each season in clear weather. Run it again after a change to map generation or to the look of
+// the world.
 //
 // Usage: `npm run dev` in one terminal, then `CHROME_PATH=<a Chrome or Chromium binary> node scripts/map-previews.mjs`.
 // Needs `playwright-core` (not a dependency of the game: `npm i --no-save playwright-core`).
@@ -8,19 +8,23 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
 const URL = 'http://localhost:5181/'
-// Ids of MAP_PRESETS (src/config/maps.ts)
-const MAPS = ['prokhorovka', 'kursk', 'polesie', 'pass', 'kerch', 'karelia', 'rzhev', 'orel', 'malinovka']
+// A season's card shows one map of that season: [season, seed, country]. Any seed will do; pick one with a town in view
+const SHOTS = [
+	['spring', 6602, 'classic'],
+	['summer', 6601, 'classic'],
+	['autumn', 3103, 'classic'],
+	['winter', 6604, 'classic'],
+]
 
 const browser = await chromium.launch({
 	executablePath: process.env.CHROME_PATH,
 	args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 })
 
-/** Open the garage with that choice (its backdrop is the chosen map) and return what `shoot` draws, as WebP. */
-async function shot(choice, shoot) {
+/** Open the game on the map of that query (it is built behind the garage) and return what `shoot` draws, as WebP. */
+async function shot(query, shoot) {
 	const page = await browser.newPage({ viewport: { width: 960, height: 720 }, deviceScaleFactor: 1 })
-	await page.addInitScript((c) => localStorage.setItem('tanks-web-arena.battle', JSON.stringify(c)), choice)
-	await page.goto(URL)
+	await page.goto(URL + query)
 	await page.waitForSelector('#goBtn', { state: 'visible' })
 	await page.waitForTimeout(1500)
 	const url = await page.evaluate(shoot)
@@ -54,6 +58,9 @@ const aerial = `(() => {
 	cam.position.set(x, Math.max(t.height(x, z), 0) + 110, z)
 	cam.lookAt(-px * 60 * side, t.height(0, 0), -pz * 60 * side)
 	cam.updateMatrixWorld()
+	// The battle's haze would hide the far half of the map from up here
+	g.scene.fog.near = 400
+	g.scene.fog.far = 1900
 	// Sun and shadows over the middle of the map instead of the player's base
 	g.scene.traverse((o) => {
 		if (!o.isDirectionalLight) return
@@ -69,8 +76,9 @@ const aerial = `(() => {
 })()`
 
 mkdirSync('src/assets/maps', { recursive: true })
-for (const id of MAPS) {
-	writeFileSync(`src/assets/maps/${id}.webp`, await shot({ map: id, mode: 'standard', weather: 'clear' }, aerial))
-	console.log('map', id)
+for (const [season, seed, country] of SHOTS) {
+	const query = `?seed=${seed}&map=${country}&season=${season}&mode=standard&weather=clear`
+	writeFileSync(`src/assets/maps/${season}.webp`, await shot(query, aerial))
+	console.log('season', season)
 }
 await browser.close()

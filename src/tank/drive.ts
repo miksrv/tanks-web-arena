@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { DRIVE, WORLD_HALF } from '../config'
 import { RAD_TO_DEG, wrapAngle } from '../core/math'
 import type { Terrain } from '../world/terrain'
+import { leavesArena } from '../world/terrain/arena'
 import type { Tank } from './tank'
 
 const { clamp } = THREE.MathUtils
@@ -72,5 +73,7 @@ function hitsWall(me: Tank, t: Terrain, ox: number, oz: number): boolean {
 	const depth = t.waterDepth(x, z)
 	if (depth > DRIVE.deepWater && depth >= t.waterDepth(ox, oz)) return true
 	const edge = WORLD_HALF - DRIVE.edgeMargin
-	return (Math.abs(x) > edge && Math.abs(x) > Math.abs(ox)) || (Math.abs(z) > edge && Math.abs(z) > Math.abs(oz))
+	if ((Math.abs(x) > edge && Math.abs(x) > Math.abs(ox)) || (Math.abs(z) > edge && Math.abs(z) > Math.abs(oz)))
+		return true
+	return leavesArena(t.arena, x, z, ox, oz)
 }

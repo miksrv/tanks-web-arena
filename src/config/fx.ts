@@ -1,6 +1,8 @@
 // Effects and vehicle visuals: sound, particles, precipitation, ground decals, the artillery view, the tank model.
 // Units: metres, seconds, radians; colours are hex strings.
 
+import type { SeasonId } from './world'
+
 /** Procedural sound: stereo placement and envelopes. */
 export const AUDIO_FX = {
 	panWidth: 0.8, // a sound straight to the side is not fully in one ear
@@ -12,7 +14,7 @@ export const AUDIO_FX = {
 
 /** CPU-simulated point particles. */
 export const PARTICLES = {
-	max: 4000, // particles alive at once
+	max: 6000, // particles alive at once
 	maxScreenShare: 0.45, // largest sprite on screen, as a share of the drawing buffer's height
 	/** Field values of a fresh particle; `emit` overrides what it is given. */
 	defaults: {
@@ -28,7 +30,26 @@ export const PARTICLES = {
 		gravity: 0,
 		drag: 0,
 		alpha: 1,
+		hot: 0,
+		glow: 0,
+		seed: 0,
 	},
+}
+
+/** Burning fragments thrown out of a blast: each flies on its own and leaves a trail of puffs. */
+export const FRAGMENTS = {
+	max: 40, // in flight at once
+	gravity: 15, // m/s²
+	puffStep: 0.028, // s between the puffs of a trail
+}
+
+/** The one light that blasts and muzzle flashes cast on the ground and the vehicles around. */
+export const FLASH_LIGHT = {
+	color: '#ffb766',
+	reach: 70, // m
+	height: 2.5, // m above the blast
+	peak: 520, // cd at power 1
+	fade: 0.4, // s at power 1 (a weaker flash is shorter)
 }
 
 /** Rain and snow around the camera. */
@@ -96,7 +117,7 @@ export interface PaintScheme {
 	whitewash?: number
 }
 
-export type PaintSeason = 'summer' | 'autumn' | 'winter'
+export type PaintSeason = SeasonId
 
 const USSR_4BO = '#5f6b3c'
 const DUNKELGELB = '#b3a06a'
@@ -119,11 +140,13 @@ export const TANK_PAINT = {
 	chipColor: '#3d3a33',
 	schemes: {
 		ussr: {
+			spring: { base: USSR_4BO },
 			summer: { base: USSR_4BO },
 			autumn: { base: USSR_4BO },
 			winter: { base: USSR_4BO, whitewash: 0.62 },
 		},
 		germany: {
+			spring: { base: DUNKELGELB, spots: GERMAN_SPOTS },
 			summer: { base: DUNKELGELB, spots: GERMAN_SPOTS },
 			autumn: { base: DUNKELGELB, spots: GERMAN_SPOTS },
 			winter: { base: DUNKELGELB, spots: GERMAN_SPOTS, whitewash: 0.62 },
@@ -131,10 +154,13 @@ export const TANK_PAINT = {
 	} satisfies Record<string, Record<PaintSeason, PaintScheme>>,
 	/** Dust and mud: colour multipliers the paint takes at the ground, fading out by `dirtTop` metres up. */
 	dirt: {
+		spring: [0.8, 0.7, 0.55], // the thaw's mud
 		summer: [1.3, 1.2, 1.02],
 		autumn: [0.74, 0.64, 0.5],
 		winter: [0.72, 0.68, 0.62],
 	} satisfies Record<PaintSeason, [number, number, number]>,
+	trackTone: 1.5, // × the brightness of the track belt's link texture
+	trackSide: 35, // 0–255 before `trackTone`: the side of the track band, the face behind the wheels in a side view
 	dirtTop: 1.7, // m
 	dirtStrength: 0.75,
 }
@@ -145,4 +171,27 @@ export const SUSPENSION = {
 	trackSamples: 5, // points sampled along each track
 	trackInset: 0.42, // track centre-line, fraction of the hull width from the axis
 	sink: 0.15, // m: the hull may settle this far below the ground under its centre
+}
+
+/** The hull rocking on its springs from shots, hits, blasts and its own driving (looks only). */
+export const HULL_ROCK = {
+	frequency: 8.5, // rad/s: how fast the sprung hull swings
+	damping: 0.3, // damping ratio: it swings past level and back a couple of times
+	shot: 0.03, // rad: the kick of a 75 mm gun on a vehicle of `refHp` hit points…
+	caliberPower: 1.5, // …growing with (calibre / 75) to this power…
+	refHp: 700, // …and falling with the square root of the vehicle's hit points (its weight, near enough)
+	mortarShot: 0.35, // × for a rocket mortar round (it leaves the barrel on its own motor)
+	hit: 0.85, // × the kick of the gun that fired: what its shell gives the vehicle it strikes
+	bounce: 0.6, // × that for a shell that did not go in
+	blast: 0.07, // rad: a full-power blast right beside a `refHp` vehicle
+	blastReach: 1.8, // × the blast radius: tanks this far out still rock
+	wreckReach: 14, // m: a vehicle going up rocks its neighbours this far out
+	death: 0.06, // rad: the lurch of the vehicle that is destroyed
+	accel: 0.0055, // rad per m/s²: squat pulling away, dip under braking
+	maxAccel: 9, // m/s²: a wall or a ram does not throw the hull further than this
+	accelSmoothing: 9, // 1/s
+	turn: 0.0035, // rad per m/s² of a turn: lean outward
+	maxLean: 0.03, // rad
+	max: 0.13, // rad: the most the springs give either way
+	rest: 2e-4, // rad: below this the hull is still and costs nothing
 }

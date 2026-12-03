@@ -1,8 +1,17 @@
-import { ARCHETYPES, HIT_PART_LABEL, HIT_ZONE_LABEL, HUD, NATION_LABEL, SEASON_LABEL, WEATHER } from '../config'
+import {
+	ARCHETYPES,
+	HIT_PART_LABEL,
+	HIT_ZONE_LABEL,
+	HUD,
+	MODE_LABEL,
+	NATION_LABEL,
+	SEASON_LABEL,
+	WEATHER,
+} from '../config'
 import { RAD_TO_DEG } from '../core/math'
 import type { Terrain } from '../world/terrain'
 import type { CaptureZone } from './capture'
-import type { Outcome } from './match'
+import type { Match, Outcome } from './match'
 import type { Medal } from './medals'
 import type { HitResult } from '../combat/armor'
 import type { Tank } from '../tank/tank'
@@ -50,6 +59,7 @@ const OUTCOME: Record<Outcome, (side: string) => string> = {
 	left: () => 'Вы покинули бой',
 	reserves: (side) => `${side}: резервы противника исчерпаны`,
 	points: (side) => `${side}: время вышло, у них больше резервов`,
+	broken: (side) => `${side}: оборона прорвана`,
 }
 
 /** Why nobody won. */
@@ -60,9 +70,9 @@ const DRAW: Partial<Record<Outcome, string>> = {
 	points: 'Время вышло, резервы равны',
 }
 
-/** "точки Б", "нашей базы": the circle `z` as `team` sees it, in the genitive (for «Захват …»). */
+/** "точки B", "нашей базы": the circle `z` as `team` sees it, in the genitive (for «Захват …»). */
 export function zoneOf(z: CaptureZone, team: 0 | 1): string {
-	if (z.label) return `точки ${z.label}`
+	if (z.point) return `точки ${z.label}`
 	if (z.home !== null) return z.home === team ? 'нашей базы' : 'базы противника'
 	return z.owner === -1 ? 'нейтральной базы' : z.owner === team ? 'нашей базы' : 'базы противника'
 }
@@ -70,28 +80,59 @@ export function zoneOf(z: CaptureZone, team: 0 | 1): string {
 /** A frontline's circle changed hands: the line for the feed, as `team` sees it. */
 export function takenText(z: CaptureZone, by: 0 | 1, team: 0 | 1): string {
 	const ours = by === team
-	if (z.label) return ours ? `Точка ${z.label} взята` : `Противник взял точку ${z.label}`
+	if (z.point) return ours ? `Точка ${z.label} взята` : `Противник взял точку ${z.label}`
 	if (z.home === team) return ours ? 'Наша база отбита' : 'Противник взял нашу базу'
 	return ours ? 'База противника взята' : 'Противник отбил свою базу'
 }
 
 /** The enemy has started on a circle: the warning for the log, as `team` sees it. */
 export function threatText(z: CaptureZone, team: 0 | 1): string {
-	if (z.label) return `Противник захватывает точку ${z.label}!`
+	if (z.point) return `Противник захватывает точку ${z.label}!`
 	if (z.home === 1 - team) return 'Противник отбивает свою базу!'
 	return z.owner === -1 ? 'Противник захватывает базу!' : 'Нашу базу захватывают!'
 }
 
+/** The line that opens a battle: its number, mode and country. */
+export function introHtml(m: Match, t: Terrain): string {
+	return `Бой ${m.round}: ${MODE_LABEL[t.mode]} · ${mapTitle(t)}`
+}
+
 /**
- * Result screen for the finished round: who won and why, the player's numbers and medals. A frontline adds each
- * side's reserves (`reserves`) and the vehicles the player lost.
+ * A breakthrough: what `team` is to do, with the sectors in the order they are fought over ('' in the other modes).
+ */
+function taskOf(m: Match, team: 0 | 1): string {
+	const b = m.breakthrough
+	if (!b) return ''
+	const order = m.capture.zones.map((z) => z.label)
+	if (b.attacker === 1) order.reverse()
+	const sectors = order.join(' → ')
+	return team === b.attacker
+		? `<small>Атака: возьмите секторы ${sectors}</small><small>Потерянная машина стоит резервов</small>`
+		: `<small>Оборона: удержите секторы ${sectors}</small><small>До конца времени или резервов противника</small>`
+}
+
+/** The score of a mode with reserves for the result screen (null in the other modes). */
+export function scoreLine(m: Match): string | null {
+	const ceil = Math.ceil
+	if (m.frontline) {
+		const [a, b] = m.frontline.reserves
+		return `Резервы: ${NATION_LABEL.ussr} ${ceil(a)} · ${NATION_LABEL.germany} ${ceil(b)}`
+	}
+	const b = m.breakthrough
+	if (!b) return null
+	return `Взято секторов: ${b.taken} из ${b.sectors} · резервы атакующих: ${ceil(b.reserves[b.attacker])}`
+}
+
+/**
+ * Result screen for the finished round: who won and why, the player's numbers and medals. A mode with reserves adds
+ * its score (`score`) and the vehicles the player lost.
  */
 export function resultHtml(
 	winner: 0 | 1 | -1 | null,
 	outcome: Outcome,
 	player: Tank,
 	medals: Medal[],
-	reserves: readonly [number, number] | null = null,
+	score: string | null = null,
 ): string {
 	const title = winner === -1 ? 'Ничья' : winner === player.team ? 'Победа!' : 'Поражение'
 	const reason =
@@ -106,22 +147,21 @@ export function resultHtml(
 		`уничтожено ${player.kills}`,
 		`обнаружено ${player.spots}`,
 	]
-	if (reserves) parts.push(`потеряно машин ${player.deaths}`)
+	if (score) parts.push(`потеряно машин ${player.deaths}`)
 	const stats = parts.join(' · ')
-	const score = reserves
-		? `<small>Резервы: ${NATION_LABEL.ussr} ${Math.ceil(reserves[0])} · ${NATION_LABEL.germany} ${Math.ceil(reserves[1])}</small>`
-		: ''
+	const scored = score ? `<small>${score}</small>` : ''
 	const list = medals.map((m) => `<span class="medal"><b>${m.name}</b>${m.why}</span>`).join('')
 	return (
-		`${title}<small>${reason}</small>${score}<small>${stats}</small>` +
+		`${title}<small>${reason}</small>${scored}<small>${stats}</small>` +
 		(list ? `<div class="medals">${list}</div>` : '') +
 		`<small>Возврат в гараж через несколько секунд</small>`
 	)
 }
 
-export function countdownHtml(timer: number, howitzer: boolean): string {
-	const hint = howitzer ? '<small>Колесо вперёд или Shift — артиллерийский вид</small>' : ''
-	return `${Math.ceil(timer)}<small>Приготовиться</small>${hint}`
+/** The count before a battle, with the side's task in a mode that has one. */
+export function countdownHtml(m: Match, player: Tank): string {
+	const hint = player.def.gun.howitzer ? '<small>Колесо вперёд или Shift — артиллерийский вид</small>' : ''
+	return `${Math.ceil(m.timer)}<small>Приготовиться</small>${taskOf(m, player.team)}${hint}`
 }
 
 /** The player's tank is knocked out: the camera stays on the wreck for `timer` more seconds. */

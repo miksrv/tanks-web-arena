@@ -174,15 +174,28 @@ export const DRIVE = {
 	maxBloom: 16, // the dispersion circle never opens wider than this
 	spawnBloom: 2, // reticle bloom at the start of a round
 	bloomSettle: 3, // the bloom shrinks by this share per aim time
-	treeKnock: 2.5, // m/s needed to push a tree over; slower than that a trunk just stops the hull
-	treeSlow: 0.7, // speed multiplier while flattening trees
+	/**
+	 * Trees against a hull. A vehicle lighter than `minMass` (the light tanks and the light self-propelled guns) fells
+	 * none: a trunk is a wall to it. A heavier one fells a tree it hits at `knock` m/s or faster (× the tree's scale)
+	 * and loses speed at once: it keeps `kept[0]` of it at `minMass`, `kept[1]` at `fullMass` and above. So a wood is
+	 * crossed by ramming: back off, run up, bring down the next trunk.
+	 */
+	tree: { minMass: 500, fullMass: 1300, knock: 3, kept: [0.08, 0.3] as const },
 }
 // Ground speed per surface lives in TERRAIN_GEN.biomeSpeed (worldgen.ts).
 
 export const SPOTTING = {
 	interval: 0.3, // s between spotting checks
-	minRange: 50, // always seen inside this; a tank in a bush is seen only inside this or after its own shot
+	/**
+	 * Full angle of the sector a crew watches, degrees, by class: it is centred on where the turret (the player: the
+	 * camera) points, and only a tank inside it and inside the view range can be spotted. A vehicle may set its own
+	 * (`viewSector`: a commander's cupola widens it, a cramped two-man turret narrows it).
+	 */
+	sector: { light: 64, medium: 54, heavy: 50, td: 44, spg: 40 } as Record<Role, number>,
+	sniperSector: 0.4, // × the sector while the player looks through the gun sight
+	minRange: 50, // always seen inside this, whichever way the crew looks; a tank in a bush is seen only inside this or after its own shot
 	bushCamo: 0.35, // concealment bonus standing in a bush
+	bareBushCamo: 0.06, // …in a winter bush (bare rods): next to nothing, and it does not keep the tank unseen beyond minRange
 	forestCamo: 0.18,
 	movingPenalty: { light: 0, medium: 0.05, heavy: 0.08, td: 0.08, spg: 0.05 } as Record<Role, number>,
 	firePenalty: 0.85, // concealment lost for firePenaltyTime after a shot

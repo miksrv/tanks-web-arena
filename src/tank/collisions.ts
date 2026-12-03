@@ -2,7 +2,7 @@ import { COLLISION, COMBAT } from '../config'
 import type { Tank } from './tank'
 import type { WorldRefs } from './types'
 
-const push = { x: 0, z: 0 }
+const push = { x: 0, z: 0, kept: 1 }
 
 /** Buildings, props and other tanks against the hull: push-outs, slowdowns, crushed trees and rams. */
 export function resolveCollisions(me: Tank, w: WorldRefs, dt: number) {
@@ -33,7 +33,8 @@ function collideWithWorld(me: Tank, w: WorldRefs, dt: number) {
 			nx += push.x
 			nz += push.z
 		}
-		const slow = w.props.crush(px, pz, r, me.fx * me.speed, me.fz * me.speed, push)
+		const slow = w.props.crush(px, pz, r, me.fx * me.speed, me.fz * me.speed, me.mass, push)
+		me.speed *= push.kept // a tree went down
 		if (push.x || push.z) {
 			me.pos.x += push.x
 			me.pos.z += push.z

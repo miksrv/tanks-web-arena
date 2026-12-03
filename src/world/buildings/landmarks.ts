@@ -1,6 +1,8 @@
 import * as THREE from 'three'
+import { ROADS } from '../../config'
 import { UNIT_SCALE } from '../../core/math'
 import type { Crossing } from '../terrain'
+import type { RoadExit } from '../terrain/roads'
 import { C, groundUnder, type BuildContext } from './builder'
 
 /** Road bridge: deck on piers with abutments at both ends, a stone parapet or a timber rail. */
@@ -65,6 +67,47 @@ export function bunker(ctx: BuildContext, x: number, z: number, rot: number) {
 	b.box(w + 0.8, 0.4, d + 0.8, C.stone, x, y + h + 0.2, z, rot)
 	b.box(3.2, 0.35, 0.1, C.window, x + Math.sin(rot) * front, y + h * 0.65, z + Math.cos(rot) * front, rot) // slit
 	ctx.place('bunker', x, z, w + 0.8, d + 0.8, rot, y, h + 0.4)
+}
+
+/**
+ * The closed tunnel a road ends at: a stone portal in the mountainside with shut steel gates. Not built where the
+ * rim behind it is too low to hold a tunnel (a coast's corner).
+ */
+export function tunnel(ctx: BuildContext, [ax, az, x, z]: RoadExit) {
+	const { t, b } = ctx
+	const T = ROADS.tunnel
+	const l = Math.hypot(x - ax, z - az) || 1
+	const ux = (x - ax) / l
+	const uz = (z - az) / l
+	const y = t.ground(x - ux * 4, z - uz * 4) - 0.3
+	if (t.ground(x + ux * T.behind, z + uz * T.behind) - y < T.minRise) return
+	// A box turned by `rot` has its depth along the road and its width across it
+	const rot = Math.atan2(ux, uz)
+	const at = (along: number, across: number): [number, number] => [
+		x + ux * along + uz * across,
+		z + uz * along - ux * across,
+	]
+	const w = T.width
+	const h = T.height
+	for (const s of [-1, 1]) {
+		const [px, pz] = at(0, s * (w / 2 + 1.2))
+		b.box(2.4, h + 2.6, 3.4, C.stone, px, y + (h + 2.6) / 2, pz, rot) // pier
+		// The shoulders of the arch
+		const [cx, cz] = at(-0.1, s * (w / 2 - 0.6))
+		b.box(1.3, 1.3, 3.2, C.concrete, cx, y + h - 0.5, cz, rot)
+		// A gate leaf with its cross bars
+		const [gx, gz] = at(-0.5, s * (w / 4))
+		b.box(w / 2 - 0.08, h - 0.2, 0.24, C.slate, gx, y + (h - 0.2) / 2, gz, rot)
+		for (const k of [0.2, 0.5, 0.8]) {
+			const [bx, bz] = at(-0.68, s * (w / 4))
+			b.box(w / 2 - 0.3, 0.3, 0.14, C.rubble, bx, y + h * k, bz, rot)
+		}
+	}
+	b.box(w + 4.8, 2.6, 3.4, C.stone, x, y + h + 1.3, z, rot) // lintel
+	b.box(w + 5.6, 0.5, 4, C.concrete, x, y + h + 2.85, z, rot) // coping
+	b.box(1.6, 1.1, 3.6, C.concrete, x, y + h + 0.45, z, rot) // keystone
+	b.box(w, h, 0.5, C.window, x + ux * 0.6, y + h / 2, z + uz * 0.6, rot) // the dark behind the gates
+	ctx.place('bunker', x, z, w + 4.8, 3.4, rot, y, h + 3.1)
 }
 
 /** Windmill: a tapered timber tower with a cap and four sails, facing `rot`. */

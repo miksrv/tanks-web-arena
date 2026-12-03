@@ -3,16 +3,10 @@ import { inZone, type CaptureZone } from '../../../game/capture'
 import { Spotting } from '../../../game/spotting'
 import type { Tank, WorldRefs } from '../../../tank/tank'
 import type { Member } from '../../team'
-import type { TeamPlan } from '../types'
+import type { Objective, TeamPlan } from '../types'
 import type { FrontTactic } from './tactics'
 
 const cfg = BOT_AI.front
-
-/** A bot's job in a frontline: the point to take, or the point of ours to stand on. */
-export interface Objective {
-	zone: CaptureZone
-	kind: 'take' | 'hold'
-}
 
 /** A point and how many bots the team wants there. */
 interface Need extends Objective {

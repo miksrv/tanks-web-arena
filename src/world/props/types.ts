@@ -24,6 +24,8 @@ export interface Rock {
 	z: number
 	r: number
 	kind: 'rock' | 'hedgehog' | 'tooth'
+	/** Which of the map's stones a rock is (index into the game's stone kinds). */
+	variant: number
 }
 export interface Hay {
 	x: number

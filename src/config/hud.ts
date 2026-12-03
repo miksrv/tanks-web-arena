@@ -1,9 +1,19 @@
 /** HUD timings, sizes and colours, one group per `src/hud` module. */
 export const HUD = {
+	/**
+	 * The battle screen's typeface (bundled: `@fontsource-variable/roboto`) for what is drawn on a canvas, after the
+	 * size: semi-condensed is the 87.5% width of `--hud-stretch` in index.html.
+	 */
+	font: "'Roboto Variable', Roboto, Arial, sans-serif",
+	fontStyle: 'bold semi-condensed',
 	/** Centre messages and the sixth-sense lamp (`hud.ts`). */
 	messages: {
 		sixthSenseTime: 4, // s the lamp stays lit
 		centerBigTime: 3.5, // s a centre message stays big before it shrinks to its slim line
+	},
+	/** The clock, the two bars and the capture circles at the top (`topBar.ts`). */
+	top: {
+		lowShare: 0.2, // of a frontline's starting reserves: the bar blinks from here down
 	},
 	/** Kill feed, damage log, hit-direction arrows and damage popups. */
 	notifications: {
@@ -30,12 +40,17 @@ export const HUD = {
 		traceTime: { direct: 4, howitzer: 12, mortar: 9 }, // s of flight the dispersion circle is traced over
 	},
 	minimap: {
-		size: 220, // minimap size in canvas pixels
+		size: 220, // minimap size, px of its drawing units (and of the screen in the corner)
+		res: 2, // canvas pixels per unit: the map stays sharp when it is enlarged to pick a point to come back on
+		/** How far outside a circle the pointer of the enlarged map still takes it, drawing units. */
+		pickReach: 6,
 		rim: 40, // m of the mountain foot the map shows around the battlefield (as far as a tank can climb)
 		redrawInterval: 1 / 20, // s: nothing on the map moves faster than that
 		pingLife: 3, // s
-		/** Tanks, base circles and captures by side: the USSR red, Germany blue; a circle nobody holds is pale. */
-		colors: { team: ['#ff5a5a', '#5aa0e0'], neutral: '#f2ecd8', wreck: '#444' },
+		/** Tanks, base circles and captures by side: the USSR red, Germany blue; a circle nobody holds is grey. */
+		colors: { team: ['#ff4136', '#2f8ef5'], neutral: '#454b4d', wreck: '#444' },
+		pointR: 7.5, // drawing units: a capture circle's disc (a little larger than the circle on the ground)
+		saturation: 1.35, // × the ground's colours on the map, as in the battle's picture
 	},
 	radial: {
 		itemR: 105, // px from the centre to an option
@@ -46,34 +61,25 @@ export const HUD = {
 	labels: {
 		aboveTurret: 1.2, // m above the turret roof
 		/** By side, as everywhere in the battle: the USSR red, Germany blue. */
-		colors: { name: ['#ff8a80', '#9cc9f5'], bar: ['#ff5a5a', '#5aa0e0'] },
-	},
-	/** The garage's vehicle preview: a three-quarter view from the front left, a little from above. */
-	preview: {
-		fov: 30, // deg
-		viewYaw: 0.75, // rad
-		viewPitch: 0.3, // rad
-		spinSpeed: 0.5, // rad/s, the selected vehicle's turntable
-		margin: 1.08, // framing slack around the silhouette
+		colors: { name: ['#ff7a6e', '#8cc4ff'], bar: ['#ff4136', '#2f8ef5'] },
 	},
 	scoreboard: {
 		refresh: 0.25, // s
 	},
 	status: {
 		/**
-		 * The player's vehicle panel: 'schema' = a top-down diagram of the vehicle that shows the damage, the health as
-		 * a thin bar, the number only for a moment after a hit; 'bar' = no diagram, the health bar with the number
-		 * always on.
+		 * The player's vehicle panel: 'schema' = a top-down diagram of the vehicle that shows the damage beside the
+		 * health bar; 'bar' = no diagram.
 		 */
 		style: 'schema' as 'schema' | 'bar',
-		hpShow: 3, // s the health number stays after the health drops (schema style)
 		hitArc: 1.5, // s the diagram shows the side a hit came from
 		hitMarkLife: 12, // s a struck part of the diagram stays lit, fading out
 		hitFlash: 0.35, // s
 	},
 	garage: {
-		statMax: { hp: 1400, speed: 16, pen: 200, dmg: 2100, armor: 200 }, // bar scale maxima for the vehicle cards
-		resizeDelay: 0.15, // s: the portrait cards are redrawn once the window has stopped changing size
+		statMax: { hp: 1400, speed: 16, pen: 200, dmg: 2100, armor: 200 }, // bar scale maxima of the selected vehicle's numbers
+		minGap: 420, // px beside the garage's left column the vehicle needs; in a narrower window it stands behind it
+		resizeDelay: 0.15, // s: the vehicle portraits are redrawn once the window has stopped changing size
 	},
 	/** Battle log colours. */
 	logColors: {
