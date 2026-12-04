@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { BotBrain } from '../ai/bot'
-import { TeamTactics } from '../ai/team'
+import { BotBrain } from '@game/ai/bot'
+import { TeamTactics } from '@game/ai/team'
 import { CameraRig } from '../camera'
-import { Shells } from '../combat/shells'
-import { CAMERA, MATCH, RENDER, TANKS, WEATHER } from '../config'
+import { Shells } from '@game/combat/shells'
+import { CAMERA, MATCH, RENDER, TANKS, WEATHER } from '@game/config'
 import { ArtyView } from '../fx/artyView'
 import { Audio } from '../fx/audio'
 import { Particles } from '../fx/particles'
@@ -11,24 +11,29 @@ import { Precipitation } from '../fx/precipitation'
 import { emitTankFx } from '../fx/tankFx'
 import { Hud } from '../hud'
 import { Input } from '../input'
+import type { Link } from '../net/link'
+import { Lobby } from '../net/lobby'
+import { ONLINE } from '@game/protocol'
+import { OnlineSession } from '../net/session'
 import { AdaptiveResolution } from '../render/adaptiveResolution'
 import { Environment } from '../render/environment'
 import { FpsCounter, FramePacer } from '../render/framePacer'
 import { createRenderer, freezeShadows, onPixelRatioChange } from '../render/renderer'
-import { resupplyAll, type Resupply } from '../tank/ammo'
-import { type Tank, type WorldRefs } from '../tank/tank'
+import { resupplyAll, type Resupply } from '@game/tank/ammo'
+import { type Tank, type WorldRefs } from '@game/tank/tank'
 import { ArenaBorder } from './arenaBorder'
-import { ZoneMarkers, zonesFor } from './capture'
+import { zonesFor } from '@game/match/capture'
 import { CombatFeedback } from './combatFeedback'
-import { Match, departDelay } from './match'
+import { Match, departDelay } from '@game/match/match'
 import { BattleReport } from './battleReport'
-import { awardMedals } from './medals'
+import { awardMedals } from '@game/match/medals'
 import { COLOR, countdownHtml, introHtml, resultHtml, scoreLine } from './messages'
 import { playEngines } from './engineAudio'
 import { PlayerController } from './playerController'
 import { TankRecords } from './records'
-import { Spotting } from './spotting'
+import { Spotting } from '@game/match/spotting'
 import { TeamSignals, type Squad } from './teamSignals'
+import { ZoneMarkers } from './zoneMarkers'
 import { exposeOnWindow, type TestOptions } from './testHooks'
 import { afterPaint, disposeMap, enterMap, generateMap, mapKey, mapRequest } from './world'
 import type { GeneratedMap, MapRequest } from './world'
@@ -81,6 +86,10 @@ export class Game {
 	/** Where the player's tank is being topped up this frame (its base, a held point), if anywhere. */
 	private resupplying: Resupply = null
 	private seed: number | null
+	/** The ranked server as the garage knows it. */
+	private readonly lobby = new Lobby(this.hud.garage, () => this.match.phase === 'garage')
+	/** The online battle being played: the server simulates it, the session lays it onto `tanks`. */
+	private online: OnlineSession | null = null
 
 	constructor(private readonly opts: TestOptions) {
 		const maxScale = Math.min(window.devicePixelRatio, RENDER.maxScale)
@@ -100,8 +109,14 @@ export class Game {
 			player: () => this.player,
 			tanks: () => this.tanks,
 		})
-		this.controller.onLeave = this.hud.onLeave = () => this.leave()
-		this.controller.onSignal = (sig) => this.signals.send(sig, this.squad(), this.time)
+		this.controller.onLeave = this.hud.onLeave = this.hud.room.onLeave = () => this.leave()
+		// The click is the gesture the browser wants for the mouse: the player is in the battle from here on
+		this.hud.room.onReady = () => {
+			this.online?.ready()
+			this.input.lock()
+		}
+		// Online the side's bots are the server's: there is nobody here to signal to
+		this.controller.onSignal = (sig) => !this.online && this.signals.send(sig, this.squad(), this.time)
 		this.signals = new TeamSignals(this.hud, this.rig)
 		// A breakthrough: the front is in the next sector, the bases and the battle's square with it
 		this.match.onSector = () => {
@@ -124,6 +139,9 @@ export class Game {
 	start() {
 		if (this.opts.autostart) this.autostartSoon()
 		this.hud.garage.onGo = () => this.go()
+		this.hud.garage.onNet = () => void this.goOnline()
+		this.lobby.onFree = () => setTimeout(() => void this.records.load(1), ONLINE.recordsAfter * 1000)
+		this.records.onChange = () => this.hud.garage.refreshRecord()
 		this.loadMap()
 		this.hud.showGarage(true)
 		this.input.overlay = true
@@ -137,6 +155,12 @@ export class Game {
 		window.addEventListener('resize', () => {
 			this.renderer.setSize(window.innerWidth, window.innerHeight)
 			this.rig.resize(window.innerWidth, window.innerHeight)
+		})
+		// A battle is lost with its page: the browser asks before a reload, a closed tab or a link away from it.
+		// Not in an automated run (`?autostart`), where nobody is there to answer
+		window.addEventListener('beforeunload', (e) => {
+			const { phase } = this.match
+			if ((phase === 'countdown' || phase === 'battle') && !this.opts.autostart) e.preventDefault()
 		})
 		onPixelRatioChange(() => this.resolution.setMax(Math.min(window.devicePixelRatio, RENDER.maxScale)))
 		requestAnimationFrame(this.frame)
@@ -168,10 +192,17 @@ export class Game {
 
 	/** New tanks for both teams on the current map (the player is first). */
 	private composeTeams() {
+		const { terrain } = this.map
+		const tanks = this.match.compose(TANKS[this.hud.garage.tankId], terrain)
+		for (const t of tanks) t.viewMult = WEATHER[terrain.weather].view
+		this.adoptTeams(tanks, tanks[0])
+	}
+
+	/** The battle's vehicles (a local battle's own, or an online battle's as the server seats them) into the scene. */
+	private adoptTeams(tanks: Tank[], player: Tank) {
 		const { terrain, props, buildings } = this.map
-		this.tanks = this.match.compose(TANKS[this.hud.garage.tankId], terrain)
-		this.player = this.tanks[0]
-		for (const t of this.tanks) t.viewMult = WEATHER[terrain.weather].view
+		this.tanks = tanks
+		this.player = player
 		this.world = { terrain, props, buildings, tanks: this.tanks, zones: [] }
 		for (const t of this.tanks) this.env.scene.add(t.view.group)
 		exposeOnWindow('__tanks', this.tanks)
@@ -179,18 +210,104 @@ export class Game {
 
 	private go() {
 		// Only from the garage: a stray Enter or the autostart timer must not restart a round
-		if (this.match.phase !== 'garage') return
+		if (this.match.phase !== 'garage' || this.lobby.connecting) return
 		this.startRound()
 		this.input.lock()
 	}
 
-	private startRound() {
+	// ---------------------------------------------------------------- the ranked server
+
+	/** «Сетевой бой» (Network battle): start a battle on the server, or come into the one running there. */
+	private async goOnline() {
+		if (this.match.phase !== 'garage') return
+		const link = await this.lobby.enter()
+		if (!link || this.match.phase !== 'garage') return link?.close()
+		this.startOnline(link)
+		// In the room before the battle the mouse stays free for «Готов» (Ready)
+		if (!link.welcome.snap.room) this.input.lock()
+	}
+
+	/** The server has let the player in: its map is built here from the seed, its vehicles are put on it. */
+	private startOnline(link: Link) {
+		this.clearRound()
+		const { seed, ...spec } = link.welcome.map
+		if (this.nextMap) disposeMap(this.nextMap)
+		this.nextMap = generateMap(this.hud, { seed, spec, key: 'online' })
+		this.loadMap()
+		this.mapPlayed = true
+		this.match.enter(this.map.terrain)
+		this.online = new OnlineSession(link, this.map.terrain)
+		this.shells.passive = true
+		this.controller.remote = this.online
+		this.adoptTeams(this.online.tanks, this.online.player)
+		this.bots = []
+		this.teamBots = [[], []]
+		this.tactics = []
+		this.enterRound()
+	}
+
+	/** An online battle's frame: the server's state onto the scene, then what a local step does for the eye only. */
+	private stepOnline(dt: number, session: OnlineSession) {
+		const { match, hud } = this
+		const was = match.phase
+		session.update(dt, this.time, {
+			match,
+			shells: this.shells,
+			world: this.world,
+			log: (t, c) => hud.log(t, c),
+			swap: (old, fresh) => {
+				this.env.scene.remove(old.view.group)
+				old.dispose()
+				this.env.scene.add(fresh.view.group)
+			},
+			back: (t) => this.playerBack(t),
+		})
+		hud.room.update(session.room, this.tanks, session.you)
+		if (session.room && this.input.justPressed('Enter')) session.ready()
+		if (session.room || (was === 'countdown' && match.phase === 'battle')) hud.center('')
+		else if (match.phase === 'countdown') hud.center(countdownHtml(match, this.player))
+		this.resupplying = session.resupply ? 'base' : null
+		this.shells.update(dt, this.world)
+		this.feedback.flushMissMarker()
+		this.signals.watchCapture(this.player, this.world.zones)
+		this.drawStep(dt)
+		if (session.result) {
+			session.finish(match, session.result)
+			this.endOnline()
+			this.showResult(true)
+		} else if (session.lost) {
+			hud.announce('<b>Связь с сервером потеряна</b>')
+			this.leave()
+		}
+	}
+
+	/** The online battle is over for this player: from here on the game runs on its own again. */
+	private endOnline() {
+		this.online?.close()
+		this.online = null
+		this.hud.room.update(null, [], -1)
+		// Shells still in flight were the server's: here they would start hitting things on their own
+		this.shells.list.length = 0
+		this.shells.passive = false
+		this.controller.remote = null
+		// The server reports the battle to the hosting itself: the totals there change a moment later
+		setTimeout(() => void this.records.load(), ONLINE.recordsAfter * 1000)
+	}
+
+	// ---------------------------------------------------------------- rounds
+
+	/** The last round's vehicles and markers are taken away. */
+	private clearRound() {
 		this.zoneMarkers.clear()
 		for (const t of this.tanks) {
 			this.env.scene.remove(t.view.group)
 			t.dispose()
 		}
 		this.hud.reset()
+	}
+
+	private startRound() {
+		this.clearRound()
 		// A played map, or one made for another garage choice, is replaced (so is a prepared one)
 		const key = mapKey(this.hud.garage.choice)
 		if (this.nextMap && this.nextMap.key !== key) {
@@ -200,17 +317,25 @@ export class Game {
 		if (this.mapPlayed || this.map.key !== key) this.loadMap()
 		this.mapPlayed = true
 		this.composeTeams()
+		this.enterRound()
+		const { terrain } = this.map
+		this.bots = this.tanks.filter((t) => !t.isPlayer).map((t) => new BotBrain(t, terrain.mode))
+		this.teamBots = [0, 1].map((team) => this.bots.filter((b) => b.tank.team === team))
+		const crew = (team: 0 | 1) => this.teamBots[team].map((b) => b.tank)
+		this.tactics = ([0, 1] as const).map((team) => new TeamTactics(team, this.world, crew(team)))
+		for (const b of this.bots) this.brief(b, departDelay(b.tank, terrain))
+		// The battle is opened on the hosting now and reported there when it ends (`showResult`)
+		if (!this.opts.unrecorded) this.records.start(this.player.def.id, terrain.mode)
+	}
+
+	/** The vehicles are on the map: the match, its circles, the camera and the screens of a round's start. */
+	private enterRound() {
 		const { terrain } = this.map
 		this.match.start(terrain.mode, terrain.defender, zonesFor(terrain, terrain.mode))
 		this.world.zones = this.match.capture.zones
 		this.signals.reset(this.match.capture, this.player)
 		this.zoneMarkers.show(this.world.zones, terrain)
 		this.border.show(terrain)
-		this.bots = this.tanks.filter((t) => !t.isPlayer).map((t) => new BotBrain(t, terrain.mode))
-		this.teamBots = [0, 1].map((team) => this.bots.filter((b) => b.tank.team === team))
-		const crew = (team: 0 | 1) => this.teamBots[team].map((b) => b.tank)
-		this.tactics = ([0, 1] as const).map((team) => new TeamTactics(team, this.world, crew(team)))
-		for (const b of this.bots) this.brief(b, departDelay(b.tank, terrain))
 		this.controller.resetRound()
 		this.resupplying = null
 		this.report.reset()
@@ -238,7 +363,8 @@ export class Game {
 		// rAF stamps can trail performance.now(): never step backwards
 		const raw = Math.max(0, Math.min(RENDER.maxRawFrame, (now - this.last) / 1000))
 		const paused = this.paused
-		const dt = paused ? 0 : Math.min(RENDER.maxStep, raw) * this.timeScale
+		// An online battle runs on the server's clock: no pause and no test speed
+		const dt = paused ? 0 : Math.min(RENDER.maxStep, raw) * (this.online ? 1 : this.timeScale)
 		this.last = now
 		this.time += dt
 		// A paused frame or the garage draws nothing (see `render`) and says nothing about the GPU
@@ -247,11 +373,13 @@ export class Game {
 		this.fps.count(raw)
 		this.audio.setPaused(paused)
 
-		if (!paused) this.updatePhase(dt)
+		if (!paused && !this.online) this.updatePhase(dt)
 		const inBattle = this.match.phase !== 'garage'
-		this.controller.respawn = this.match.respawnTicket(this.player, this.tanks, this.map.terrain)
+		const ticket = this.match.respawnTicket(this.player, this.tanks, this.map.terrain)
+		this.controller.respawn = ticket && this.online ? this.online.ticket(ticket, this.world.zones) : ticket
 		if (inBattle) this.controller.update(this.player, this.tanks, this.match.phase, this.time, dt)
-		if (inBattle && !paused) this.simulate(dt)
+		if (this.online) this.stepOnline(dt, this.online)
+		else if (inBattle && !paused) this.simulate(dt)
 		this.render(dt, paused)
 		this.input.endFrame()
 	}
@@ -262,6 +390,7 @@ export class Game {
 	 */
 	private get paused(): boolean {
 		const { phase } = this.match
+		if (this.online) return false // the server's battle does not wait for anyone
 		return (phase === 'countdown' || phase === 'battle') && !this.input.locked && !this.opts.autostart
 	}
 
@@ -272,13 +401,7 @@ export class Game {
 		// A frontline: the tanks whose wait is over are back at their bases
 		if (match.phase === 'battle') for (const t of match.returning) this.putBack(t)
 		if (changed && match.phase === 'result') this.showResult()
-		if (changed && match.phase === 'garage') {
-			hud.showResult('')
-			hud.showGarage(true)
-			this.input.overlay = true
-			this.input.unlock()
-			if (this.opts.autostart) this.autostartSoon()
-		}
+		if (changed && match.phase === 'garage') this.toGarage()
 		if (changed && match.phase === 'battle') hud.center('')
 		if (this.opts.overviewTop && this.rig.mode !== 'arty' && match.phase !== 'garage') {
 			this.rig.setMode('arty', this.player)
@@ -288,16 +411,28 @@ export class Game {
 		if (match.phase === 'countdown') hud.center(countdownHtml(match, this.player))
 	}
 
+	private toGarage() {
+		this.hud.showResult('')
+		this.hud.center('')
+		this.hud.showGarage(true)
+		this.input.overlay = true
+		this.input.unlock()
+		if (this.opts.autostart) this.autostartSoon()
+	}
+
 	/** A frontline: `t` returns to its base; a bot plans its battle anew from there, the player gets the camera back. */
 	private putBack(t: Tank) {
 		if (!this.match.respawn(t, this.tanks, this.map.terrain)) return
 		const bot = this.bots.find((b) => b.tank === t)
 		if (bot) this.brief(bot)
-		else {
-			this.controller.respawned(t)
-			this.hud.playerBack(t)
-			this.hud.log('Вы снова в бою', COLOR.good)
-		}
+		else this.playerBack(t)
+	}
+
+	/** The player's tank is back in the battle: the camera and the HUD with it. */
+	private playerBack(t: Tank) {
+		this.controller.respawned(t)
+		this.hud.playerBack(t)
+		this.hud.log('Вы снова в бою', COLOR.good)
 	}
 
 	/** A bot plans its battle from where it stands (round start, back at the base, the front has moved). */
@@ -307,14 +442,15 @@ export class Game {
 	}
 
 	/** The battle is over: the result screen, the report for the garage and the next map. */
-	private showResult() {
+	private showResult(online = false) {
 		const { match, hud } = this
 		// The bots stop thinking now: let them roll to a halt instead of driving on blind for the whole result screen
 		for (const b of this.bots) b.tank.throttle = b.tank.steer = 0
 		const medals = match.outcome === 'left' ? [] : awardMedals(this.player, this.tanks, match)
 		hud.showResult(resultHtml(match.winner, match.outcome, this.player, medals, scoreLine(match)))
-		// Automated runs (`?autostart`) and changed rules (`?round`, `?speed`) leave the history alone
-		if (!this.opts.unrecorded) this.records.add(this.player, match, medals, this.report.totals())
+		// Automated runs (`?autostart`) and changed rules (`?round`, `?speed`) leave the history alone; so does an
+		// online battle: its statistics are the server's to keep (docs/online.md)
+		if (!this.opts.unrecorded && !online) void this.records.finish(this.player, match, medals, this.report.totals())
 		hud.center('')
 		hud.setReport(this.report.html())
 		// The next map is built once the result screen is up, not in the frame that shows it
@@ -323,7 +459,12 @@ export class Game {
 
 	/** «Завершить бой» (Leave the battle): the player's side loses and the result screen comes up at once. */
 	private leave() {
-		if (this.match.forfeit(this.player.team)) this.showResult()
+		// Online the battle goes on without the player (a bot takes the vehicle): straight back to the garage
+		if (this.online) {
+			this.endOnline()
+			this.match.phase = 'garage'
+			this.toGarage()
+		} else if (this.match.forfeit(this.player.team)) this.showResult()
 	}
 
 	/** One simulation step: bots, tanks, shells, spotting and effects (the round result keeps the world moving). */
@@ -345,12 +486,17 @@ export class Game {
 		shells.update(dt, world)
 		this.feedback.flushMissMarker()
 		this.signals.watchCapture(this.player, this.world.zones)
-		this.zoneMarkers.update(this.world.zones)
 		this.spotting.update(dt, world, this.time)
+		this.drawStep(dt)
+	}
+
+	/** The part of a step that is only for the eye: markers, falling trees, who is in sight, smoke and dust. */
+	private drawStep(dt: number) {
+		this.zoneMarkers.update(this.world.zones)
 		this.map.props.update(dt)
 		// Visibility: enemies are drawn only while the team sees them, and so are their dust, exhaust and fire
-		for (const t of tanks) t.view.group.visible = Spotting.visibleTo(this.player.team, t, this.time)
-		for (const t of tanks) if (t.view.group.visible) emitTankFx(this.particles, t, dt)
+		for (const t of this.tanks) t.view.group.visible = Spotting.visibleTo(this.player.team, t, this.time)
+		for (const t of this.tanks) if (t.view.group.visible) emitTankFx(this.particles, t, dt)
 		this.particles.update(dt)
 	}
 
@@ -389,7 +535,7 @@ export class Game {
 			freeLook: player.alive && this.controller.freeLook,
 			artyBlocked: this.artyView.blocked,
 			paused,
-			canLeave: paused && this.match.phase === 'battle',
+			canLeave: (paused || !!this.online) && this.match.phase === 'battle',
 			resupplying: this.match.phase === 'battle' ? this.resupplying : null,
 			front: this.match.score,
 			stats: {
