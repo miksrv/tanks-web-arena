@@ -1,6 +1,6 @@
 # Tanks
 
-Code: `src/tank/tank.ts`, model: `src/tank/tankView.ts` and `src/tank/model/`, stats and look: one file per vehicle in `src/config/vehicles/ussr/` and `src/config/vehicles/germany/` (listed in the nation's `index.ts`; the garage shows them by class — light, medium, heavy, TD, SPG — and by rating within a class, `tanksOf`)
+Code: `game/tank/tank.ts`, model: `game/tank/tankView.ts` and `game/tank/model/`, stats and look: one file per vehicle in `game/config/vehicles/ussr/` and `game/config/vehicles/germany/` (listed in the nation's `index.ts`; the garage shows them by class — light, medium, heavy, TD, SPG — and by rating within a class, `tanksOf`)
 
 ## Vehicles
 
@@ -60,7 +60,7 @@ Rocket mortar (`gun.mortar`, numbers in `MORTAR`): direct fire with a slow rocke
 - Turretless vehicles: sector `±arc`; if the target is outside the sector and there is no manual steering, the hull turns itself.
 - Depression −3…−10° on direct-fire guns, elevation +11…+23°; howitzers up to +69°, rocket rails +3…+63°. Speed 1.5 rad/s.
 
-## Model (`tankView.ts`, `src/tank/model/`)
+## Model (`tankView.ts`, `game/tank/model/`)
 
 Each vehicle describes its look in its own file, in `shape`. The top-level dimensions (`hullL/W/H`, `tW/tL/tH/tZ`, `trackH`) are also the hitboxes; the rest affects only the look. Model coordinate system: +z forward, +y up, +x — left side.
 
@@ -76,15 +76,15 @@ Each vehicle describes its look in its own file, in `shape`. The top-level dimen
 - Tracks (`model/tracks.ts`): both bands are one mesh with a link texture along the belt; the texture runs with each track separately (the outer track of a turn runs further), the road wheels of each side turn with it.
 - Everything static is three meshes (hull with casemate, turret, gun) and one material per tank, plus the tracks mesh with its own material; road wheels are a single InstancedMesh (tyre, dished disc with a hub cap and a ring of holes). About 2500–4000 triangles and 5 draw calls per vehicle. Wrecks — dark colour, turret tilted.
 
-## Weight and blasts (`src/tank/hullRock.ts`, `src/camera.ts`, `src/fx/particles.ts`)
+## Weight and blasts (`game/tank/hullRock.ts`, `client/src/camera.ts`, `client/src/fx/particles.ts`)
 
 Looks only: none of this moves the gun, the armour or the hit boxes.
 
-- Hull rock (`HULL_ROCK` in `src/config/fx.ts`): the hull swings on a damped spring. It kicks back from its own shot (0.03 rad for a 75 mm gun on a 700 HP vehicle, growing with calibre^1.5 and falling with the square root of the hit points: about 1.7° on a T-34, 4° on a KV-2), lurches away from a shell that struck it (×0.85 of the firing gun's kick, ×0.6 more when it did not go in) and from a blast or a vehicle going up nearby, squats pulling away, dips under braking and leans out of a turn. The gun is laid and fired from the pose on the ground, so the rock never changes where a shell goes.
-- Camera shake (`CAMERA.shake` in `src/config/render.ts`): every event adds trauma (0..1, draining at 1.5 per second) and the camera trembles by its square, smoothly rather than in per-frame jumps. Events with a direction also knock the camera on a spring: back and up from the player's own shot (stronger with calibre), along the shell's way and tilting the horizon on a hit taken, away from a blast. Blasts are felt by distance (25–95 m by power): shell bursts, vehicles going up, a big gun firing next to the player. In the gun sight angles are scaled with the zoom. The reticle ray is cast from the steady camera, so a shake never moves the aim point. `CAMERA.shake.strength` (and `CameraRig.shakeScale`) scale all of it; 0 switches it off.
+- Hull rock (`HULL_ROCK` in `game/config/fx.ts`): the hull swings on a damped spring. It kicks back from its own shot (0.03 rad for a 75 mm gun on a 700 HP vehicle, growing with calibre^1.5 and falling with the square root of the hit points: about 1.7° on a T-34, 4° on a KV-2), lurches away from a shell that struck it (×0.85 of the firing gun's kick, ×0.6 more when it did not go in) and from a blast or a vehicle going up nearby, squats pulling away, dips under braking and leans out of a turn. The gun is laid and fired from the pose on the ground, so the rock never changes where a shell goes.
+- Camera shake (`CAMERA.shake` in `game/config/render.ts`): every event adds trauma (0..1, draining at 1.5 per second) and the camera trembles by its square, smoothly rather than in per-frame jumps. Events with a direction also knock the camera on a spring: back and up from the player's own shot (stronger with calibre), along the shell's way and tilting the horizon on a hit taken, away from a blast. Blasts are felt by distance (25–95 m by power): shell bursts, vehicles going up, a big gun firing next to the player. In the gun sight angles are scaled with the zoom. The reticle ray is cast from the steady camera, so a shake never moves the aim point. `CAMERA.shake.strength` (and `CameraRig.shakeScale`) scale all of it; 0 switches it off.
 - Blasts: a glowing particle cools from white-hot through orange and red into its own colour, so a fireball turns into its smoke; fire is added to the picture and smoke laid over it in the same draw call. A vehicle going up gives a flash, a fireball rolling into a column of black smoke, sparks, debris, burning fragments that trail smoke and a skirt of dust racing over the ground (bigger when the ammunition goes). A high-explosive burst adds a fountain of earth and a column of dust, scaled by its blast radius; a solid shot into the ground only throws up earth. One point light (`FLASH_LIGHT`) lights the ground and the vehicles around the brightest flash going, muzzle flashes included.
 
-## Sound (`src/fx/audio.ts`, `src/fx/engineSound.ts`, voices in `src/config/sound.ts`)
+## Sound (`client/src/fx/audio.ts`, `client/src/fx/engineSound.ts`, voices in `game/config/sound.ts`)
 
 Everything is synthesised in the browser, there are no audio files.
 

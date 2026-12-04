@@ -1,17 +1,18 @@
 name: Deploy
 
+# What goes to the hosting: the built game (client/ and game/ → dist/) and the API (api/). The ranked server
+# (server/) is not hosted there: it is deployed to its own machine by hand (`npm run server:deploy`).
 on:
   push:
     branches:
       - main
     paths:
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
+      - 'client/**'
+      - 'game/**'
+      - 'api/**'
       - 'package.json'
       - 'package-lock.json'
-      - 'vite.config.ts'
-      - 'tsconfig.json'
+      - 'tsconfig.base.json'
       - '.github/workflows/deploy.yml'
   # Manual run from the Actions tab or `gh workflow run deploy.yml`
   workflow_dispatch:
@@ -21,8 +22,55 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  ftp-deploy:
-    name: Production
+  # The API first: a new version of the game may call what only a new version of the API answers.
+  api:
+    name: API
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, mbstring, mysqli, sqlite3
+          tools: composer:v2
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+        working-directory: api
+
+      - name: Install LFTP
+        run: sudo apt-get install -y lftp
+
+      # The code and its libraries replace what is on the hosting. Its own settings (api/.env) and what the
+      # application writes (api/writable/: the cache, the logs) are never touched: `--delete` is only used inside
+      # app/, vendor/ and public/. The database is brought up to date by hand, in the hosting's console:
+      # `php spark migrate` in /api.
+      - name: Upload API
+        env:
+          FTP_HOSTNAME: ${{ secrets.FTP_HOSTNAME }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          lftp --env-password -u "$FTP_USERNAME" "$FTP_HOSTNAME" <<'EOF'
+          set cmd:fail-exit yes
+          mkdir -p -f /api/writable/cache /api/writable/logs /api/writable/session /api/writable/uploads /api/writable/debugbar
+          put -O /api/writable writable/.htaccess
+          mirror -R --delete --parallel=10 vendor /api/vendor
+          mirror -R --delete --parallel=10 app /api/app
+          mirror -R --delete --parallel=10 public /api/public
+          put -O /api .htaccess
+          put -O /api spark
+          bye
+          EOF
+        working-directory: api
+
+  site:
+    name: Site
+    needs: api
     runs-on: ubuntu-latest
 
     steps:
@@ -49,8 +97,8 @@ jobs:
       # in assets/. The new bundles are uploaded first (old ones kept), then the new index.html
       # that references them, and only then are the bundles of previous builds deleted: a page
       # loaded at any moment finds every file it asks for. Only assets/ is synced with `--delete`:
-      # nothing else on the hosting is touched. Every other file from public/ must be listed here
-      # explicitly, or it never reaches the site.
+      # nothing else on the hosting is touched. Every other file from client/public/ must be listed
+      # here explicitly, or it never reaches the site.
       - name: Upload site
         env:
           FTP_HOSTNAME: ${{ secrets.FTP_HOSTNAME }}

@@ -1,0 +1,10 @@
+# The API lives in a folder of the site (tanks.miksoft.pro/api/): only its public/ is ever served. Everything else
+# here (the code, the settings in .env, the database of a local run) is out of reach of a browser.
+<IfModule mod_rewrite.c>
+	RewriteEngine On
+	RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+	Require all denied
+</IfModule>

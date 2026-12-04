@@ -1,4 +1,4 @@
-// Renders the pictures of the garage's season dialog from the running game: src/assets/maps/<season>.webp, an aerial
+// Renders the pictures of the garage's season dialog from the running game: client/src/assets/maps/<season>.webp, an aerial
 // shot of one map of each season in clear weather. Run it again after a change to map generation or to the look of
 // the world.
 //
@@ -75,10 +75,10 @@ const aerial = `(() => {
 	return (${GRAB})(g.renderer.domElement)
 })()`
 
-mkdirSync('src/assets/maps', { recursive: true })
+mkdirSync('client/src/assets/maps', { recursive: true })
 for (const [season, seed, country] of SHOTS) {
 	const query = `?seed=${seed}&map=${country}&season=${season}&mode=standard&weather=clear`
-	writeFileSync(`src/assets/maps/${season}.webp`, await shot(query, aerial))
+	writeFileSync(`client/src/assets/maps/${season}.webp`, await shot(query, aerial))
 	console.log('season', season)
 }
 await browser.close()

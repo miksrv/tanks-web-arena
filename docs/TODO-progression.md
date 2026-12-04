@@ -38,10 +38,10 @@ It does not always work out: "overpowered" premiums (Progetto, Defender, Chiefta
 
 ## How to do it in our game
 
-Key difference: battles are against bots, and the matchmaker already picks bots by `rating` (`src/config/match.ts`: `ratingSpread`, `ratingTolerance`). Progression does not break the balance the way it does in PvP.
+Key difference: battles are against bots, and the matchmaker already picks bots by `rating` (`game/config/match.ts`: `ratingSpread`, `ratingTolerance`). Progression does not break the balance the way it does in PvP.
 
 1. **Tiers from `rating`** (currently 2…7 → 5–6 tiers). USSR and German trees: T-60 → T-70 → T-34-76 → T-34-85 → IS-2, TD and artillery trees, Germans likewise.
-2. **Currencies: XP and credits.** Battle XP per vehicle, free XP ~5%. Awarded from `src/game/battleReport.ts`: damage, spotting, assist, blocked damage, victory, medals.
+2. **Currencies: XP and credits.** Battle XP per vehicle, free XP ~5%. Awarded from `client/src/app/battleReport.ts`: damage, spotting, assist, blocked damage, victory, medals.
 3. **Stock/top modules** (gun, engine, suspension). The matchmaker uses the actual rating with modules, not the nominal one — a stock tank gets slightly weaker bots.
 4. **Economy through what already exists:** ammunition is already finite → shells spent and post-battle repairs cost credits.
    **Decided:** a single currency, no gold and no "gold ammo" (premium shells) at all. XP stays, but it is not a currency, it is research points.

@@ -47,7 +47,7 @@
 
 - [Three.js](https://threejs.org/) for rendering, [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/)
 - No game engine, no models, textures or audio files: terrain, buildings, vehicles, particles and sound are generated in code
-- A static site: the build is one `index.html` and one bundle, hosted on plain shared hosting
+- The game is a static site (one `index.html` and its bundles) on plain shared hosting; beside it, a small PHP API ([CodeIgniter 4](https://codeigniter.com/)) keeps players' battle history, and a Node server runs online battles
 - ESLint, Prettier and GitHub Actions for checks and deployment
 
 ## Getting started
@@ -60,26 +60,36 @@ npm run dev      # http://localhost:5181
 npm run build    # tsc + vite build → dist/
 ```
 
-Useful URL parameters for testing: `?autostart&seed=N&tank=t34_85&map=steppe&mode=encounter&weather=fog&speed=2&debug` (see `src/game/testHooks.ts` for the full list).
+Useful URL parameters for testing: `?autostart&seed=N&tank=t34_85&map=steppe&mode=encounter&weather=fog&speed=2&debug` (see `client/src/app/testHooks.ts` for the full list).
 
 ## Project structure
 
 ```
-src/
-  main.ts       entry point
-  config/       all game numbers: vehicles (one file per vehicle), guns, shells, combat, bots, match, world and map generation, HUD, effects, rendering
-  core/         math, noise, spatial grid
-  game/         game loop, match flow, player controller, spotting, capture, medals, battle report, battle history
-  world/        procedural terrain, rivers, roads, railways, villages, towns, props
-  tank/         tank state, movement, suspension, crew, modules, ammo, hit boxes, procedural models
-  combat/       armour model, shells, ballistics, tracing
-  ai/           bot core, team tactics, per-class roles (roles/) and per-mode tactics and behaviour (modes/<mode>/)
-  render/       renderer, environment, adaptive resolution
-  hud/          garage and its hangar, reticle, minimap, ribbons, scoreboard
-  fx/           particles, ground marks, precipitation, procedural audio
-docs/mechanics/ the rules and numbers behind combat, tanks, the world, spotting and bots
-scripts/        map-previews.mjs (the garage's map shots), heatmap.mjs (where bot battles happen on the map)
-docs/TODO-*.md  deferred plans: progression and a client-server mode
+game/             the simulation the browser and the ranked server share (no DOM, no Node)
+  config/         all game numbers: vehicles (one file per vehicle), guns, shells, combat, bots, match, world and map generation, HUD, effects, rendering
+  core/           math, noise, spatial grid, mesh building
+  world/          procedural terrain, rivers, roads, railways, villages, towns, props
+  tank/           tank state, movement, suspension, crew, modules, ammo, hit boxes, procedural models
+  combat/         armour model, shells, ballistics, tracing
+  ai/             bot core, team tactics, per-class roles (roles/) and per-mode tactics and behaviour (modes/<mode>/)
+  match/          match flow, capture, frontline, breakthrough, spotting, medals, a battle's numbers for the statistics
+  protocol.ts     what the browser and the ranked server say to each other
+client/           the browser game (Vite)
+  index.html      the page and the styles of the HUD and the garage
+  public/         files copied to the site as they are
+  src/
+    main.ts       entry point
+    app/          game loop, rounds, player controller, battle report, battle history, map loading
+    net/          the ranked server's lobby and session, the API's calls
+    render/       renderer, environment, adaptive resolution
+    hud/          garage and its hangar, reticle, minimap, ribbons, scoreboard
+    fx/           particles, ground marks, precipitation, procedural audio
+server/           the ranked server (Node): runs whole battles with the simulation and reports their results
+api/              the API (PHP, CodeIgniter 4): players, battle history, results of the ranked server; see api/README.md
+docs/mechanics/   the rules and numbers behind combat, tanks, the world, spotting and bots
+docs/online.md    online battles and statistics: requirements and how the parts fit
+scripts/          map-previews.mjs (the garage's map shots), heatmap.mjs (where bot battles happen on the map)
+docs/TODO-*.md    deferred plans: progression, gameplay, the server
 ```
 
 ## Development
@@ -91,7 +101,9 @@ npm run format      # Prettier
 npm run check       # typecheck + lint + format:check, run before committing
 ```
 
-Every pull request runs `npm run check` and a build in GitHub Actions. A push to `main` deploys the build to the hosting over FTP (`.github/workflows/deploy.yml`, secrets `FTP_HOSTNAME`, `FTP_USERNAME`, `FTP_PASSWORD`).
+The battle history needs the API: PHP 8.3+ and [Composer](https://getcomposer.org/), then `npm run api:install` once. `npm run dev` starts it beside the game (an SQLite file, no settings). Without it the game still plays, with no history.
+
+Every pull request runs `npm run check`, a build and the API's tests in GitHub Actions. A push to `main` deploys the game and the API to the hosting over FTP (`.github/workflows/deploy.yml`, secrets `FTP_HOSTNAME`, `FTP_USERNAME`, `FTP_PASSWORD`); the API's migrations are run by hand on the hosting (`php spark migrate`).
 
 Releases follow [CHANGELOG.md](CHANGELOG.md): every version bump gets a section there and a `vX.Y.Z` tag with a [GitHub release](https://github.com/miksrv/tanks-web-arena/releases).
 
