@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="robots" content="noindex" />
+		<title>Стальной фронт: звуки</title>
+		<!-- A development page (`npm run dev`, /sounds.html): every sound of the game on a button, with a note beside
+		     it. It is not an entry of the build and never reaches the site. -->
+		<style>
+			:root {
+				--khaki: #d8c27a;
+				--bg: #14181d;
+				--edge: rgba(255, 255, 255, 0.1);
+				--tile: rgba(255, 255, 255, 0.07);
+				color-scheme: dark;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				padding: 24px 24px 80px;
+				background: #0e1210;
+				color: #e6e8ea;
+				font:
+					14px/1.4 Roboto,
+					'Helvetica Neue',
+					Arial,
+					sans-serif;
+			}
+			main {
+				max-width: 1180px;
+				margin: 0 auto;
+			}
+			h1 {
+				margin: 0 0 4px;
+				font-size: 22px;
+			}
+			h2 {
+				margin: 32px 0 4px;
+				font-size: 16px;
+				color: var(--khaki);
+			}
+			p {
+				margin: 0 0 12px;
+				color: #a9b0b6;
+			}
+			.bar {
+				position: sticky;
+				top: 0;
+				z-index: 1;
+				display: flex;
+				flex-wrap: wrap;
+				gap: 12px;
+				align-items: center;
+				margin: 16px 0;
+				padding: 10px 12px;
+				background: var(--bg);
+				border: 1px solid var(--edge);
+				border-radius: 6px;
+			}
+			.bar .grow {
+				flex: 1;
+			}
+			.row {
+				display: grid;
+				grid-template-columns: 250px minmax(200px, 1fr) 70px minmax(220px, 1.2fr);
+				gap: 12px;
+				align-items: center;
+				padding: 8px 12px;
+				margin-top: 6px;
+				background: var(--bg);
+				border: 1px solid var(--edge);
+				border-radius: 6px;
+			}
+			.row.ok {
+				opacity: 0.55;
+			}
+			.row b {
+				display: block;
+			}
+			.row small {
+				color: #8d959c;
+			}
+			.buttons {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+			}
+			button,
+			select,
+			textarea {
+				font: inherit;
+				color: inherit;
+				background: var(--tile);
+				border: 1px solid var(--edge);
+				border-radius: 4px;
+			}
+			button {
+				padding: 6px 12px;
+				cursor: pointer;
+			}
+			button:hover {
+				border-color: var(--khaki);
+			}
+			button.on {
+				color: #14181d;
+				background: var(--khaki);
+				border-color: var(--khaki);
+			}
+			select {
+				padding: 6px 8px;
+			}
+			textarea {
+				width: 100%;
+				min-height: 34px;
+				padding: 6px 8px;
+				resize: vertical;
+			}
+			#export {
+				min-height: 160px;
+				margin-top: 12px;
+				font-family: ui-monospace, Menlo, monospace;
+				font-size: 12px;
+			}
+			label {
+				display: flex;
+				gap: 6px;
+				align-items: center;
+				white-space: nowrap;
+				cursor: pointer;
+			}
+			[hidden] {
+				display: none !important;
+			}
+		</style>
+	</head>
+	<body>
+		<script type="module" src="/src/dev/soundBoard.ts"></script>
+	</body>
+</html>
