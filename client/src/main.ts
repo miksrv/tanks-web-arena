@@ -1,6 +1,7 @@
 import '@fontsource-variable/roboto/wdth.css'
 import { Game } from './app/game'
 import { readTestOptions } from './app/testHooks'
+import { startAnalytics } from './analytics'
 
 const loader = document.getElementById('loader')
 
@@ -23,6 +24,11 @@ requestAnimationFrame(() =>
 			throw err
 		}
 		// start() queues the first frame; two rAFs later it has been presented
-		requestAnimationFrame(() => requestAnimationFrame(hideLoader))
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				hideLoader()
+				startAnalytics()
+			}),
+		)
 	}),
 )

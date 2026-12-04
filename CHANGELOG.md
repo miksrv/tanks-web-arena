@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+Network battles against people on our own server, and statistics kept on the site instead of the browser.
+
+### Minor Changes
+
+- New "Network battle" button in the garage, beside "To battle!": play with other people and bots
+- Network battles: every mode; the first player picks the season, the mode and the weather
+- Network battles: a room with a "Ready" mark before the start, a minute at most after the first
+- Network battles: join a battle already on, on your own vehicle, in place of a bot of your nation
+- Network battles: a leaver is replaced by a bot; once knocked out you may leave without a loss
+- Statistics are kept on the site, for local and network battles alike; no sign-in needed
+- Battle history from earlier versions stays in the browser and is not carried over
+
 ## 0.4.0
 
 A 3D hangar for a garage, a new look of the maps, heavier-feeling tanks and a prototype of the Breakthrough mode.

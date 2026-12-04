@@ -135,6 +135,17 @@ final class ApiTest extends CIUnitTestCase
         $this->dontSeeInDatabase('battles', ['battle_id' => $battle]);
     }
 
+    public function testLeavingABattleAtOnceIsStillALoss(): void
+    {
+        $player = $this->signUp();
+        $battle = $this->json($this->as($player)->withBodyFormat('json')->post('v1/battles', ['vehicle' => 'tiger']))['battle'];
+
+        $this->later(5);
+        $this->as($player)->withBodyFormat('json')
+            ->put("v1/battles/{$battle}", $this->facts(['result' => 1, 'outcome' => 'left']))->assertStatus(200);
+        $this->seeInDatabase('battles', ['battle_id' => $battle, 'result' => -1, 'outcome' => 'left']);
+    }
+
     public function testEveryNumberOfALocalBattleIsCapped(): void
     {
         $player = $this->signUp();

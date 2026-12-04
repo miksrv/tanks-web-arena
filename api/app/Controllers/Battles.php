@@ -47,14 +47,16 @@ class Battles extends BaseController
         }
 
         $lasted = $this->now() - $started;
+        $facts  = BattleFacts::from($this->input(), $game);
+        // Leaving is a loss however soon it comes; a battle that claims anything else must have lasted long enough
+        $left = $facts['outcome'] === 'left' && $lasted <= $game->maxBattle;
 
-        if ($lasted < $game->minBattle || $lasted > $game->maxBattle) {
+        if (! $left && ($lasted < $game->minBattle || $lasted > $game->maxBattle)) {
             $battles->forget($player, $battle);
 
             return $this->refuse(422, 'not a battle');
         }
 
-        $facts           = BattleFacts::from($this->input(), $game);
         $facts['damage'] = min($facts['damage'], $game->damageBase + $lasted * $game->damagePerSecond);
         $battles->close($player, $battle, $this->now(), $facts);
 

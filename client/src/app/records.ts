@@ -3,7 +3,7 @@ import { api } from '../net/api'
 import { ONLINE } from '@game/protocol'
 import type { ShotTotals } from '@game/tank/crew'
 import type { Tank } from '@game/tank/tank'
-import { battleFacts } from '@game/match/facts'
+import { battleFacts, type BattleFacts } from '@game/match/facts'
 import type { Match } from '@game/match/match'
 import type { Medal } from '@game/match/medals'
 
@@ -98,6 +98,8 @@ export class TankRecords {
 	onChange: (() => void) | null = null
 	/** The battle being fought, as the API knows it (null: not recorded). */
 	private open: Promise<string | null> | null = null
+	/** The last battle's report on its way (it never rejects). */
+	private reporting: Promise<void> = Promise.resolve()
 
 	constructor() {
 		void this.load()
@@ -120,19 +122,28 @@ export class TankRecords {
 		this.onChange?.()
 	}
 
-	/** A battle in the browser begins. */
+	/**
+	 * A battle in the browser begins. It is opened only once the last one's report is in: opening closes any battle
+	 * still open as a loss, and a slow or retried report would then be refused.
+	 */
 	start(vehicle: string, mode: string) {
-		this.open = api.start(vehicle, mode)
+		this.open = this.reporting.then(() => api.start(vehicle, mode))
 	}
 
 	/** The battle has ended: report it. */
-	async finish(player: Tank, match: Match, medals: readonly Medal[], shooting: ShotTotals) {
-		// Taken before the wait: by the time the hosting answers, the next battle may already be open
+	finish(player: Tank, match: Match, medals: readonly Medal[], shooting: ShotTotals): Promise<void> {
+		// Taken now: the facts are the battle's as it ended, and the next battle may begin before the hosting answers
 		const opened = this.open
 		this.open = null
+		const facts = battleFacts(player, match, shooting, medals)
+		this.reporting = this.report(opened, facts).catch(() => undefined)
+		return this.reporting
+	}
+
+	private async report(opened: Promise<string | null> | null, facts: BattleFacts) {
 		const battle = await opened
 		if (!battle) return
-		const records = await api.end(battle, battleFacts(player, match, shooting, medals))
+		const records = await api.end(battle, facts)
 		// No totals came back (a lost answer to a report that did arrive, a refusal): they are asked for as they stand
 		if (records) this.replace(records)
 		else void this.load(1)

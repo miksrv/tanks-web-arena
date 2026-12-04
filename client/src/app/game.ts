@@ -263,7 +263,7 @@ export class Game {
 			back: (t) => this.playerBack(t),
 		})
 		hud.room.update(session.room, this.tanks, session.you)
-		if (session.room && this.input.justPressed('Enter')) session.ready()
+		if (session.room && this.input.justPressed('Enter')) hud.room.onReady?.() // as the button: ready, and the mouse locked
 		if (session.room || (was === 'countdown' && match.phase === 'battle')) hud.center('')
 		else if (match.phase === 'countdown') hud.center(countdownHtml(match, this.player))
 		this.resupplying = session.resupply ? 'base' : null

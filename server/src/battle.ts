@@ -171,7 +171,13 @@ export class Battle {
 		tank.isPlayer = true
 		tank.name = name
 		this.events.push({ e: 'seat', tank: i, name, human: true, def: def.id })
-		send({ t: 'welcome', you: i, map: this.map, seats: this.seatList(), snap: this.snapshot(seat, []) })
+		try {
+			send({ t: 'welcome', you: i, map: this.map, seats: this.seatList(), snap: this.snapshot(seat, []) })
+		} catch (err) {
+			// The seat must not outlive a join that failed: nobody would ever free it
+			this.leave(i)
+			throw err
+		}
 		return i
 	}
 

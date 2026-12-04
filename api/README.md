@@ -1,6 +1,6 @@
 # Steel Front: API
 
-Players, their battle history and the results of the ranked server. PHP 8.2+, [CodeIgniter 4](https://codeigniter.com/), SQLite locally and MySQL or MariaDB on the hosting. Requirements and how it fits the game: [docs/online.md](../docs/online.md).
+Players, their battle history and the results of the ranked server. PHP 8.3+, [CodeIgniter 4](https://codeigniter.com/), SQLite locally and MySQL or MariaDB on the hosting. Requirements and how it fits the game: [docs/online.md](../docs/online.md).
 
 ## Running it
 
@@ -62,7 +62,7 @@ Once, by hand:
 
 After every deploy that adds a migration, in the hosting's console: `php spark migrate` in `/api`.
 
-The hosting must run PHP 8.2 or newer (it runs 8.4) with `intl`, `mbstring`, `json` and `mysqli`, and Apache with `mod_rewrite` (`.htaccess` here sends every request to `public/`).
+The hosting must run PHP 8.3 or newer (it runs 8.4) with `intl`, `mbstring`, `json` and `mysqli`, and Apache with `mod_rewrite` (`.htaccess` here sends every request to `public/`).
 
 ## Later
 

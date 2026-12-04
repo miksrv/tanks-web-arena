@@ -101,7 +101,7 @@ npm run format      # Prettier
 npm run check       # typecheck + lint + format:check, run before committing
 ```
 
-The battle history needs the API: PHP 8.2+ and [Composer](https://getcomposer.org/), then `npm run api:install` once. `npm run dev` starts it beside the game (an SQLite file, no settings). Without it the game still plays, with no history.
+The battle history needs the API: PHP 8.3+ and [Composer](https://getcomposer.org/), then `npm run api:install` once. `npm run dev` starts it beside the game (an SQLite file, no settings). Without it the game still plays, with no history.
 
 Every pull request runs `npm run check`, a build and the API's tests in GitHub Actions. A push to `main` deploys the game and the API to the hosting over FTP (`.github/workflows/deploy.yml`, secrets `FTP_HOSTNAME`, `FTP_USERNAME`, `FTP_PASSWORD`); the API's migrations are run by hand on the hosting (`php spark migrate`).
 

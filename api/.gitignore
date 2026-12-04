@@ -7,6 +7,14 @@
 /writable/*
 !/writable/.htaccess
 !/writable/index.html
+# The folders themselves must exist: the framework refuses to start without them
+!/writable/cache/
+!/writable/logs/
+!/writable/session/
+!/writable/uploads/
+!/writable/debugbar/
+/writable/*/*
+!/writable/*/index.html
 
 /build/
 .phpunit.cache/

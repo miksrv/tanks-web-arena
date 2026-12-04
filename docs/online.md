@@ -121,7 +121,7 @@ Known limits:
 ### Running it
 
 ```bash
-npm run api:install      # once: the API's PHP libraries (needs PHP 8.2+ and Composer)
+npm run api:install      # once: the API's PHP libraries (needs PHP 8.3+ and Composer)
 npm run dev              # the game on :5181, and the API beside it (an SQLite file in api/writable/)
 npm run dev:lan          # the same, reachable from the local network
 npm run server           # build the ranked server and run it here on :3100
