@@ -1,0 +1,2588 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Стальной фронт — танковые бои 7×7 в браузере</title>
+		<meta
+			name="description"
+			content="Браузерные танковые бои 7 на 7: СССР против Германии, 1943 год. 28 машин, процедурные карты и погода, боты с ролями. Играйте прямо в браузере, без установки."
+		/>
+		<link rel="canonical" href="https://tanks.miksoft.pro/" />
+		<meta name="theme-color" content="#0e1210" />
+		<link
+			rel="icon"
+			type="image/svg+xml"
+			href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230e1210'/%3E%3Crect x='4' y='17' width='24' height='8' rx='3' fill='%236b7a4a'/%3E%3Crect x='10' y='11' width='11' height='7' rx='2' fill='%23889a5c'/%3E%3Crect x='20' y='13' width='10' height='2.5' fill='%23889a5c'/%3E%3C/svg%3E"
+		/>
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Стальной фронт" />
+		<meta property="og:locale" content="ru_RU" />
+		<meta property="og:url" content="https://tanks.miksoft.pro/" />
+		<meta property="og:title" content="Стальной фронт — танковые бои 7×7 в браузере" />
+		<meta
+			property="og:description"
+			content="СССР против Германии, 1943 год. 28 машин, процедурные карты и погода, боты с ролями. Играйте прямо в браузере, без установки."
+		/>
+		<meta property="og:image" content="https://tanks.miksoft.pro/og-image.jpg" />
+		<meta property="og:image:type" content="image/jpeg" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="Т-34-85 в бою на степной карте" />
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content="Стальной фронт — танковые бои 7×7 в браузере" />
+		<meta
+			name="twitter:description"
+			content="СССР против Германии, 1943 год. 28 машин, процедурные карты и погода. Играйте прямо в браузере."
+		/>
+		<meta name="twitter:image" content="https://tanks.miksoft.pro/og-image.jpg" />
+		<style>
+			:root {
+				--ink: #ece6d2;
+				--dim: #a9a494;
+				--khaki: #d8c27a;
+				--khaki-dim: rgba(216, 194, 122, 0.35);
+				--panel: rgba(14, 18, 16, 0.74);
+				--line: rgba(236, 230, 210, 0.16);
+				--ok: #8fd36b;
+				--warn: #e0a04a;
+				--bad: #ff5a5a;
+				--red: #e04b3f;
+				--blue: #5aa0e0;
+				--on-accent: #16190f;
+				--radius: 3px;
+				/* the battle screen (see "battle screen" below): dark slate panels, small rounding, vivid team colours */
+				--hud-bg: rgba(20, 24, 29, 0.86);
+				--hud-edge: rgba(255, 255, 255, 0.1);
+				--hud-tile: rgba(255, 255, 255, 0.07);
+				--hud-radius: 6px;
+				--hud-radius-s: 4px;
+				--hud-font: 'Roboto Variable', Roboto, 'Helvetica Neue', Arial, sans-serif;
+				--hud-stretch: 87.5%; /* the typeface's width: 75% is Roboto Condensed, 100% plain Roboto */
+				--team-red: #f0392f;
+				--team-blue: #2d8cf6;
+			}
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				overflow: hidden;
+				background: #1a2026;
+				font-family:
+					'Avenir Next Condensed', 'Arial Narrow', 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif;
+			}
+			canvas {
+				display: block;
+			}
+			/* loading screen: covers the bare HUD until the first frame is drawn */
+			#loader {
+				position: fixed;
+				inset: 0;
+				z-index: 100;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 14px;
+				background: radial-gradient(ellipse at center, #1a211c 0%, #0e1210 70%);
+				color: var(--ink);
+				text-align: center;
+				user-select: none;
+				transition: opacity 0.4s ease;
+			}
+			#loader.done {
+				opacity: 0;
+				pointer-events: none;
+			}
+			#loader h1 {
+				margin: 0;
+				font-size: 44px;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
+				color: var(--khaki);
+				text-shadow: 0 2px 2px #000;
+			}
+			#loader .sub {
+				font-size: 13px;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#loader .bar {
+				position: relative;
+				width: 260px;
+				height: 4px;
+				margin-top: 18px;
+				overflow: hidden;
+				background: rgba(236, 230, 210, 0.1);
+			}
+			#loader .bar::after {
+				content: '';
+				position: absolute;
+				top: 0;
+				bottom: 0;
+				width: 40%;
+				background: var(--khaki);
+				animation: loader-slide 1.2s ease-in-out infinite;
+			}
+			@keyframes loader-slide {
+				from {
+					left: -40%;
+				}
+				to {
+					left: 100%;
+				}
+			}
+			#loader .msg {
+				font-size: 12px;
+				letter-spacing: 0.08em;
+				color: var(--dim);
+			}
+			#loader.failed .bar {
+				display: none;
+			}
+			#loader.failed .msg {
+				color: var(--bad);
+			}
+			#hud {
+				position: fixed;
+				inset: 0;
+				pointer-events: none;
+				color: var(--ink);
+				text-shadow: 0 1px 1px #000;
+				user-select: none;
+				font-size: 14px;
+			}
+			.panel {
+				position: absolute;
+				background: var(--panel);
+				border: 1px solid var(--line);
+				padding: 8px 12px;
+				font-size: 13px;
+				line-height: 1.45;
+				border-radius: var(--radius);
+			}
+			.cap {
+				font-size: 11px;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			/*
+			 * The look of every screen, the battle and the garage alike. Its rules: the Roboto typeface a little narrowed (--hud-stretch); panels are dark slate (--hud-bg) with a hairline
+			 * edge and a small rounding (--hud-radius, --hud-radius-s for the tiles inside them); the accent is the
+			 * khaki yellow (--khaki): the clock, keys, the selected tile's frame; the USSR is --team-red and Germany
+			 * --team-blue. The garage and the dialogs follow the same rules.
+			 */
+			#hud {
+				font-family: var(--hud-font);
+				font-stretch: var(--hud-stretch);
+			}
+			.panel {
+				background: var(--hud-bg);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius);
+			}
+			/* top: one plate with the clock in the middle, each side's number beside it and its bar beyond */
+			#top {
+				position: absolute;
+				left: 50%;
+				top: 10px;
+				transform: translateX(-50%);
+				display: flex;
+				align-items: center;
+				gap: 14px;
+				padding: 3px 12px;
+				background: var(--hud-bg);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius);
+			}
+			#timer {
+				min-width: 44px;
+				text-align: center;
+				font-weight: 700;
+				font-size: 17px;
+				line-height: 20px;
+				color: var(--khaki);
+			}
+			#top .team {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+			#top .team b {
+				min-width: 30px;
+				font-size: 17px;
+				line-height: 20px;
+				text-align: center;
+				color: #fff;
+			}
+			#top .bar {
+				display: flex;
+				width: 150px;
+				height: 10px;
+				border-radius: 3px;
+				overflow: hidden;
+				background: rgba(0, 0, 0, 0.45);
+			}
+			/* what is left stays at the clock's end of the bar */
+			#teamA .bar {
+				flex-direction: row-reverse;
+			}
+			#top .bar i {
+				display: block;
+				height: 100%;
+				border-radius: 3px;
+				transition: width 0.3s linear;
+			}
+			#top .ussr .bar i {
+				background: var(--team-red);
+			}
+			#top .germany .bar i {
+				background: var(--team-blue);
+			}
+			/* the other modes: one segment per vehicle, a lost one goes dark */
+			#top .bar.pips {
+				gap: 3px;
+				background: none;
+				overflow: visible;
+			}
+			#top .bar.pips i {
+				flex: 1;
+				border-radius: 2px;
+				transition: background 0.3s;
+			}
+			#top .bar.pips i.out {
+				background: rgba(255, 255, 255, 0.13);
+			}
+			/* a side that is not counted (a breakthrough's defenders) */
+			#top .bar.endless i {
+				opacity: 0.35;
+			}
+			#top .bar.low {
+				animation: reserveLow 0.9s ease-in-out infinite alternate;
+			}
+			@keyframes reserveLow {
+				to {
+					opacity: 0.45;
+				}
+			}
+			/* the capture circles under the clock: a disc with the letter, the capture as an arc around it */
+			#zones {
+				position: absolute;
+				left: 50%;
+				top: 43px;
+				transform: translateX(-50%);
+				display: flex;
+				gap: 0;
+			}
+			#zones .zone {
+				position: relative;
+				width: 38px;
+				height: 38px;
+				margin: 0 -2px;
+				filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+			}
+			#zones svg {
+				display: block;
+				width: 100%;
+				height: 100%;
+			}
+			#zones b {
+				position: absolute;
+				inset: 0;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				font-size: 16px;
+				font-weight: 700;
+				color: #fff;
+				text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+			}
+			#zones .disc {
+				fill: #454b4d;
+				transition: fill 0.3s;
+			}
+			#zones .ussr .disc {
+				fill: var(--team-red);
+			}
+			#zones .germany .disc {
+				fill: var(--team-blue);
+			}
+			#zones .track,
+			#zones .arc {
+				fill: none;
+				stroke-width: 3.5;
+				visibility: hidden;
+			}
+			#zones .track {
+				stroke: rgba(0, 0, 0, 0.55);
+			}
+			#zones .taking .track,
+			#zones .taking .arc {
+				visibility: visible;
+			}
+			#zones .by-ussr .arc {
+				stroke: #ff7468;
+			}
+			#zones .by-germany .arc {
+				stroke: #7dbcf5;
+			}
+			#zones .taking .disc {
+				animation: zoneTaking 0.6s ease-in-out infinite alternate;
+			}
+			/* as many defenders as capturers: the capture stands still */
+			#zones .frozen .disc {
+				animation: none;
+			}
+			#zones .frozen .arc {
+				opacity: 0.45;
+			}
+			/* a breakthrough's sector that is not fought over now */
+			#zones .locked {
+				opacity: 0.45;
+			}
+			@keyframes zoneTaking {
+				to {
+					filter: brightness(1.45);
+				}
+			}
+			/* status: the vehicle's diagram, its name and class, the health bar with the number in it, the consumables */
+			#status {
+				left: 14px;
+				bottom: 14px;
+				padding: 10px 14px 10px 12px;
+			}
+			#tankName {
+				font-size: 18px;
+				letter-spacing: 0.02em;
+				text-transform: uppercase;
+				color: #fff;
+			}
+			#tankRole {
+				font-size: 11px;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--dim);
+				margin-left: 6px;
+			}
+			#status .bar {
+				position: relative;
+				height: 16px;
+				margin: 5px 0 8px;
+				border-radius: var(--hud-radius-s);
+				overflow: hidden;
+				background: rgba(0, 0, 0, 0.5);
+			}
+			#status .bar > div {
+				height: 100%;
+				width: 100%;
+				background: #4caf3a;
+				box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+				transition: width 0.15s;
+			}
+			#hpText {
+				position: absolute;
+				inset: 0;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				font-weight: 700;
+				font-size: 12px;
+				line-height: 1;
+				letter-spacing: 0.03em;
+				color: #fff;
+			}
+			/* the vehicle's diagram (HUD.status.style 'schema'): a standard outline per class, damage, the side of a hit */
+			#schema {
+				display: none;
+			}
+			#status.schema {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+			}
+			#status.schema .info {
+				flex: 1;
+				min-width: 178px;
+			}
+			/* the name's line keeps the corner free for the "spotted" lamp */
+			#status.schema .info > div:first-child {
+				padding-right: 26px;
+				white-space: nowrap;
+			}
+			#status.schema #schema {
+				display: block;
+				flex: none;
+				width: 68px;
+				margin: 0 2px;
+			}
+			#schema svg {
+				display: block;
+				width: 100%;
+				overflow: visible;
+			}
+			/* one line weight for the whole outline; the tracks are outlines too */
+			#schema .trk,
+			#schema .hull,
+			#schema .tur {
+				stroke: #d3d7c8;
+				stroke-width: 0.11;
+				stroke-linejoin: round;
+			}
+			#schema .trk {
+				fill: rgba(255, 255, 255, 0.04);
+			}
+			#schema .hull {
+				fill: rgba(255, 255, 255, 0.04);
+			}
+			#schema .mod {
+				fill: none;
+				stroke: #d3d7c8;
+				stroke-width: 0.07;
+				opacity: 0.55;
+			}
+			/* the turret hides the hull lines under it */
+			#schema .tur {
+				fill: #262b2f;
+			}
+			#schema .gun {
+				fill: none;
+				stroke: #d3d7c8;
+				stroke-width: 0.26;
+				stroke-linecap: round;
+			}
+			#schema .crew {
+				fill: #9aa091;
+			}
+			#schema .crew.hurt {
+				fill: var(--bad);
+				stroke: #fff;
+				stroke-width: 0.06;
+			}
+			/* broken, burning or wounded: red */
+			#schema .bad .trk {
+				fill: var(--bad);
+				stroke: var(--bad);
+			}
+			#schema .bad .mod {
+				fill: var(--bad);
+				stroke: var(--bad);
+				opacity: 1;
+			}
+			#schema .bad .tur,
+			#schema .bad .gun {
+				stroke: var(--bad);
+			}
+			#schema .fire .mod {
+				fill: var(--bad);
+				stroke: #ffd166;
+				opacity: 1;
+				animation: schemaFire 0.5s steps(2) infinite;
+			}
+			@keyframes schemaFire {
+				50% {
+					fill: #8a1f14;
+				}
+			}
+			#schema .hit {
+				fill: none;
+				stroke: var(--bad);
+				stroke-width: 0.35;
+				stroke-linecap: round;
+			}
+			/* the part a shell has just struck: the whole plate, track or turret in orange, fading out */
+			#schema .struck {
+				opacity: 0;
+				fill: none;
+				stroke: var(--warn);
+				stroke-width: 0.34;
+				stroke-linecap: round;
+			}
+			#schema .struck .trk {
+				fill: var(--warn);
+				stroke: none;
+			}
+			#schema [data-part='hit'] {
+				opacity: 0;
+			}
+			/*
+			 * What is broken and who is wounded: red tags in a row above the panel, so the panel keeps its size
+			 * (the diagram shows the same in red)
+			 */
+			#damage {
+				position: absolute;
+				left: -1px;
+				bottom: calc(100% + 6px);
+				display: flex;
+				flex-wrap: wrap-reverse;
+				gap: 4px;
+				width: max-content;
+				max-width: calc(100% + 2px);
+			}
+			#modules,
+			#crew {
+				display: contents;
+			}
+			#modules span,
+			#crew span {
+				display: none;
+				padding: 2px 8px;
+				font-size: 11px;
+				font-weight: 700;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				color: #ffb3ab;
+				background: rgba(120, 24, 18, 0.88);
+				border: 1px solid rgba(255, 90, 90, 0.55);
+				border-radius: var(--hud-radius-s);
+			}
+			/* consumables: a tile each with its picture, the key in the corner; a spent one is dimmed */
+			#consum {
+				display: flex;
+				gap: 6px;
+			}
+			#consum span {
+				position: relative;
+				width: 30px;
+				height: 28px;
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius-s);
+				background: var(--hud-tile);
+			}
+			#consum svg {
+				position: absolute;
+				left: 4px;
+				top: 4px;
+				width: 17px;
+				height: 17px;
+			}
+			#consum kbd {
+				position: absolute;
+				right: 3px;
+				bottom: 0;
+				font-family: inherit;
+				font-size: 10px;
+				font-weight: 700;
+				color: var(--khaki);
+			}
+			#consum span.used {
+				opacity: 0.3;
+				filter: grayscale(1);
+			}
+			/* team signal wheel (Q) */
+			#radial {
+				display: none;
+				position: fixed;
+				left: 50%;
+				top: 50%;
+				width: 0;
+				height: 0;
+				pointer-events: none;
+				z-index: 6;
+			}
+			#radial::before {
+				content: 'отпустите Q';
+				position: absolute;
+				left: -45px;
+				top: -45px;
+				width: 90px;
+				height: 90px;
+				border: 1px solid var(--line);
+				border-radius: 50%;
+				background: rgba(20, 22, 16, 0.55);
+				color: var(--dim);
+				font-size: 10px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				line-height: 90px;
+				text-align: center;
+			}
+			#radial .opt {
+				position: absolute;
+				left: -75px;
+				top: -16px;
+				width: 150px;
+				padding: 6px 0;
+				text-align: center;
+				font-size: 13px;
+				letter-spacing: 0.04em;
+				text-transform: uppercase;
+				color: var(--dim);
+				background: rgba(20, 22, 16, 0.8);
+				border: 1px solid var(--line);
+			}
+			#radial .opt kbd {
+				margin-left: 6px;
+				color: var(--khaki);
+				font-size: 11px;
+			}
+			#radial .opt.on {
+				color: var(--on-accent);
+				background: var(--khaki);
+				border-color: var(--khaki);
+				font-weight: bold;
+			}
+			#radial .opt.on kbd {
+				color: var(--on-accent);
+			}
+			#radial .pointer {
+				position: absolute;
+				left: -4px;
+				top: -4px;
+				width: 8px;
+				height: 8px;
+				border-radius: 50%;
+				background: var(--khaki);
+			}
+			/* ammo */
+			#ammoRow {
+				left: 50%;
+				bottom: 14px;
+				transform: translateX(-50%);
+				padding: 5px;
+			}
+			/* shells: one tile per type (key, picture, name, rounds left), the loaded one in a yellow frame */
+			#ammo {
+				display: flex;
+				gap: 4px;
+			}
+			.chip {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				min-width: 92px;
+				padding: 5px 10px;
+				border: 2px solid transparent;
+				border-radius: var(--hud-radius-s);
+				color: var(--dim);
+				opacity: 0.7;
+				transition:
+					opacity 0.15s,
+					background 0.15s,
+					border-color 0.15s;
+			}
+			.chip kbd {
+				font-family: inherit;
+				font-size: 17px;
+				font-weight: 700;
+				line-height: 1;
+			}
+			.chip svg {
+				flex: none;
+				width: 28px;
+				height: 11px;
+			}
+			.chip .body {
+				fill: #b9bfae;
+			}
+			.chip .mark {
+				fill: none;
+				stroke-width: 2;
+				stroke: #c0392b;
+			}
+			.chip.apcr .mark {
+				stroke: #e8e4d8;
+				stroke-width: 1.4;
+			}
+			.chip.he .mark {
+				stroke: #f0a020;
+			}
+			.chip span {
+				font-size: 11px;
+				letter-spacing: 0.06em;
+			}
+			.chip b {
+				margin-left: auto;
+				font-size: 19px;
+				line-height: 1;
+				color: var(--ink);
+			}
+			.chip.on {
+				opacity: 1;
+				border-color: var(--khaki);
+				background: rgba(216, 194, 122, 0.12);
+				color: #fff;
+			}
+			.chip.on b {
+				color: #fff;
+			}
+			.chip.on .body {
+				fill: #f2ecd8;
+			}
+			.chip.empty b {
+				color: var(--bad);
+			}
+			.chip.empty svg {
+				opacity: 0.35;
+			}
+			/* the top-up line: a plate of its own above the shells, so it never stretches their panel */
+			#resupply {
+				display: none;
+				position: absolute;
+				left: 50%;
+				bottom: calc(100% + 6px);
+				transform: translateX(-50%);
+				padding: 4px 10px;
+				white-space: nowrap;
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius-s);
+				background: var(--hud-bg);
+				font-size: 11px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				align-items: center;
+				justify-content: center;
+				gap: 7px;
+				color: var(--dim);
+			}
+			/* a shell in a ring that closes as the next rounds are loaded */
+			#resupplyRing {
+				flex: none;
+				width: 22px;
+				height: 22px;
+				fill: currentColor;
+			}
+			#resupplyRing circle {
+				fill: none;
+				stroke: currentColor;
+				stroke-width: 2.2;
+			}
+			#resupplyRing .track {
+				opacity: 0.22;
+			}
+			#resupply.low #resupplyRing {
+				display: none;
+			}
+			#resupply.low {
+				display: flex;
+				color: var(--warn);
+			}
+			#resupply.on {
+				display: flex;
+				color: var(--ok);
+			}
+			/* the ribbons move up while the top-up line is shown */
+			#ribbons:has(+ #ammoRow #resupply:is(.on, .low)) {
+				bottom: 104px;
+			}
+			/* battle ribbons */
+			#ribbons {
+				position: absolute;
+				left: 50%;
+				bottom: 68px;
+				transform: translateX(-50%);
+				display: flex;
+				flex-wrap: wrap-reverse;
+				justify-content: center;
+				gap: 4px;
+				width: max-content;
+				max-width: 40vw;
+				white-space: nowrap;
+			}
+			.ribbon {
+				padding: 2px 9px 2px 7px;
+				font-size: 11px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				background: var(--hud-bg);
+				border-left: 2px solid var(--khaki);
+				border-radius: var(--hud-radius-s);
+			}
+			.ribbon.out {
+				opacity: 0;
+				transition: opacity 0.5s;
+			}
+			.ribbon b {
+				margin-right: 4px;
+				color: var(--khaki);
+			}
+			.ribbon b:empty {
+				margin: 0;
+			}
+			.ribbon.new {
+				animation: ribbon 0.6s ease-out;
+				background: rgba(216, 194, 122, 0.35);
+			}
+			@keyframes ribbon {
+				from {
+					transform: translateY(-10px) scale(1.15);
+				}
+				to {
+					transform: none;
+				}
+			}
+			/* reticle */
+			#ring {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				width: 1400px;
+				height: 1400px;
+				transform: translate(-50%, -50%) rotate(-90deg);
+				display: none;
+			}
+			#ring circle {
+				fill: none;
+				stroke-width: 3.5;
+			}
+			#ring .track {
+				stroke: rgba(0, 0, 0, 0.45);
+			}
+			#ring .arc {
+				stroke: var(--warn);
+				stroke-linecap: round;
+			}
+			#ring.ready .arc {
+				stroke: var(--ok);
+			}
+			#ring.stalled .arc {
+				stroke: var(--bad);
+			}
+			/* the reticle: a ring as wide as the converged dispersion, coloured by the armour under it; the reload ring runs along it */
+			#cross {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				box-sizing: border-box;
+				width: 26px;
+				height: 26px;
+				color: rgba(255, 255, 255, 0.9);
+				border: 2px solid currentColor;
+				border-radius: 50%;
+				transform: translate(-50%, -50%);
+				box-shadow:
+					0 0 2px #000 inset,
+					0 0 2px #000;
+				transition: color 0.15s;
+			}
+			#cross.green {
+				color: #7fe07f;
+			}
+			#cross.orange {
+				color: #f0b040;
+			}
+			#cross.red {
+				color: #ff5a5a;
+			}
+			#aimInfo.green {
+				color: #7fe07f;
+			}
+			#aimInfo.orange {
+				color: #f0b040;
+			}
+			#aimInfo.red {
+				color: #ff5a5a;
+			}
+			/* the dispersion circle on the gun's line of fire: its size and colour show the convergence */
+			#gunCircle {
+				position: absolute;
+				left: 0;
+				top: 0;
+				box-sizing: border-box;
+				width: 14px;
+				height: 14px;
+				border: 2px solid rgba(255, 220, 150, 0.9);
+				border-radius: 50%;
+				box-shadow:
+					0 0 2px #000,
+					0 0 2px #000 inset;
+				display: none;
+				will-change: transform;
+				transition: border-color 0.15s;
+			}
+			#gunCircle.green {
+				border-color: #7fe07f;
+			}
+			#gunCircle.yellow {
+				border-color: #f2d65a;
+			}
+			#gunCircle.red {
+				border-color: #ff6a5a;
+			}
+			#freeLook {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				transform: translate(-50%, 44px);
+				display: none;
+				padding: 1px 8px;
+				font-size: 11px;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--khaki);
+				background: var(--panel);
+				border-bottom: 1px solid var(--khaki-dim);
+			}
+			/* sixth sense: a light bulb on the vehicle panel, lit while the enemy has just spotted the player */
+			#sixth {
+				position: absolute;
+				left: 0;
+				top: -42px;
+				display: none;
+				width: 30px;
+				height: 30px;
+				color: #ffd84a;
+				filter: drop-shadow(0 0 6px rgba(255, 200, 40, 0.9));
+				animation: sixthGlow 0.5s ease-in-out infinite alternate;
+			}
+			/* in the panel's top right corner, on the line of the vehicle's name and class */
+			#status.schema #sixth {
+				left: auto;
+				right: 12px;
+				top: 8px;
+				width: 22px;
+				height: 22px;
+			}
+			#sixth svg {
+				display: block;
+				width: 100%;
+				height: 100%;
+			}
+			@keyframes sixthGlow {
+				to {
+					filter: drop-shadow(0 0 12px rgba(255, 220, 90, 1));
+				}
+			}
+			#aimInfo {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				transform: translate(28px, 22px);
+				font-size: 12px;
+				white-space: nowrap;
+				letter-spacing: 0.03em;
+			}
+			#hitdir {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				width: 0;
+				height: 0;
+			}
+			#hitdir .arrow {
+				position: absolute;
+				left: -12px;
+				top: -120px;
+				width: 24px;
+				height: 14px;
+				background: rgba(255, 60, 40, 0.85);
+				clip-path: polygon(50% 0, 100% 100%, 0 100%);
+				transform-origin: 12px 120px;
+				opacity: 0;
+				transition: opacity 0.4s;
+			}
+			/* feed and log */
+			#feed {
+				position: absolute;
+				right: 14px;
+				top: 12px;
+				font-size: 13px;
+				text-align: right;
+			}
+			.feed {
+				margin: 3px 0;
+				padding: 3px 9px;
+				background: var(--hud-bg);
+				border-radius: var(--hud-radius-s);
+				transition: opacity 0.3s;
+			}
+			.feed b {
+				color: var(--khaki);
+			}
+			#log {
+				position: absolute;
+				left: 50%;
+				top: 112px;
+				transform: translateX(-50%);
+				font-size: 15px;
+				text-align: center;
+				letter-spacing: 0.03em;
+			}
+			.log {
+				margin: 2px 0;
+				font-weight: bold;
+				text-transform: uppercase;
+				font-size: 13px;
+				letter-spacing: 0.06em;
+			}
+			/* minimap: a dark rounded frame */
+			#mapWrap {
+				position: absolute;
+				right: 14px;
+				bottom: 14px;
+				padding: 5px;
+				box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+			}
+			#mapWrap {
+				/* the enlarged map and its caption (about 90px) stay clear of the top bar and the bottom edge */
+				--pick: min(400px, 100vh - 260px);
+				transition:
+					right 0.45s ease,
+					bottom 0.45s ease;
+			}
+			#minimap {
+				width: 220px;
+				height: 220px;
+				display: block;
+				border-radius: var(--hud-radius-s);
+				transition:
+					width 0.45s ease,
+					height 0.45s ease;
+			}
+			/* a frontline: the map in the middle of the screen while the player picks where to come back */
+			#mapWrap.pick {
+				right: calc(50vw - var(--pick) / 2 - 5px);
+				bottom: calc((100vh - var(--pick) - 210px) / 2);
+				z-index: 5;
+				background: rgba(14, 18, 16, 0.93);
+			}
+			#mapWrap.pick #minimap {
+				width: var(--pick);
+				height: var(--pick);
+			}
+			#spawnPick {
+				display: none;
+				width: var(--pick);
+				padding: 4px 4px 8px;
+				text-align: center;
+				font-size: 14px;
+			}
+			#mapWrap.pick #spawnPick {
+				display: block;
+			}
+			#spawnPick b {
+				color: var(--khaki);
+			}
+			#spawnPick .keys {
+				display: flex;
+				justify-content: center;
+				gap: 6px;
+				margin: 6px 0 4px;
+			}
+			#spawnPick .keys span {
+				padding: 2px 9px;
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius-s);
+				font-size: 12px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			#spawnPick .keys kbd {
+				font-family: inherit;
+				color: var(--khaki);
+			}
+			#spawnPick .keys .sel {
+				border-color: var(--khaki);
+				background: rgba(216, 194, 122, 0.16);
+				color: var(--khaki);
+			}
+			#spawnPick .keys .off {
+				opacity: 0.4;
+				text-decoration: line-through;
+			}
+			#spawnPick small {
+				display: block;
+				font-size: 11px;
+				color: var(--dim);
+			}
+			/* centre messages */
+			#center {
+				left: 50%;
+				top: 38%;
+				transform: translate(-50%, -50%);
+				font-size: 34px;
+				text-align: center;
+				display: none;
+				text-transform: uppercase;
+				letter-spacing: 0.08em;
+				padding: 10px 28px;
+			}
+			/* after a few seconds the message shrinks to one line low on the screen */
+			#center.slim {
+				top: auto;
+				bottom: 150px;
+				transform: translateX(-50%);
+				padding: 4px 16px 6px;
+			}
+			#center.slim small {
+				margin-top: 0;
+			}
+			#center small {
+				display: block;
+				font-size: 13px;
+				letter-spacing: 0.1em;
+				color: var(--dim);
+				margin-top: 4px;
+			}
+			/* the pause: the whole screen is dimmed, its lines and the button sit in the middle */
+			#dim {
+				position: fixed;
+				inset: 0;
+				display: none;
+				z-index: 7;
+				background: rgba(8, 10, 12, 0.62);
+			}
+			#hint {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				z-index: 8;
+				transform: translate(-50%, -100%);
+				font-size: 14px;
+				display: none;
+				text-align: center;
+				white-space: nowrap;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--khaki);
+			}
+			#hint b {
+				display: block;
+				margin-bottom: 6px;
+				font-size: 44px;
+				letter-spacing: 0.1em;
+				color: #fff;
+			}
+			#leaveBtn {
+				position: absolute;
+				left: 50%;
+				top: calc(50% + 22px);
+				z-index: 8;
+				transform: translateX(-50%);
+				display: none;
+				pointer-events: auto;
+				padding: 8px 28px;
+				font: inherit;
+				font-size: 13px;
+				font-weight: 700;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
+				color: var(--ink);
+				background: var(--hud-bg);
+				border: 1px solid var(--khaki);
+				border-radius: var(--hud-radius-s);
+				cursor: pointer;
+			}
+			#leaveBtn:hover {
+				background: var(--khaki);
+				color: var(--on-accent);
+				text-shadow: none;
+			}
+			/* the room before a network battle: who is here and who is ready, over the map they stand on */
+			#room {
+				left: 50%;
+				top: 42%;
+				z-index: 8;
+				transform: translate(-50%, -50%);
+				display: none;
+				flex-direction: column;
+				gap: 12px;
+				width: min(460px, calc(100vw - 32px));
+				padding: 16px 18px;
+				pointer-events: auto;
+			}
+			#room h2 {
+				margin: 0;
+				font-size: 15px;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
+				color: var(--khaki);
+			}
+			#room ul {
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+				margin: 0;
+				padding: 0;
+				list-style: none;
+				max-height: 40vh;
+				overflow-y: auto;
+			}
+			#room li {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				padding: 6px 10px;
+				background: var(--hud-tile);
+				border: 1px solid transparent;
+				border-radius: var(--hud-radius-s);
+			}
+			#room li.me {
+				border-color: var(--hud-edge);
+			}
+			#room li i {
+				flex: none;
+				width: 8px;
+				height: 8px;
+				border-radius: 50%;
+			}
+			#room li i.ussr {
+				background: var(--team-red);
+			}
+			#room li i.germany {
+				background: var(--team-blue);
+			}
+			#room li span {
+				flex: 1;
+				color: var(--dim);
+			}
+			#room li em {
+				font-style: normal;
+				font-size: 12px;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#room li.ready em {
+				color: var(--khaki);
+			}
+			#room p {
+				margin: 0;
+				font-size: 13px;
+				color: var(--dim);
+			}
+			#room .row {
+				display: flex;
+				gap: 10px;
+			}
+			#room button {
+				flex: 1;
+				padding: 9px 12px;
+				font: inherit;
+				font-size: 13px;
+				font-weight: 700;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
+				color: var(--ink);
+				background: var(--hud-bg);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius-s);
+				cursor: pointer;
+			}
+			#room #roomReady {
+				flex: 2;
+				color: var(--on-accent);
+				background: var(--khaki);
+				border-color: transparent;
+				text-shadow: none;
+			}
+			#room #roomReady:disabled {
+				color: var(--dim);
+				background: var(--hud-bg);
+				border-color: var(--hud-edge);
+				cursor: default;
+			}
+			#help,
+			#stats,
+			#choice,
+			#report {
+				position: absolute;
+				inset: 0;
+				z-index: 20;
+				display: none;
+				align-items: center;
+				justify-content: center;
+				padding: 16px;
+				background: rgba(6, 8, 7, 0.6);
+				pointer-events: auto;
+			}
+			#help.on,
+			#stats.on,
+			#choice.on,
+			#report.on {
+				display: flex;
+			}
+			#help .sheet,
+			#stats .sheet,
+			#choice .sheet,
+			#report .sheet {
+				position: relative;
+				box-sizing: border-box;
+				width: min(940px, 100%);
+				max-height: 100%;
+				overflow: auto;
+				padding: 22px 28px 20px;
+				background: rgb(20, 24, 29);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius);
+				text-shadow: none;
+			}
+			#help h2,
+			#stats h2,
+			#choice h2,
+			#report h2 {
+				margin: 0 0 14px;
+				font-size: 18px;
+				letter-spacing: 0.16em;
+				text-transform: uppercase;
+				color: var(--khaki);
+			}
+			#help .groups {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 6px 40px;
+			}
+			#help section {
+				margin-bottom: 10px;
+			}
+			#help h3 {
+				margin: 0 0 6px;
+				padding-bottom: 5px;
+				border-bottom: 1px solid var(--line);
+				font-size: 11px;
+				font-weight: normal;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#help .row {
+				display: grid;
+				grid-template-columns: 112px 1fr;
+				align-items: center;
+				gap: 12px;
+				padding: 4px 0;
+				font-size: 13px;
+				line-height: 1.35;
+			}
+			#help .keys {
+				display: flex;
+				gap: 5px;
+			}
+			#help kbd {
+				box-sizing: border-box;
+				min-width: 30px;
+				height: 28px;
+				padding: 0 8px;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				font-size: 12px;
+				color: var(--ink);
+				background: linear-gradient(#3a4039, #2a2f2a);
+				border: 1px solid rgba(236, 230, 210, 0.28);
+				border-bottom-width: 3px;
+				border-radius: 4px;
+			}
+			#help .tip {
+				margin: 6px 0 0;
+				padding-top: 12px;
+				border-top: 1px solid var(--line);
+				font-size: 12px;
+				line-height: 1.5;
+				color: var(--dim);
+			}
+			#helpClose,
+			#statsClose,
+			#choiceClose,
+			#reportClose {
+				position: absolute;
+				top: 12px;
+				right: 14px;
+				width: 32px;
+				height: 32px;
+				font-size: 22px;
+				line-height: 1;
+				color: var(--dim);
+				background: none;
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius-s);
+				cursor: pointer;
+				font-family: inherit;
+			}
+			#helpClose:hover,
+			#statsClose:hover,
+			#choiceClose:hover,
+			#reportClose:hover {
+				color: var(--ink);
+				border-color: var(--dim);
+			}
+			#choice .sheet {
+				width: min(1120px, 100%);
+			}
+			#choiceBody {
+				display: grid;
+				grid-template-columns: repeat(var(--cols, 5), 1fr);
+				gap: 10px;
+			}
+			#choice .card {
+				display: flex;
+				flex-direction: column;
+				justify-content: flex-start;
+				padding: 0 0 10px;
+				font-family: inherit;
+				text-align: left;
+				color: var(--ink);
+				background: var(--hud-tile);
+				border: 1px solid transparent;
+				border-radius: var(--hud-radius-s);
+				overflow: hidden;
+				cursor: pointer;
+			}
+			#choice .card:hover {
+				background: rgba(255, 255, 255, 0.12);
+			}
+			#choice .card.on {
+				border-color: var(--khaki);
+				box-shadow: inset 0 0 0 1px var(--khaki);
+			}
+			#choice .art {
+				aspect-ratio: 4 / 3;
+				margin-bottom: 9px;
+				overflow: hidden;
+				background: rgb(27, 32, 38);
+			}
+			#choice .art img,
+			#choice .art svg {
+				display: block;
+				width: 100%;
+				height: 100%;
+				object-fit: cover;
+			}
+			#choice .art .q {
+				font-size: 44px;
+				font-weight: bold;
+				fill: var(--khaki);
+				opacity: 0.55;
+			}
+			#choice .art .base {
+				fill-opacity: 0.25;
+				stroke-width: 3;
+			}
+			#choice .art .a {
+				stroke: var(--red);
+				fill: var(--red);
+			}
+			#choice .art .b {
+				stroke: var(--blue);
+				fill: var(--blue);
+			}
+			#choice .art .n {
+				stroke: var(--khaki);
+				fill: var(--khaki);
+			}
+			#choice .art .push {
+				stroke-width: 2;
+				stroke-dasharray: 4 3;
+			}
+			#choice .art .tip {
+				stroke: none;
+			}
+			#choice .wx .sun,
+			#choice .wx .cloud {
+				fill: var(--khaki);
+			}
+			#choice .wx .cloud {
+				fill: #b9b7a8;
+			}
+			#choice .wx .ray,
+			#choice .wx .band,
+			#choice .wx .flake {
+				fill: none;
+				stroke: var(--khaki);
+				stroke-width: 2.5;
+				stroke-linecap: round;
+				stroke-linejoin: round;
+			}
+			#choice .wx .band {
+				stroke: #b9b7a8;
+				stroke-width: 4;
+			}
+			#choice .wx .flake {
+				stroke: #e8eef2;
+				stroke-width: 1.6;
+			}
+			#choice .art .wall {
+				fill: none;
+				stroke: var(--blue);
+				stroke-width: 2.5;
+			}
+			#choice .card b,
+			#choice .card .meta,
+			#choice .card small {
+				display: block;
+				padding: 0 11px;
+			}
+			#choice .card b {
+				font-size: 15px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			#choice .card .meta {
+				margin-top: 2px;
+				font-size: 10px;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--khaki);
+			}
+			#choice .card small {
+				margin-top: 6px;
+				font-size: 12px;
+				line-height: 1.4;
+				color: var(--dim);
+			}
+			#stats .none {
+				margin: 0;
+				color: var(--dim);
+			}
+			#stats .tiles {
+				display: grid;
+				grid-template-columns: repeat(6, 1fr);
+				gap: 8px;
+			}
+			#stats .tile {
+				padding: 9px 10px;
+				background: var(--hud-tile);
+				border-radius: var(--hud-radius-s);
+			}
+			#stats .tile b {
+				display: block;
+				font-size: 22px;
+				color: var(--khaki);
+			}
+			#stats .tile span,
+			#stats .cell span {
+				font-size: 10px;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#stats table {
+				width: 100%;
+				margin: 14px 0 4px;
+				border-collapse: collapse;
+				font-size: 13px;
+			}
+			#stats th,
+			#stats td {
+				padding: 5px 8px;
+				text-align: right;
+				border-bottom: 1px solid var(--line);
+			}
+			#stats th:first-child,
+			#stats td:first-child {
+				text-align: left;
+				border-left: 3px solid transparent;
+			}
+			#stats th {
+				font-size: 10px;
+				font-weight: normal;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#stats tr[data-id] {
+				cursor: pointer;
+			}
+			#stats tr[data-id]:hover td {
+				background: rgba(255, 255, 255, 0.05);
+			}
+			#stats tr.on td {
+				background: rgba(216, 194, 122, 0.1);
+			}
+			#stats tr.on td:first-child {
+				border-left-color: var(--khaki);
+			}
+			#stats td small,
+			#stats h3 small {
+				margin-left: 6px;
+				font-size: 11px;
+				font-weight: normal;
+				letter-spacing: 0.04em;
+				text-transform: none;
+				color: var(--dim);
+			}
+			#stats h3 {
+				margin: 18px 0 8px;
+				font-size: 16px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			#stats .grid {
+				display: grid;
+				grid-template-columns: repeat(4, 1fr);
+				gap: 8px;
+			}
+			#stats .cell {
+				padding: 8px 10px;
+				border: 1px solid var(--line);
+			}
+			#stats .cell b {
+				display: block;
+				margin: 2px 0;
+				font-size: 18px;
+			}
+			#stats .cell small {
+				display: block;
+				font-size: 11px;
+				line-height: 1.4;
+				color: var(--dim);
+			}
+			#stats .medals {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+				margin-top: 10px;
+			}
+			#stats .won {
+				padding: 3px 9px;
+				font-size: 12px;
+				color: var(--khaki);
+				border: 1px solid var(--khaki-dim);
+			}
+			@media (max-width: 760px) {
+				#help .groups {
+					grid-template-columns: 1fr;
+				}
+				#stats .tiles {
+					grid-template-columns: repeat(3, 1fr);
+				}
+				#choiceBody {
+					grid-template-columns: repeat(2, 1fr);
+				}
+				#stats .grid {
+					grid-template-columns: repeat(2, 1fr);
+				}
+				#stats .sheet {
+					overflow-x: auto;
+				}
+			}
+			#scores {
+				left: 50%;
+				top: 24%;
+				transform: translateX(-50%);
+				display: none;
+				min-width: 580px;
+			}
+			#scores table {
+				border-collapse: collapse;
+				width: 100%;
+			}
+			#scores td,
+			#scores th {
+				padding: 3px 10px;
+				text-align: left;
+			}
+			#scores th {
+				font-weight: normal;
+				font-size: 11px;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--dim);
+				border-bottom: 1px solid var(--khaki-dim);
+			}
+			#scores tr:nth-child(even) td {
+				background: rgba(255, 255, 255, 0.03);
+			}
+			#scores tr.me td {
+				color: var(--ok);
+				font-weight: bold;
+			}
+			#scores tr.dead td {
+				opacity: 0.5;
+			}
+			#scores .ussr {
+				color: #ff8a80;
+			}
+			#scores .germany {
+				color: #9ccbff;
+			}
+			/* garage: the hangar is drawn behind its panels */
+			#garage {
+				position: absolute;
+				inset: 0;
+				display: none;
+				pointer-events: auto;
+				overflow: hidden;
+				background: #0c100d;
+			}
+			#hangar {
+				position: absolute;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+				cursor: grab;
+				touch-action: none;
+			}
+			/* the left of the hall is in shadow, under the panels */
+			#garage .gshade {
+				position: absolute;
+				inset: 0;
+				pointer-events: none;
+				background: linear-gradient(90deg, rgba(5, 7, 6, 0.86) 0, rgba(5, 7, 6, 0.72) 510px, transparent 880px);
+			}
+			#hangar.drag {
+				cursor: grabbing;
+			}
+			#report .sheet {
+				width: min(1100px, 100%);
+				font-size: 12px;
+			}
+			#report .totals {
+				margin: 6px 0;
+			}
+			#report h3 {
+				margin: 8px 0 3px;
+				font-size: 12px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#report table {
+				width: 100%;
+				border-collapse: collapse;
+			}
+			#report th,
+			#report td {
+				padding: 2px 6px;
+				text-align: left;
+				border-bottom: 1px solid var(--line);
+			}
+			#report th {
+				font-weight: normal;
+				color: var(--dim);
+			}
+			#report td small {
+				color: var(--dim);
+			}
+			#report tr.kill td {
+				color: var(--ok);
+			}
+			#report tr.killer td {
+				color: var(--bad);
+			}
+			#report .none {
+				color: var(--dim);
+			}
+			#garage .copyright,
+			#garage .hint {
+				position: absolute;
+				bottom: 10px;
+				font-size: 11px;
+				color: var(--dim);
+				pointer-events: none;
+			}
+			#garage .copyright {
+				right: 20px;
+			}
+			#garage .hint {
+				right: 50%;
+				transform: translateX(calc(50% + 255px));
+				letter-spacing: 0.06em;
+			}
+			#garage .copyright a {
+				color: var(--dim);
+				text-underline-offset: 2px;
+				pointer-events: auto;
+			}
+			#garage .copyright a:hover {
+				color: var(--khaki);
+			}
+			/* the top bar: the name, the nations, statistics and controls */
+			#garage .gbar {
+				--go-h: 40px;
+				position: absolute;
+				left: 0;
+				right: 0;
+				top: 0;
+				display: flex;
+				align-items: center;
+				gap: 28px;
+				padding: 12px 20px 26px;
+				background: linear-gradient(180deg, rgba(8, 10, 9, 0.92), rgba(8, 10, 9, 0.62) 62%, transparent);
+				pointer-events: none;
+			}
+			#garage .gbar > * {
+				pointer-events: auto;
+			}
+			#garage h1 {
+				margin: 0;
+				font-size: 28px;
+				line-height: 1;
+				text-transform: uppercase;
+				letter-spacing: 0.1em;
+				white-space: nowrap;
+				color: var(--khaki);
+			}
+			#garage h1 small {
+				display: block;
+				font-size: 11px;
+				letter-spacing: 0.12em;
+				color: var(--dim);
+				font-weight: normal;
+				margin-top: 5px;
+			}
+			#garage .tools {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+			}
+			/* the two nations share the width of the left column */
+			#garage .nations {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 10px;
+			}
+			#garage .tools {
+				margin-left: auto;
+			}
+			#garage .nation {
+				--accent: var(--khaki);
+				display: flex;
+				align-items: center;
+				gap: 12px;
+				min-width: 0;
+				padding: 7px 22px 7px 14px;
+				font-family: inherit;
+				font-size: 16px;
+				font-weight: bold;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
+				text-align: left;
+				color: var(--dim);
+				background: var(--hud-bg);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius);
+				border-bottom: 3px solid transparent;
+				cursor: pointer;
+				transition:
+					background 0.15s,
+					color 0.15s,
+					border-color 0.15s;
+			}
+			#garage .nation.ussr {
+				--accent: var(--team-red);
+			}
+			#garage .nation.germany {
+				--accent: var(--team-blue);
+			}
+			#garage .nation:hover {
+				color: var(--ink);
+				background: rgb(38, 44, 51);
+			}
+			#garage .nation.on {
+				color: var(--ink);
+				border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+				border-bottom-color: var(--accent);
+				background: linear-gradient(
+					180deg,
+					color-mix(in srgb, var(--accent) 10%, rgb(20, 24, 29)),
+					color-mix(in srgb, var(--accent) 30%, rgb(20, 24, 29))
+				);
+			}
+			#garage .nation small {
+				display: block;
+				margin-top: 1px;
+				font-size: 10px;
+				font-weight: normal;
+				letter-spacing: 0.14em;
+				color: var(--dim);
+			}
+			#garage .emblem {
+				width: 28px;
+				height: 28px;
+				flex: none;
+				fill: var(--accent);
+				opacity: 0.45;
+				transition: opacity 0.15s;
+			}
+			#garage .germany .emblem {
+				fill: #111;
+			}
+			#garage .germany .emblem .rim {
+				fill: #e8e8e8;
+			}
+			#garage .nation:hover .emblem,
+			#garage .nation.on .emblem {
+				opacity: 1;
+			}
+			/* the panels over the hangar */
+			#garage .gpanel {
+				box-sizing: border-box;
+				padding: 12px 14px 14px;
+				background: var(--hud-bg);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius);
+			}
+			#garage .gpanel h2 {
+				display: flex;
+				justify-content: space-between;
+				margin: 0 0 10px;
+				font-size: 13px;
+				letter-spacing: 0.14em;
+				text-transform: uppercase;
+				color: var(--khaki);
+			}
+			#garage .gpanel h2 small {
+				font-size: 12px;
+				font-weight: normal;
+				color: var(--dim);
+			}
+			#garage .gleft {
+				position: absolute;
+				left: 20px;
+				top: 88px;
+				width: 490px;
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+			}
+			#garage .battleopts {
+				display: grid;
+				grid-template-columns: repeat(3, 1fr);
+				gap: 8px;
+			}
+			#garage .pick {
+				display: flex;
+				flex-direction: column;
+				gap: 3px;
+				min-width: 0;
+				padding: 7px 10px 8px;
+				font-family: inherit;
+				text-align: left;
+				color: var(--ink);
+				background: var(--hud-tile);
+				border: 1px solid transparent;
+				border-radius: var(--hud-radius-s);
+				cursor: pointer;
+			}
+			#garage .pick:hover {
+				border-color: var(--khaki);
+			}
+			#garage .pick b {
+				font-size: 14px;
+				letter-spacing: 0.05em;
+				text-transform: uppercase;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				max-width: 100%;
+			}
+			#garage .carousel {
+				display: flex;
+				align-items: stretch;
+				gap: 6px;
+			}
+			#garage .arrow {
+				flex: none;
+				width: 26px;
+				padding: 0;
+				font-size: 28px;
+				line-height: 1;
+				font-family: inherit;
+				color: var(--khaki);
+				background: var(--hud-tile);
+				border: 1px solid transparent;
+				border-radius: var(--hud-radius-s);
+				cursor: pointer;
+			}
+			#garage .arrow:hover:not(:disabled) {
+				border-color: var(--khaki);
+			}
+			#garage .arrow:disabled {
+				opacity: 0.25;
+				cursor: default;
+			}
+			#garage .tanks {
+				position: relative;
+				flex: 1;
+				display: flex;
+				gap: 8px;
+				overflow-x: auto;
+				scrollbar-width: none;
+			}
+			#garage .tanks::-webkit-scrollbar {
+				display: none;
+			}
+			#garage .tank {
+				/* three cards fill the row */
+				flex: 0 0 calc((100% - 16px) / 3);
+				box-sizing: border-box;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				padding: 4px 6px 7px;
+				text-align: center;
+				border: 1px solid transparent;
+				border-radius: var(--hud-radius-s);
+				background: var(--hud-tile);
+				cursor: pointer;
+			}
+			#garage .tank:hover {
+				background: rgba(255, 255, 255, 0.12);
+			}
+			#garage .tank.on {
+				border-color: var(--khaki);
+				box-shadow: inset 0 0 0 1px var(--khaki);
+			}
+			#garage .tank canvas {
+				width: 100%;
+				height: 64px;
+			}
+			#garage .tank b {
+				display: flex;
+				align-items: center;
+				min-height: 2.3em;
+				font-size: 12px;
+				line-height: 1.15;
+				letter-spacing: 0.03em;
+				text-transform: uppercase;
+			}
+			#garage .tank small {
+				font-size: 10px;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#garage .stat {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				font-size: 13px;
+				margin-top: 6px;
+			}
+			#garage .stat span {
+				width: 86px;
+				color: var(--dim);
+			}
+			#garage .stat .sbar {
+				flex: 1;
+				height: 6px;
+				border-radius: 3px;
+				overflow: hidden;
+				background: rgba(0, 0, 0, 0.45);
+			}
+			#garage .stat .sbar > div {
+				height: 100%;
+				background: var(--khaki);
+			}
+			#garage .stat b {
+				width: 40px;
+				text-align: right;
+			}
+			/* the selected vehicle: what it is, its numbers and its record */
+			#garage .head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 10px;
+			}
+			#pickName {
+				font-size: 24px;
+				line-height: 1.1;
+				text-transform: uppercase;
+				letter-spacing: 0.04em;
+			}
+			#pickRole {
+				flex: none;
+				padding: 2px 8px;
+				font-size: 11px;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--khaki);
+				border: 1px solid var(--khaki-dim);
+				border-radius: var(--hud-radius-s);
+			}
+			#pickNote {
+				margin: 8px 0 10px;
+				font-size: 13px;
+				line-height: 1.4;
+				color: var(--dim);
+			}
+			/* the way into battle, alone at the top right */
+			#garage .ggo {
+				position: absolute;
+				right: 20px;
+				top: 88px;
+				width: 320px;
+			}
+			/* battles, win rate and kills of the vehicle: a click opens its statistics */
+			#pickRec {
+				display: none;
+				justify-content: space-between;
+				width: 100%;
+				margin: 14px 0 0;
+				padding: 7px 10px;
+				font-family: inherit;
+				font-size: 10px;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--dim);
+				background: var(--hud-tile);
+				border: 1px solid transparent;
+				border-radius: var(--hud-radius-s);
+				cursor: pointer;
+			}
+			#pickRec b {
+				margin-left: 4px;
+				font-size: 13px;
+				letter-spacing: 0.02em;
+				color: var(--khaki);
+			}
+			#pickRec:hover {
+				border-color: var(--khaki);
+			}
+			/* the two ways into battle, equal: here in the browser, and on the ranked server; a second line says more */
+			#garage .go {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 4px;
+				box-sizing: border-box;
+				width: 100%;
+				height: 76px;
+				box-shadow: 0 0 40px rgba(216, 194, 122, 0.25);
+				background: var(--khaki);
+				color: var(--on-accent);
+				border: 1px solid transparent;
+				cursor: pointer;
+				font-family: inherit;
+				border-radius: var(--hud-radius);
+				transition: background 0.15s;
+			}
+			#garage .go + .go {
+				margin-top: 10px;
+			}
+			#garage .go b {
+				font-size: 26px;
+				line-height: 1;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
+			}
+			#garage .go span {
+				font-size: 12px;
+				line-height: 1;
+			}
+			#garage .go span:empty {
+				display: none;
+			}
+			#garage .go:hover:not(:disabled) {
+				background: #f0dc96;
+			}
+			#garage .go:disabled {
+				color: var(--dim);
+				background: var(--hud-bg);
+				border-color: var(--hud-edge);
+				box-shadow: none;
+				cursor: default;
+			}
+			#garage .pick.last {
+				display: none;
+				align-items: center;
+				width: 100%;
+				margin-top: 10px;
+				justify-content: center;
+				background: var(--hud-bg);
+				border-color: var(--hud-edge);
+				border-radius: var(--hud-radius);
+			}
+			#garage .pick.last b {
+				font-size: 12px;
+			}
+			#garage .helpbtn {
+				box-sizing: border-box;
+				width: var(--go-h);
+				height: var(--go-h);
+				flex: none;
+				padding: 0;
+				font-size: 20px;
+				font-weight: bold;
+				font-family: inherit;
+				color: var(--khaki);
+				background: var(--hud-bg);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius);
+				cursor: pointer;
+			}
+			#garage .helpbtn svg {
+				display: block;
+				width: 18px;
+				height: 18px;
+				margin: auto;
+				fill: currentColor;
+			}
+			#garage .helpbtn:hover {
+				border-color: var(--khaki);
+			}
+			@media (max-height: 740px) {
+				#garage .gleft {
+					gap: 8px;
+				}
+				#pickNote {
+					display: none;
+				}
+			}
+			@media (max-width: 1180px) {
+				#garage h1 small {
+					display: none;
+				}
+				#garage .gleft {
+					width: 410px;
+				}
+				#garage .ggo {
+					width: 260px;
+				}
+			}
+			#result {
+				left: 50%;
+				top: 30%;
+				transform: translate(-50%, -50%);
+				font-size: 34px;
+				text-align: center;
+				display: none;
+				min-width: 380px;
+				text-transform: uppercase;
+				letter-spacing: 0.1em;
+				padding: 14px 30px;
+				border-top: 2px solid var(--khaki);
+			}
+			#result small {
+				font-size: 13px;
+				display: block;
+				margin-top: 8px;
+				letter-spacing: 0.08em;
+				color: var(--dim);
+			}
+			#result .medals {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: center;
+				gap: 6px;
+				margin: 10px 0 2px;
+				text-transform: none;
+				letter-spacing: 0.02em;
+			}
+			.medal {
+				min-width: 120px;
+				padding: 5px 10px;
+				font-size: 11px;
+				color: var(--dim);
+				border: 1px solid var(--khaki-dim);
+				border-top: 2px solid var(--khaki);
+				background: rgba(216, 194, 122, 0.08);
+			}
+			.medal b {
+				display: block;
+				font-size: 13px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				color: var(--khaki);
+			}
+			#fps {
+				position: absolute;
+				left: 14px;
+				top: 12px;
+				font-size: 11px;
+				opacity: 0.85;
+				display: none;
+				font-family: Menlo, Consolas, monospace;
+				letter-spacing: 0;
+			}
+			#hit {
+				position: fixed;
+				inset: 0;
+				background: rgba(255, 40, 20, 0);
+			}
+			#vignette {
+				position: fixed;
+				inset: 0;
+				display: none;
+				background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.6) 100%);
+			}
+			.popup {
+				position: absolute;
+				left: 0;
+				top: 0;
+				font-size: 15px;
+				font-weight: bold;
+				white-space: nowrap;
+				text-shadow: 0 1px 2px #000;
+				will-change: transform;
+			}
+			.label {
+				position: absolute;
+				left: 0;
+				top: 0;
+				font-size: 11px;
+				white-space: nowrap;
+				text-align: center;
+				will-change: transform;
+				letter-spacing: 0.03em;
+			}
+			.label .lbar {
+				width: 46px;
+				height: 4px;
+				background: rgba(0, 0, 0, 0.6);
+				margin: 2px auto 0;
+			}
+			.label .lbar > div {
+				height: 100%;
+			}
+			kbd {
+				font-family: inherit;
+				font-weight: bold;
+			}
+			button:focus-visible,
+			summary:focus-visible {
+				outline: 2px solid var(--khaki);
+				outline-offset: 2px;
+			}
+			@media (prefers-reduced-motion: reduce) {
+				*,
+				*::before,
+				*::after {
+					animation-duration: 0.01ms !important;
+					animation-iteration-count: 1 !important;
+					transition-duration: 0.01ms !important;
+					scroll-behavior: auto !important;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div id="loader">
+			<h1>Стальной фронт</h1>
+			<div class="sub">Танковые бои 7×7 · СССР против Германии</div>
+			<div class="bar"></div>
+			<div class="msg" id="loaderMsg">Загрузка…</div>
+		</div>
+		<div id="hud">
+			<div id="hit"></div>
+			<div id="vignette"></div>
+			<div id="top">
+				<div class="team ussr" id="teamA">
+					<div class="bar"></div>
+					<b></b>
+				</div>
+				<div id="timer">8:00</div>
+				<div class="team germany" id="teamB">
+					<b></b>
+					<div class="bar"></div>
+				</div>
+			</div>
+			<div id="zones"></div>
+			<div id="log"></div>
+			<div id="feed"></div>
+			<div id="cross"></div>
+			<svg id="ring" viewBox="-700 -700 1400 1400">
+				<circle class="track" r="40"></circle>
+				<circle class="arc" r="40"></circle>
+			</svg>
+			<div id="gunCircle"></div>
+			<div id="aimInfo"></div>
+			<div id="freeLook">обзор · наводка удерживается</div>
+			<div id="hitdir"></div>
+			<div id="radial"></div>
+			<div id="status" class="panel">
+				<div id="sixth" title="Вас обнаружили">
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path
+							fill="currentColor"
+							d="M12 2a7 7 0 0 0-4.2 12.6c.75.6 1.2 1.4 1.2 2.3V17h6v-.1c0-.9.45-1.7 1.2-2.3A7 7 0 0 0 12 2Z"
+						/>
+						<path
+							fill="currentColor"
+							d="M9 18.5h6V20a1 1 0 0 1-1 1h-.5a1.5 1.5 0 0 1-3 0H10a1 1 0 0 1-1-1v-1.5Z"
+						/>
+					</svg>
+				</div>
+				<div id="schema"></div>
+				<div class="info">
+					<div><b id="tankName"></b><span id="tankRole"></span></div>
+					<div class="bar">
+						<div id="hpBar"></div>
+						<span id="hpText"></span>
+					</div>
+					<div id="damage">
+						<div id="modules">
+							<span id="mTrack">гусеница</span><span id="mEngine">двигатель</span
+							><span id="mFire">пожар</span><span id="mGun">орудие</span><span id="mRing">погон</span
+							><span id="mRack">боеукладка</span>
+						</div>
+						<div id="crew">
+							<span data-crew="commander">командир</span><span data-crew="gunner">наводчик</span
+							><span data-crew="driver">мехвод</span><span data-crew="loader">заряжающий</span>
+						</div>
+					</div>
+					<div id="consum">
+						<span id="cRepair">
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<path
+									fill="#d9dccd"
+									d="M15.2 3.2a5.2 5.2 0 0 0-5 6.7L3.6 16.5a2.2 2.2 0 0 0 3.1 3.1l6.6-6.6a5.2 5.2 0 0 0 6.5-6.4l-3 3-2.6-.7-.7-2.6 3-3a5.2 5.2 0 0 0-1.3-.1Z"
+								/>
+							</svg>
+							<kbd>R</kbd>
+						</span>
+						<span id="cMed">
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<rect x="3.5" y="5" width="17" height="14.5" rx="3" fill="#ece8dc" />
+								<path fill="#e5362b" d="M10.3 8h3.4v2.6h2.6V14h-2.6v2.6h-3.4V14H7.7v-3.4h2.6Z" />
+							</svg>
+							<kbd>E</kbd>
+						</span>
+						<span id="cExt">
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<rect x="7.5" y="8" width="8" height="13.5" rx="2.6" fill="#e5362b" />
+								<rect x="10" y="4.5" width="3" height="3.5" fill="#d9dccd" />
+								<path d="M12 5.5h5l2 2.6" fill="none" stroke="#d9dccd" stroke-width="1.6" />
+								<rect x="7.5" y="12" width="8" height="3" fill="#ece8dc" />
+							</svg>
+							<kbd>F</kbd>
+						</span>
+					</div>
+				</div>
+			</div>
+			<div id="ribbons"></div>
+			<div id="ammoRow" class="panel">
+				<div id="ammo"></div>
+				<div id="resupply">
+					<svg id="resupplyRing" viewBox="0 0 24 24" aria-hidden="true">
+						<circle class="track" cx="12" cy="12" r="10.5" />
+						<circle
+							id="resupplyArc"
+							cx="12"
+							cy="12"
+							r="10.5"
+							pathLength="100"
+							stroke-dasharray="0 100"
+							transform="rotate(-90 12 12)"
+						/>
+						<path
+							d="M12 4.8c1.7 1.7 2.3 3.5 2.3 5.3v1.4H9.7v-1.4c0-1.8.6-3.6 2.3-5.3ZM9.7 12.6h4.6v4.6H9.7zM9 18h6v1.4H9z"
+						/>
+					</svg>
+					<span id="resupplyText"></span>
+				</div>
+			</div>
+			<div id="mapWrap" class="panel">
+				<div id="spawnPick"></div>
+				<canvas id="minimap"></canvas>
+			</div>
+			<div id="dim"></div>
+			<div id="center" class="panel"></div>
+			<div id="hint"></div>
+			<button id="leaveBtn" title="Бой будет засчитан как поражение">Завершить бой</button>
+			<div id="room" class="panel" role="dialog" aria-label="Сбор игроков">
+				<h2>Сбор игроков</h2>
+				<ul id="roomList"></ul>
+				<p id="roomNote"></p>
+				<div class="row">
+					<button id="roomReady">Готов</button>
+					<button id="roomLeave">Выйти</button>
+				</div>
+			</div>
+			<div id="help" role="dialog" aria-label="Управление">
+				<div class="sheet">
+					<button id="helpClose" aria-label="Закрыть">&times;</button>
+					<h2>Управление</h2>
+					<div id="helpBody"></div>
+				</div>
+			</div>
+			<div id="stats" role="dialog" aria-label="Статистика">
+				<div class="sheet">
+					<button id="statsClose" aria-label="Закрыть">&times;</button>
+					<h2>Статистика</h2>
+					<div id="statsBody"></div>
+				</div>
+			</div>
+			<div id="choice" role="dialog" aria-labelledby="choiceTitle">
+				<div class="sheet">
+					<button id="choiceClose" aria-label="Закрыть">&times;</button>
+					<h2 id="choiceTitle"></h2>
+					<div id="choiceBody"></div>
+				</div>
+			</div>
+			<div id="report" role="dialog" aria-label="Разбор последнего боя">
+				<div class="sheet">
+					<button id="reportClose" aria-label="Закрыть">&times;</button>
+					<h2>Разбор последнего боя</h2>
+					<div id="reportBody"></div>
+				</div>
+			</div>
+			<div id="scores" class="panel"></div>
+			<div id="result" class="panel"></div>
+			<div id="fps"></div>
+			<div id="labels"></div>
+			<div id="garage">
+				<canvas id="hangar"></canvas>
+				<div class="gshade"></div>
+				<div class="gbar" id="garageBar">
+					<h1>Стальной фронт <small>Танковые бои 7×7 · СССР против Германии</small></h1>
+					<div class="tools">
+						<button class="helpbtn" id="statsBtn" title="Статистика" aria-label="Статистика">
+							<svg viewBox="0 0 18 18" aria-hidden="true">
+								<path d="M1,10 H5 V17 H1 Z M7,1 H11 V17 H7 Z M13,6 H17 V17 H13 Z" />
+							</svg>
+						</button>
+						<button class="helpbtn" id="helpBtn" title="Управление" aria-label="Управление">
+							<span>?</span>
+						</button>
+					</div>
+				</div>
+				<div class="gleft" id="garageLeft">
+					<div class="nations">
+						<button class="nation ussr on" data-n="ussr">
+							<svg class="emblem" viewBox="-12 -12 24 24" aria-hidden="true">
+								<path
+									d="M0,-11 L2.59,-3.56 L10.46,-3.4 L4.18,1.36 L6.47,8.9 L0,4.4 L-6.47,8.9 L-4.18,1.36 L-10.46,-3.4 L-2.59,-3.56 Z"
+								/>
+							</svg>
+							<span>СССР<small data-count="ussr"></small></span>
+						</button>
+						<button class="nation germany" data-n="germany">
+							<svg class="emblem" viewBox="-12 -12 24 24" aria-hidden="true">
+								<path class="rim" d="M-3,-11 H3 V-3 H11 V3 H3 V11 H-3 V3 H-11 V-3 H-3 Z" />
+								<path d="M-1.6,-9.4 H1.6 V-1.6 H9.4 V1.6 H1.6 V9.4 H-1.6 V1.6 H-9.4 V-1.6 H-1.6 Z" />
+							</svg>
+							<span>Германия<small data-count="germany"></small></span>
+						</button>
+					</div>
+					<div class="gpanel">
+						<h2>Бой</h2>
+						<div class="battleopts">
+							<button class="pick" id="mapPick">
+								<span class="cap">Время года</span><b id="mapPickName"></b>
+							</button>
+							<button class="pick" id="modePick">
+								<span class="cap">Режим</span><b id="modePickName"></b>
+							</button>
+							<button class="pick" id="weatherPick">
+								<span class="cap">Погода</span><b id="weatherPickName"></b>
+							</button>
+						</div>
+					</div>
+					<div class="gpanel">
+						<h2>Выберите танк <small id="pickPlace"></small></h2>
+						<div class="carousel">
+							<button class="arrow" id="carPrev" aria-label="Назад">&#8249;</button>
+							<div class="tanks" id="tankList"></div>
+							<button class="arrow" id="carNext" aria-label="Вперёд">&#8250;</button>
+						</div>
+					</div>
+					<div class="gpanel">
+						<div class="head"><b id="pickName"></b><span id="pickRole"></span></div>
+						<p id="pickNote"></p>
+						<div id="pickStats"></div>
+						<button id="pickRec" title="Статистика машины"></button>
+					</div>
+				</div>
+				<div class="ggo">
+					<button class="go" id="goBtn"><b>В бой!</b><span id="goText"></span></button>
+					<button class="go" id="netBtn" disabled>
+						<b>Сетевой бой</b><span id="netText">Сервер недоступен</span>
+					</button>
+					<button class="pick last" id="reportBtn"><b>Разбор последнего боя</b></button>
+				</div>
+				<div class="copyright">
+					Copyright &copy;
+					<a href="https://miksoft.pro" target="_blank" rel="noopener">Mik</a>
+					<span id="copyYear"></span>, v<span id="appVersion"></span>
+				</div>
+				<div class="hint">Мышь: осмотреть машину · Колесо: ближе и дальше</div>
+			</div>
+		</div>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>
