@@ -1,0 +1,62 @@
+<?php
+
+namespace Config;
+
+use CodeIgniter\Config\BaseConfig;
+
+/**
+ * The game's own settings. What differs between installations comes from `.env` (`game.server`, `game.secret`,
+ * `game.origins`); the limits are the same everywhere.
+ */
+class Game extends BaseConfig
+{
+    /** `host:port` of the ranked server the game should play on ('' = none: local battles only). */
+    public string $server = '';
+
+    /** Shared with the ranked server, never sent to a browser. '' = none of its results are taken. */
+    public string $secret = '';
+
+    /** Sites that may call the API from a browser, comma-separated (the game served from another host). */
+    public string $origins = '';
+
+    /** The shortest battle that is recorded, s (a shorter one is dropped: nothing can be decided that fast). */
+    public int $minBattle = 20;
+
+    /** A battle opened in a browser and reported later than this, s, is not a battle. */
+    public int $maxBattle = 7200;
+
+    /** A signed request, and a player's ticket for the ranked server, are good for this long, s. */
+    public int $signedWindow = 300;
+
+    /** The damage a battle reported by a browser may claim: this much, plus `damagePerSecond` for every second it lasted. */
+    public int $damageBase = 500;
+
+    public int $damagePerSecond = 100;
+
+    /** New players one address may make, and in how many seconds. */
+    public int $signUps = 30;
+
+    public int $signUpsWindow = 3600;
+
+    /**
+     * The numbers of a battle and the most each may be.
+     *
+     * @var array<string, int>
+     */
+    public array $caps = [
+        'kills'   => 40,
+        'damage'  => 40000,
+        'taken'   => 20000,
+        'assist'  => 40000,
+        'blocked' => 40000,
+        'spots'   => 40,
+        'shots'   => 600,
+        'hits'    => 600,
+        'pens'    => 600,
+    ];
+
+    /** Medals a battle may bring, and the longest name of one. */
+    public int $maxMedals = 16;
+
+    public int $maxMedalName = 48;
+}

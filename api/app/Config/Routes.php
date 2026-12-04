@@ -1,0 +1,28 @@
+<?php
+
+use CodeIgniter\Router\RouteCollection;
+
+/**
+ * The API, version 1. Requirements: docs/online.md; every call is described in api/README.md.
+ *
+ * @var RouteCollection $routes
+ */
+$routes->group('v1', static function (RouteCollection $routes): void {
+    // A browser on another host asks first (the `cors` filter answers)
+    $routes->options('(:any)', static fn () => '');
+
+    // Anyone
+    $routes->get('server', 'Server::show');
+    $routes->post('players', 'Players::create', ['filter' => 'signups']);
+
+    // A player (`Authorization: Bearer <id>.<token>`)
+    $routes->group('', ['filter' => 'player'], static function (RouteCollection $routes): void {
+        $routes->get('records', 'Records::index');
+        $routes->post('battles', 'Battles::open');
+        $routes->put('battles/(:segment)', 'Battles::report/$1');
+        $routes->post('tickets', 'Tickets::create');
+    });
+
+    // The ranked server: signed with the secret it shares with the API
+    $routes->post('results', 'Results::create', ['filter' => 'signed']);
+});
