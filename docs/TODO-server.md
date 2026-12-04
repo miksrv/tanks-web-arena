@@ -2,6 +2,14 @@
 
 Deferred (discussion of 2026-10-27). The goal is for fun: with a server → online battle with ranks and progression; without a server → local play without ranks but with local progression (changed 2026-10-28, see [TODO-progression.md](TODO-progression.md)). 2–4 live players per battle, the remaining slots are filled with bots. The server is our own VPS with Docker.
 
+The requirements agreed on 2026-12-03 (the ranked server, joining a running battle, statistics on the hosting) and how it is built are in [online.md](online.md).
+
+## Before the battle: the room
+
+- [x] A room before the start: every player confirms they are ready; the battle starts when all are, or a minute after the first one was (docs/online.md, section 5).
+- [ ] Votes in the room for the season, the mode and the weather (today the first player's garage choice sets them).
+- [ ] Spectators: a player who finds their side full watches the battle instead of being turned away.
+
 ## Architecture
 
 - A single battle simulation (`sim`) that runs both in the browser and on the server. The client talks to it through a `Transport` interface:
@@ -14,7 +22,7 @@ Deferred (discussion of 2026-10-27). The goal is for fun: with a server → onli
 
 ## What to rework in the code
 
-- [ ] `Tank` owns `TankView`: the simulation reads the scene graph — barrel direction from `view.group.updateMatrixWorld` in `Tank.fire` (`src/tank/tank.ts`), `hullTop` from the view. Separate state from visuals, compute the barrel mathematically.
+- [ ] `Tank` owns `TankView`: the simulation reads the scene graph — barrel direction from `view.group.updateMatrixWorld` in `Tank.fire` (`game/tank/tank.ts`), `hullTop` from the view. Separate state from visuals, compute the barrel mathematically.
 - [ ] World generation: separate colliders and heights from meshes (`world/buildings`, `world/props`, `world/terrain`). The Worker computes the map and passes ready height arrays to the main thread so as not to generate twice.
 - [ ] Map determinism by seed: check `Math.random` in `world/terrain/terrain.ts` (and everything that affects the layout).
 - [ ] Battle effects (`combatFeedback`, particles, sound) are called directly from the simulation → switch to events ("penetration at point X, damage Y").
@@ -61,3 +69,8 @@ Deferred (discussion of 2026-10-27). The goal is for fun: with a server → onli
 ## Client load in local mode
 
 Slightly more work overall (serialization, interpolation, a second copy of the heights and colliders — a few MB), but all the logic — bots, spotting, ballistics, collisions — moves out of the main thread into the Worker. Frame time in the main thread will go down, and the micro-freezes from recomputing bot positions will go away.
+
+## Code left to tidy (2026-12-03)
+
+- `client/src/app/game.ts` is over the lint limit for a file's length (498 counted lines, the limit is 400: the one warning of `npm run check`). The online round (`goOnline`, `startOnline`, `stepOnline`, `endOnline`) brought it over. Split it in a pass of its own, with the main loop checked by hand afterwards: the debug handles, the drawing of a frame and the online round are the parts that can leave the class.
+- A vehicle's model is built on the ranked server too, though nothing is drawn there (`Tank` owns its `view`): the server spends memory and start-up time on meshes, and logs three.js warnings. Separate the view from the simulation, so `game/` holds only what a battle needs and `client/` builds the models.
