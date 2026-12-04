@@ -1,0 +1,34 @@
+#--------------------------------------------------------------------
+# Settings of one installation of the API. Copy to `.env` (kept out of the repository) and fill in what differs.
+# A local run needs none of it: the database is then an SQLite file in writable/.
+#--------------------------------------------------------------------
+
+# development: errors are shown in the answers. production (the default): they are only logged.
+# CI_ENVIRONMENT = development
+
+# Where the API is served from.
+# app.baseURL = 'https://tanks.miksoft.pro/api/'
+
+#--------------------------------------------------------------------
+# The database (MySQL or MariaDB on the hosting)
+#--------------------------------------------------------------------
+
+# database.default.DBDriver = MySQLi
+# database.default.hostname = localhost
+# database.default.database = tanks
+# database.default.username = tanks
+# database.default.password =
+# database.default.port = 3306
+
+#--------------------------------------------------------------------
+# The game
+#--------------------------------------------------------------------
+
+# host:port of the ranked server the game should play on (empty: local battles only).
+# game.server = 'server.tanks.miksoft.pro:443'
+
+# Shared with the ranked server (its API_SECRET), never sent to a browser. Empty: none of its results are taken.
+# game.secret =
+
+# Sites that may call the API from a browser, comma-separated (only needed when the game is served from another host).
+# game.origins = 'https://tanks.miksoft.pro'

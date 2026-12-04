@@ -1,0 +1,13 @@
+# Settings of one installation: the database, the ranked server's address, the secrets
+.env
+
+/vendor/
+
+# Whatever the application writes: the local SQLite database, the cache, the logs
+/writable/*
+!/writable/.htaccess
+!/writable/index.html
+
+/build/
+.phpunit.cache/
+phpunit.xml
