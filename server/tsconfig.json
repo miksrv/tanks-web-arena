@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "paths": { "@game/*": ["../game/*"] }
+  },
+  "include": ["src", "vite.config.ts"]
+}

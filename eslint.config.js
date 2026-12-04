@@ -6,16 +6,13 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig(
-	{ ignores: ['dist', 'node_modules'] },
+	{ ignores: ['dist', 'server/dist', 'node_modules', 'api'] },
 	js.configs.recommended,
 	tseslint.configs.recommendedTypeChecked,
 	tseslint.configs.stylisticTypeChecked,
 	{
-		files: ['src/**/*.ts'],
-		languageOptions: {
-			globals: globals.browser,
-			parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
-		},
+		files: ['game/**/*.ts', 'client/**/*.ts', 'server/**/*.ts'],
+		languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
 		rules: {
 			eqeqeq: ['error', 'always'],
 			curly: ['error', 'multi-line'],
@@ -35,8 +32,32 @@ export default defineConfig(
 		},
 	},
 	{
+		// The simulation shared by the browser and the ranked server: it knows neither of them
+		files: ['game/**/*.ts'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{ patterns: ['**/client/**', '**/server/**', '@game/*', 'node:*', 'ws'] },
+			],
+		},
+	},
+	{
+		files: ['client/src/**/*.ts'],
+		languageOptions: { globals: globals.browser },
+		rules: { 'no-restricted-imports': ['error', { patterns: ['**/server/**', '**/game/**', 'node:*'] }] },
+	},
+	{
+		// The ranked server: the game's own simulation under Node
+		files: ['server/**/*.ts', 'client/vite.config.ts'],
+		languageOptions: { globals: globals.node },
+		rules: {
+			'no-console': 'off',
+			'no-restricted-imports': ['error', { patterns: ['**/client/**', '**/game/**'] }],
+		},
+	},
+	{
 		// Data tables: long by nature
-		files: ['src/config/vehicles/**/*.ts'],
+		files: ['game/config/vehicles/**/*.ts'],
 		rules: { 'max-lines': 'off' },
 	},
 	{

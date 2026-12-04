@@ -2,3 +2,5 @@ dist
 node_modules
 package-lock.json
 .idea
+# PHP: the API has its own tooling (composer, phpunit)
+api
