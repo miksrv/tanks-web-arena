@@ -16,11 +16,13 @@ import {
 	type SeasonId,
 	type TankDef,
 	type WeatherChoice,
-} from '../config'
-import type { Records } from '../game/records'
-import type { MapChoice } from '../game/world'
+} from '@game/config'
+import type { Records } from '../app/records'
+import type { MapChoice } from '@game/world/choice'
+import type { ServerStatus } from '@game/protocol'
 import { FramePacer } from '../render/framePacer'
 import { ChoiceDialog, type ChoiceItem } from './choiceDialog'
+import { loadChoice, loadTank, saveChoice, saveTank } from './garageStore'
 import { $, show } from './dom'
 import { Hangar } from './hangar'
 import { recordBadge } from './statsDialog'
@@ -187,44 +189,25 @@ const MODE_ITEMS: ChoiceItem[] = [
 	})),
 ]
 
-const STORE_KEY = 'tanks-web-arena.battle'
-
-/** The last map and mode choice (per browser; an empty or blocked storage gives the defaults). */
-function loadChoice(): MapChoice {
-	try {
-		const c = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}') as Partial<MapChoice>
-		const season = c.season && c.season in SEASON_LABEL ? c.season : 'random'
-		const mode = c.mode && (c.mode === 'random' || c.mode in MODE_LABEL) ? c.mode : 'random'
-		const weather = c.weather && c.weather in WEATHER_CHOICES ? c.weather : 'random'
-		return { season, mode, weather }
-	} catch {
-		return { season: 'random', mode: 'random', weather: 'random' }
-	}
-}
-
-function saveChoice(c: MapChoice) {
-	try {
-		localStorage.setItem(STORE_KEY, JSON.stringify(c))
-	} catch {
-		/* storage blocked: the choice lasts for the session */
-	}
-}
-
 /**
  * The main screen: the hangar of the player's nation with the selected vehicle in it, to the right of the middle. The
  * left column has the battle choices, the row of vehicles and the selected one's name, numbers and battle record;
  * the "to battle" button is alone at the top right.
  */
 export class Garage {
-	nation: Nation = 'ussr'
-	tankId = DEFAULT_TANK.ussr
+	tankId = loadTank()
+	nation: Nation = TANKS[this.tankId].nation
 	/** Map and battle mode for the next battles. */
 	readonly choice: MapChoice = loadChoice()
 	onGo: (() => void) | null = null
+	/** «Сетевой бой» (Network battle) was clicked: a battle on the ranked server, a new one or the one running. */
+	onNet: (() => void) | null = null
 	/** The player's battle history; the vehicle's card shows its numbers only for a vehicle that has fought. */
 	records: Records = {}
 	/** The battle numbers of the vehicle were clicked. */
 	onStats: ((tankId: string) => void) | null = null
+	/** The ranked server's last known state (null: none, or out of reach). */
+	private server: ServerStatus | null = null
 	private readonly hangar = new Hangar($('hangar') as HTMLCanvasElement)
 	private readonly picker = new ChoiceDialog()
 	private readonly pacer = new FramePacer()
@@ -240,10 +223,12 @@ export class Garage {
 				if (this.nation === n.dataset.n) return
 				this.nation = n.dataset.n as Nation
 				this.tankId = DEFAULT_TANK[this.nation]
+				saveTank(this.tankId)
 				this.render()
 			}
 		}
 		$('goBtn').onclick = () => this.onGo?.()
+		$('netBtn').onclick = () => this.onNet?.()
 		$('pickRec').onclick = () => this.onStats?.(this.tankId)
 		$('copyYear').textContent = String(new Date().getFullYear())
 		$('appVersion').textContent = __APP_VERSION__
@@ -323,6 +308,44 @@ export class Garage {
 		$('weatherPickName').textContent = WEATHER_ITEMS.find((m) => m.id === c.weather)?.name ?? ''
 	}
 
+	/**
+	 * The ranked server's state on «Сетевой бой» (Network battle), the twin of «В бой!» (To battle, always a battle
+	 * here in the browser): its second line says what a click will do. Out of reach, the button is disabled, and
+	 * «В бой!» needs no line of its own: it is the only way in.
+	 */
+	setServer(status: ServerStatus | null) {
+		this.server = status
+		this.renderServer()
+	}
+
+	/** A word on the network button in place of the server's state: connecting, or why it turned the player down. */
+	serverNote(text: string) {
+		$('netText').textContent = text
+	}
+
+	/** The selected vehicle's battle numbers have changed. */
+	refreshRecord() {
+		if (this.isOpen) this.describe(TANKS[this.tankId])
+	}
+
+	private renderServer() {
+		const battle = this.server?.battle
+		const team = this.nation === 'ussr' ? 0 : 1
+		;($('netBtn') as HTMLButtonElement).disabled = !this.server || (!!battle && !battle.free[team])
+		$('goText').textContent = this.server ? 'Локальная игра с ботами' : ''
+		if (!this.server) $('netText').textContent = 'Сервер недоступен'
+		else if (!battle) $('netText').textContent = 'Сервер свободен'
+		else if (!battle.free[team]) $('netText').textContent = 'Идёт бой · на этой стороне мест нет'
+		else if (battle.waiting) {
+			const people = battle.humans[0] + battle.humans[1]
+			$('netText').textContent = `Сбор игроков · ${cap(MODE_LABEL[battle.mode])} · игроков ${people}`
+		} else {
+			const people = battle.humans[0] + battle.humans[1]
+			const left = `${Math.floor(battle.roundLeft / 60)}:${String(battle.roundLeft % 60).padStart(2, '0')}`
+			$('netText').textContent = `Идёт бой · ${cap(MODE_LABEL[battle.mode])} · игроков ${people} · ${left}`
+		}
+	}
+
 	private nationTabs(): HTMLElement[] {
 		return Array.from($('garage').querySelectorAll<HTMLElement>('.nation'))
 	}
@@ -337,6 +360,7 @@ export class Garage {
 	private select(id: string) {
 		if (id === this.tankId) return
 		this.tankId = id
+		saveTank(id)
 		this.render()
 	}
 
@@ -346,6 +370,7 @@ export class Garage {
 		this.hangar.setTank(TANKS[this.tankId])
 		if (this.builtFor !== this.nation) this.build()
 		for (const [id, c] of this.cards) c.el.classList.toggle('on', id === this.tankId)
+		this.renderServer() // the side to join follows the nation
 		const ids = tanksOf(this.nation)
 		const i = ids.indexOf(this.tankId)
 		;($('carPrev') as HTMLButtonElement).disabled = i <= 0
