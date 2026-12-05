@@ -33,6 +33,11 @@ class Game extends BaseConfig
 
     public int $damagePerSecond = 100;
 
+    /** The support points such a battle may claim, the same way (kill assists, then what a circle and a call give in time). */
+    public int $supportBase = 2000;
+
+    public int $supportPerSecond = 50;
+
     /** New players one address may make, and in how many seconds. */
     public int $signUps = 30;
 
@@ -68,6 +73,8 @@ class Game extends BaseConfig
         'shots'   => 600,
         'hits'    => 600,
         'pens'    => 600,
+        'score'   => 100000,
+        'support' => 40000,
     ];
 
     /** Medals a battle may bring, and the longest name of one. */

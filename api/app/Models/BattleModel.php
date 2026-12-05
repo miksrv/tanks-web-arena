@@ -20,7 +20,8 @@ class BattleModel extends Model
     protected $returnType    = 'array';
     protected $allowedFields = [
         'battle_id', 'player_id', 'source', 'vehicle', 'mode', 'started_at', 'ended_at', 'result', 'outcome',
-        'survived', 'kills', 'damage', 'taken', 'assist', 'blocked', 'spots', 'shots', 'hits', 'pens', 'medals',
+        'survived', 'kills', 'damage', 'taken', 'assist', 'blocked', 'spots', 'shots', 'hits', 'pens', 'score',
+        'support', 'medals',
     ];
 
     /**
@@ -94,11 +95,13 @@ class BattleModel extends Model
     public function records(string $player): array|object
     {
         $finished = ['player_id' => $player, 'ended_at !=' => null];
-        $sums     = ['survived', 'kills', 'damage', 'taken', 'assist', 'blocked', 'spots', 'shots', 'hits', 'pens'];
+        $sums     = [
+            'survived', 'kills', 'damage', 'taken', 'assist', 'blocked', 'spots', 'shots', 'hits', 'pens', 'score', 'support',
+        ];
         $select   = 'vehicle, COUNT(*) AS battles'
             . ', SUM(CASE WHEN result = 1 THEN 1 ELSE 0 END) AS wins'
             . ', SUM(CASE WHEN result = 0 THEN 1 ELSE 0 END) AS draws'
-            . ', MAX(damage) AS bestDamage, MAX(kills) AS bestKills, MAX(ended_at) AS lastPlayed';
+            . ', MAX(damage) AS bestDamage, MAX(kills) AS bestKills, MAX(score) AS bestScore, MAX(ended_at) AS lastPlayed';
 
         foreach ($sums as $column) {
             $select .= ", SUM({$column}) AS {$column}";

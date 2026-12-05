@@ -36,7 +36,7 @@ All under `v1/`, JSON in and out. An error is `{"error": "<what>"}` with a fitti
 
 A player sends `Authorization: Bearer <id>.<token>`: the player's id and the token of this browser (a player has one per browser it is signed in on, in `sessions`). The ranked server signs the request's body with the secret it shares with the API (`X-Signature`: HMAC-SHA256, hex) and put the time in it (`at`, Unix s): a request older than five minutes is refused.
 
-A battle reported by a browser can be made up, so it is limited (opened before it is reported, no shorter than 20 s, one at a time per player, every number capped) and stored as `local`. Rows stored as `server` come only from the ranked server. The limits are in `app/Config/Game.php`.
+A battle's numbers are those of `BattleFacts` (`game/match/facts.ts`): result, kills, damage, spotting damage, shots, the score and its support part (`score`, `support`, since the `AddScore` migration), medals and the rest. A battle reported by a browser can be made up, so it is limited (opened before it is reported, no shorter than 20 s, one at a time per player, every number capped) and stored as `local`. Rows stored as `server` come only from the ranked server. The limits are in `app/Config/Game.php`.
 
 Accounts: a name of 3 to 20 letters, digits, `_` or `-`, unique regardless of case; a password of 6 to 72 characters (bcrypt); an optional email, unique, kept for restoring a password later (no mail is sent yet). Sign-ins are limited per address (10 a minute). Refusals: `bad name`, `bad password`, `bad email` (422), `name taken`, `email taken`, `registered`, `guest` (409), `wrong name or password`, `wrong password` (403), `too many` (429).
 
