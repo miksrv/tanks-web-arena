@@ -10,6 +10,7 @@ export const HUD = {
 	messages: {
 		sixthSenseTime: 4, // s the lamp stays lit
 		centerBigTime: 3.5, // s a centre message stays big before it shrinks to its slim line
+		joinedTime: 6, // s the card of an online battle stays on joining it under way
 	},
 	/** The clock, the two bars and the capture circles at the top (`topBar.ts`). */
 	top: {
@@ -67,6 +68,8 @@ export const HUD = {
 	scoreboard: {
 		refresh: 0.25, // s
 	},
+	/** The ping in an online battle (top left): above `fair` ms it is drawn in amber, above `poor` in red. */
+	ping: { fair: 100, poor: 180 },
 	status: {
 		/**
 		 * The player's vehicle panel: 'schema' = a top-down diagram of the vehicle that shows the damage beside the
