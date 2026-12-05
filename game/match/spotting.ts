@@ -8,7 +8,8 @@ const eyeB = new THREE.Vector3()
 /**
  * WoT-style spotting: a tank is visible to a team when any teammate sees it; the team remembers it for a short while.
  * A crew sees inside its view range and its view sector (around where the turret points); right next to it, all round.
- * A bush hides a tank completely, unless it has just fired or an enemy has come right up to it.
+ * A bush hides a tank completely, unless it has just fired or an enemy has come right up to it. Hills, buildings
+ * and woods (`Props.blocksSight`) stand in the way.
  */
 export class Spotting {
 	private timer = 0
@@ -44,6 +45,7 @@ export class Spotting {
 				if (d > SPOTTING.minRange) {
 					if (!w.terrain.lineOfSight(eyeA.x, eyeA.y, eyeA.z, eyeB.x, eyeB.y, eyeB.z)) continue
 					if (w.buildings.blocksLos(eyeA.x, eyeA.y, eyeA.z, eyeB.x, eyeB.y, eyeB.z)) continue
+					if (w.props.blocksSight(eyeA.x, eyeA.y, eyeA.z, eyeB.x, eyeB.y, eyeB.z, !leafy)) continue
 				}
 				if (time - b.lastSeen[a.team] > SPOTTING.memory + 1) a.spots++
 				b.spottedBy[a.team] = true

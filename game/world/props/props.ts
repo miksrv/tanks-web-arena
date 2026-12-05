@@ -1,10 +1,11 @@
 import type * as THREE from 'three'
-import { DRIVE, PROPS } from '../../config'
+import { COMBAT, DRIVE, PROPS, SPOTTING } from '../../config'
 import { SpatialGrid } from '../../core/spatialGrid'
 import type { Terrain } from '../terrain'
 import { PropMeshes } from './meshes'
 import { rockTopOf } from './rocks'
 import { scatterProps, type Blocked } from './scatter'
+import { shedsLeaves } from './species'
 import type { Bush, Fence, Hay, Rock, Tree } from './types'
 
 /** What `crush` writes: the push-out of the hull and the share of its speed it keeps after felling a tree. */
@@ -41,6 +42,15 @@ export class Props {
 	private readonly fenceGrid: SpatialGrid<Fence>
 	private readonly falling: Tree[] = []
 	private readonly scratch: (Tree | Bush | Rock | Hay | Fence)[] = []
+	/** Number of the last `blocksSight` call (`Tree.seen`). */
+	private sightCall = 0
+	/**
+	 * Trees fall only where the battle is simulated: an online browser leaves them to the server's word (`fellTree`)
+	 * and only flattens hay and fences under the vehicles itself.
+	 */
+	passive = false
+	/** A tree has come down (the ranked server sends it on). */
+	onFell?: (t: Tree) => void
 
 	/** `blocked` tells where the map's buildings stand: nothing grows through them. */
 	constructor(
@@ -91,11 +101,7 @@ export class Props {
 				out.z += (z - t.z) * push
 				continue
 			}
-			t.fallen = true
-			t.fallT = 0
-			t.dirX = vx / speed
-			t.dirZ = vz / speed
-			this.falling.push(t)
+			this.fell(t, vx / speed, vz / speed)
 			slow = Math.min(slow, T.kept[0] + (T.kept[1] - T.kept[0]) * heft)
 		}
 		return slow
@@ -106,14 +112,95 @@ export class Props {
 		for (const t of this.treeGrid.near(x, z, r + 2, this.scratch as Tree[])) {
 			const d = Math.hypot(t.x - x, t.z - z)
 			if (t.fallen || d > r) continue
-			t.fallen = true
-			t.fallT = 0
-			t.dirX = d > 0.01 ? (t.x - x) / d : 1
-			t.dirZ = d > 0.01 ? (t.z - z) / d : 0
-			this.falling.push(t)
+			this.fell(t, d > 0.01 ? (t.x - x) / d : 1, d > 0.01 ? (t.z - z) / d : 0)
 		}
 		this.crushHay(x, z, Math.max(0, r - 1.5))
 		this.flattenFences(x, z, Math.max(0, r - 1.2))
+	}
+
+	/**
+	 * A shell flies a → b: every standing tree whose trunk it passes close to (`COMBAT.treeTrunk`) below the tree's top
+	 * falls the way the shell flies.
+	 */
+	shellThrough(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+		const dx = bx - ax
+		const dz = bz - az
+		const len = Math.hypot(dx, dz)
+		if (this.passive || len < 1e-6) return
+		// High over the ground at both ends (a howitzer's arc): over every tree top
+		const ground = Math.max(this.terrain.height(ax, az), this.terrain.height(bx, bz))
+		if (Math.min(ay, by) - ground > PROPS.treeTop * PROPS.treeScaleMax) return
+		const ux = dx / len
+		const uz = dz / len
+		const n = Math.max(1, Math.ceil(len / 4))
+		for (let i = 0; i <= n; i++) {
+			const s = i / n
+			for (const t of this.treeGrid.near(ax + dx * s, az + dz * s, 4, this.scratch as Tree[])) {
+				if (t.fallen) continue
+				const along = (t.x - ax) * ux + (t.z - az) * uz
+				if (along < 0 || along > len) continue
+				if (Math.abs((t.x - ax) * uz - (t.z - az) * ux) > COMBAT.treeTrunk * t.s) continue
+				if (ay + (by - ay) * (along / len) - t.h > PROPS.treeTop * t.s) continue
+				this.fell(t, ux, uz)
+			}
+		}
+	}
+
+	/** An online battle: the server says tree `i` was brought down, falling along (dx, dz). */
+	fellTree(i: number, dx: number, dz: number) {
+		const t = this.trees.at(i)
+		if (t && !t.fallen) this.fell(t, dx, dz, true)
+	}
+
+	/** Every tree down so far, as `[index, dirX, dirZ]` (a player joining a battle already on). */
+	felled(): [number, number, number][] {
+		return this.trees.filter((t) => t.fallen).map((t) => [t.i, t.dirX, t.dirZ])
+	}
+
+	/**
+	 * Do the woods hide b from a? True once the line passes through the crowns of `SPOTTING.treeCrowns` standing trees
+	 * (a leafless one counts `bareCrown`), not counting those within `treeClear` of either end, nor those the line passes
+	 * over. `leafless`: the deciduous trees are bare (winter).
+	 */
+	blocksSight(ax: number, ay: number, az: number, bx: number, by: number, bz: number, leafless: boolean): boolean {
+		const dx = bx - ax
+		const dz = bz - az
+		const len = Math.hypot(dx, dz)
+		const S = SPOTTING
+		if (len < S.treeClear * 2) return false
+		const ux = dx / len
+		const uz = dz / len
+		const call = ++this.sightCall
+		let crowns = 0
+		// Few lookups along the line, each wide enough that their circles cover a crown's reach on either side of it
+		const step = PROPS.gridCell
+		const reach = step * 0.75
+		const n = Math.ceil(len / step)
+		for (let i = 0; i <= n; i++) {
+			const s = i / n
+			for (const t of this.treeGrid.near(ax + dx * s, az + dz * s, reach, this.scratch as Tree[])) {
+				if (t.fallen || t.seen === call) continue
+				t.seen = call
+				const along = (t.x - ax) * ux + (t.z - az) * uz
+				if (along < S.treeClear || along > len - S.treeClear) continue
+				if (Math.abs((t.x - ax) * uz - (t.z - az) * ux) > S.treeCrown * t.s) continue
+				if (ay + (by - ay) * (along / len) - t.h > PROPS.treeTop * t.s) continue
+				crowns += leafless && shedsLeaves(t.species) ? S.bareCrown : 1
+				if (crowns >= S.treeCrowns) return true
+			}
+		}
+		return false
+	}
+
+	/** `t` comes down along (dirX, dirZ); in a passive (online) browser only when the server says so (`told`). */
+	private fell(t: Tree, dirX: number, dirZ: number, told = false) {
+		if (this.passive && !told) return
+		t.fallen = true
+		t.fallT = 0
+		t.dirX = dirX
+		t.dirZ = dirZ
+		this.falling.push(t)
+		this.onFell?.(t)
 	}
 
 	private pushOutOfRocks(x: number, z: number, r: number, out: { x: number; z: number }) {
@@ -154,7 +241,7 @@ export class Props {
 
 	/**
 	 * Does a solid prop (rock) block the segment? Only below the top of the rock: a shell passing over it flies on.
-	 * Trees and bushes do not stop shells.
+	 * Trees and bushes do not stop shells (a tree in the way falls: `shellThrough`).
 	 */
 	blocksSegment(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
 		return this.rockContact(ax, ay, az, bx, by, bz, true) >= 0

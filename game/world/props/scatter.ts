@@ -49,7 +49,20 @@ class Scatter {
 	/** A tree with its crown clear of the buildings, off the roads. */
 	private tree(x: number, z: number, species: TreeSpecies, s: number) {
 		if (!this.ok(x, z, PROPS.crownClear * s)) return
-		this.set.trees.push({ x, z, h: this.t.height(x, z), s, species, fallen: false, fallT: 0, dirX: 1, dirZ: 0 })
+		const i = this.set.trees.length
+		this.set.trees.push({
+			i,
+			x,
+			z,
+			h: this.t.height(x, z),
+			s,
+			species,
+			fallen: false,
+			fallT: 0,
+			dirX: 1,
+			dirZ: 0,
+			seen: 0,
+		})
 	}
 
 	/** A forest or lone tree: one of the map's conifer or leafy species, a willow on a bank where the map has them. */

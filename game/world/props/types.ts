@@ -1,6 +1,8 @@
 import type { TreeSpecies } from '../../config'
 
 export interface Tree {
+	/** Its place in the map's trees (an online battle names a felled tree by it). */
+	i: number
 	x: number
 	z: number
 	/** Ground height at the trunk. */
@@ -13,6 +15,8 @@ export interface Tree {
 	fallT: number
 	dirX: number
 	dirZ: number
+	/** The `blocksSight` call that last weighed it (each tree counts once per line). */
+	seen: number
 }
 export interface Bush {
 	x: number
