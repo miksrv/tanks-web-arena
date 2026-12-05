@@ -89,6 +89,16 @@ function artilleryFactor(w: WorldRefs, me: Tank, o: Tank): number {
 	return k
 }
 
+/** Other enemies our side sees within `r` of `o`: a scout keeps away from a group. */
+function crowdAround(w: WorldRefs, me: Tank, o: Tank, r: number): number {
+	let n = 0
+	for (const f of w.tanks) {
+		if (f === o || !f.alive || f.team === me.team || !f.spottedBy[me.team]) continue
+		if (distXZ(f, o) < r) n++
+	}
+	return n
+}
+
 /** `o` is in a circle its side is taking. */
 const capturing = (w: WorldRefs, o: Tank) => w.zones.some((z) => z.capturing === o.team && inZone(z, o.pos.x, o.pos.z))
 
@@ -109,6 +119,10 @@ function targetScore(w: WorldRefs, me: Tank, o: Tank, current: Tank | null, d: n
 	if (o.def.role === 'spg' && d < 220) score *= 0.7 // artillery within reach: kill it
 	if (capturing(w, o)) score *= 0.45 // a hit knocks its capture points off
 	if (!howitzer && !gunHasLos(w, me, o)) score *= 2.2 // prefer what we can actually shoot
+	if (me.def.role === 'light') {
+		const light = BOT_AI.roles.light
+		score *= 1 + light.crowdScore * crowdAround(w, me, o, light.passBy.crowd)
+	}
 	if (o === current) score *= 0.8
 	if (o.isPlayer) score *= 0.95
 	if (howitzer) score *= artilleryFactor(w, me, o)

@@ -12,6 +12,11 @@ export function turretPoint(t: Tank, out: THREE.Vector3): THREE.Vector3 {
 	return out.set(t.turretBox.x, t.pos.y + t.view.hullTop + t.def.shape.tH * 0.5, t.turretBox.z)
 }
 
+/** `me`'s gun in the world: where its shells start from, near enough. */
+export function gunOrigin(me: Tank, out: THREE.Vector3): THREE.Vector3 {
+	return out.set(me.pos.x, me.pos.y + me.view.hullTop + me.view.gun.position.y, me.pos.z)
+}
+
 /** Is the segment `from` → `to` clear of terrain, buildings, rocks and wrecks (other than `t` itself)? */
 function clearTo(w: WorldRefs, t: Tank): boolean {
 	if (!w.terrain.lineOfSight(from.x, from.y, from.z, to.x, to.y, to.z)) return false

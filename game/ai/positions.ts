@@ -1,4 +1,4 @@
-import { BOT_AI } from '../config'
+import { BOT_AI, CAPTURE } from '../config'
 import type { Tank, WorldRefs } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 import type { Pt } from './types'
@@ -137,6 +137,42 @@ export function coverFrom(w: WorldRefs, me: Tank, threat: Tank): Pt | null {
 		if (hidden(p)) return p
 	}
 	return null
+}
+
+/**
+ * A spot to hold the circle `z` from, facing an enemy coming from `from`: within `ring` of it, ahead of it or off to
+ * its flanks (never behind it), behind a building when one is there (on its far side from the enemy), else on the
+ * best ground. The tanks of a side spread out over such spots (`avoid`: theirs).
+ */
+export function holdSpot(w: WorldRefs, me: Tank, z: Pt, from: Pt, ring: number, avoid: readonly Pt[]): Pt {
+	const t = w.terrain
+	const facing = Math.atan2(from.x - z.x, from.z - z.z)
+	let best: Pt | null = null
+	let bs = -Infinity
+	for (let i = 0; i < 12; i++) {
+		// Within 100° either way of the enemy's direction, past the circle's edge
+		const a = facing + (Math.random() - 0.5) * 3.5
+		const d = CAPTURE.radius + 8 + Math.random() * (ring - CAPTURE.radius - 8)
+		let p = { x: z.x + Math.sin(a) * d, z: z.z + Math.cos(a) * d }
+		const b = w.buildings.nearest(p.x, p.z, 30)
+		if (b) {
+			const bx = b.box.x - from.x
+			const bz = b.box.z - from.z
+			const bl = Math.hypot(bx, bz) || 1
+			const back = Math.max(b.box.hw, b.box.hd) + me.def.shape.hullL * 0.6 + 2
+			p = { x: b.box.x + (bx / bl) * back, z: b.box.z + (bz / bl) * back }
+		}
+		if (!usable(t, p.x, p.z) || crowded(p, avoid) || slopeAt(t, p.x, p.z) > 0.3) continue
+		if (w.buildings.collideCircle(p.x, p.z, me.radius + 1, pushTmp)) continue
+		const off = Math.hypot(p.x - z.x, p.z - z.z)
+		if (off > ring + 20) continue
+		const s = (b ? 10 : 0) + (t.height(p.x, p.z) - t.height(z.x, z.z)) * 0.3 - Math.abs(off - ring * 0.6) * 0.05
+		if (s > bs) {
+			bs = s
+			best = p
+		}
+	}
+	return best ?? vantage(w, z, ring, { bushes: true, avoid })
 }
 
 const pushTmp = { x: 0, z: 0 }

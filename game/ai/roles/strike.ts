@@ -46,8 +46,7 @@ export abstract class StrikeAi implements RoleAi {
 		const across = lane[Math.max(c + 1, lane.length - CENTRE_INDEX)] // just past the middle, on the enemy side
 		// Clear of the spots the group's earlier tanks have taken: they all pick around the same point
 		const holdSpot = vantage(w, around, 35, { watch: watchPoint(t, across), avoid: friendSpots(w, bot.tank) })
-		// A side in defence (an assault's) holds the middle: it never pushes on into the attackers' half
-		this.push = bot.tactics.stance.defence ? null : lane.slice(c).map(spread)
+		this.push = lane.slice(c).map(spread)
 		this.regroupSpot = null
 		this.regroupTimer = this.regroupCooldown = 0
 		this.idle.reset()
@@ -119,18 +118,12 @@ export abstract class StrikeAi implements RoleAi {
 	/** Nobody in reach for a while: from the centre push on up the lane; after that go looking for the enemy. */
 	private moveOnWhenQuiet(bot: Bot, f: Frame) {
 		const idle = this.idle.tick(bot, f.dt)
-		const { defence, wave, captureFirst } = bot.tactics.stance
-		if (bot.defending || bot.capturing || (defence && !bot.tactics.late)) return
+		if (bot.defending || bot.capturing) return
 		const patience = bot.tactics.late ? BOT_AI.roles.common.lateIdle : 1
 		if (this.push) {
 			if (idle <= cfg.centreIdle * patience) return
-			// An attack in a wave (an assault's) goes in once the battle turns late, not tank by tank into the guns
-			if (wave && !bot.tactics.late) return
-			// Past the middle, a base to take beats driving on: the neutral one, or the defence's in an assault
-			if (!(captureFirst && bot.capture(f.w, true))) {
-				bot.setPath(this.push, null)
-				bot.mode = 'advance'
-			}
+			bot.setPath(this.push, null)
+			bot.mode = 'advance'
 			this.push = null
 			this.idle.reset()
 		} else if (idle > BOT_AI.roles.common.seekIdle * patience) {
