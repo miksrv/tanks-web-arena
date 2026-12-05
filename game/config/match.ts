@@ -116,13 +116,23 @@ export type ReservesMode = 'standard' | 'encounter' | 'assault' | 'frontline'
  * one of the difference. Reserves at zero loses the battle; on time, the side with more left wins (an assault's
  * defence wins on time anyway).
  */
-export const RESERVES: Record<ReservesMode, { reserves: number; defence?: number; lossCost: number; bleed: number }> = {
+export const RESERVES: Record<
+	ReservesMode,
+	{
+		reserves: number
+		defence?: number
+		lossCost: number
+		bleed: number
+		respawn?: { attack: number; defence: number }
+	}
+> = {
 	// No circle changes hands: only the losses count, so there are fewer
 	standard: { reserves: 100, lossCost: 6, bleed: 0 },
 	// The one point in the middle: holding it bleeds the enemy
 	encounter: { reserves: 150, lossCost: 6, bleed: 0.4 },
-	// The attack has more and no base; the defence has its base, fewer reserves and the clock
-	assault: { reserves: 160, defence: 100, lossCost: 6, bleed: 0 },
+	// The attack has more and no base; the defence has its base, fewer reserves and the clock. The attack comes back
+	// sooner (s from a loss to the return, in place of `RETURNS.respawn`), so a won fight leaves it a window at the base
+	assault: { reserves: 160, defence: 100, lossCost: 6, bleed: 0, respawn: { attack: 10, defence: 18 } },
 	frontline: { reserves: 300, lossCost: 6, bleed: 0.3 },
 }
 
@@ -134,7 +144,7 @@ export const RESERVES: Record<ReservesMode, { reserves: number; defence?: number
  * place open waits; a side with no tank in the battle and no place of its own at all has lost.
  */
 export const RETURNS = {
-	respawn: 15, // s from a tank's loss to its return
+	respawn: 15, // s from a tank's loss to its return (an assault has its own, `RESERVES.assault.respawn`)
 	shield: 4, // s a returned tank cannot be hurt (ends with its first shot)
 	// Coming back on a point: the player picks one on the enlarged map while waiting, a bot picks for itself.
 	// false: every tank comes back at its base
@@ -160,13 +170,13 @@ export const RETURNS = {
 export const FRONTLINE = {
 	spread: 270, // m from the middle point to each flank one, across the line between the bases
 	spreadTight: 200, // …on a coast map (the beach begins further out) and on a pass (its saddles are there)
-	captureRate: 4, // capture points per second per tank at a middle point: alone, 25 s
+	captureRate: 4, // capture points per second per tank of superiority (see `CAPTURE`) at a middle point: alone, 25 s
 	baseCaptureRate: 2.5, // …and at a base: alone, 40 s
 }
 
 /** «Встречный бой» (Encounter): the point in the middle, taken and lost any number of times. */
 export const ENCOUNTER = {
-	captureRate: 3, // capture points per second per tank: alone, 33 s
+	captureRate: 3, // capture points per second per tank of superiority (see `CAPTURE`): alone, 33 s
 	/**
 	 * A wood across the straight way from each start to the point, the two mirrored: the point is not in sight from
 	 * afar, and the attackers come in round the wood. The centre lane bends round it.
@@ -191,24 +201,31 @@ export const BREAKTHROUGH = {
 	worldHalf: 560, // m, half the side of the map: larger than in the other modes (1120 × 1120 m)
 	cornerInset: 150, // m from the map's edges to a base (the bases stand in opposite corners)
 	baseShift: 80, // m a base may lie off the diagonal, at most half of it to either side
-	roundTime: 480, // s
+	roundTime: 240, // s on the clock at the start
+	sectorTime: 180, // s added to the clock for every sector taken (the last one ends the battle)
 	reserves: 150, // points the attackers start with
 	lossCost: 6, // reserves a knocked-out attacker costs
 	sectorBonus: 40, // reserves the attackers get back for a sector taken
-	respawn: 12, // s from a tank's loss to its return
-	captureRate: 3.5, // capture points per second per tank of superiority: alone, 29 s
+	// s from a tank's loss to its return: the attack sooner, so a won fight leaves it a window to take the circle
+	respawn: { attack: 9, defence: 16 },
+	captureRate: 3.5, // capture points per second per tank of superiority (see `CAPTURE`): alone, 29 s
 	margin: 90, // m of ground the battle's square keeps beyond the farther base of the sector
 	finalPush: 60, // s before the end the bots stop fighting on the way and drive into the circle
 	border: { color: '#e8d48a', opacity: 0.5, width: 1.2, step: 5, lift: 0.2 }, // the square's edge on the ground, m
 }
 
-/** Base capture. Units: metres, capture points (100 = captured), seconds. */
+/**
+ * Base capture. Units: metres, capture points (100 = captured), seconds. A side's weight in a circle is the sum of its
+ * tanks' ratings (`TankDef.rating`), so one heavy outweighs two light tanks; the heavier side's capture goes on. The
+ * speed counts the difference in tanks of the battle's average rating: a lone tank rated as the battle's average
+ * takes a circle at `rate`, a heavier one faster, a lighter one slower.
+ */
 export const CAPTURE = {
 	radius: 30,
 	points: 100,
 	letters: 'ABCDE', // the circles of a battle, from the USSR's base to Germany's
-	rate: 1.25, // points per second per tank in the circle: alone, a base takes 80 s
-	maxTanks: 3, // more than this many capturers do not speed it up
+	rate: 1.25, // points per second per tank of superiority: alone, a base takes 80 s
+	maxTanks: 3, // a superiority above this many average tanks does not speed it up
 	/** Neutral base: flat ground and the base biome around it. */
 	flatRadius: 60,
 	biomeRadius: 36,
