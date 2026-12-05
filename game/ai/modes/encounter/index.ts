@@ -19,5 +19,5 @@ export const encounter: ModeAi = {
 		stance: { ...PLAIN_STANCE, lateTime: MATCH.roundTime - BOT_AI.front.finalPush },
 		plan: new PointPlan(team),
 	}),
-	role: (tank) => (tank.def.role === 'spg' ? null : new FrontAi(false, true)),
+	role: (tank) => (tank.def.role === 'spg' ? null : new FrontAi(false, true, tank.def.role === 'light')),
 }

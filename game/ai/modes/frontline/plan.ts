@@ -3,6 +3,7 @@ import { inZone, type CaptureZone } from '../../../match/capture'
 import { Spotting } from '../../../match/spotting'
 import type { Tank, WorldRefs } from '../../../tank/tank'
 import type { Member } from '../../team'
+import { averageRating, seenWeightNear, underFire } from '../../weight'
 import type { Objective, TeamPlan } from '../types'
 import type { FrontTactic } from './tactics'
 
@@ -62,14 +63,14 @@ export class FrontPlan implements TeamPlan {
 	}
 
 	/**
-	 * A point for the scout: not ours, nobody of theirs seen near it, not full of our own tanks already; the nearest
-	 * one, a flank rather than the middle. Null when there is none.
+	 * A point for the scout: not ours, nobody of theirs in it or seen within shot of it (`underFire`), not full of
+	 * our own tanks already; the nearest one, a flank rather than the middle. Null when there is none.
 	 */
 	freePoint(w: WorldRefs, me: Tank, time: number): CaptureZone | null {
 		let best: CaptureZone | null = null
 		let bs = Infinity
 		for (const z of w.zones) {
-			if (z.owner === this.team || z.capturing === 1 - this.team || this.enemiesAt(w, z, time) > 0) continue
+			if (z.owner === this.team || z.capturing === 1 - this.team || underFire(w, this.team, z, time)) continue
 			const friends = w.tanks.filter(
 				(t) => t !== me && t.alive && t.team === this.team && inZone(z, t.pos.x, t.pos.z),
 			)
@@ -144,10 +145,12 @@ export class FrontPlan implements TeamPlan {
 		const needs: Need[] = []
 		const ours = w.zones.filter((z) => z.owner === this.team)
 		let left = bots.length
+		// What one of our tanks weighs: the enemies at a point are counted in our tanks (a heavy is more than one)
+		const unit = averageRating(w, this.team)
 		for (const z of ours) {
-			const foes = this.enemiesAt(w, z, time)
+			const foes = seenWeightNear(w, this.team, z, cfg.threatRange, time) / unit
 			const threatened = foes > 0 || (z.capturing === 1 - this.team && z.points > 0)
-			const n = threatened ? Math.min(cfg.maxDefenders, foes + 1) : z.home === null ? plan.guard : 0
+			const n = threatened ? Math.min(cfg.maxDefenders, Math.ceil(foes) + 1) : z.home === null ? plan.guard : 0
 			if (n <= 0) continue
 			needs.push({ zone: z, kind: 'hold', n, urgent: threatened, count: 0 })
 			left -= n

@@ -8,6 +8,7 @@ import { friendSpots } from '../steering'
 import { reachOf } from '../targeting'
 import type { TeamTactics } from '../team'
 import type { Pt } from '../types'
+import { underFire } from '../weight'
 import { fallBackWhenHurt, joinFight } from './common'
 import type { Bot, Frame, RoleAi, RoundPlan } from './types'
 
@@ -208,14 +209,15 @@ export class LightAi implements RoleAi {
 	}
 
 	/**
-	 * A frontline: a point nobody guards is the scout's to take. On the way there it gives the point up if the enemy
-	 * turns up at it first, and looks for another. True while a point is its business.
+	 * A frontline: a point nobody guards is the scout's to take. On the way there, or in its circle, it gives the
+	 * point up as soon as the enemy is in it or within shot of it (`underFire`), and looks for another one or goes on
+	 * round to the enemy rear. True while a point is its business.
 	 */
 	private takePoints(bot: Bot, f: Frame): boolean {
 		const front = bot.tactics.plan
 		if (!front) return false
 		if (this.point) {
-			if (bot.holdingCircle || front.enemiesAt(f.w, this.point, f.time) === 0) return true
+			if (!underFire(f.w, bot.tank.team, this.point, f.time)) return true
 			this.point = null
 			this.pointCheck = 0
 			bot.dropCapture()

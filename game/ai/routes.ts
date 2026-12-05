@@ -145,10 +145,13 @@ export function planRetreat(w: WorldRefs, me: Tank): { path: Pt[]; holdSpot: Pt 
 	const dx = own.x - me.pos.x
 	const dz = own.z - me.pos.z
 	const l = Math.hypot(dx, dz) || 1
-	const cover = w.buildings.nearest(me.pos.x + (dx / l) * 60, me.pos.z + (dz / l) * 60, 80, true)
+	// No farther than the rear itself: a tank already there stays, it does not drive on through its base and back
+	const leg = Math.min(120, l)
+	const probe = Math.min(60, l)
+	const cover = w.buildings.nearest(me.pos.x + (dx / l) * probe, me.pos.z + (dz / l) * probe, 80, true)
 	const goal = cover
 		? { x: cover.box.x + (dx / l) * 14, z: cover.box.z + (dz / l) * 14 }
-		: { x: me.pos.x + (dx / l) * 120, z: me.pos.z + (dz / l) * 120 }
+		: { x: me.pos.x + (dx / l) * leg, z: me.pos.z + (dz / l) * leg }
 	const spot = me.def.gun.howitzer ? flatSpot(w.terrain, goal.x, goal.z, 30) : w.terrain.findSpot(goal.x, goal.z, 14)
 	return { path: routeAcross(w.terrain, { x: me.pos.x, z: me.pos.z }, spot), holdSpot: spot }
 }

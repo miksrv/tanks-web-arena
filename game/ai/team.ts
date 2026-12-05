@@ -6,6 +6,7 @@ import { MODE_AI, type LanePlan, type Stance, type TeamPlan } from './modes'
 import { scatterNear } from './positions'
 import { inReach } from './targeting'
 import type { BotMode, Pt } from './types'
+import { weightOf } from './weight'
 
 /** A call to the artillery: the enemy marked (or, with none, the spot it watches), until when. */
 export interface ArtyCall {
@@ -137,9 +138,22 @@ export class TeamTactics {
 	}
 
 	/**
+	 * A vehicle of the side left the battle and `fresh` stands in its place (a person came in on their own): it takes
+	 * the old one's strike group, or is dealt one if the old one had none, so a bot that drives it later has a lane.
+	 */
+	adopt(old: Tank, fresh: Tank) {
+		const g = this.groupOf.get(old)
+		this.groupOf.delete(old)
+		this.defenders.delete(old)
+		if (fresh.def.role !== 'medium' && fresh.def.role !== 'heavy') return
+		this.groupOf.set(fresh, g ?? Math.floor(Math.random() * this.groupLanes.length))
+	}
+
+	/**
 	 * A mode without a plan («Рубеж»): an enemy stands in our base, which nobody can take but which it closes to our
-	 * returns. The nearest bots not busy fighting go back to it (artillery never does), `defenders` of them and at
-	 * least one more than the enemies in it; they are released once it is clear.
+	 * returns. The nearest bots not busy fighting go back to it (artillery never does), `defenders` of them at least,
+	 * and as many as it takes to outweigh the enemies in it (ratings summed, `weightOf`); they are released once it is
+	 * clear.
 	 */
 	private defendBases(w: WorldRefs, members: readonly Member[]) {
 		const intruders = (z: CaptureZone) =>
@@ -149,21 +163,25 @@ export class TeamTactics {
 		for (const z of w.zones) {
 			const threatened = (z.capturing !== null && z.capturing !== this.team && z.points > 0) || invaded(z)
 			if (!threatened) continue
-			const capturers = intruders(z)
-			const want = Math.max(BOT_AI.team.defenders, capturers.length + 1)
+			const need = weightOf(intruders(z))
 			// A defender that fell back hurt or sits on a broken track is not on its way: it is let go and another one
 			// goes (kept, it would stay a defender after the repair, next to its replacement)
 			for (const m of members)
 				if (this.defenders.has(m.tank) && !onTheWay(m) && !m.onOrder) this.defenders.delete(m.tank)
-			const sent = members.filter((m) => this.defenders.has(m.tank) && onTheWay(m)).length
+			const sent = members.filter((m) => this.defenders.has(m.tank) && onTheWay(m)).map((m) => m.tank)
+			let count = sent.length
+			let weight = weightOf(sent)
 			const free = members
 				.filter((m) => onTheWay(m) && !this.defenders.has(m.tank) && m.tank.def.role !== 'spg')
 				.filter((m) => m.mode !== 'engage')
 				// By time to get there, not distance: a nearby medium goes before a slow heavy
 				.sort((a, b) => zoneDist(z, a.tank) / a.tank.def.speed - zoneDist(z, b.tank) / b.tank.def.speed)
-			for (const m of free.slice(0, Math.max(0, want - sent))) {
+			for (const m of free) {
+				if (count >= BOT_AI.team.defenders && weight > need) break
 				this.defenders.add(m.tank)
 				m.defend(w, z)
+				count++
+				weight += m.tank.def.rating
 			}
 		}
 		// No capture left: release the defenders, except those the player sent back until their order runs out
@@ -257,6 +275,14 @@ export class TeamTactics {
 		const { dx, dz } = w.terrain.axis
 		const f = this.team === 0 ? 1 : -1
 		return ((x - own.x) * dx + (z - own.z) * dz) * f
+	}
+
+	/**
+	 * The clock got `seconds` more (a breakthrough's sector taken): `lateTime` is counted from the start, so the start
+	 * moves on with it and the closing in still comes `finalPush` before the end.
+	 */
+	extend(seconds: number) {
+		if (this.start !== null) this.start += seconds
 	}
 
 	update(w: WorldRefs, members: readonly Member[], time: number, dt: number) {

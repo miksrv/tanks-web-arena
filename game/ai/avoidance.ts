@@ -45,6 +45,17 @@ export class Avoidance {
 
 	constructor(private readonly me: Tank) {}
 
+	/** A new start (the round's, or back in the battle): nothing of a jam or a give-way it was in before is left. */
+	reset() {
+		this.steer = this.stuckTimer = this.stuckEvents = this.reverseTimer = 0
+		this.sideTimer = this.yieldTimer = this.yieldCooldown = 0
+		this.throttleCap = null
+		this.pivot = false
+		this.stuckAt.x = this.stuckAt.z = NaN
+		this.lastPos.x = this.me.pos.x
+		this.lastPos.z = this.me.pos.z
+	}
+
 	/** Advance the timers (once per frame, before `update`). */
 	tick(dt: number) {
 		this.sideTimer -= dt

@@ -24,6 +24,6 @@ export const assault: ModeAi = {
 		const role = tank.def.role
 		if (role === 'spg') return null
 		// The attack's tank destroyers cover the push; the defence guards its base (it holds it from the start)
-		return new FrontAi(role === 'td', true)
+		return new FrontAi(role === 'td', true, role === 'light')
 	},
 }
