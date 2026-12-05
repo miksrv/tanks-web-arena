@@ -57,7 +57,17 @@ export function createEl<K extends keyof HTMLElementTagNameMap>(
 	return el
 }
 
+/**
+ * The window's size, read when it changes and not from `window` in a frame: every label and mark asks for it between
+ * two writes of a style, and some browsers lay the page out again to answer.
+ */
+export const viewport = { w: window.innerWidth, h: window.innerHeight }
+window.addEventListener('resize', () => {
+	viewport.w = window.innerWidth
+	viewport.h = window.innerHeight
+})
+
 /** Normalised device coordinates (−1..1) → CSS pixels of the window. */
 export function ndcToScreen(x: number, y: number): { x: number; y: number } {
-	return { x: ((x + 1) / 2) * window.innerWidth, y: ((1 - y) / 2) * window.innerHeight }
+	return { x: ((x + 1) / 2) * viewport.w, y: ((1 - y) / 2) * viewport.h }
 }
