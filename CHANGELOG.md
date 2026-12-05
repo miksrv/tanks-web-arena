@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.0
+
+Touch controls for tablets and phones, a battle score with support points, and capture decided by the weight of the vehicles.
+
+### Minor Changes
+
+- Touch controls on tablets and phones: a stick, swipe to aim, buttons for fire, the sight and team signals
+- Full screen button in the garage and in battle
+- New battle score: damage, spotting damage, penetrations and kills, plus "Support" points
+- Support points for kill assists, capturing, knocking a capture down and artillery called onto a target
+- The Tab table is shorter and sorted by score; the battle report and the statistics show the detail
+- Capture: sides are weighed by their vehicles, one heavy tank outweighs two light ones
+- Capture: a heavier side in the circle pushes the capture back gradually instead of only freezing it
+- Breakthrough: 4 minutes on the clock at the start, every sector taken adds 3 more
+- Assault and Breakthrough: the attack comes back sooner than the defence
+- Bots: scouts keep off a point under fire and watch it from the flank; defenders are sent by weight
+- Bots: no more driving through their own base and back when falling back, or reversing after a return
+- Network battles: your ping in the corner, one seat per player, the server check shown in the garage
+- Joining a battle under way shows what the battle is and how long is left
+- A new round and the way back to the garage start without the long first frame
+
 ## 0.6.0
 
 Battle modes reworked around reserves and returns, optional accounts, team signals, and woods that hide tanks.
