@@ -45,7 +45,7 @@ export class StatusPanel {
 		}
 	}
 
-	/** A new battle, or (with the player's hit count so far) the player's tank back at its base in a frontline. */
+	/** A new battle, or (with the player's hit count so far) the player's tank back in a mode with returns. */
 	reset(hits = 0) {
 		this.lastHits = hits
 		this.schema?.reset()
@@ -61,10 +61,10 @@ export class StatusPanel {
 		this.schema?.hitAt(zone)
 	}
 
-	/** `points`: a frontline, where shells also come on a held point. */
-	update(dt: number, player: Tank, resupplying: Resupply, points: boolean) {
+	/** `restock`: where the player's side can take on shells in this battle («на своей базе», …), '' for nowhere. */
+	update(dt: number, player: Tank, resupplying: Resupply, restock: string) {
 		this.updateVehicle(dt, player)
-		this.updateAmmo(player, resupplying, points)
+		this.updateAmmo(player, resupplying, restock)
 		this.updateHitFlash(dt, player)
 	}
 
@@ -95,7 +95,7 @@ export class StatusPanel {
 	 * One tile per shell type: its key, a drawing of the shell, its name and the rounds left; the loaded type is
 	 * lit. A type the vehicle does not carry is hidden. Under them, the base top-up line.
 	 */
-	private updateAmmo(player: Tank, resupplying: Resupply, points: boolean) {
+	private updateAmmo(player: Tank, resupplying: Resupply, restock: string) {
 		this.ammoEls.forEach((el, i) => {
 			const id = AMMO_IDS[i]
 			const cnt = player.ammoCount[id]
@@ -110,11 +110,9 @@ export class StatusPanel {
 		setAttr($('resupplyArc'), 'stroke-dasharray', `${Math.round(Math.min(next, 1) * 100)} 100`)
 		setText(
 			$('resupplyText'),
-			resupplying === 'base'
+			resupplying
 				? 'пополнение: снаряды и расходники'
-				: resupplying
-					? 'пополнение: снаряды'
-					: `боекомплект на исходе — пополнение на своей базе${points ? ' или точке' : ''}`,
+				: `боекомплект на исходе${restock ? ` — пополнение ${restock}` : ''}`,
 		)
 		// Shown by its class (the ribbons above move up with it)
 		setClass(line, resupplying ? 'on' : low ? 'low' : '')

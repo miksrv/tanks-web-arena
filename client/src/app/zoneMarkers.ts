@@ -11,11 +11,13 @@ export class ZoneMarkers {
 		owner: CaptureZone['owner']
 		cloth: THREE.MeshStandardMaterial
 		ring: THREE.MeshBasicMaterial
-		/** The flag (it shrinks to its top part while the circle is being taken) and the taker's colour rising under it. */
+		/** The flag: it comes down the pole and goes up again in the taker's colour while the circle is being taken. */
 		flag: THREE.Mesh
-		fill: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
-		/** Capture progress the flag shows, 0…1 (-1: not drawn yet). */
+		/** Height of the flag's top edge at the head of the pole, m. */
+		top: number
+		/** How far the flag is down the pole, 0…1, and in whose colour (-1: not drawn yet). */
 		shown: number
+		shownBy: 0 | 1 | -1
 	}[] = []
 
 	constructor(private readonly parent: THREE.Object3D) {}
@@ -28,8 +30,9 @@ export class ZoneMarkers {
 	}
 
 	/**
-	 * A circle that changed hands gets its new owner's colours; one being taken has the taker's colour rising up its
-	 * flag from the bottom with the capture (two scaled planes: nothing is rebuilt or uploaded).
+	 * A circle that changed hands gets its new owner's colours. One being taken shows the capture on its flag, as
+	 * the returns read it: in the first half the holder's flag comes down the pole, at half it is at the foot (the
+	 * holder can no longer come back there), in the second half the taker's goes up.
 	 */
 	update(zones: readonly CaptureZone[]) {
 		this.painted.forEach((p, i) => {
@@ -37,16 +40,17 @@ export class ZoneMarkers {
 			if (!z) return
 			if (z.owner !== p.owner) {
 				p.owner = z.owner
-				p.cloth.color.set(zoneColour(z))
 				p.ring.color.set(zoneColour(z))
+				p.shown = -1
 			}
-			const k = Math.min(1, z.points / CAPTURE.points)
-			if (z.capturing !== null) p.fill.material.color.set(CAPTURE.teamFlag[z.capturing])
-			if (k === p.shown) return
-			p.shown = k
-			p.fill.visible = k > 0
-			p.fill.scale.y = Math.max(k, 0.001)
-			p.flag.scale.y = Math.max(1 - k, 0.001)
+			const k = z.capturing !== null ? Math.min(1, z.points / CAPTURE.points) : 0
+			const by = k >= 0.5 && z.capturing !== null ? z.capturing : -1
+			const down = by === -1 ? k * 2 : 2 - k * 2
+			if (down === p.shown && by === p.shownBy) return
+			if (by !== p.shownBy || p.shown < 0) p.cloth.color.set(by === -1 ? zoneColour(z) : CAPTURE.teamFlag[by])
+			p.shown = down
+			p.shownBy = by
+			p.flag.position.y = p.top - down * (CAPTURE.poleHeight - CAPTURE.flag[1] - FLAG_FOOT)
 		})
 	}
 
@@ -59,16 +63,18 @@ export class ZoneMarkers {
 	}
 }
 
+/** m of pole left bare under a flag at its foot. */
+const FLAG_FOOT = 0.6
+
 const zoneColour = (z: CaptureZone) => (z.owner === -1 ? CAPTURE.neutralFlag : CAPTURE.teamFlag[z.owner])
 
 /** Flags and the ring of stakes for each circle; the ring band lies on the ground. Returns what is repainted. */
 function buildZoneMeshes(g: THREE.Group, zones: CaptureZone[], t: Terrain): ZoneMarkers['painted'] {
 	const painted: ZoneMarkers['painted'] = []
 	const pole = new THREE.CylinderGeometry(0.08, 0.1, CAPTURE.poleHeight, 6).translate(0, CAPTURE.poleHeight / 2, 0)
-	// The flag hangs from its top edge and the capture colour stands on its bottom edge: each is scaled along Y
+	// The flag hangs from its top edge: it is moved along the pole
 	const [fw, fh] = CAPTURE.flag
 	const flag = new THREE.PlaneGeometry(fw, fh).translate(fw / 2, -fh / 2, 0)
-	const rising = new THREE.PlaneGeometry(fw, fh).translate(fw / 2, fh / 2, 0)
 	const top = CAPTURE.poleHeight - 0.2
 	const stake = new THREE.CylinderGeometry(0.07, 0.07, 1.2, 5).translate(0, 0.6, 0)
 	const wood = new THREE.MeshStandardMaterial({ color: '#5a4a36', roughness: 0.9 })
@@ -83,11 +89,6 @@ function buildZoneMeshes(g: THREE.Group, zones: CaptureZone[], t: Terrain): Zone
 		f.position.set(z.x, y + top, z.z)
 		f.rotation.y = Math.random() * Math.PI * 2
 		f.castShadow = true
-		const fill = new THREE.Mesh(rising, cloth.clone())
-		fill.position.set(z.x, y + top - fh, z.z)
-		fill.rotation.y = f.rotation.y
-		fill.castShadow = true
-		fill.visible = false
 		const stakes = new THREE.InstancedMesh(stake, wood, CAPTURE.stakes)
 		const m = new THREE.Matrix4()
 		for (let i = 0; i < CAPTURE.stakes; i++) {
@@ -98,8 +99,8 @@ function buildZoneMeshes(g: THREE.Group, zones: CaptureZone[], t: Terrain): Zone
 		}
 		stakes.castShadow = true
 		const ring = groundRing(z, t, colour)
-		g.add(p, f, fill, stakes, ring)
-		painted.push({ owner: z.owner, cloth, ring: ring.material, flag: f, fill, shown: -1 })
+		g.add(p, f, stakes, ring)
+		painted.push({ owner: z.owner, cloth, ring: ring.material, flag: f, top: y + top, shown: -1, shownBy: -1 })
 	}
 	return painted
 }

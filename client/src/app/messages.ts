@@ -77,7 +77,7 @@ export function zoneOf(z: CaptureZone, team: 0 | 1): string {
 	return z.owner === -1 ? 'нейтральной базы' : z.owner === team ? 'нашей базы' : 'базы противника'
 }
 
-/** A frontline's circle changed hands: the line for the feed, as `team` sees it. */
+/** A circle changed hands (encounter, frontline, breakthrough): the line for the feed, as `team` sees it. */
 export function takenText(z: CaptureZone, by: 0 | 1, team: 0 | 1): string {
 	const ours = by === team
 	if (z.point) return ours ? `Точка ${z.label} взята` : `Противник взял точку ${z.label}`
@@ -114,8 +114,8 @@ function taskOf(m: Match, team: 0 | 1): string {
 /** The score of a mode with reserves for the result screen (null in the other modes). */
 export function scoreLine(m: Match): string | null {
 	const ceil = Math.ceil
-	if (m.frontline) {
-		const [a, b] = m.frontline.reserves
+	if (m.reserves) {
+		const [a, b] = m.reserves.reserves
 		return `Резервы: ${NATION_LABEL.ussr} ${ceil(a)} · ${NATION_LABEL.germany} ${ceil(b)}`
 	}
 	const b = m.breakthrough
@@ -169,9 +169,15 @@ export function wreckHtml(timer: number): string {
 	return `Танк подбит<small>Наблюдение за боем через ${Math.ceil(timer)} с</small><small>Enter — завершить бой</small>`
 }
 
-/** A frontline: the player's tank is knocked out and will be back at the base in `timer` seconds. */
-export function respawnHtml(timer: number, slim: boolean): string {
-	const back = `<small>Возвращение на базу через ${Math.ceil(timer)} с</small>`
+/**
+ * A mode with returns and no choice of the place: the player's tank is knocked out and will be back at the base in
+ * `timer` seconds, or waits for it to be freed (`blocked`: an enemy is in the circle).
+ */
+export function respawnHtml(timer: number, slim: boolean, blocked = false): string {
+	const back =
+		blocked && timer <= 0
+			? '<small>Противник в круге базы: возвращение, когда союзники его выбьют</small>'
+			: `<small>Возвращение через ${Math.ceil(timer)} с</small>`
 	const leave = '<small>Enter — завершить бой</small>'
 	return slim ? `${back}<small>Пробел — следующий союзник</small>${leave}` : `Танк подбит${back}${leave}`
 }

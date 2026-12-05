@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { CAMERA, CREW, HULL_ROCK, MORTAR, type CrewRole } from '@game/config'
 import type { CameraRig } from '../camera'
 import type { HitResult } from '@game/combat/armor'
-import type { Impact, Shells } from '@game/combat/shells'
+import type { Impact, Shells, SplashHit } from '@game/combat/shells'
 import type { Audio } from '../fx/audio'
 import type { Particles } from '../fx/particles'
 import type { Hud } from '../hud'
@@ -31,6 +31,16 @@ function woundedText(r: CrewRole): string {
 	return `${r === 'commander' ? 'контужен' : 'ранен'} ${CREW.label[r]}`
 }
 
+/** The men a hit wounded, by the seat each one holds in `t`'s crew: "ранен наводчик, контужен командир". */
+function woundsText(t: Tank, roles: readonly (CrewRole | null)[]): string {
+	return roles
+		.filter((r): r is CrewRole => r !== null)
+		.map((r) => woundedText(t.crew.seatOf(r)))
+		.join(', ')
+}
+
+const capital = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`
+
 interface PendingImpact {
 	x: number
 	y: number
@@ -52,7 +62,7 @@ export class CombatFeedback {
 		d.shells.onFire = (owner, p) => this.onFire(owner, p)
 		d.shells.onTankHit = (target, by, hit) => this.onTankHit(target, by, hit)
 		d.shells.onImpact = (imp, by) => this.onImpact(imp, by)
-		d.shells.onSplashDamage = (target, by, dmg) => this.onSplash(target, by, dmg)
+		d.shells.onSplash = (target, by, hit) => this.onSplash(target, by, hit)
 		d.shells.onTrail = (x, y, z) => d.particles.smoke(x, y, z, 0.6)
 		Tank.onDestroyed = (t, by) => this.onDestroyed(t, by)
 	}
@@ -125,7 +135,7 @@ export class CombatFeedback {
 			hud.log(msg.text, msg.color)
 			if (hit.tracked) hud.log('Гусеница сбита', COLOR.damage)
 			if (hit.fire) hud.log('Противник горит!', COLOR.fire)
-			if (hit.crew) hud.log(`Крит: ${woundedText(target.crew.seatOf(hit.crew))}`, COLOR.damage)
+			if (hit.crew) hud.log(`Крит: ${woundsText(target, [hit.crew, hit.crew2])}`, COLOR.damage)
 			if (hit.ammoRack === 'damaged') hud.log('Крит: боеукладка повреждена', COLOR.damage)
 			if (hit.engine) hud.log('Крит: двигатель повреждён', COLOR.damage)
 			if (hit.ring) hud.log('Крит: заклинило погон башни', COLOR.damage)
@@ -146,10 +156,7 @@ export class CombatFeedback {
 				hud.log('ПОЖАР — F огнетушитель', COLOR.fire)
 				audio.alarm()
 			}
-			if (hit.crew) {
-				const text = woundedText(target.crew.seatOf(hit.crew))
-				hud.log(`${text[0].toUpperCase()}${text.slice(1)} — E аптечка`, COLOR.damage)
-			}
+			if (hit.crew) hud.log(`${capital(woundsText(target, [hit.crew, hit.crew2]))} — E аптечка`, COLOR.damage)
 			if (hit.ammoRack === 'damaged') hud.log('Боеукладка повреждена: перезарядка дольше', COLOR.damage)
 			if (hit.engine) hud.log('Двигатель повреждён: ход вдвое медленнее — R ремкомплект', COLOR.damage)
 			if (hit.ring) hud.log('Заклинило погон: башня поворачивается медленно — R ремкомплект', COLOR.damage)
@@ -200,17 +207,28 @@ export class CombatFeedback {
 		}
 	}
 
-	private onSplash(target: Tank, by: Tank, dmg: number) {
+	private onSplash(target: Tank, by: Tank, hit: SplashHit) {
 		const { hud, rig } = this.d
 		const player = this.d.player()
-		this.d.report.splash(target, by, player, dmg)
+		const { dmg } = hit
+		this.d.report.splash(target, by, player, hit)
 		if (by === player) {
-			hud.log(`Осколки: −${Math.round(dmg)} (${target.def.name})`, COLOR.damage)
-			hud.popup(`−${Math.round(dmg)}`, target.pos.clone().add(new THREE.Vector3(0, 3, 0)), COLOR.damage)
-			if (this.playerImpact) this.playerImpact.damage += dmg
+			if (dmg > 0) {
+				hud.log(`Осколки: −${Math.round(dmg)} (${target.def.name})`, COLOR.damage)
+				hud.popup(`−${Math.round(dmg)}`, target.pos.clone().add(new THREE.Vector3(0, 3, 0)), COLOR.damage)
+			}
+			if (hit.tracked) hud.log(`Осколки: гусеница сбита (${target.def.name})`, COLOR.damage)
+			if (hit.crew.length) hud.log(`Осколки: ${woundsText(target, hit.crew)} (${target.def.name})`, COLOR.damage)
+			if (hit.ring) hud.log(`Осколки: заклинило погон башни (${target.def.name})`, COLOR.damage)
+			// Something came of the round: no "Мимо" for it
+			if (this.playerImpact) this.playerImpact.damage += Math.max(dmg, 1)
 		}
 		if (target === player) {
-			hud.log(`Осколки: −${Math.round(dmg)} (${by.def.name})`, COLOR.bad)
+			if (dmg > 0) hud.log(`Осколки: −${Math.round(dmg)} (${by.def.name})`, COLOR.bad)
+			if (hit.tracked) hud.log('Осколками сбита гусеница — R для ремонта', COLOR.damage)
+			if (hit.crew.length) hud.log(`Осколки: ${woundsText(target, hit.crew)} — E аптечка`, COLOR.damage)
+			if (hit.ring)
+				hud.log('Осколками заклинило погон: башня поворачивается медленно — R ремкомплект', COLOR.damage)
 			rig.addShake(SHAKE.splash)
 		}
 	}

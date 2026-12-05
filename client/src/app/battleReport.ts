@@ -1,4 +1,5 @@
 import type { HitResult } from '@game/combat/armor'
+import type { SplashHit } from '@game/combat/shells'
 import type { Tank } from '@game/tank/tank'
 import { hitPlace } from './messages'
 import type { ShotTotals } from '@game/tank/crew'
@@ -14,7 +15,7 @@ interface Row {
 	damage: number
 	/** Module and crew criticals. */
 	crits: number
-	/** Times it was knocked out (more than once only in a frontline, where tanks come back). */
+	/** Times it was knocked out (more than once only where tanks come back). */
 	kills: number
 	/** Where the shells landed: "башня", "нижний лист", … with a count. */
 	places: Map<string, number>
@@ -54,11 +55,13 @@ export class BattleReport {
 		row.places.set(place, (row.places.get(place) ?? 0) + 1)
 	}
 
-	/** HE splash by or on the player. */
-	splash(target: Tank, by: Tank, player: Tank, dmg: number) {
+	/** HE splash by or on the player: its damage, and what its fragments broke. */
+	splash(target: Tank, by: Tank, player: Tank, hit: SplashHit) {
 		if (target.team === by.team) return
-		if (by === player) this.row(this.dealt, target).damage += dmg
-		else if (target === player) this.row(this.taken, by).damage += dmg
+		const row = by === player ? this.row(this.dealt, target) : target === player ? this.row(this.taken, by) : null
+		if (!row) return
+		row.damage += hit.dmg
+		if (hit.tracked || hit.ring || hit.crew.length) row.crits++
 	}
 
 	destroyed(t: Tank, by: Tank | null, player: Tank) {

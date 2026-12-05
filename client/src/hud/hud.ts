@@ -1,7 +1,7 @@
 import type * as THREE from 'three'
 import type { CameraRig, CamMode } from '../camera'
 import { HUD } from '@game/config'
-import type { RespawnTicket } from '@game/match/frontline'
+import { hasBase, type RespawnTicket } from '@game/match/reserves'
 import type { Records } from '../app/records'
 import type { Resupply } from '@game/tank/ammo'
 import type { Tank, WorldRefs } from '@game/tank/tank'
@@ -11,15 +11,18 @@ import { $, setClass, setHtml, setText, show } from './dom'
 import { Garage } from './garage'
 import { RoomPanel } from './room'
 import { Minimap, bakeMinimap } from './minimap'
+import { Modal } from './modal'
 import { respawnPickHtml } from './respawnPick'
 import { Notifications } from './notifications'
 import { Reticle } from './reticle'
 import { Ribbons } from './ribbons'
 import { Scoreboard } from './scoreboard'
 import { RadialMenu } from './radialMenu'
+import { ProfilePage } from './profilePage'
 import { StatsDialog } from './statsDialog'
 import { StatusPanel } from './statusPanel'
 import type { HitZone } from './tankSchema'
+import { SignalMarks } from './signalMarks'
 import { TankLabels } from './tankLabels'
 import { TopBar, type FrontScore } from './topBar'
 
@@ -51,7 +54,7 @@ export interface HudFrame {
 	canLeave: boolean
 	/** The player's tank is taking on shells at its base. */
 	resupplying: Resupply
-	/** A frontline: each side's reserves and what they started with; null in the other modes. */
+	/** A mode with returns: each side's reserves and what they started with; null in a skirmish. */
 	front: FrontScore | null
 	/** Artillery view: the planned arc is blocked short of the aim point. */
 	artyBlocked: boolean
@@ -65,11 +68,17 @@ export class Hud {
 	readonly radial = new RadialMenu()
 	private readonly help = new ControlsHelp()
 	private readonly stats = new StatsDialog()
+	/** «Профиль» (Profile): the account and the battle history, a page over the garage. */
+	readonly profile = new ProfilePage()
+	/** The last battle's breakdown. */
+	private readonly report = new Modal('report')
 	private readonly status = new StatusPanel()
 	private readonly reticle = new Reticle()
 	private readonly minimap = new Minimap($('minimap') as HTMLCanvasElement)
 	private readonly notifications = new Notifications()
-	private readonly labels = new TankLabels()
+	/** The player's side's signal marks (set by the game for each battle). */
+	readonly signalMarks = new SignalMarks()
+	private readonly labels = new TankLabels(this.signalMarks)
 	private readonly scoreboard = new Scoreboard()
 	private readonly ribbons = new Ribbons()
 	private readonly top = new TopBar()
@@ -88,19 +97,25 @@ export class Hud {
 		$('leaveBtn').addEventListener('click', () => this.onLeave?.())
 		$('statsBtn').onclick = () => this.stats.open(this.garage.tankId)
 		this.garage.onStats = (id) => this.stats.open(id)
-		const report = $('report')
-		$('reportBtn').onclick = () => report.classList.add('on')
-		$('reportClose').onclick = () => report.classList.remove('on')
-		// A click on the dimmed backdrop, or Esc
-		report.addEventListener('click', (e) => e.target === report && report.classList.remove('on'))
-		window.addEventListener('keydown', (e) => e.code === 'Escape' && report.classList.remove('on'))
+		$('accountBtn').onclick = () => this.profile.open(this.garage.tankId)
+		this.profile.onShow = (on) => {
+			this.garage.covered = on
+			// The page keeps the garage's top bar, without the statistics button
+			$('garage').classList.toggle('paged', on)
+		}
+		$('reportBtn').onclick = () => this.report.open()
 	}
 
 	// ---------------------------------------------------------------- overlays
 	/** Back in the garage after a battle, its breakdown opens by itself (once). */
 	showGarage(on: boolean) {
+		if (!on) {
+			this.profile.close()
+			Modal.closeAll()
+		}
 		this.garage.show(on)
-		$('report').classList.toggle('on', on && this.reportFresh)
+		if (on && this.reportFresh) this.report.open()
+		else this.report.close()
 		this.reportFresh = false
 	}
 	showResult(html: string) {
@@ -108,8 +123,14 @@ export class Hud {
 	}
 	/** The player's battle history, updated in place: the garage cards and the statistics dialog read it. */
 	setRecords(records: Records) {
-		this.garage.records = this.stats.records = records
+		this.garage.records = this.stats.records = this.profile.records = records
 	}
+	/** The battle history was loaded or changed. */
+	recordsChanged() {
+		this.garage.refreshRecord()
+		this.profile.refresh()
+	}
+
 	/**
 	 * The last battle's breakdown: a dialog that opens on the return to the garage and from the garage's
 	 * «Разбор последнего боя» (Last battle report) button, which is hidden while there is nothing to show.
@@ -152,7 +173,7 @@ export class Hud {
 		this.minimap.setBackdrop(c)
 	}
 	/**
-	 * A frontline: while the player waits to come back, the map grows to the middle of the screen and shows where
+	 * A mode with returns: while the player waits to come back, the map grows to the middle of the screen and shows where
 	 * (keys 1…: the base and the points); null puts it back in its corner.
 	 */
 	respawnPick(pick: RespawnTicket | null) {
@@ -197,7 +218,7 @@ export class Hud {
 
 	// ---------------------------------------------------------------- per frame
 	update(f: HudFrame) {
-		this.status.update(f.dt, f.player, f.resupplying, f.front !== null)
+		this.status.update(f.dt, f.player, f.resupplying, restockWhere(f.world, f.player))
 		this.top.update(f.tanks, f.roundLeft, f.front, f.world.zones)
 		this.ribbons.update(f.dt, f.player)
 		this.reticle.update(f.dt, f.player, f.rig, f.world, f.locked, f.mode, f.artyBlocked)
@@ -221,6 +242,7 @@ export class Hud {
 		show($('dim'), askForLock && f.paused)
 		show($('leaveBtn'), askForLock && f.canLeave)
 		this.labels.update(f.player, f.tanks, f.rig.camera, f.time)
+		this.signalMarks.update(f.player, f.rig.camera, f.world.terrain)
 		this.notifications.update(f.dt, f.rig.camera)
 		this.minimap.setView(f.world.terrain.arena)
 		this.minimap.update(f.dt, f.player, f.tanks, f.world.zones, f.time)
@@ -236,7 +258,7 @@ export class Hud {
 		setText(el, [...parts, `снарядов ${s.shells}`, `частиц ${s.particles}`].join(' · '))
 	}
 
-	/** A frontline: the player's tank is back at its base, whole: the panel forgets the old damage. */
+	/** A mode with returns: the player's tank is back, whole: the panel forgets the old damage. */
 	playerBack(player: Tank) {
 		this.sixthTimer = 0
 		this.status.reset(player.hits)
@@ -245,8 +267,16 @@ export class Hud {
 	reset() {
 		this.sixthTimer = 0
 		this.labels.reset()
+		this.signalMarks.reset()
 		this.status.reset()
 		this.ribbons.reset()
 		this.top.reset()
 	}
+}
+
+/** Where `p`'s side takes on shells in this battle, for the low-ammo line: its base, the points it holds, or nowhere. */
+function restockWhere(w: WorldRefs, p: Tank): string {
+	const base = hasBase(w.terrain.mode, p.team, w.terrain.defender)
+	const points = w.zones.some((z) => z.point)
+	return base && points ? 'на своей базе или точке' : base ? 'на своей базе' : points ? 'на своей точке' : ''
 }

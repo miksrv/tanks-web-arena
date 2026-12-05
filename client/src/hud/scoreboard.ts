@@ -18,7 +18,7 @@ function rowHtml(t: Tank, player: Tank, losses: boolean): string {
 	return `<tr class="${cls}">${cells.join('')}</tr>`
 }
 
-/** The Tab score table: both teams sorted by damage dealt. A frontline adds the vehicles each tanker has lost. */
+/** The Tab score table: both teams sorted by damage dealt. A mode with returns adds the vehicles each tanker has lost. */
 export class Scoreboard {
 	private timer = 0
 

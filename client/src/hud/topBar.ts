@@ -10,7 +10,7 @@ const SIDES = [
 ] as const
 
 /**
- * A frontline's score: each side's reserves and what they started with. A breakthrough's: the attackers' reserves,
+ * The reserves: each side's and what it started with. A breakthrough's: the attackers' reserves,
  * and none for the defenders (Infinity: drawn as «∞»).
  */
 export interface FrontScore {
@@ -37,7 +37,7 @@ const POINT_SVG =
 /**
  * The top of the battle screen, the same in every mode. The clock hangs from the edge of the screen; a bar runs
  * from it to either side (the USSR on the left, Germany on the right) and shrinks toward it, with its number at the
- * far end: a frontline's reserves, in the other modes the vehicles a side has left, one segment each. Under the clock,
+ * far end: the reserves, in a skirmish the vehicles a side has left, one segment each. Under the clock,
  * the battle's capture circles by their letters, each in its holder's colour, with the capture going on around it.
  */
 export class TopBar {
@@ -96,8 +96,9 @@ export class TopBar {
 
 	private strip(zones: readonly CaptureZone[]) {
 		const root = $('zones')
-		if (this.orderOf !== zones || this.order.length !== zones.length) {
-			this.order = [...zones].sort((a, b) => a.label.localeCompare(b.label))
+		if (this.orderOf !== zones) {
+			// A base nobody can take («Рубеж», Line) is not on the strip: there is nothing to take or lose
+			this.order = zones.filter((z) => !z.fixed).sort((a, b) => a.label.localeCompare(b.label))
 			this.orderOf = zones
 		}
 		const order = this.order
