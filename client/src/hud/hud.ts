@@ -7,6 +7,7 @@ import type { Resupply } from '@game/tank/ammo'
 import type { Tank, WorldRefs } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
 import { ControlsHelp } from './controlsHelp'
+import { wireFullscreenButton } from '../fullscreen'
 import { $, setClass, setHtml, setText, show } from './dom'
 import { Garage } from './garage'
 import { RoomPanel } from './room'
@@ -66,7 +67,7 @@ export class Hud {
 	readonly garage = new Garage()
 	/** Team signals on a hold-to-open wheel (Q). */
 	readonly radial = new RadialMenu()
-	private readonly help = new ControlsHelp()
+	private readonly help: ControlsHelp
 	private readonly stats = new StatsDialog()
 	/** «Профиль» (Profile): the account and the battle history, a page over the garage. */
 	readonly profile = new ProfilePage()
@@ -93,7 +94,10 @@ export class Hud {
 	/** A battle has just ended: its report is shown on the return to the garage. */
 	private reportFresh = false
 
-	constructor() {
+	/** `touch`: a tablet's controls (`client/src/touch.ts`), no mouse to capture. */
+	constructor(private readonly touch = false) {
+		this.help = new ControlsHelp(touch)
+		wireFullscreenButton($('fullBtn'))
 		$('leaveBtn').addEventListener('click', () => this.onLeave?.())
 		$('statsBtn').onclick = () => this.stats.open(this.garage.tankId)
 		this.garage.onStats = (id) => this.stats.open(id)
@@ -107,6 +111,11 @@ export class Hud {
 	}
 
 	// ---------------------------------------------------------------- overlays
+	/** The room before a network battle or a dialog is over the battle. */
+	get covered(): boolean {
+		return this.room.isOpen || Modal.anyOpen()
+	}
+
 	/** Back in the garage after a battle, its breakdown opens by itself (once). */
 	showGarage(on: boolean) {
 		if (!on) {
@@ -141,16 +150,20 @@ export class Hud {
 		this.reportFresh = html !== ''
 	}
 	/** Big message in the middle. With `later` it is replaced by that slim line after `HUD.messages.centerBigTime`. */
-	center(html: string, later = '') {
+	center(html: string, later = '', slim = false) {
 		this.overlay('center', html)
-		$('center').classList.remove('slim')
+		$('center').classList.toggle('slim', slim) // no change, no write: a spectator's line is set every frame
 		this.centerLater = later
 		this.centerTimer = later ? HUD.messages.centerBigTime : 0
 	}
+	/** Big message in the middle for `seconds`, then nothing. */
+	flash(html: string, seconds: number) {
+		this.center(html)
+		this.centerTimer = seconds
+	}
 	/** One slim line low on the screen, in place of the big message. */
 	centerSlim(html: string) {
-		this.center(html)
-		$('center').classList.add('slim')
+		this.center(html, '', true)
 	}
 	hint(html: string) {
 		this.overlay('hint', html)
@@ -236,8 +249,10 @@ export class Hud {
 			setHtml(
 				$('hint'),
 				f.paused
-					? '<b>Пауза</b>Кликните по экрану, чтобы продолжить'
-					: 'Кликните по экрану, чтобы захватить мышь',
+					? `<b>Пауза</b>${this.touch ? 'Коснитесь' : 'Кликните по'} экрану, чтобы продолжить`
+					: this.touch
+						? 'Коснитесь экрана, чтобы начать'
+						: 'Кликните по экрану, чтобы захватить мышь',
 			)
 		show($('dim'), askForLock && f.paused)
 		show($('leaveBtn'), askForLock && f.canLeave)
@@ -246,8 +261,17 @@ export class Hud {
 		this.notifications.update(f.dt, f.rig.camera)
 		this.minimap.setView(f.world.terrain.arena)
 		this.minimap.update(f.dt, f.player, f.tanks, f.world.zones, f.time)
-		this.scoreboard.update(f.dt, f.showScores, f.tanks, f.player, f.front !== null)
+		this.scoreboard.update(f.dt, f.showScores, f.tanks, f.player)
 		this.updateFps(f.stats)
+	}
+
+	/** An online battle's ping, ms (null: none, or not known yet: the corner is empty). */
+	setPing(ms: number | null) {
+		const el = $('ping')
+		show(el, ms !== null)
+		if (ms === null) return
+		setText(el, `Пинг ${Math.round(ms)} мс`)
+		setClass(el, ms > HUD.ping.poor ? 'poor' : ms > HUD.ping.fair ? 'fair' : '')
 	}
 
 	private updateFps(s: HudStats) {

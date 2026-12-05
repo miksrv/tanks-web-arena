@@ -23,13 +23,13 @@ export function respawnPickHtml(pick: RespawnTicket): string {
 	const keys = pick.options
 		.map((o, i) => {
 			const cls = !o.open ? 'off' : i === pick.chosen ? 'sel' : ''
-			return `<span class="${cls}"><kbd>${i + 1}</kbd> ${short(o)}</span>`
+			return `<span class="${cls}" data-key="Digit${i + 1}"><kbd>${i + 1}</kbd> ${short(o)}</span>`
 		})
 		.join('')
 	return (
 		`<b>Танк подбит</b> · ${when(pick)}` +
 		`<div class="keys">${keys}</div>` +
-		'<small>Мышь или цифра — выбрать · Пробел — свернуть карту · Enter — завершить бой</small>'
+		'<small class="keys">Мышь или цифра — выбрать · Пробел — свернуть карту · Enter — завершить бой</small>'
 	)
 }
 
@@ -38,7 +38,7 @@ export function respawnFoldedHtml(pick: RespawnTicket): string {
 	const line = when(pick)
 	return (
 		`<small>${line[0].toUpperCase()}${line.slice(1)}</small>` +
-		`<small>Клик или 1–${pick.options.length} — карта выбора · Пробел — следующий союзник</small>` +
-		'<small>Enter — завершить бой</small>'
+		`<small class="keys">Клик или 1–${pick.options.length} — карта выбора · Пробел — следующий союзник</small>` +
+		'<small class="keys">Enter — завершить бой</small>'
 	)
 }

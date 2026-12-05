@@ -61,12 +61,12 @@ function tableHtml(ids: string[], records: Records, selected: string): string {
 			`<tr data-id="${id}" class="${d.nation}${id === selected ? ' on' : ''}">` +
 			`<td>${d.name} <small>${ROLE_LABEL[d.role]}</small></td><td>${num(r.battles)}</td>` +
 			`<td>${pct(r.wins, r.battles)}</td><td>${pct(r.survived, r.battles)}</td>` +
-			`<td>${num(per(r.damage, r.battles))}</td><td>${per(r.kills, r.battles).toFixed(1)}</td>` +
+			`<td>${num(per(r.score, r.battles))}</td><td>${num(per(r.damage, r.battles))}</td><td>${per(r.kills, r.battles).toFixed(1)}</td>` +
 			`<td>${pct(r.hits, r.shots)}</td><td>${num(r.bestDamage)}</td></tr>`
 		)
 	})
 	return (
-		`<table><tr><th>Машина</th><th>Боёв</th><th>Побед</th><th>Выжил</th><th>Ср. урон</th>` +
+		`<table><tr><th>Машина</th><th>Боёв</th><th>Побед</th><th>Выжил</th><th>Ср. очки</th><th>Ср. урон</th>` +
 		`<th>Уничт. за бой</th><th>Точность</th><th>Рекорд урона</th></tr>${rows.join('')}</table>`
 	)
 }
@@ -82,11 +82,15 @@ function detailHtml(id: string, r: TankRecord): string {
 	const last = r.lastPlayed ? new Date(r.lastPlayed).toLocaleDateString('ru-RU') : '—'
 	return (
 		`<h3>${d.name} <small>${ROLE_LABEL[d.role]} · последний бой ${last}</small></h3><div class="grid">` +
-		cell('Бои', num(n), `побед ${r.wins} · поражений ${losses} · ничьих ${r.draws}`) +
-		cell('Победы', pct(r.wins, n), `выжил в ${pct(r.survived, n)} боёв`) +
+		cell('Бои', num(n), `побед ${r.wins} (${pct(r.wins, n)}) · поражений ${losses} · ничьих ${r.draws}`) +
+		cell('Очки за бой', num(per(r.score, n)), `помощь ${num(per(r.support, n))} · рекорд ${num(r.bestScore)}`) +
 		cell('Урон за бой', num(per(r.damage, n)), `рекорд ${num(r.bestDamage)} · всего ${num(r.damage)}`) +
 		cell('Уничтожено', num(r.kills), `за бой ${per(r.kills, n).toFixed(1)} · рекорд ${r.bestKills}`) +
-		cell('Получено за бой', num(per(r.taken, n)), `заблокировано ${num(per(r.blocked, n))}`) +
+		cell(
+			'Получено за бой',
+			num(per(r.taken, n)),
+			`заблокировано ${num(per(r.blocked, n))} · выжил в ${pct(r.survived, n)} боёв`,
+		) +
 		cell('Обнаружено за бой', per(r.spots, n).toFixed(1), `урон по засвету ${num(per(r.assist, n))}`) +
 		cell('Точность', pct(r.hits, r.shots), `выстрелов ${num(r.shots)} · попаданий ${num(r.hits)}`) +
 		cell('Пробития', pct(r.pens, r.hits), `пробитий ${num(r.pens)}`) +

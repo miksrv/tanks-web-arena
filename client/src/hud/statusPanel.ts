@@ -39,6 +39,7 @@ export class StatusPanel {
 		if (this.schema) $('status').classList.add('schema')
 		for (const id of AMMO_IDS) {
 			const el = createEl('div', 'chip', $('ammo'))
+			el.dataset.key = `Digit${AMMO[id].key}` // a tap on a tablet loads it (`touch.ts`)
 			el.innerHTML = `<kbd>${AMMO[id].key}</kbd>${SHELL_ART[id]}<span>${AMMO[id].label}</span><b></b>`
 			this.ammoEls.push(el)
 			this.ammoCounts.push(el.querySelector('b') ?? el)

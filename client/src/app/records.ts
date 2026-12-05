@@ -26,9 +26,13 @@ export interface TankRecord {
 	shots: number
 	hits: number
 	pens: number
+	/** Battle scores («Очки») and their support part («Помощь»), summed. */
+	score: number
+	support: number
 	/** The best single battle. */
 	bestDamage: number
 	bestKills: number
+	bestScore: number
 	/** Medal name → times awarded. */
 	medals: Record<string, number>
 	/** `Date.now()` of the last battle. */
@@ -53,8 +57,11 @@ function fresh(): TankRecord {
 		shots: 0,
 		hits: 0,
 		pens: 0,
+		score: 0,
+		support: 0,
 		bestDamage: 0,
 		bestKills: 0,
+		bestScore: 0,
 		medals: {},
 		lastPlayed: 0,
 	}

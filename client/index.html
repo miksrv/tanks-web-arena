@@ -2,7 +2,12 @@
 <html lang="ru">
 	<head>
 		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+		<!-- Added to the home screen of an iPad, the game opens as an app: the whole screen, no browser bars -->
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+		<meta name="apple-mobile-web-app-title" content="Стальной фронт" />
 		<title>Стальной фронт — танковые бои 7×7 в браузере</title>
 		<meta
 			name="description"
@@ -1020,12 +1025,18 @@
 				font-size: 13px;
 				text-align: right;
 			}
+			/* plain lines over the scene, as the feeds of Battlefield: no plate, a shadow keeps them readable on snow and sky */
 			.feed {
-				margin: 3px 0;
-				padding: 3px 9px;
-				background: var(--hud-bg);
-				border-radius: var(--hud-radius-s);
+				margin: 2px 0;
+				padding: 1px 0;
+				font-weight: 500;
+				text-shadow:
+					0 1px 2px rgba(0, 0, 0, 0.9),
+					0 0 6px rgba(0, 0, 0, 0.6);
 				transition: opacity 0.3s;
+			}
+			.feed small {
+				color: var(--dim);
 			}
 			.feed b {
 				color: var(--khaki);
@@ -1126,7 +1137,17 @@
 				font-size: 11px;
 				color: var(--dim);
 			}
-			/* centre messages */
+			/* centre messages: no plate, a shadow over the scene, as the round openers of Battlefield */
+			#center,
+			#result {
+				background: none;
+				border-color: transparent;
+				box-shadow: none;
+				backdrop-filter: none;
+				text-shadow:
+					0 1px 3px rgba(0, 0, 0, 0.9),
+					0 0 12px rgba(0, 0, 0, 0.5);
+			}
 			#center {
 				left: 50%;
 				top: 38%;
@@ -1137,6 +1158,64 @@
 				text-transform: uppercase;
 				letter-spacing: 0.08em;
 				padding: 10px 28px;
+			}
+			/*
+			 * the card before a battle (and when the tank is knocked out): a small line of the map, the mode large in khaki
+			 * (the loss in red), the side's task in plain words and the count, large
+			 */
+			#center .brief {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 6px;
+			}
+			#center .brief .kicker {
+				font-size: 12px;
+				letter-spacing: 0.16em;
+				color: var(--ink);
+			}
+			#center .brief .mode {
+				font-size: 44px;
+				line-height: 1;
+				font-weight: 700;
+				letter-spacing: 0.1em;
+				color: var(--khaki);
+			}
+			#center .brief .goal {
+				font-size: 18px;
+				letter-spacing: 0.02em;
+				text-transform: none;
+			}
+			#center .brief small {
+				margin: 0;
+				text-transform: none;
+				letter-spacing: 0.02em;
+			}
+			#center .brief .mode.bad {
+				color: var(--bad);
+			}
+			#center .brief .count {
+				font-size: 72px;
+				line-height: 1;
+				font-weight: 700;
+				letter-spacing: 0;
+				color: var(--ink);
+			}
+			/* the room before an online battle: the card hangs from 14% of the height, the list right under it (#room) */
+			#center:has(.brief.room) {
+				top: 14%;
+				transform: translateX(-50%);
+			}
+			#center .brief .when {
+				margin-top: 8px;
+				font-size: 14px;
+				letter-spacing: 0.14em;
+				color: var(--dim);
+			}
+			#center .brief .when b {
+				font-size: 22px;
+				color: var(--ink);
+				letter-spacing: 0.04em;
 			}
 			/* after a few seconds the message shrinks to one line low on the screen */
 			#center.slim {
@@ -1210,11 +1289,12 @@
 				text-shadow: none;
 			}
 			/* the room before a network battle: who is here and who is ready, over the map they stand on */
+			/* right under the battle's card (mode, task), which hangs from 14% of the height and is about 120px tall */
 			#room {
 				left: 50%;
-				top: 42%;
+				top: calc(14% + 130px);
 				z-index: 8;
-				transform: translate(-50%, -50%);
+				transform: translateX(-50%);
 				display: none;
 				flex-direction: column;
 				gap: 12px;
@@ -1236,7 +1316,7 @@
 				margin: 0;
 				padding: 0;
 				list-style: none;
-				max-height: 40vh;
+				max-height: 28vh;
 				overflow-y: auto;
 			}
 			#room li {
@@ -1711,6 +1791,12 @@
 			#scores tr.dead td {
 				opacity: 0.5;
 			}
+			#scores .person {
+				width: 11px;
+				height: 11px;
+				margin: 0 5px -1px 0;
+				fill: var(--khaki);
+			}
 			#scores .ussr {
 				color: #ff8a80;
 			}
@@ -2183,6 +2269,72 @@
 				box-shadow: none;
 				cursor: default;
 			}
+			/*
+			 * the network battle: the second way in, so a lower outlined button under the filled one (one main action per
+			 * screen); a dot says at a glance whether there is somewhere to go: green free or gathering, amber a battle on
+			 */
+			#garage .go.net {
+				height: 58px;
+				background: var(--hud-bg);
+				border-color: var(--khaki-dim);
+				color: var(--khaki);
+				box-shadow: none;
+			}
+			#garage .go.net b {
+				font-size: 17px;
+			}
+			#garage .go.net span {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				color: var(--ink);
+			}
+			#garage .go.net em {
+				font-style: normal;
+			}
+			#garage .go.net .dot {
+				width: 7px;
+				height: 7px;
+				border-radius: 50%;
+				background: var(--dim);
+			}
+			#garage .go.net.free .dot {
+				background: var(--ok);
+				box-shadow: 0 0 6px var(--ok);
+			}
+			#garage .go.net.busy .dot {
+				background: var(--warn);
+				box-shadow: 0 0 6px var(--warn);
+			}
+			/* the garage has just opened: the server is being asked, the dot is a spinner and a click does nothing yet */
+			#garage .go.net.checking {
+				pointer-events: none;
+			}
+			#garage .go.net.checking .dot {
+				width: 8px;
+				height: 8px;
+				box-sizing: border-box;
+				background: none;
+				border: 1.5px solid var(--khaki-dim);
+				border-top-color: var(--khaki);
+				animation: net-spin 0.8s linear infinite;
+			}
+			@keyframes net-spin {
+				to {
+					transform: rotate(360deg);
+				}
+			}
+			#garage .go.net:hover:not(:disabled) {
+				background: rgba(216, 194, 122, 0.12);
+				border-color: var(--khaki);
+			}
+			#garage .go.net:disabled {
+				border-color: var(--hud-edge);
+				color: var(--dim);
+			}
+			#garage .go.net:disabled span {
+				color: var(--dim);
+			}
 			#garage .pick.last {
 				display: none;
 				align-items: center;
@@ -2484,7 +2636,7 @@
 			}
 			#result {
 				left: 50%;
-				top: 30%;
+				top: 40%;
 				transform: translate(-50%, -50%);
 				font-size: 34px;
 				text-align: center;
@@ -2493,14 +2645,33 @@
 				text-transform: uppercase;
 				letter-spacing: 0.1em;
 				padding: 14px 30px;
-				border-top: 2px solid var(--khaki);
+			}
+			/* the outcome: the one thing to read at a glance */
+			#result .outcome {
+				display: block;
+				font-size: 84px;
+				line-height: 1;
+				font-weight: 800;
+				letter-spacing: 0.12em;
+			}
+			#result .outcome.win {
+				color: var(--khaki);
+			}
+			#result .outcome.loss {
+				color: var(--bad);
+			}
+			#result .numbers {
+				display: block;
+				margin-top: 10px;
+				font-size: 15px;
+				letter-spacing: 0.06em;
 			}
 			#result small {
 				font-size: 13px;
 				display: block;
 				margin-top: 8px;
 				letter-spacing: 0.08em;
-				color: var(--dim);
+				color: var(--ink);
 			}
 			#result .medals {
 				display: flex;
@@ -2527,10 +2698,27 @@
 				text-transform: uppercase;
 				color: var(--khaki);
 			}
-			#fps {
+			/* an online battle's ping, small in the corner; the debug line goes under it */
+			#ping {
 				position: absolute;
 				left: 14px;
 				top: 12px;
+				font-size: 11px;
+				letter-spacing: 0.04em;
+				color: var(--dim);
+				text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+				display: none;
+			}
+			#ping.fair {
+				color: var(--warn);
+			}
+			#ping.poor {
+				color: var(--bad);
+			}
+			#fps {
+				position: absolute;
+				left: 14px;
+				top: 28px;
 				font-size: 11px;
 				opacity: 0.85;
 				display: none;
@@ -2653,6 +2841,200 @@
 					scroll-behavior: auto !important;
 				}
 			}
+			/*
+			 * A tablet's touch controls (client/src/touch.ts): a stick that comes to the left thumb, the trigger and the
+			 * sniper view on the right above the minimap, the pause, the scores and full screen in the top-left corner.
+			 * Under them the whole battle takes the fingers (a drag turns the camera).
+			 */
+			#touch {
+				position: absolute;
+				inset: 0;
+				pointer-events: auto;
+				touch-action: none;
+				-webkit-user-select: none;
+				-webkit-touch-callout: none;
+				--safe-l: env(safe-area-inset-left, 0px);
+				--safe-r: env(safe-area-inset-right, 0px);
+				--above-map: 262px; /* the minimap (220px with its frame) and its margin */
+			}
+			#touch[hidden] {
+				display: none;
+			}
+			#touch .tbtn {
+				position: absolute;
+				box-sizing: border-box;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				padding: 0 12px;
+				font: inherit;
+				font-size: 13px;
+				font-weight: 700;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--khaki);
+				background: var(--hud-bg);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius);
+				touch-action: none;
+				-webkit-tap-highlight-color: transparent;
+			}
+			#touch .tbtn[hidden] {
+				display: none;
+			}
+			#touch .tbtn:active {
+				border-color: var(--khaki);
+			}
+			#touch .tbtn svg {
+				width: 22px;
+				height: 22px;
+				fill: currentColor;
+			}
+			#touch .zoom svg {
+				fill: none;
+				stroke: currentColor;
+				stroke-width: 2;
+			}
+			#touch .fire {
+				right: calc(var(--safe-r) + 24px);
+				bottom: var(--above-map);
+				width: 96px;
+				height: 96px;
+				font-size: 15px;
+			}
+			#touch .zoom {
+				right: calc(var(--safe-r) + 132px);
+				bottom: calc(var(--above-map) + 20px);
+				width: 60px;
+				height: 60px;
+			}
+			#touch .signal {
+				right: calc(var(--safe-r) + 24px);
+				bottom: calc(var(--above-map) + 108px);
+				height: 44px;
+			}
+			#touch .next,
+			#touch .leave {
+				display: none;
+				right: calc(var(--safe-r) + 24px);
+				height: 48px;
+			}
+			#touch .next {
+				bottom: calc(var(--above-map) + 56px);
+			}
+			#touch .leave {
+				bottom: var(--above-map);
+			}
+			#touch .corner {
+				position: absolute;
+				left: calc(var(--safe-l) + 14px);
+				top: 10px;
+				display: flex;
+				gap: 8px;
+			}
+			#touch .corner .tbtn {
+				position: static;
+				width: 44px;
+				height: 44px;
+				padding: 0;
+			}
+			#touch .corner .tbtn.on {
+				border-color: var(--khaki);
+			}
+			#touch .corner .tbtn svg {
+				width: 18px;
+				height: 18px;
+			}
+			/* the stick rests above the vehicle panel; a touch on the left side brings it under the thumb */
+			#touch .stick {
+				position: absolute;
+				left: calc(var(--safe-l) + 110px);
+				bottom: 230px;
+				width: 120px;
+				height: 120px;
+				transform: translate(-50%, 50%);
+				border: 1px solid var(--hud-edge);
+				border-radius: 50%;
+				background: rgba(14, 18, 16, 0.3);
+				opacity: 0.55;
+			}
+			#touch .stick.on {
+				transform: translate(-50%, -50%);
+				opacity: 1;
+			}
+			#touch .knob {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				width: 50px;
+				height: 50px;
+				margin: -25px 0 0 -25px;
+				border: 1px solid var(--khaki);
+				border-radius: 50%;
+				background: var(--hud-bg);
+			}
+			#touch.dead .stick,
+			#touch.dead .fire,
+			#touch.dead .zoom,
+			#touch.dead .signal {
+				display: none;
+			}
+			#touch.dead .next,
+			#touch.dead .leave {
+				display: flex;
+			}
+			#touch.paused > :not(.corner),
+			#touch.paused .corner .tbtn:not([data-full]) {
+				display: none;
+			}
+			/* a phone on its side: no room over the minimap, the buttons stand to the left of it, over the shells */
+			@media (max-height: 520px) {
+				#touch {
+					--beside-map: calc(var(--safe-r) + 262px);
+				}
+				#touch .fire {
+					right: var(--beside-map);
+					bottom: 64px;
+				}
+				#touch .zoom {
+					right: calc(var(--beside-map) + 108px);
+					bottom: 82px;
+				}
+				#touch .signal {
+					right: var(--beside-map);
+					bottom: 172px;
+				}
+				#touch .next,
+				#touch .leave {
+					right: var(--beside-map);
+				}
+				#touch .next {
+					bottom: 120px;
+				}
+				#touch .leave {
+					bottom: 64px;
+				}
+			}
+			/* what a key does is not said where there are no keys: the buttons are on the screen */
+			body.touch small.keys {
+				display: none !important; /* over the cards' own rules for their lines */
+			}
+			/* the ping and the debug line go under the corner's buttons */
+			body.touch #ping {
+				left: calc(env(safe-area-inset-left, 0px) + 14px);
+				top: 62px;
+			}
+			body.touch #fps {
+				left: calc(env(safe-area-inset-left, 0px) + 14px);
+				top: 78px;
+			}
+			/* the HUD's own bits a finger taps: shells, consumables, the places to come back on */
+			body.touch #ammo .chip,
+			body.touch #consum span,
+			body.touch #spawnPick [data-key] {
+				pointer-events: auto;
+				touch-action: none;
+			}
 		</style>
 	</head>
 	<body>
@@ -2721,7 +3103,7 @@
 						</div>
 					</div>
 					<div id="consum">
-						<span id="cRepair">
+						<span id="cRepair" data-key="KeyR">
 							<svg viewBox="0 0 24 24" aria-hidden="true">
 								<path
 									fill="#d9dccd"
@@ -2730,14 +3112,14 @@
 							</svg>
 							<kbd>R</kbd>
 						</span>
-						<span id="cMed">
+						<span id="cMed" data-key="KeyE">
 							<svg viewBox="0 0 24 24" aria-hidden="true">
 								<rect x="3.5" y="5" width="17" height="14.5" rx="3" fill="#ece8dc" />
 								<path fill="#e5362b" d="M10.3 8h3.4v2.6h2.6V14h-2.6v2.6h-3.4V14H7.7v-3.4h2.6Z" />
 							</svg>
 							<kbd>E</kbd>
 						</span>
-						<span id="cExt">
+						<span id="cExt" data-key="KeyF">
 							<svg viewBox="0 0 24 24" aria-hidden="true">
 								<rect x="7.5" y="8" width="8" height="13.5" rx="2.6" fill="#e5362b" />
 								<rect x="10" y="4.5" width="3" height="3.5" fill="#d9dccd" />
@@ -2826,6 +3208,7 @@
 			<div id="scores" class="panel"></div>
 			<div id="result" class="panel"></div>
 			<div id="fps"></div>
+			<div id="ping"></div>
 			<div id="labels"></div>
 			<div id="garage">
 				<canvas id="hangar"></canvas>
@@ -2842,6 +3225,16 @@
 						<button class="helpbtn" id="statsBtn" title="Статистика" aria-label="Статистика">
 							<svg viewBox="0 0 18 18" aria-hidden="true">
 								<path d="M1,10 H5 V17 H1 Z M7,1 H11 V17 H7 Z M13,6 H17 V17 H13 Z" />
+							</svg>
+						</button>
+						<button class="helpbtn" id="fullBtn" aria-label="Во весь экран">
+							<svg viewBox="0 0 18 18" aria-hidden="true">
+								<path
+									d="M1.5,6.5 V1.5 H6.5 M11.5,1.5 H16.5 V6.5 M16.5,11.5 V16.5 H11.5 M6.5,16.5 H1.5 V11.5"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+								/>
 							</svg>
 						</button>
 						<button class="helpbtn" id="helpBtn" title="Управление" aria-label="Управление">
@@ -2898,8 +3291,8 @@
 				</div>
 				<div class="ggo">
 					<button class="go" id="goBtn"><b>В бой!</b><span id="goText"></span></button>
-					<button class="go" id="netBtn" disabled>
-						<b>Сетевой бой</b><span id="netText">Сервер недоступен</span>
+					<button class="go net checking" id="netBtn">
+						<b>Сетевой бой</b><span><i class="dot"></i><em id="netText">Проверка сервера…</em></span>
 					</button>
 					<button class="pick last" id="reportBtn"><b>Разбор последнего боя</b></button>
 				</div>

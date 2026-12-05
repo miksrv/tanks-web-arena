@@ -40,8 +40,11 @@ export class TeamSignals {
 		private readonly audio: Audio,
 	) {}
 
-	/** A new battle: the player is told when they knock points off a capture. */
-	reset(capture: Capture, player: Tank) {
+	/**
+	 * A new battle: the player is told when they knock points off a capture, and (`callTaken`) when a circle changes
+	 * hands (a breakthrough calls its sectors out itself, with the time they add).
+	 */
+	reset(capture: Capture, player: Tank, callTaken = true) {
 		this.player = player
 		this.capturing = []
 		for (const c of this.comms) {
@@ -55,6 +58,7 @@ export class TeamSignals {
 		// A frontline: every point that changes hands is called out
 		capture.onTaken = (z, by) => {
 			const text = takenText(z, by, player.team)
+			if (!callTaken) return
 			this.hud.announce(`<b>${text}</b>`)
 			this.hud.log(text, by === player.team ? COLOR.good : COLOR.bad)
 			this.hud.ping(z.x, z.z, by === 0 ? COLOR.bad : COLOR.info)
