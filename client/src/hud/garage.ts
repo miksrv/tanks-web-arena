@@ -61,12 +61,18 @@ export class Garage {
 	covered = false
 	/** The ranked server's last known state (null: none, or out of reach). */
 	private server: ServerStatus | null = null
+	/** How long the server takes to answer, ms; null while unknown. */
+	private ping: number | null = null
+	/** The garage has just opened and nobody has said yet whether there is a server: the button spins. */
+	private checking = true
 	private readonly hangar = new Hangar($('hangar') as HTMLCanvasElement)
 	private readonly picker = new ChoiceDialog()
 	private readonly pacer = new FramePacer()
 	private cards = new Map<string, { el: HTMLElement; canvas: HTMLCanvasElement }>()
 	/** Nation the cards were built for. */
 	private builtFor: Nation | null = null
+	/** The window the portraits were last drawn for (`viewKey`). */
+	private builtSize = ''
 	private lastFrame = 0
 	/** The frame request of the numbers counting to a newly selected vehicle's values. */
 	private statTween = 0
@@ -85,7 +91,9 @@ export class Garage {
 			}
 		}
 		$('goBtn').onclick = () => this.onGo?.()
-		$('netBtn').onclick = () => this.onNet?.()
+		$('netBtn').onclick = () => {
+			if (!this.checking) this.onNet?.() // a key press reaches the button its style keeps the mouse off
+		}
 		$('pickRec').onclick = () => this.onStats?.(this.tankId)
 		$('copyYear').textContent = String(new Date().getFullYear())
 		$('appVersion').textContent = __APP_VERSION__
@@ -127,7 +135,9 @@ export class Garage {
 	show(on: boolean) {
 		show($('garage'), on)
 		if (on) {
-			this.builtFor = null // the window may have changed size while the battle ran
+			// The window may have changed size while the battle ran: only then are the portraits made again (each is a
+			// whole vehicle built and drawn)
+			if (viewKey() !== this.builtSize) this.builtFor = null
 			this.fit()
 			this.render()
 		}
@@ -168,8 +178,10 @@ export class Garage {
 	 * here in the browser): its second line says what a click will do. Out of reach, the button is disabled, and
 	 * «В бой!» needs no line of its own: it is the only way in.
 	 */
-	setServer(status: ServerStatus | null) {
+	setServer(status: ServerStatus | null, ping: number | null = null) {
+		this.checking = false
 		this.server = status
+		this.ping = ping
 		this.renderServer()
 	}
 
@@ -186,19 +198,29 @@ export class Garage {
 	private renderServer() {
 		const battle = this.server?.battle
 		const team = this.nation === 'ussr' ? 0 : 1
-		;($('netBtn') as HTMLButtonElement).disabled = !this.server || (!!battle && !battle.free[team])
+		const btn = $('netBtn') as HTMLButtonElement
+		btn.classList.toggle('checking', this.checking)
+		if (this.checking) return
+		btn.disabled = !this.server || (!!battle && !battle.free[team])
+		// The dot: green, a click starts a battle or joins the gathering; amber, a battle is on (with or without room)
+		btn.classList.toggle('free', !!this.server && (!battle || battle.waiting))
+		btn.classList.toggle('busy', !!battle && !battle.waiting)
 		$('goText').textContent = this.server ? 'Локальная игра с ботами' : ''
-		if (!this.server) $('netText').textContent = 'Сервер недоступен'
-		else if (!battle) $('netText').textContent = 'Сервер свободен'
-		else if (!battle.free[team]) $('netText').textContent = 'Идёт бой · на этой стороне мест нет'
-		else if (battle.waiting) {
-			const people = battle.humans[0] + battle.humans[1]
-			$('netText').textContent = `Сбор игроков · ${cap(MODE_LABEL[battle.mode])} · игроков ${people}`
-		} else {
-			const people = battle.humans[0] + battle.humans[1]
-			const left = `${Math.floor(battle.roundLeft / 60)}:${String(battle.roundLeft % 60).padStart(2, '0')}`
-			$('netText').textContent = `Идёт бой · ${cap(MODE_LABEL[battle.mode])} · игроков ${people} · ${left}`
-		}
+		$('netText').textContent = this.serverLine()
+	}
+
+	/** The second line of the network button: the server's state, and its ping once it answers. */
+	private serverLine(): string {
+		const battle = this.server?.battle
+		const team = this.nation === 'ussr' ? 0 : 1
+		if (!this.server) return 'Сервер недоступен'
+		const ping = this.ping === null ? '' : ` · ${Math.round(this.ping)} мс`
+		if (!battle) return `Сервер свободен${ping}`
+		if (!battle.free[team]) return `Идёт бой · на этой стороне мест нет${ping}`
+		const people = battle.humans[0] + battle.humans[1]
+		if (battle.waiting) return `Сбор игроков · ${cap(MODE_LABEL[battle.mode])} · игроков ${people}${ping}`
+		const left = `${Math.floor(battle.roundLeft / 60)}:${String(battle.roundLeft % 60).padStart(2, '0')}`
+		return `Идёт бой · ${cap(MODE_LABEL[battle.mode])} · игроков ${people} · ${left}${ping}`
 	}
 
 	private nationTabs(): HTMLElement[] {
@@ -306,6 +328,7 @@ export class Garage {
 
 	/** Size every portrait canvas to its box in device pixels and draw it. */
 	private drawAll() {
+		this.builtSize = viewKey()
 		const dpr = Math.min(window.devicePixelRatio, 2)
 		for (const [id, { canvas }] of this.cards) {
 			canvas.width = Math.round(canvas.clientWidth * dpr)
@@ -341,3 +364,6 @@ export class Garage {
 		this.lastFrame = now
 	}
 }
+
+/** The window's size and pixel density: what a portrait's size depends on. */
+const viewKey = () => `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}`
