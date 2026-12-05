@@ -53,9 +53,10 @@ export const HUD = {
 		saturation: 1.35, // × the ground's colours on the map, as in the battle's picture
 	},
 	radial: {
-		itemR: 105, // px from the centre to an option
-		pointerMax: 120, // px the pointer may stray from the centre
-		deadZone: 28, // px: closer to the centre nothing is picked (release = cancel)
+		outer: 172, // px: the ring's outer radius (an icon and two lines of a label fit in a sector)
+		inner: 62, // px: its inner radius (the hub with the picked command's name fits inside)
+		gap: 4, // px between the sectors and around the hub
+		deadZone: 22, // px: closer to the centre nothing is picked (release = cancel)
 	},
 	/** Names and health bars over the tanks. */
 	labels: {

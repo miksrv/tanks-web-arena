@@ -22,6 +22,9 @@ export class Input {
 
 	constructor(private readonly el: HTMLElement) {
 		window.addEventListener('keydown', (e) => {
+			// Typed into a field of a dialog (the profile's forms): text, not controls
+			if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]'))
+				return
 			if (!this.keys.has(e.code)) this.pressed.add(e.code)
 			this.keys.add(e.code)
 			// In battle these would scroll the page or move focus; in the garage Tab and Space still work the buttons
