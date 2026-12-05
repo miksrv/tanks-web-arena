@@ -10,7 +10,7 @@ import type { BattleStats } from './tank/crew'
 // garage (`GET /status`). Requirements: docs/online.md.
 
 /** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 7
+export const PROTOCOL = 8
 export const DEFAULT_PORT = 3100
 /** Simulation steps per second on the server; a snapshot goes out with every step. */
 export const TICK_RATE = 30
@@ -30,6 +30,9 @@ export const ONLINE = {
 	recordsTries: 3,
 	/** s after an online battle before the player's totals are asked for again (the server reports it to the hosting). */
 	recordsAfter: 2,
+	/** s between two pings in a battle (the round trip shown on the HUD), and the share a new one moves the shown value. */
+	pingEvery: 2,
+	pingBlend: 0.5,
 }
 
 /**
@@ -80,10 +83,11 @@ export interface SeatInfo {
 }
 
 /**
- * A vehicle in a snapshot: x, z, yaw, turret yaw, gun pitch, speed, yaw rate, hp, flags (`F`), kills, damage dealt.
- * 0 instead of the list: an enemy the player's side does not see.
+ * A vehicle in a snapshot: x, z, yaw, turret yaw, gun pitch, speed, yaw rate, hp, flags (`F`), kills, damage dealt,
+ * battle score (`scoreOf`). 0 instead of the list: an enemy the player's side does not see.
  */
-export type TankSnap = [number, number, number, number, number, number, number, number, number, number, number] | 0
+export type TankSnap =
+	[number, number, number, number, number, number, number, number, number, number, number, number] | 0
 
 export const F = { alive: 1, burning: 2, tracked: 4, shield: 8 } as const
 
@@ -242,6 +246,8 @@ export type ServerMsg =
 	| { t: 'result'; winner: 0 | 1 | -1; outcome: Outcome; tanks: TankResult[] }
 	/** The request was turned down; the text is for the player. */
 	| { t: 'refused'; text: string }
+	/** The answer to a ping, with its moment sent back. */
+	| { t: 'pong'; at: number }
 
 export type ClientMsg =
 	/** `ticket`: the hosting's proof of who the player is ('' for a guest, whose battle is not recorded). */
@@ -258,3 +264,5 @@ export type ClientMsg =
 	| { t: 'signal'; sig: Signal; tank: number; x: number; z: number }
 	/** A mode with returns: where the waiting player wants to come back, a circle by its number or −1 for the base. */
 	| { t: 'spawn'; zone: number }
+	/** How long the way to the server and back is: `at` (the browser's clock, ms) comes back in a `pong`. */
+	| { t: 'ping'; at: number }

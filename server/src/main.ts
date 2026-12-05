@@ -4,7 +4,7 @@ import { OFFLINE_MODES, TANKS } from '@game/config'
 import { readChoice } from '@game/world/choice'
 import { DEFAULT_PORT, PROTOCOL, TICK_RATE, type ClientMsg, type ServerMsg, type ServerStatus } from '@game/protocol'
 import { Battle } from './battle'
-import { playerOf, report, apiOn } from './api'
+import { playerOf, report, apiOn, flush } from './api'
 
 // The ranked server: one battle at a time, simulated here; browsers send controls and get snapshots.
 // `GET /status` tells a garage whether a battle is on. Requirements: docs/online.md.
@@ -19,6 +19,12 @@ const PING_EVERY = 15
 const FAST_SLICE = 8
 /** Connections at once: far more than a battle's people and the garages asking around it. */
 const MAX_SOCKETS = 200
+/** Messages a connection may send in a second: a browser sends its controls every step and little else. */
+const MAX_MESSAGES = TICK_RATE * 4
+/** Bytes that may wait to be sent to one connection: beyond this it is not reading, and is closed. */
+const MAX_BUFFERED = 1 << 20
+/** s a stopping server gives the hosting to take the results it still holds. */
+const STOP_TIME = 10
 
 let battle: Battle | null = null
 /** The connections of the people in `battle`. */
@@ -47,10 +53,13 @@ const http = createServer((req, res) => {
 	}
 })
 
-const wss = new WebSocketServer({ server: http, maxPayload: 4096 })
+// Not compressed: a snapshot is about a kilobyte, and deflating one for every person on every step would be paid for
+// on the thread that steps the battle
+const wss = new WebSocketServer({ server: http, maxPayload: 4096, perMessageDeflate: false })
 
 /** The battle is over, by its rules or by a fault: the server is free and its people's connections are closed. */
 function endBattle() {
+	battle?.release()
 	battle = null
 	for (const ws of players) ws.close()
 	players.clear()
@@ -66,7 +75,10 @@ wss.on('connection', (ws: WebSocket, req) => {
 	/** The battle and the seat this connection plays in, once it has one. */
 	let mine: { battle: Battle; seat: number } | null = null
 	const send = (msg: ServerMsg) => {
-		if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg))
+		if (ws.readyState !== ws.OPEN) return
+		// A link that takes nothing in: its snapshots would pile up here for the whole battle. Closed, a bot drives on
+		if (ws.bufferedAmount > MAX_BUFFERED) return ws.terminate()
+		ws.send(JSON.stringify(msg))
 	}
 	const refuse = (text: string) => {
 		send({ t: 'refused', text })
@@ -82,6 +94,8 @@ wss.on('connection', (ws: WebSocket, req) => {
 		}
 		// Anything may come from a browser: only an object with a kind is a message
 		if (typeof msg !== 'object' || msg === null || typeof msg.t !== 'string') return ws.close()
+		// The way there and back, measured by the browser at any time
+		if (msg.t === 'ping') return send({ t: 'pong', at: Number(msg.at) || 0 })
 		if (mine) {
 			if (mine.battle === battle) mine.battle.receive(mine.seat, msg)
 			return
@@ -105,7 +119,16 @@ wss.on('connection', (ws: WebSocket, req) => {
 		log('seat', seat, 'taken by', who, `(${battle.humans} in the battle)`)
 	}
 
+	/** Messages in the second that began at `since`: every one is parsed on the thread that steps the battle. */
+	let count = 0
+	let since = 0
 	ws.on('message', (data: Buffer) => {
+		const now = performance.now()
+		if (now - since > 1000) {
+			since = now
+			count = 0
+		}
+		if (++count > MAX_MESSAGES) return ws.terminate()
 		try {
 			receive(data)
 		} catch (err) {
@@ -120,16 +143,22 @@ wss.on('connection', (ws: WebSocket, req) => {
 		clearTimeout(hello)
 		players.delete(ws)
 		if (!battle || mine?.battle !== battle) return
-		// Leaving a battle under way is a loss, reported at once
-		const row = battle.leave(mine.seat)
-		if (row) report(battle.info, [row])
-		log('seat', mine.seat, 'left by', who, `(${battle.humans} in the battle)`)
-		if (battle.humans > 0) return
-		// Nobody left to play it: the battle is stopped and the server is free again. Unless somebody who left is
-		// owed its result: then the bots play it out, as fast as the machine goes
-		if (battle.owed) log('battle', battle.id, 'played out by the bots: its result is owed')
-		else {
-			log('battle', battle.id, 'stopped: everyone left')
+		try {
+			// Leaving a battle under way is a loss, reported at once
+			const row = battle.leave(mine.seat)
+			if (row) report(battle.info, [row])
+			log('seat', mine.seat, 'left by', who, `(${battle.humans} in the battle)`)
+			if (battle.humans > 0) return
+			// Nobody left to play it: the battle is stopped and the server is free again. Unless somebody who left is
+			// owed its result: then the bots play it out, as fast as the machine goes
+			if (battle.owed) log('battle', battle.id, 'played out by the bots: its result is owed')
+			else {
+				log('battle', battle.id, 'stopped: everyone left')
+				endBattle()
+			}
+		} catch (err) {
+			// As a fault in a step: the battle cannot go on, the server stays up for the next
+			log('battle', battle.id, 'failed as seat', mine.seat, 'left:', err)
 			endBattle()
 		}
 	})
@@ -184,6 +213,28 @@ setInterval(() => {
 		ws.ping()
 	}
 }, PING_EVERY * 1000)
+
+// Stopped from outside (a deploy, the machine going down): no new connections, and the results not yet taken by the
+// hosting get one more try before the process ends (they live only in memory)
+let stopping = false
+function stop(signal: string) {
+	if (stopping) return
+	stopping = true
+	log(signal, 'received: stopping', battle ? `(battle ${battle.id} is dropped)` : '')
+	endBattle()
+	wss.close()
+	http.close()
+	setTimeout(() => process.exit(0), STOP_TIME * 1000).unref()
+	void flush().finally(() => process.exit(0))
+}
+process.on('SIGTERM', () => stop('SIGTERM'))
+process.on('SIGINT', () => stop('SIGINT'))
+// Nothing is expected here (every way into a battle is guarded); if it happens, the reason is in the log before the
+// process ends and Docker starts it again
+process.on('uncaughtException', (err) => {
+	log('uncaught:', err)
+	process.exit(1)
+})
 
 http.listen(PORT, () =>
 	log(
