@@ -12,7 +12,6 @@ export const COMBAT = {
 	overmatchNormalization: 1.4, // × the shell's normalisation when its caliber overmatches the plate
 	splashDamage: 0.6, // HE splash: share of the shell's damage at the centre of the blast, falling to 0 at its edge
 	splashRng: 0.5, // ± half of this on splash damage
-	splashTrackChance: 0.3, // × closeness: a blast knocks a track off
 	splashHullShare: 0.5, // share of a tank's radius taken off its distance to the blast
 	splashPerCaliber: 1 / 40, // default blast radius, m per mm of caliber…
 	splashMin: 1.5, // …but at least this, m
@@ -44,6 +43,7 @@ export const COMBAT = {
 	tracerLen: 10, // m
 	maxShells: 128,
 	groundStep: 1, // m between ground samples along a shell's step (a crest narrower than this can be missed)
+	treeTrunk: 0.7, // m per unit of tree scale: a shell passing this close to a trunk (below its top) brings the tree down and flies on
 	groundRefine: 6, // halvings of the sample gap that place a ground impact (1 m → 1.6 cm)
 	outOfWorld: 2000, // m from the centre: a shell this far out is dropped
 	longShot: 250, // m: a penetration from this far counts toward the sniper medal
@@ -66,17 +66,53 @@ export const HOWITZER = {
 
 /**
  * Rocket mortar (`gun.mortar`, the Sturmtiger): the 350 kg round is hoisted by a crane, so it is loaded at a halt,
- * and its blast is a shock wave that works on what the splash damage alone would spare.
+ * and its blast is a shock wave (`HE_FRAG.kinds.shock`) that works on what the splash damage alone would spare.
  */
 export const MORTAR = {
 	standSpeed: 1, // m/s: slower than this the crew loads at full speed
 	movingReload: 0.4, // × loading speed while the vehicle moves faster
-	trackChance: 0.9, // × closeness: the shock wave knocks a track off (instead of COMBAT.splashTrackChance)
-	crewChance: 0.6, // × closeness: a crew member is concussed (open-topped ×CREW.openTopSplash, at most 1)
 	fellRadius: 1.3, // × the blast radius: trees, haystacks and fences inside go down
 	trailStep: 0.03, // s between the smoke puffs behind the rocket
 	shake: 0.9, // camera shake of the shot for the player
 	shellLife: 12, // s of flight: the slow round (153 m/s) still crosses the whole map
+}
+
+/** What kind of HE a shell is, for its fragments (`HE_FRAG`). */
+export type FragKind = 'gun' | 'heavy' | 'howitzer' | 'rockets' | 'shock'
+
+/**
+ * Chances that an HE burst's fragments and blast wave do something besides hit points: knock a track off, wound one
+ * man (and, with `crew2`, a second one too), jam the turret ring. They hold at the centre of the blast and for a
+ * direct hit that did not go through, falling to `edge` × at the blast's edge.
+ */
+export interface FragDef {
+	track: number
+	crew: number
+	crew2: number
+	ring: number
+	edge: number
+	/** Only a blast that gets through the roof does anything (a small shell against armour does nothing). */
+	roof: boolean
+	/** A direct hit that does not go through rolls too (a penetration rolls the modules inside instead). */
+	direct: boolean
+}
+
+/**
+ * HE fragments. Big HE is a nuisance even when the armour holds: the artillery and the heavy guns break tracks,
+ * wound crews and now and then jam a turret with a shell that lands beside a tank. Rockets do little damage but come
+ * in a salvo spread over a wide patch: each rolls on its own, so one salvo nearby nearly always breaks a track.
+ */
+export const HE_FRAG = {
+	heavyCaliber: 100, // mm: a direct-fire gun this big fires "heavy" HE
+	turretTrack: 0.4, // × the track chance of a direct hit on the turret: the running gear is far below it
+	maxCrew: 0.9, // at most this chance of a wound, open-topped vehicles included (× CREW.openTopSplash)
+	kinds: {
+		gun: { track: 0.3, crew: 0.12, crew2: 0, ring: 0, edge: 0, roof: true, direct: false },
+		heavy: { track: 0.65, crew: 0.35, crew2: 0.3, ring: 0.12, edge: 0.3, roof: false, direct: true },
+		howitzer: { track: 0.85, crew: 0.45, crew2: 0.35, ring: 0.15, edge: 0.5, roof: false, direct: true },
+		rockets: { track: 0.5, crew: 0.2, crew2: 0.25, ring: 0.05, edge: 0.6, roof: false, direct: true },
+		shock: { track: 0.9, crew: 0.6, crew2: 0.5, ring: 0.25, edge: 0, roof: false, direct: true },
+	} as Record<FragKind, FragDef>,
 }
 
 /** Hulls against walls, props and each other. */
@@ -130,8 +166,7 @@ export const CREW_ROLES: CrewRole[] = ['commander', 'gunner', 'driver', 'loader'
 /** Crew injuries: a penetrating hit may wound one member in the struck compartment; a medkit (E) treats them all. */
 export const CREW = {
 	hitChance: 0.3,
-	splashChance: 0.12, // HE splash through the roof (× 2.5 on open-topped vehicles)
-	openTopSplash: 2.5,
+	openTopSplash: 2.5, // × the chance HE fragments wound someone in an open-topped vehicle (HE_FRAG)
 	view: 0.85, // commander wounded: view range ×
 	dispersion: 1.25, // gunner: dispersion and aim time ×
 	speed: 0.85, // driver: top speed, acceleration and hull traverse ×
@@ -201,5 +236,14 @@ export const SPOTTING = {
 	firePenalty: 0.85, // concealment lost for firePenaltyTime after a shot
 	firePenaltyTime: 5, // also how long a shot gives away a tank in a bush
 	losStep: 6, // m, line-of-sight sampling step over the heightmap
+	/**
+	 * A wood hides what is behind it: the line of sight is blocked once it passes through the crowns of this many
+	 * standing trees (≈ 40 m of wood). A tree within `treeClear` of either eye, or one the line passes over (`PROPS.treeTop`), does not count, so a tank at the edge
+	 * of a wood sees out of it and is seen; a felled tree no longer counts.
+	 */
+	treeCrowns: 3,
+	treeClear: 6, // m
+	treeCrown: 2.2, // m per unit of tree scale: the crown's radius for the line of sight
+	bareCrown: 0.35, // a leafless crown (winter) counts as this much of a leafy one
 	memory: 2.0, // s a spotted tank stays drawn after it is lost (fades)
 }

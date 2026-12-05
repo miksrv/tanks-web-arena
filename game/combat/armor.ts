@@ -59,8 +59,11 @@ export interface HitResult {
 	/** The engine is damaged (slower) and the turret ring jammed (slow traverse). */
 	engine: boolean
 	ring: boolean
-	/** Crew member wounded by this hit. */
+	/** Crew member wounded by this hit, and a second one (HE fragments may wound two). */
 	crew: CrewRole | null
+	crew2: CrewRole | null
+	/** HE that did not go through still broke a track, wounded the crew or jammed the ring (`HE_FRAG`). */
+	frag: boolean
 	/** The ammunition rack: blown up (the tank is lost) or damaged (slower reload). */
 	ammoRack: 'boom' | 'damaged' | null
 }
@@ -340,6 +343,8 @@ export function testShell(
 		engine,
 		ring,
 		crew,
+		crew2: null,
+		frag: false,
 		ammoRack,
 	}
 }
