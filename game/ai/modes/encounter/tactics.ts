@@ -1,5 +1,4 @@
-import { LANE_TACTICS } from '../lanes'
-import type { LaneTactic } from '../types'
+import type { Tactic } from '../types'
 
-/** Encounter: the shared lane tactics as they are (the neutral base is on the middle lane). */
-export const TACTICS: readonly LaneTactic[] = [...LANE_TACTICS]
+/** Encounter: everyone for the point in the middle. Add a line here for a tactic of its own. */
+export const TACTICS: readonly Tactic[] = [{ id: 'centre', weight: 1 }]

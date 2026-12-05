@@ -7,8 +7,10 @@ use CodeIgniter\I18n\Time;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\DatabaseTestTrait;
 use CodeIgniter\Test\FeatureTestTrait;
+use CodeIgniter\Test\Mock\MockCache;
 use CodeIgniter\Test\TestResponse;
 use Config\Game;
+use Config\Services;
 
 /**
  * The API end to end, on an SQLite database in memory: what a browser and the ranked server may and may not do.
@@ -34,6 +36,9 @@ final class ApiTest extends CIUnitTestCase
         $game         = config(Game::class);
         $game->secret = self::SECRET;
         $game->server = 'server.example:3100';
+        // The pace limits keep their counts in the cache: a fresh one for every test, not the real one
+        Services::injectMock('cache', new MockCache());
+        Services::resetSingle('throttler');
         Time::setTestNow(self::START);
     }
 
@@ -205,5 +210,140 @@ final class ApiTest extends CIUnitTestCase
 
         $this->assertSame([$player['id'], (string) $expires], array_slice($parts, 0, 2));
         $this->assertTrue(Signer::valid("{$parts[0]}.{$parts[1]}", $parts[2], self::SECRET));
+    }
+    private function register(array $player, string $name = 'Ivan_1943', string $password = 'secret-7'): TestResponse
+    {
+        return $this->as($player)->withBodyFormat('json')->post('v1/account', ['name' => $name, 'password' => $password]);
+    }
+
+    /** Seconds past the start the last battle of `playBattle` ended at. */
+    private int $clock = 0;
+
+    private function playBattle(array $player, string $vehicle = 'tiger'): void
+    {
+        $battle = $this->json($this->as($player)->withBodyFormat('json')->post('v1/battles', ['vehicle' => $vehicle]))['battle'];
+        $this->clock += 120;
+        $this->later($this->clock);
+        $this->as($player)->withBodyFormat('json')->put("v1/battles/{$battle}", $this->facts())->assertStatus(200);
+    }
+
+    private function signIn(string $name, string $password, ?array $guest = null): TestResponse
+    {
+        $request = $guest === null ? $this : $this->as($guest);
+
+        return $request->withBodyFormat('json')->post('v1/sessions', ['name' => $name, 'password' => $password]);
+    }
+
+    public function testAGuestRegistersAndKeepsTheirBattles(): void
+    {
+        $player = $this->signUp();
+        $this->assertNull($this->json($this->as($player)->get('v1/account'))['account']);
+        $this->playBattle($player);
+
+        $made = $this->register($player);
+        $made->assertStatus(201);
+        $this->assertSame('Ivan_1943', $this->json($made)['account']['name']);
+
+        // The same player: the same token, the same battles
+        $this->assertSame(1, $this->json($this->as($player)->get('v1/records'))['records']['tiger']['battles']);
+        $this->register($player, 'Another')->assertStatus(409);
+    }
+
+    public function testANameIsCheckedAndTakenOnce(): void
+    {
+        $first  = $this->signUp();
+        $second = $this->signUp();
+        $this->register($first, 'ab')->assertStatus(422);
+        $this->register($first, 'two words')->assertStatus(422);
+        $this->register($first, 'Fine', '12345')->assertStatus(422);
+        $this->as($first)->withBodyFormat('json')
+            ->post('v1/account', ['name' => 'Fine', 'password' => 'secret-7', 'email' => 'nope'])->assertStatus(422);
+        $this->register($first, 'Танкист')->assertStatus(201);
+
+        // Case does not make another name
+        $this->register($second, 'ТАНКИСТ')->assertStatus(409);
+    }
+
+    public function testSigningInElsewhereBringsTheGuestsBattlesAlong(): void
+    {
+        $home = $this->signUp();
+        $this->playBattle($home, 'tiger');
+        $this->register($home);
+
+        $away = $this->signUp();
+        $this->playBattle($away, 't34_85');
+
+        $this->signIn('Ivan_1943', 'wrong', $away)->assertStatus(403);
+        $this->signIn('nobody', 'secret-7', $away)->assertStatus(403);
+
+        $signedIn = $this->signIn('ivan_1943', 'secret-7', $away);
+        $signedIn->assertStatus(201);
+        $session = $this->json($signedIn);
+        $this->assertSame($home['id'], $session['id']);
+        $this->assertSame('Ivan_1943', $session['account']['name']);
+
+        // Both browsers are the account now; the guest is gone
+        $records = $this->json($this->as($session)->get('v1/records'))['records'];
+        $this->assertSame(1, $records['tiger']['battles']);
+        $this->assertSame(1, $records['t34_85']['battles']);
+        $this->as($home)->get('v1/records')->assertStatus(200);
+        $this->as($away)->get('v1/records')->assertStatus(401);
+        $this->dontSeeInDatabase('players', ['id' => $away['id']]);
+    }
+
+    public function testSigningOutForgetsOnlyThisBrowser(): void
+    {
+        $home = $this->signUp();
+        $this->as($home)->delete('v1/sessions')->assertStatus(409);
+        $this->register($home);
+        $away = $this->json($this->signIn('Ivan_1943', 'secret-7'));
+
+        $this->as($away)->delete('v1/sessions')->assertStatus(200);
+        $this->as($away)->get('v1/records')->assertStatus(401);
+        $this->as($home)->get('v1/records')->assertStatus(200);
+    }
+
+    public function testANewPasswordSignsOutEveryOtherBrowser(): void
+    {
+        $home = $this->signUp();
+        $this->register($home);
+        $away = $this->json($this->signIn('Ivan_1943', 'secret-7'));
+
+        $change = fn (array $body) => $this->as($home)->withBodyFormat('json')->patch('v1/account', $body);
+        $change(['current' => 'wrong', 'password' => 'another-7'])->assertStatus(403);
+        $change(['current' => 'secret-7', 'password' => '123'])->assertStatus(422);
+        $change(['current' => 'secret-7', 'password' => 'another-7', 'email' => 'Ivan@Example.com'])->assertStatus(200);
+
+        $this->seeInDatabase('players', ['id' => $home['id'], 'email' => 'ivan@example.com']);
+        $this->as($away)->get('v1/records')->assertStatus(401);
+        $this->as($home)->get('v1/records')->assertStatus(200);
+        $this->signIn('Ivan_1943', 'secret-7')->assertStatus(403);
+        $this->signIn('Ivan_1943', 'another-7')->assertStatus(201);
+    }
+
+    public function testAnEmailIsTakenOnceAndCanBeDropped(): void
+    {
+        $first  = $this->signUp();
+        $second = $this->signUp();
+        $this->as($first)->withBodyFormat('json')
+            ->post('v1/account', ['name' => 'First', 'password' => 'secret-7', 'email' => 'tank@example.com'])->assertStatus(201);
+        $this->as($second)->withBodyFormat('json')
+            ->post('v1/account', ['name' => 'Second', 'password' => 'secret-7', 'email' => 'Tank@Example.com'])->assertStatus(409);
+        $this->register($second, 'Second')->assertStatus(201);
+
+        $change = fn (array $player, array $body) => $this->as($player)->withBodyFormat('json')->patch('v1/account', $body);
+        $change($second, ['current' => 'secret-7', 'email' => 'tank@example.com'])->assertStatus(409);
+        // An empty email drops it: the address is free again
+        $change($first, ['current' => 'secret-7', 'email' => ''])->assertStatus(200);
+        $this->seeInDatabase('players', ['id' => $first['id'], 'email' => null]);
+        $change($second, ['current' => 'secret-7', 'email' => 'tank@example.com'])->assertStatus(200);
+    }
+
+    public function testPasswordsAreTriedAtAHumanPace(): void
+    {
+        config(Game::class)->signIns = 2;
+        $this->signIn('nobody', 'secret-7')->assertStatus(403);
+        $this->signIn('nobody', 'secret-7')->assertStatus(403);
+        $this->signIn('nobody', 'secret-7')->assertStatus(429);
     }
 }

@@ -236,6 +236,8 @@ export const STRUCTURES = {
 export const PROPS = {
 	gridCell: 24, // m, spatial hash cell
 	fallSpeed: 0.9, // fallT per second: a knocked tree is flat after 1 / this
+	treeTop: 9, // m per unit of tree scale above its foot: a line of sight or a shell higher than this passes over the tree
+	treeScaleMax: 1.4, // the largest tree scale the scatter plants (wild trees: 0.7…1.4)
 	haySlow: 0.85, // speed multiplier while crushing a haystack
 	rockTopMax: 8, // m above the ground: nothing higher is checked against a rock's top
 	forestTrees: 0.065, // trees of a wood per m² of its radius squared (≈ one per 8 × 8 m): close enough to stop a hull

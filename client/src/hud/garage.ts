@@ -1,193 +1,44 @@
 import {
 	HUD,
 	MODE_LABEL,
-	MODE_NOTE,
 	RENDER,
 	ROLE_LABEL,
 	ROLE_NOTE,
-	SEASON_LABEL,
 	TANKS,
 	tanksOf,
 	DEFAULT_TANK,
-	WEATHER,
-	WEATHER_CHOICES,
-	type BattleMode,
 	type Nation,
-	type SeasonId,
 	type TankDef,
-	type WeatherChoice,
 } from '@game/config'
 import type { Records } from '../app/records'
 import type { MapChoice } from '@game/world/choice'
 import type { ServerStatus } from '@game/protocol'
 import { FramePacer } from '../render/framePacer'
-import { ChoiceDialog, type ChoiceItem } from './choiceDialog'
+import { MAP_ITEMS, MODE_ITEMS, WEATHER_ITEMS } from './battleChoices'
+import { ChoiceDialog } from './choiceDialog'
 import { loadChoice, loadTank, saveChoice, saveTank } from './garageStore'
 import { $, show } from './dom'
 import { Hangar } from './hangar'
+import { Modal } from './modal'
 import { recordBadge } from './statsDialog'
 
-function statBar(label: string, v: number, max: number, text: string): string {
-	const width = Math.min(100, (v / max) * 100).toFixed(0)
-	return `<div class="stat"><span>${label}</span><div class="sbar"><div style="width:${width}%"></div></div><b>${text}</b></div>`
-}
-
-/** The selected vehicle's numbers as bars. */
-function statsHtml(d: TankDef): string {
+/** The selected vehicle's numbers as bars: [label, value, the value of a full bar, the number shown]. */
+function statRows(d: TankDef): [string, number, number, number][] {
+	const max = HUD.garage.statMax
 	const dmg = d.gun.dmg * (d.gun.salvo ?? 1)
-	return (
-		statBar('Прочность', d.hp, HUD.garage.statMax.hp, String(d.hp)) +
-		statBar('Скорость', d.speed, HUD.garage.statMax.speed, `${Math.round(d.speed * 3.6)}`) +
-		statBar('Пробитие', d.gun.pen, HUD.garage.statMax.pen, String(d.gun.pen)) +
-		statBar('Урон', dmg, HUD.garage.statMax.dmg, String(dmg)) +
-		statBar('Броня', d.armor.front, HUD.garage.statMax.armor, `${d.armor.front}`)
-	)
+	return [
+		['Прочность', d.hp, max.hp, d.hp],
+		['Скорость', d.speed, max.speed, Math.round(d.speed * 3.6)],
+		['Пробитие', d.gun.pen, max.pen, d.gun.pen],
+		['Урон', dmg, max.dmg, dmg],
+		['Броня', d.armor.front, max.armor, d.armor.front],
+	]
 }
 
-/** "13 машин": Russian plural of the vehicle count. */
-function vehicleCount(n: number): string {
-	const d = n % 10
-	const teen = n % 100 >= 11 && n % 100 <= 14
-	const word = teen || d === 0 || d >= 5 ? 'машин' : d === 1 ? 'машина' : 'машины'
-	return `${n} ${word}`
-}
-
-const DIALOGS = ['help', 'stats', 'choice', 'report']
-
-/** A dark tile with a question mark: the picture of a random pick. */
-const RANDOM_ART = '<svg viewBox="0 0 100 75"><text x="50" y="54" text-anchor="middle" class="q">?</text></svg>'
-
-/** Battle mode diagrams: bases as rings in team colours (neutral in khaki), dashed arrows for the push. */
-const base = (x: number, y: number, team: string) => `<circle cx="${x}" cy="${y}" r="9" class="base ${team}"/>`
-const arrow = (x1: number, y1: number, x2: number, y2: number, team: string) =>
-	`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="push ${team}"/>` +
-	`<circle cx="${x2}" cy="${y2}" r="2.6" class="tip ${team}"/>`
-const diagram = (body: string) => `<svg viewBox="0 0 100 75">${body}</svg>`
-const MODE_ART: Record<BattleMode, string> = {
-	standard: diagram(base(18, 37, 'a') + base(82, 37, 'b') + arrow(32, 30, 64, 30, 'a') + arrow(68, 45, 36, 45, 'b')),
-	encounter: diagram(base(50, 37, 'n') + arrow(10, 37, 36, 37, 'a') + arrow(90, 37, 64, 37, 'b')),
-	assault: diagram(
-		base(78, 37, 'b') +
-			'<path d="M62,17 A26,26 0 0 0 62,57" class="wall"/>' +
-			[15, 37, 59].map((y) => arrow(10, y, 50, 37 + (y - 37) * 0.5, 'a')).join(''),
-	),
-	frontline: diagram(
-		base(12, 37, 'a') +
-			base(88, 37, 'b') +
-			[13, 37, 61].map((y) => `<circle cx="50" cy="${y}" r="7" class="base n"/>`).join('') +
-			[13, 37, 61]
-				.map((y) => arrow(24, 37 + (y - 37) * 0.4, 39, y, 'a') + arrow(76, 37 + (y - 37) * 0.4, 61, y, 'b'))
-				.join(''),
-	),
-	breakthrough: diagram(
-		base(10, 37, 'a') +
-			[34, 56, 78].map((x) => base(x, 37, 'b')).join('') +
-			[34, 56, 78].map((x) => arrow(x - 16, 37, x - 11, 37, 'a')).join(''),
-	),
-}
-
-/** An aerial shot of a map of each season, by file path (made by `scripts/map-previews.mjs`). */
-const MAP_SHOTS = import.meta.glob<string>('../assets/maps/*.webp', { eager: true, query: '?url', import: 'default' })
+/** How long a bar and its number take to reach a newly selected vehicle's value, s (the bar's transition in CSS too). */
+const STAT_TWEEN = 0.35
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-
-/** What a season is like, for its card. The country is new every battle whatever the season. */
-const SEASON_NOTE: Record<SeasonId, string> = {
-	spring: 'Молодая зелень и цветущие сады, дороги раскисли после снега. Листва уже скрывает машину.',
-	summer: 'Густая листва, спелые поля и сухие дороги: в лесах и кустах легко укрыться.',
-	autumn: 'Золотые и красные леса, часть деревьев уже облетела. Чаще дождь и туман.',
-	winter: 'Снег, голые деревья и кусты почти не прячут машину. Вместо дождя идёт снег.',
-}
-
-const MAP_ITEMS: ChoiceItem[] = [
-	{
-		id: 'random',
-		name: 'Случайная',
-		meta: 'любое время года',
-		note: 'Время года выпадает перед боем. Местность в любом случае новая: степь, леса, болота, озёра, горы или берег моря.',
-		art: RANDOM_ART,
-	},
-	...(Object.keys(SEASON_NOTE) as SeasonId[]).map((s) => ({
-		id: s,
-		name: cap(SEASON_LABEL[s]),
-		meta: 'местность случайная',
-		note: SEASON_NOTE[s],
-		art: `<img src="${MAP_SHOTS[`../assets/maps/${s}.webp`] ?? ''}" alt="" loading="lazy" />`,
-	})),
-]
-
-/** Weather pictures: a tinted sky with a drawn sign (sun, cloud, horizon, fog bands, rain and snow). */
-const cloud = (x: number, y: number, k = 1) =>
-	`<path transform="translate(${x},${y}) scale(${k})" d="M-18,8 a9,9 0 0 1 1,-18 a13,13 0 0 1 25,-3 a10.5,10.5 0 0 1 8,21 z" class="cloud"/>`
-const rays = (x: number, y: number, from: number, to: number, half = false) =>
-	Array.from({ length: half ? 5 : 8 }, (_, i) => {
-		const a = half ? Math.PI + (i * Math.PI) / 4 : (i * Math.PI) / 4
-		const p = (r: number) => `${(x + Math.cos(a) * r).toFixed(1)},${(y + Math.sin(a) * r).toFixed(1)}`
-		return `<path d="M${p(from)} L${p(to)}" class="ray"/>`
-	}).join('')
-/** The sun half over the horizon, with an arrow for where it is going. */
-const horizon = (arrow: string) =>
-	`<path d="M38,50 a12,12 0 0 1 24,0 z" class="sun"/>${rays(50, 50, 17, 24, true)}` +
-	`<path d="M16,50 H84" class="ray"/><path d="${arrow}" class="ray"/>`
-const sky = (color: string, body: string) =>
-	`<svg viewBox="0 0 100 75" class="wx"><rect width="100" height="75" fill="${color}"/>${body}</svg>`
-const WEATHER_ART: Record<WeatherChoice, string> = {
-	clear: sky('#2f4a5c', `<circle cx="50" cy="37" r="12" class="sun"/>${rays(50, 37, 18, 26)}`),
-	overcast: sky('#363d40', cloud(40, 34, 1.15) + cloud(62, 44, 0.9)),
-	dawn: sky('#4a4048', horizon('M50,68 V58 M45,62 L50,57 L55,62')),
-	dusk: sky('#4d3229', horizon('M50,57 V67 M45,63 L50,68 L55,63')),
-	fog: sky(
-		'#3d423f',
-		[22, 32, 42, 52]
-			.map((y, i) => `<path d="M${i % 2 ? 26 : 18},${y} H${i % 2 ? 82 : 74}" class="band"/>`)
-			.join(''),
-	),
-	precip: sky(
-		'#2e3840',
-		cloud(50, 26, 1.1) +
-			[36, 46].map((x) => `<path d="M${x},46 l-4,10" class="ray"/>`).join('') +
-			[58, 68]
-				.map(
-					(x) => `<path d="M${x - 4},52 h8 M${x},48 v8 M${x - 3},49 l6,6 M${x + 3},49 l-6,6" class="flake"/>`,
-				)
-				.join(''),
-	),
-}
-
-/** The weather a card stands for, for its numbers («Осадки» (Precipitation): rain and snowfall share them). */
-const weatherOf = (c: WeatherChoice) => WEATHER[c === 'precip' ? 'rain' : c]
-
-const WEATHER_ITEMS: ChoiceItem[] = [
-	{
-		id: 'random',
-		name: 'Случайная',
-		meta: 'по времени года',
-		note: 'Погода и время суток выпадают перед боем: чаще ясно, реже туман или осадки.',
-		art: RANDOM_ART,
-	},
-	...(Object.keys(WEATHER_CHOICES) as WeatherChoice[]).map((w) => ({
-		id: w,
-		name: WEATHER_CHOICES[w].name,
-		meta: `обзор ${Math.round(weatherOf(w).view * 100)} %`,
-		note: WEATHER_CHOICES[w].note,
-		art: WEATHER_ART[w],
-	})),
-]
-
-const MODE_ITEMS: ChoiceItem[] = [
-	{
-		id: 'random',
-		name: 'Случайный',
-		note: 'Режим выпадает перед боем: стандартный, встречный, штурм или линия фронта.',
-		art: RANDOM_ART,
-	},
-	...(Object.keys(MODE_LABEL) as BattleMode[]).map((m) => ({
-		id: m,
-		name: cap(MODE_LABEL[m]),
-		note: MODE_NOTE[m],
-		art: MODE_ART[m],
-	})),
-]
 
 /**
  * The main screen: the hangar of the player's nation with the selected vehicle in it, to the right of the middle. The
@@ -206,6 +57,8 @@ export class Garage {
 	records: Records = {}
 	/** The battle numbers of the vehicle were clicked. */
 	onStats: ((tankId: string) => void) | null = null
+	/** A page (the profile) covers the garage: the hall is not drawn and the keys are not the garage's. */
+	covered = false
 	/** The ranked server's last known state (null: none, or out of reach). */
 	private server: ServerStatus | null = null
 	private readonly hangar = new Hangar($('hangar') as HTMLCanvasElement)
@@ -215,6 +68,10 @@ export class Garage {
 	/** Nation the cards were built for. */
 	private builtFor: Nation | null = null
 	private lastFrame = 0
+	/** The frame request of the numbers counting to a newly selected vehicle's values. */
+	private statTween = 0
+	/** The numbers the bars show now, to count from. */
+	private statShown: number[] = []
 	private running = false
 
 	constructor() {
@@ -232,8 +89,6 @@ export class Garage {
 		$('pickRec').onclick = () => this.onStats?.(this.tankId)
 		$('copyYear').textContent = String(new Date().getFullYear())
 		$('appVersion').textContent = __APP_VERSION__
-		for (const c of Array.from($('garage').querySelectorAll<HTMLElement>('[data-count]')))
-			c.textContent = vehicleCount(tanksOf(c.dataset.count as Nation).length)
 		this.buildChoices()
 		$('carPrev').onclick = () => this.step(-1)
 		$('carNext').onclick = () => this.step(1)
@@ -249,7 +104,7 @@ export class Garage {
 		)
 		window.addEventListener('keydown', (e) => {
 			// A dialog on top (controls, statistics, a picker) takes the keys
-			if (!this.isOpen || DIALOGS.some((id) => $(id).classList.contains('on'))) return
+			if (!this.isOpen || this.covered || Modal.anyOpen()) return
 			if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.step(-1)
 			else if (e.code === 'ArrowRight' || e.code === 'KeyD') this.step(1)
 			// Enter on a focused button is that button's click, not «В бой» (To battle)
@@ -389,10 +244,44 @@ export class Garage {
 		$('pickName').textContent = def.name
 		$('pickRole').textContent = ROLE_LABEL[def.role]
 		$('pickNote').textContent = ROLE_NOTE[def.role]
-		$('pickStats').innerHTML = statsHtml(def)
+		this.showStats(def)
 		const record = this.records[def.id]
 		show($('pickRec'), !!record, 'flex')
 		if (record) $('pickRec').innerHTML = recordBadge(record)
+	}
+
+	/**
+	 * The bars of the selected vehicle's numbers. They are built once; after that a newly selected vehicle moves each
+	 * bar (a CSS transition) and counts its number from the old value to the new one, so the change is seen.
+	 */
+	private showStats(def: TankDef) {
+		const box = $('pickStats')
+		const rows = statRows(def)
+		if (!box.children.length)
+			box.innerHTML = rows
+				.map(
+					([label]) =>
+						`<div class="stat"><span>${label}</span><div class="sbar"><div></div></div><b></b></div>`,
+				)
+				.join('')
+		const bars = box.querySelectorAll<HTMLElement>('.sbar > div')
+		const numbers = box.querySelectorAll<HTMLElement>('b')
+		const from = this.statShown
+		const to = rows.map(([, , , shown]) => shown)
+		this.statShown = to
+		rows.forEach(([, v, max], i) => (bars[i].style.width = `${Math.min(100, (v / max) * 100).toFixed(0)}%`))
+		cancelAnimationFrame(this.statTween)
+		const start = performance.now()
+		const step = (now: number) => {
+			const k = Math.min(1, (now - start) / (STAT_TWEEN * 1000))
+			const ease = 1 - (1 - k) ** 3
+			to.forEach((b, i) => {
+				const a = from[i] ?? b
+				numbers[i].textContent = String(Math.round(a + (b - a) * ease))
+			})
+			if (k < 1) this.statTween = requestAnimationFrame(step)
+		}
+		step(start)
 	}
 
 	/** The row of the current nation's vehicles, each with a still portrait. */
@@ -447,7 +336,7 @@ export class Garage {
 			return
 		}
 		requestAnimationFrame(this.frame)
-		if (!this.pacer.shouldRender(now, RENDER.maxFps)) return
+		if (this.covered || !this.pacer.shouldRender(now, RENDER.maxFps)) return
 		this.hangar.frame(Math.min(RENDER.maxRawFrame, (now - this.lastFrame) / 1000))
 		this.lastFrame = now
 	}

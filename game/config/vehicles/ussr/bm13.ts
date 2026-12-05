@@ -17,7 +17,7 @@ export const bm13: TankDef = {
 	accel: 5,
 	hullTurn: 1.0,
 	turretTurn: 0.4,
-	gun: rockets(132, 130, 28, 1.4, 4.5, 4.5, 0.17, 16),
+	gun: rockets(132, 130, 28, 1.4, 4.5, 6, 0.17, 16),
 	armor: { front: 10, side: 8, rear: 8, top: 3, tFront: 8, tSide: 6, tRear: 6 },
 	viewRange: 320,
 	camo: 0.22,

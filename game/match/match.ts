@@ -1,8 +1,8 @@
 import {
 	BOT_NAMES,
 	BREAKTHROUGH,
-	FRONTLINE,
 	MATCH,
+	RETURNS,
 	TANKS,
 	tanksOf,
 	type BattleMode,
@@ -16,13 +16,15 @@ import type { Terrain } from '../world/terrain'
 
 import { Capture, type CaptureZone } from './capture'
 import { Breakthrough } from './breakthrough'
-import { Frontline } from './frontline'
+import { closedTo, Reserves } from './reserves'
 
 export type Phase = 'garage' | 'countdown' | 'battle' | 'result'
 /**
- * Why the battle ended. A frontline ends with 'reserves' (a side's reserves ran out), 'points' (time ran out: the
- * side with more reserves left) or 'destroyed' (a side has nobody left and nowhere to come back). A breakthrough
- * ends with 'broken' (the last sector is taken), 'reserves' (the attackers ran out) or 'defended' (time ran out).
+ * Why the battle ended. A skirmish: 'destroyed' (a side has nobody left) or 'time' (the side with more vehicles
+ * left). A mode with reserves: 'reserves' (a side's ran out), 'points' (time ran out: the side with more left),
+ * 'destroyed' (a side has nobody in the battle and no place of its own to come back at), and in an assault
+ * 'capture' (the base is taken) or 'defended' (time ran out). A breakthrough: 'broken' (the last sector is taken),
+ * 'reserves' (the attackers ran out) or 'defended' (time ran out).
  */
 export type Outcome = 'destroyed' | 'capture' | 'time' | 'defended' | 'left' | 'reserves' | 'points' | 'broken'
 
@@ -111,13 +113,13 @@ export class Match {
 	/** Assault: the side holding its base. */
 	defender: 0 | 1 = 0
 	capture = new Capture([])
-	/** The frontline's reserves and returning tanks; null in the other modes. */
-	frontline: Frontline | null = null
+	/** The reserves and returning tanks of a mode with them (every one but the skirmish and the breakthrough). */
+	reserves: Reserves | null = null
 	/** The breakthrough's front (sector, reserves, returning tanks); null in the other modes. */
 	breakthrough: Breakthrough | null = null
 	/** A breakthrough's front has moved to the next sector (the bases and the battle's square with it). */
 	onSector?: () => void
-	/** Frontline, breakthrough: the tanks whose wait ended in the last `update` (the game puts them back at their base). */
+	/** A mode with returns: the tanks whose wait ended in the last `update` (the game puts them back). */
 	returning: Tank[] = []
 	/** Per person's vehicle: most enemies alive while it was the last of its team (the Kolobanov medal). */
 	private readonly lastStands = new Map<Tank, number>()
@@ -181,8 +183,8 @@ export class Match {
 		this.outcome = 'destroyed'
 		this.mode = mode
 		this.defender = defender
-		this.capture = new Capture(zones, mode === 'frontline' || mode === 'breakthrough')
-		this.frontline = mode === 'frontline' ? new Frontline() : null
+		this.capture = new Capture(zones, mode === 'frontline' || mode === 'breakthrough' || mode === 'encounter')
+		this.reserves = mode === 'skirmish' || mode === 'breakthrough' ? null : new Reserves(mode, defender)
 		this.returning = []
 		this.lastStands.clear()
 		this.round++
@@ -229,37 +231,47 @@ export class Match {
 		this.timer = MATCH.resultTime
 	}
 
+	/** Does this battle bring knocked-out tanks back? */
+	get returns(): boolean {
+		return this.reserves !== null || this.breakthrough !== null
+	}
+
 	/**
-	 * A frontline: `t` is back at its base (or on a point of its side), on a free spot, facing the enemy, and for a
-	 * moment nothing hurts it.
+	 * A mode with returns: `t` is back at its base, its start or a point of its side, on a free spot, facing the
+	 * enemy, and for a moment nothing hurts it. False while its side has no place open (the game asks again next frame).
 	 */
 	respawn(t: Tank, tanks: readonly Tank[], terrain: Terrain): boolean {
 		const base = terrain.bases[t.team]
 		const enemy = terrain.bases[1 - t.team]
 		const taken = tanks.filter((o) => o !== t && o.alive).map((o) => ({ x: o.pos.x, z: o.pos.z }))
-		// On a point its side holds, when that was picked and is still open; otherwise at the base
-		const zone = this.frontline?.spawnZone(t, base, this.capture.zones, tanks)
-		// Its side holds no open circle: it waits on (the game asks again next frame)
-		if (zone === undefined && this.frontline) return false
-		this.frontline?.returned(t)
+		let zone: ReturnType<Reserves['spawnZone']> = null
+		if (this.reserves) zone = this.reserves.spawnZone(t, base, this.capture.zones, tanks)
+		// A breakthrough comes back at the sector's base only, and not while an enemy stands in it
+		else if (closedTo(t.team, base, null, tanks)) zone = undefined
+		if (zone === undefined) return false
+		this.reserves?.returned(t)
 		this.breakthrough?.returned(t)
 		const at = zone ?? base
-		const reach = at === base ? MATCH.spawn.colGap * 3 : FRONTLINE.spawnRadius
+		const reach = at === base ? MATCH.spawn.colGap * 3 : RETURNS.spawnRadius
 		const spot = terrain.findSpot(at.x, at.z, reach, taken, MATCH.spawn.colGap)
 		t.spawn(spot.x, spot.z, Math.atan2(enemy.x - spot.x, enemy.z - spot.z), terrain)
-		t.shield = FRONTLINE.shield
+		t.shield = RETURNS.shield
 		return true
 	}
 
-	/** A frontline: the player's wait for the return (null while the tank is in the battle, and in the other modes). */
+	/** The player's wait for the return (null while the tank is in the battle, and in a skirmish). */
 	respawnTicket(player: Tank, tanks: readonly Tank[], terrain: Terrain) {
-		const front = this.frontline?.ticket(player, terrain.bases[player.team], this.capture.zones, tanks)
-		return front ?? this.breakthrough?.ticket(player) ?? null
+		const base = terrain.bases[player.team]
+		const own = this.reserves?.ticket(player, base, this.capture.zones, tanks)
+		if (own !== undefined) return own
+		const ticket = this.breakthrough?.ticket(player) ?? null
+		if (ticket) ticket.nowhere = ticket.blocked = closedTo(player.team, base, null, tanks)
+		return ticket
 	}
 
 	/** The bars by the clock in a mode with reserves: what each side has left and what it started with. */
 	get score(): { reserves: readonly [number, number]; full: readonly [number, number] } | null {
-		return this.frontline ?? this.breakthrough
+		return this.reserves ?? this.breakthrough
 	}
 
 	/**
@@ -278,27 +290,45 @@ export class Match {
 	}
 
 	/**
-	 * A frontline's battle: the reserves and the clock decide, and a side with no tank in the battle and no circle
-	 * left to come back on has lost.
+	 * A battle with reserves: the reserves and the clock decide (an assault's capture too), and a side with no tank in
+	 * the battle and no place of its own left to come back at has lost.
 	 */
-	private updateFrontline(dt: number, tanks: Tank[], front: Frontline) {
-		this.capture.update(dt, tanks)
+	private updateReserves(dt: number, tanks: Tank[], terrain: Terrain, front: Reserves) {
+		const captured = this.capture.update(dt, tanks)
 		this.returning = front.update(dt, tanks, this.capture)
 		const [a, b] = front.reserves
 		const out = ([0, 1] as const).map(
-			(team) => !this.capture.held(team) && !tanks.some((t) => t.team === team && t.alive),
+			(team) =>
+				!tanks.some((t) => t.team === team && t.alive) &&
+				!front.places(team, terrain.bases[team], this.capture.zones, tanks).length,
 		)
 		if (out[0] || out[1]) this.finish(out[0] && out[1] ? -1 : out[0] ? 1 : 0, 'destroyed')
+		else if (captured !== null) this.finish(captured, 'capture')
 		else if (a <= 0 || b <= 0) this.finish(a === b ? -1 : a <= 0 ? 1 : 0, 'reserves')
 		else if (this.roundLeft <= 0) {
+			if (this.mode === 'assault') return this.finish(this.defender, 'defended')
 			// Whole points decide: a fraction of one is no lead
 			const [ra, rb] = [Math.ceil(a), Math.ceil(b)]
 			this.finish(ra === rb ? -1 : ra > rb ? 0 : 1, 'points')
 		}
 	}
 
+	/** A skirmish: the last side standing wins; on time, the side with more vehicles left, then more hit points. */
+	private updateSkirmish(tanks: Tank[]) {
+		const alive = [0, 1].map((team) => tanks.filter((t) => t.team === team && t.alive).length)
+		for (const team of [0, 1] as const) if (alive[team] === 1) this.standAlone(tanks, team)
+		if (alive[0] === 0 || alive[1] === 0) {
+			// Both sides gone in the same instant (a ram, two fires) is a draw
+			this.finish(alive[0] === alive[1] ? -1 : alive[0] === 0 ? 1 : 0, 'destroyed')
+		} else if (this.roundLeft <= 0) {
+			const hp = [0, 1].map((team) => tanks.reduce((s, t) => s + (t.team === team && t.alive ? t.hp : 0), 0))
+			const [a, b] = alive[0] === alive[1] ? hp : alive
+			this.finish(a === b ? -1 : a > b ? 0 : 1, 'time')
+		}
+	}
+
 	/** Advance the round clock; returns true when the phase changed this frame. */
-	update(dt: number, tanks: Tank[]): boolean {
+	update(dt: number, tanks: Tank[], terrain: Terrain): boolean {
 		if (this.phase === 'countdown') {
 			this.timer -= dt
 			if (this.timer <= 0) {
@@ -309,26 +339,9 @@ export class Match {
 		}
 		if (this.phase === 'battle') {
 			this.roundLeft -= dt
-			if (this.frontline) {
-				this.updateFrontline(dt, tanks, this.frontline)
-				return this.phase !== 'battle'
-			}
-			if (this.breakthrough) {
-				this.updateBreakthrough(dt, tanks, this.breakthrough)
-				return this.phase !== 'battle'
-			}
-			const alive = [0, 1].map((team) => tanks.filter((t) => t.team === team && t.alive).length)
-			for (const team of [0, 1] as const) if (alive[team] === 1) this.standAlone(tanks, team)
-			const captured = this.capture.update(dt, tanks)
-			if (alive[0] === 0 || alive[1] === 0) {
-				// Both sides gone in the same instant (a ram, two fires) is a draw
-				this.finish(alive[0] === alive[1] ? -1 : alive[0] === 0 ? 1 : 0, 'destroyed')
-			} else if (captured !== null) this.finish(captured, 'capture')
-			else if (this.roundLeft <= 0) {
-				// Time: the defence holds in an assault; otherwise the side with more tanks left takes it
-				if (this.mode === 'assault') this.finish(this.defender, 'defended')
-				else this.finish(alive[0] === alive[1] ? -1 : alive[0] > alive[1] ? 0 : 1, 'time')
-			}
+			if (this.reserves) this.updateReserves(dt, tanks, terrain, this.reserves)
+			else if (this.breakthrough) this.updateBreakthrough(dt, tanks, this.breakthrough)
+			else this.updateSkirmish(tanks)
 			return this.phase !== 'battle'
 		}
 		if (this.phase === 'result') {

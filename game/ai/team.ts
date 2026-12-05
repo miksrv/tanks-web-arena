@@ -1,9 +1,19 @@
-import { BOT_AI, CAPTURE, MATCH, WORLD, WORLD_HALF } from '../config'
+import { BOT_AI, CAPTURE, SIGNALS, WORLD, WORLD_HALF } from '../config'
 import { capturableBy, inZone, type CaptureZone } from '../match/capture'
+import { Spotting } from '../match/spotting'
 import type { Tank, WorldRefs } from '../tank/tank'
 import { MODE_AI, type LanePlan, type Stance, type TeamPlan } from './modes'
 import { scatterNear } from './positions'
+import { inReach } from './targeting'
 import type { BotMode, Pt } from './types'
+
+/** A call to the artillery: the enemy marked (or, with none, the spot it watches), until when. */
+export interface ArtyCall {
+	tank: Tank | null
+	x: number
+	z: number
+	until: number
+}
 
 /** What the team needs to know about one of its bots, and the orders it can give it. */
 export interface Member {
@@ -11,8 +21,6 @@ export interface Member {
 	readonly mode: BotMode
 	/** Go and stop the capture of `zone`. */
 	defend(w: WorldRefs, zone: CaptureZone): void
-	/** Go and take a base circle (`force`: whatever the odds); false when there is none to take. */
-	capture(w: WorldRefs, force: boolean): boolean
 	readonly capturing: boolean
 	readonly defending: boolean
 	/** On the player's order (it holds for a while whatever the team decides). */
@@ -95,11 +103,16 @@ export class TeamTactics {
 	readonly defenders = new Set<Tank>()
 	/** The enemy the player called everyone onto, and until when. */
 	private focus: { tank: Tank; until: number } | null = null
+	/**
+	 * «Арта, сюда!» (Artillery, here!): the enemies marked for the artillery (or spots it watches), each until when; a
+	 * few at once (`SIGNALS.artyCalls`), the newest last.
+	 */
+	private arty: ArtyCall[] = []
 	/** The tactic of this battle (its id in the mode's `tactics.ts`). */
 	readonly tactic: string
 	/** How the side stands in this battle, by its mode. */
 	readonly stance: Stance
-	/** The mode's plan for its own objectives (a frontline's points); null in a mode without one. */
+	/** The mode's plan for its own objectives (its points or circle); null in a mode without one («Рубеж», a skirmish). */
 	readonly plan: TeamPlan | null
 
 	constructor(
@@ -124,20 +137,20 @@ export class TeamTactics {
 	}
 
 	/**
-	 * Our base (or the neutral one) is being taken: the nearest bots that are not busy fighting go back to it
-	 * (artillery never does) — more of them by the mode's number and against more capturers, and those in a fight
-	 * too once the capture is far gone (or the side stands in defence: it is its only base). They are released once
-	 * the capture is down to zero.
+	 * A mode without a plan («Рубеж»): an enemy stands in our base, which nobody can take but which it closes to our
+	 * returns. The nearest bots not busy fighting go back to it (artillery never does), `defenders` of them and at
+	 * least one more than the enemies in it; they are released once it is clear.
 	 */
 	private defendBases(w: WorldRefs, members: readonly Member[]) {
-		const mode = w.terrain.mode
-		const { defence } = this.stance
+		const intruders = (z: CaptureZone) =>
+			w.tanks.filter((t) => t.alive && t.team !== this.team && inZone(z, t.pos.x, t.pos.z))
+		// A base nobody can take is still threatened by an enemy standing in it: it closes the base to our returns
+		const invaded = (z: CaptureZone) => z.fixed && z.owner === this.team && intruders(z).length > 0
 		for (const z of w.zones) {
-			const threatened = z.capturing !== null && z.capturing !== this.team && z.points > 0
+			const threatened = (z.capturing !== null && z.capturing !== this.team && z.points > 0) || invaded(z)
 			if (!threatened) continue
-			const capturers = w.tanks.filter((t) => t.alive && t.team === z.capturing && inZone(z, t.pos.x, t.pos.z))
-			const want = Math.max(BOT_AI.team.defenders[mode], capturers.length + 1)
-			const urgent = defence || z.points > BOT_AI.team.defendUrgent
+			const capturers = intruders(z)
+			const want = Math.max(BOT_AI.team.defenders, capturers.length + 1)
 			// A defender that fell back hurt or sits on a broken track is not on its way: it is let go and another one
 			// goes (kept, it would stay a defender after the repair, next to its replacement)
 			for (const m of members)
@@ -145,7 +158,7 @@ export class TeamTactics {
 			const sent = members.filter((m) => this.defenders.has(m.tank) && onTheWay(m)).length
 			const free = members
 				.filter((m) => onTheWay(m) && !this.defenders.has(m.tank) && m.tank.def.role !== 'spg')
-				.filter((m) => urgent || m.mode !== 'engage')
+				.filter((m) => m.mode !== 'engage')
 				// By time to get there, not distance: a nearby medium goes before a slow heavy
 				.sort((a, b) => zoneDist(z, a.tank) / a.tank.def.speed - zoneDist(z, b.tank) / b.tank.def.speed)
 			for (const m of free.slice(0, Math.max(0, want - sent))) {
@@ -154,7 +167,7 @@ export class TeamTactics {
 			}
 		}
 		// No capture left: release the defenders, except those the player sent back until their order runs out
-		if (w.zones.every((z) => z.points <= 0 || z.capturing === this.team)) {
+		if (w.zones.every((z) => (z.points <= 0 || z.capturing === this.team) && !invaded(z))) {
 			const ordered = new Set(members.filter((m) => m.onOrder && m.tank.alive).map((m) => m.tank))
 			for (const t of this.defenders) if (!ordered.has(t)) this.defenders.delete(t)
 		}
@@ -165,19 +178,55 @@ export class TeamTactics {
 		this.focus = { tank: t, until }
 	}
 
+	/**
+	 * «Арта, сюда!»: the artillery puts `t` first (or, with no tank, the enemy that shows up nearest the spot). A new
+	 * call on the same tank takes the old one's place; beyond `SIGNALS.artyCalls` the oldest goes.
+	 */
+	artyOn(t: Tank | null, at: { x: number; z: number }, until: number) {
+		this.arty = this.arty.filter((a) => !t || a.tank !== t)
+		this.arty.push({ tank: t, x: at.x, z: at.z, until })
+		if (this.arty.length > SIGNALS.artyCalls) this.arty.shift()
+	}
+
+	/** The calls to the artillery that hold (their target, if they had one, still lives). */
+	artyCalls(time: number): readonly ArtyCall[] {
+		if (this.arty.some((a) => time >= a.until || (a.tank && !a.tank.alive)))
+			this.arty = this.arty.filter((a) => time < a.until && (!a.tank || a.tank.alive))
+		return this.arty
+	}
+
+	/**
+	 * The called-out target of the gun `me`: of the calls that hold, the newest whose target is seen now and in its
+	 * reach (the marked tank, or the visible enemy nearest the spot).
+	 */
+	artyTarget(w: WorldRefs, me: Tank, time: number): Tank | null {
+		const calls = this.artyCalls(time)
+		for (let i = calls.length - 1; i >= 0; i--) {
+			const t = this.calledForArty(w, calls[i], time)
+			if (t && inReach(me, Math.hypot(t.pos.x - me.pos.x, t.pos.z - me.pos.z))) return t
+		}
+		return null
+	}
+
+	private calledForArty(w: WorldRefs, a: ArtyCall, time: number): Tank | null {
+		if (a.tank) return Spotting.visibleTo(this.team, a.tank, time) ? a.tank : null
+		let best: Tank | null = null
+		let bd: number = SIGNALS.artyNear
+		for (const t of w.tanks) {
+			if (t.team === this.team || !t.alive || !Spotting.visibleTo(this.team, t, time)) continue
+			const d = Math.hypot(t.pos.x - a.x, t.pos.z - a.z)
+			if (d < bd) {
+				bd = d
+				best = t
+			}
+		}
+		return best
+	}
+
 	/** The called-out target, while the call holds and it lives. */
 	focused(time: number): Tank | null {
 		const f = this.focus
 		return f && f.tank.alive && time < f.until ? f.tank : null
-	}
-
-	/** The clock is running out: everyone not fighting or defending makes for the circle. */
-	private rush(w: WorldRefs, members: readonly Member[]) {
-		for (const m of members) {
-			if (!m.tank.alive || m.capturing || m.defending) continue
-			if (m.mode === 'engage' || m.mode === 'retreat') continue
-			m.capture(w, true)
-		}
 	}
 
 	/** The nearest base `me` could take, or null (artillery never captures). */
@@ -194,7 +243,6 @@ export class TeamTactics {
 	/** Chance that an idle bot goes for the base rather than for the enemy. */
 	captureChance(w: WorldRefs): number {
 		const mode = w.terrain.mode
-		if (this.stance.defence) return 0
 		return Math.max(BOT_AI.team.captureChance[mode], this.late ? BOT_AI.team.captureChanceLate[mode] : 0)
 	}
 
@@ -213,7 +261,7 @@ export class TeamTactics {
 
 	update(w: WorldRefs, members: readonly Member[], time: number, dt: number) {
 		for (const o of w.tanks) {
-			// A wreck is no lead: where a tank was lost is not where it is when it comes back (a frontline)
+			// A wreck is no lead: where a tank was lost is not where it is when it comes back
 			if (!o.alive) this.seen.delete(o)
 			if (o.team !== this.team && o.alive && o.spottedBy[this.team]) {
 				const s = this.seen.get(o)
@@ -233,17 +281,16 @@ export class TeamTactics {
 		if (this.timer > 0) return
 		this.timer = BOT_AI.team.updateInterval
 		const enemies = w.tanks.filter((o) => o.team !== this.team && o.alive)
-		this.lastEnemy = enemies.length === 1 ? enemies[0] : null
+		// Only where nobody comes back (a skirmish) is a lone enemy the last one, and a thinned side thinned for good
+		const final = w.terrain.mode === 'skirmish'
+		this.lastEnemy = final && enemies.length === 1 ? enemies[0] : null
 		if (this.start === null) {
 			this.start = time
 			this.enemyStart = enemies.length
 		}
-		this.fewEnemies = enemies.length <= Math.ceil(this.enemyStart * BOT_AI.team.fewEnemies)
-		// A side in defence does not tire of waiting: only losses send it forward
-		const { defence, lateTime, rush } = this.stance
-		this.late = this.fewEnemies || (!defence && time - this.start > lateTime)
+		this.fewEnemies = final && enemies.length <= Math.ceil(this.enemyStart * BOT_AI.team.fewEnemies)
+		this.late = this.fewEnemies || time - this.start > this.stance.lateTime
 		this.defendBases(w, members)
-		if (rush && time - this.start > MATCH.roundTime - BOT_AI.team.hurryTime) this.rush(w, members)
 		this.fronts = this.groupLanes.map(() => [])
 		for (const m of members) {
 			const g = this.groupOf.get(m.tank)
@@ -255,7 +302,7 @@ export class TeamTactics {
 	}
 
 	/**
-	 * A mode with a plan of its own (a frontline): nobody is ever the last enemy and no side is thinned out for good
+	 * A mode with a plan of its own (frontline, encounter, assault, breakthrough): nobody is ever the last enemy and no side is thinned out for good
 	 * (tanks come back), so there is no hunt and no scouts' raid; the plan deals the bots over its objectives, and
 	 * after the stance's `lateTime` everyone closes in.
 	 */

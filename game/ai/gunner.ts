@@ -1,11 +1,11 @@
 import * as THREE from 'three'
 import { AMMO, BOT_AI, BOTS, COMBAT, type AmmoId } from '../config'
 import { flightTime, howitzerSolve, solveElevation } from '../combat/ballistics'
-import { penChance } from '../combat/armor'
+import { aimedArmor, penChance } from '../combat/armor'
 import type { Shells } from '../combat/shells'
 import { wrapAngle } from '../core/math'
 import type { Tank, WorldRefs } from '../tank/tank'
-import { friendInLine, gunSight, losBlocker, turretPoint, type GunSight } from './lineOfFire'
+import { friendInLine, gunOrigin, gunSight, losBlocker, turretPoint, type GunSight } from './lineOfFire'
 import { facingArmor, inReach } from './targeting'
 import type { Pt } from './types'
 
@@ -19,6 +19,24 @@ function trackSide(me: Tank, t: Tank): number {
 }
 
 const tmp = new THREE.Vector3()
+const muzzle = new THREE.Vector3()
+
+/** A spot on a target in its own frame (m forward, to its right, up from its base) and what a shell there is worth. */
+interface WeakSpot {
+	along: number
+	across: number
+	up: number
+	worth: number
+}
+
+/** Where on `t` a spot in its frame is in the world. */
+function spotPoint(t: Tank, s: WeakSpot, out: THREE.Vector3): THREE.Vector3 {
+	return out.set(
+		t.pos.x + t.fx * s.along + t.fz * s.across,
+		t.pos.y + s.up,
+		t.pos.z + t.fz * s.along - t.fx * s.across,
+	)
+}
 
 /** Why the last gunnery pass did not fire (debugging aid). */
 export type HoldFire =
@@ -61,6 +79,11 @@ export class BotGunner {
 	 * without stopping, the reticle wide open, at any plate.
 	 */
 	snapShots = false
+	/** A scout's aim: the running gear, or the plate it goes through best; no shot at all where it can do nothing. */
+	weakSpots = false
+	private spot: WeakSpot | null = null
+	private spotFor: Tank | null = null
+	private spotAge = Infinity
 	/** The target's hull is hidden from our gun but its turret is not: lay on the turret. */
 	private aimTurret = false
 	/** The idle turret's sweep: its clock and this bot's own phase (a platoon does not sweep in step). */
@@ -90,6 +113,7 @@ export class BotGunner {
 		this.sightAge += dt
 		this.haltLeft -= dt
 		this.haltGap -= dt
+		this.spotAge += dt
 	}
 
 	/** A shot is lined up but the moving hull keeps the reticle open: the driver stops for it. */
@@ -153,6 +177,8 @@ export class BotGunner {
 		this.countHopeless(target, dt)
 		const d = Math.hypot(target.pos.x - me.pos.x, target.pos.z - me.pos.z)
 		const side = this.trackHunter ? trackSide(me, target) : 0
+		if (this.weakSpots && !g.howitzer) this.findSpot(target, side)
+		else this.spot = null
 		this.lay(target, d, side)
 		if (this.savesShot(target, d, side)) {
 			this.why = 'stealth'
@@ -217,12 +243,77 @@ export class BotGunner {
 	}
 
 	/**
+	 * A howitzer's shot at a spot on the ground with nobody seen there (an assault's opening barrage): it fires once
+	 * loaded, settled and laid. True on the shot.
+	 */
+	barrage(w: WorldRefs, shells: Shells, at: Pt, dt: number): boolean {
+		const me = this.me
+		const d = Math.hypot(at.x - me.pos.x, at.z - me.pos.z)
+		me.aimTarget.set(at.x, w.terrain.height(at.x, at.z), at.z)
+		const want = wrapAngle(Math.atan2(at.x - me.pos.x, at.z - me.pos.z) - me.worldTurretYaw)
+		const hold = this.readiness(d) ?? (Math.abs(want) > 0.03 + 2 / d ? 'turret' : this.elevationHold(d, dt, 1))
+		this.why = hold ?? 'fire'
+		const shot = hold ? null : me.fire()
+		if (!shot) return false
+		shells.fire(me, shot)
+		this.fireSpot = { x: me.pos.x, z: me.pos.z }
+		this.shots++
+		return true
+	}
+
+	/**
 	 * Scout discipline beyond its harassing range: no shot unless a track shows (`side`) and is still whole, or the
 	 * target is weak enough to finish.
 	 */
 	private savesShot(target: Tank, d: number, side: number): boolean {
 		if (!this.trackHunter || (this.snapShots && d < BOT_AI.gunner.snapRange)) return false
 		return !(side && target.tracked <= 0) && target.hpFrac > BOT_AI.gunner.scoutFinishHp
+	}
+
+	/**
+	 * A scout's spot on `t`, looked for again a few times a second: the running gear on the side it shows while the
+	 * track is whole (or nearly put back on), otherwise the plate along the line from our gun that its shell goes
+	 * through best; low on a turret (the ring) and over the engine count a little extra.
+	 */
+	private findSpot(t: Tank, side: number) {
+		const cfg = BOT_AI.gunner.weak
+		if (t === this.spotFor && this.spotAge < cfg.every) return
+		this.spotFor = t
+		this.spotAge = 0
+		const me = this.me
+		const s = t.def.shape
+		const top = t.view.hullTop
+		// The turret's centre along the hull (a casemate's sits where its box is)
+		const tAlong = (t.turretBox.x - t.pos.x) * t.fx + (t.turretBox.z - t.pos.z) * t.fz
+		const spots: WeakSpot[] = [
+			{ along: s.hullL * 0.3, across: 0, up: top * 0.6, worth: 0 },
+			{ along: 0, across: 0, up: top * 0.6, worth: 0 },
+			{ along: -s.hullL * 0.35, across: 0, up: top * 0.6, worth: 0 },
+			{ along: s.hullL * 0.4, across: 0, up: top * 0.3, worth: 0 },
+			{ along: tAlong, across: 0, up: top + s.tH * 0.15, worth: 0 },
+			{ along: tAlong, across: 0, up: top + s.tH * 0.5, worth: 0 },
+		]
+		const trackUp = side !== 0 && t.tracked <= cfg.retrack
+		if (trackUp) spots.push({ along: 0, across: side * s.hullW * 0.45, up: s.trackH * 0.5, worth: 0 })
+		gunOrigin(me, muzzle)
+		let best: WeakSpot | null = null
+		for (const sp of spots) {
+			const plate = aimedArmor(me, t, muzzle, spotPoint(t, sp, tmp))
+			if (!plate) continue
+			let pen = 0
+			if (!plate.ricochet && !plate.blocked) {
+				if (!me.ammoDef.he) pen = penChance(me.shellPen, plate.effective)
+				else if (me.shellPen >= plate.effective) pen = 1
+				else pen = me.shellDmg * COMBAT.heNonPenFactor > plate.effective * COMBAT.heArmorFactor ? 0.4 : 0
+			}
+			if (plate.part === 'tracks') sp.worth = trackUp ? COMBAT.trackHitChance + pen * 0.3 : pen * 0.5
+			else {
+				const ring = plate.ring && t.ringDamaged <= 0 ? cfg.ringBonus : 0
+				sp.worth = pen * (1 + ring + (plate.engine ? cfg.engineBonus : 0))
+			}
+			if (!best || sp.worth > best.worth) best = sp
+		}
+		this.spot = best
 	}
 
 	/** Gun not yet at the elevation the shot needs, or unable to get there from this slope. */
@@ -265,6 +356,17 @@ export class BotGunner {
 				c.x + t.fx * ox + this.aimErr.x,
 				c.y + this.aimErr.y * 0.5,
 				c.z + t.fz * ox + this.aimErr.z,
+			)
+			return
+		}
+		if (this.spot) {
+			// A scout's chosen spot, carried along with the target's motion
+			spotPoint(t, this.spot, tmp)
+			const e = 0.5
+			me.aimTarget.set(
+				tmp.x + (tx - t.pos.x) + this.aimErr.x * e,
+				tmp.y + this.aimErr.y * e * 0.5,
+				tmp.z + (tz - t.pos.z) + this.aimErr.z * e,
 			)
 			return
 		}
@@ -368,6 +470,9 @@ export class BotGunner {
 			return 'laying'
 		}
 		if (friendInLine(w, me, t, d)) return 'friend'
+		// A scout holds its fire where it can do nothing (a target nearly done is worth any shot)
+		const weak = BOT_AI.gunner.weak
+		if (this.spot && this.spot.worth < weak.worthMin && t.hpFrac > BOT_AI.gunner.scoutFinishHp) return 'hopeless'
 		// Harassing fire does not wait for a plate it can go through
 		if (this.snapShots && d < BOT_AI.gunner.snapRange) return null
 		// Wait for a better angle (the driver looks for one), but not for ever

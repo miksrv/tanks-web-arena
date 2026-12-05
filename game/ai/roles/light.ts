@@ -12,6 +12,17 @@ import { fallBackWhenHurt, joinFight } from './common'
 import type { Bot, Frame, RoleAi, RoundPlan } from './types'
 
 const cfg = BOT_AI.roles.light
+const pcfg = cfg.passBy
+
+/** Seen enemies other than `t` within `r` of `p`. */
+function othersNear(w: WorldRefs, me: Tank, t: Tank, p: Pt, r: number, time: number): number {
+	let n = 0
+	for (const o of w.tanks) {
+		if (o === t || !o.alive || o.team === me.team || !Spotting.visibleTo(me.team, o, time)) continue
+		if (Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < r) n++
+	}
+	return n
+}
 
 /**
  * A scout aims for tracks and, beyond its harassing range, saves its shots for them, unless it hunts the last enemy or
@@ -33,6 +44,10 @@ type Phase = 'scout' | 'fresh' | 'flank' | 'raid' | 'prowl'
  * other battles it scouts from lookout to lookout ahead of its team's leading strike group, and goes for the rear
  * only once the enemy is thinned out. In a frontline it is always the sneak, and takes any point nobody guards on the
  * way: a flank one first, another one if the enemy turns up there before it.
+ *
+ * A lone enemy close by it drives past (`passBy`): along its side at a distance and on beyond, never stopping,
+ * shooting at the running gear or wherever its gun goes through as fast as it loads. A target with others near it
+ * it leaves alone.
  */
 export class LightAi implements RoleAi {
 	private pause = 0
@@ -45,6 +60,9 @@ export class LightAi implements RoleAi {
 	private side = 1
 	/** A frontline point it is taking on its own. */
 	private point: CaptureZone | null = null
+	/** The lone target it is driving past, and s before it may drive past one again. */
+	private prey: Tank | null = null
+	private preyRest = 0
 
 	/** Raiding the enemy rear: the enemy is thinned out (but not down to the last tank: then everyone hunts). */
 	static raiding(tac: TeamTactics) {
@@ -53,7 +71,8 @@ export class LightAi implements RoleAi {
 
 	plan(w: WorldRefs, bot: Bot): RoundPlan {
 		this.pause = this.slipCooldown = this.raidReplan = this.raidRest = this.pointCheck = 0
-		this.point = null
+		this.point = this.prey = null
+		this.preyRest = 0
 		const me = bot.tank
 		const t = w.terrain
 		// Round either side; on a coast map, the landward one
@@ -95,6 +114,7 @@ export class LightAi implements RoleAi {
 		this.raidReplan -= dt
 		this.raidRest -= dt
 		this.pointCheck -= dt
+		this.preyRest -= dt
 		// Its own point is taken, or a fight took it off it
 		if (this.point && (this.point.owner === me.team || !bot.capturing)) {
 			this.point = null
@@ -105,6 +125,7 @@ export class LightAi implements RoleAi {
 		// Taking or defending a base, or on the player's order, it is no scout for now: it stays put and shoots freely
 		const sent = (bot.onObjective && !this.point) || bot.defending
 		this.fireDiscipline(bot, f, thinned, sent)
+		if (this.passBy(bot, f, sent)) return
 		if (bot.mode === 'retreat' || bot.mode === 'hunt' || bot.mode === 'engage' || sent) return
 		if (this.takePoints(bot, f)) return
 		// Fallen back hurt: it stays where it found cover (it still slips away from fire), no raid, no new lookout
@@ -119,19 +140,70 @@ export class LightAi implements RoleAi {
 		this.wander(bot, w, dt)
 	}
 
+	/**
+	 * Drive past a lone target in reach: a route along its side, `side` m off it, and on `beyond` m past it, firing
+	 * all the way. It gives that up when others turn up near it or the scout gets hurt. True while driving past.
+	 */
+	private passBy(bot: Bot, f: Frame, sent: boolean): boolean {
+		const { w, time } = f
+		const me = bot.tank
+		const t = bot.target
+		const lone = (o: Tank) =>
+			bot.hunting ||
+			(othersNear(w, me, o, o.pos, pcfg.crowd, time) === 0 &&
+				othersNear(w, me, o, me.pos, pcfg.crowd, time) === 0)
+		if (this.prey) {
+			const prey = this.prey
+			const over = !prey.alive || sent || !!this.point || bot.mode === 'retreat' || bot.pathDone
+			if (!over && me.hpFrac >= pcfg.leaveHp && lone(prey)) return true
+			this.prey = null
+			this.preyRest = pcfg.cooldown
+			// Driven past it: on to the next lookout; trouble on the way: off out of its reach
+			if (!over && prey.alive) this.slipAway(bot, w, prey.pos)
+			return false
+		}
+		if (!t || sent || this.point || this.preyRest > 0) return false
+		if (bot.mode !== 'advance' && bot.mode !== 'hold') return false
+		if (bot.dist(t) > pcfg.start || me.hpFrac < pcfg.hp || !lone(t)) return false
+		this.prey = t
+		bot.dropCapture()
+		bot.setPath(this.wayPast(w, me, t), null)
+		bot.mode = 'advance'
+		return true
+	}
+
+	/** Past `t` on the side we are already on (across its line from us), and on beyond it. */
+	private wayPast(w: WorldRefs, me: Tank, t: Tank): Pt[] {
+		const dx = t.pos.x - me.pos.x
+		const dz = t.pos.z - me.pos.z
+		const l = Math.hypot(dx, dz) || 1
+		const ux = dx / l
+		const uz = dz / l
+		// Its side toward the way we face, so the scout need not turn across its nose
+		const side = me.fx * -uz + me.fz * ux >= 0 ? 1 : -1
+		const at = (along: number, off: number): Pt =>
+			w.terrain.findSpot(t.pos.x + ux * along - uz * off * side, t.pos.z + uz * along + ux * off * side, 15)
+		const by = at(0, pcfg.side)
+		const out = at(pcfg.beyond, pcfg.side * 1.5)
+		const from = { x: me.pos.x, z: me.pos.z }
+		return [...routeAcross(w.terrain, from, by), ...routeAcross(w.terrain, by, out)]
+	}
+
 	/** When it shoots and when it fights: harassing fire while it is the scout; a straight fight only for artillery. */
 	private fireDiscipline(bot: Bot, f: Frame, thinned: boolean, sent: boolean) {
 		const arty = bot.target?.def.role === 'spg'
-		const stealth = !thinned && !sent && !this.point && !arty && holdsFire(bot, f)
+		const stealth = !thinned && !sent && !this.point && !arty && !this.prey && holdsFire(bot, f)
 		bot.gunner.trackHunter = stealth
-		// Whatever it is doing, it shoots on the move and does not wait for the reticle
+		// Whatever it is doing, it shoots on the move and does not wait for the reticle, at the running gear or
+		// where its shell goes through
 		bot.gunner.snapShots = true
+		bot.gunner.weakSpots = true
 		// In a frontline a lost tank is back in a moment: nobody creeps off hurt
 		if (!bot.tactics.plan) fallBackWhenHurt(bot, f)
 		// It fights only once the enemy is thinned out, or to get at the enemy artillery
 		if (bot.target && (thinned || arty)) joinFight(bot, cfg.contactRange, true)
 		// The end of a route is no reason for a straight fight either
-		const fights = thinned || arty || sent || bot.hunting
+		const fights = thinned || arty || sent || bot.hunting || !!this.prey
 		if (bot.mode === 'engage' && !fights) bot.mode = bot.pathDone ? 'hold' : 'advance'
 	}
 

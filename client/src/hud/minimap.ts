@@ -1,6 +1,6 @@
 import { CAPTURE, HUD, WORLD, WORLD_HALF } from '@game/config'
 import type { CaptureZone } from '@game/match/capture'
-import type { RespawnTicket } from '@game/match/frontline'
+import type { RespawnTicket } from '@game/match/reserves'
 import { Spotting } from '@game/match/spotting'
 import type { Tank } from '@game/tank/tank'
 import { PALETTE, type Arena, type Biome, type Terrain } from '@game/world/terrain'
@@ -294,8 +294,8 @@ export class Minimap {
 		const r = HUD.minimap.pointR
 		const x = mx(z.x)
 		const y = mz(z.z)
-		// A breakthrough's sector that is not fought over now is drawn faint
-		ctx.globalAlpha = z.locked ? 0.5 : 1
+		// A breakthrough's sector that is not fought over now is drawn faint; a base nobody can take has no letter
+		ctx.globalAlpha = z.locked && !z.fixed ? 0.5 : 1
 		ctx.beginPath()
 		ctx.arc(x, y, r, 0, Math.PI * 2)
 		ctx.fillStyle = z.owner === -1 ? PAINT.neutral : PAINT.team[z.owner]

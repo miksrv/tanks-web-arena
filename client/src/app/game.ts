@@ -27,6 +27,7 @@ import { CombatFeedback } from './combatFeedback'
 import { Match, departDelay } from '@game/match/match'
 import { BattleReport } from './battleReport'
 import { awardMedals } from '@game/match/medals'
+import { restockBase } from '@game/match/reserves'
 import { COLOR, countdownHtml, introHtml, resultHtml, scoreLine } from './messages'
 import { playEngines } from './engineAudio'
 import { PlayerController } from './playerController'
@@ -115,9 +116,11 @@ export class Game {
 			this.online?.ready()
 			this.input.lock()
 		}
-		// Online the side's bots are the server's: there is nobody here to signal to
-		this.controller.onSignal = (sig) => !this.online && this.signals.send(sig, this.squad(), this.time)
-		this.signals = new TeamSignals(this.hud, this.rig)
+		// Online the signal goes to the server, which gives it (and tells it back with the side's others)
+		this.controller.onMenu = (aim) => this.signals.labels(aim, this.player, this.world, this.time)
+		this.controller.onSignal = (sig, aim) =>
+			this.online ? this.online.signal(sig, aim) : this.signals.send(sig, aim, this.squad(), this.time)
+		this.signals = new TeamSignals(this.hud, this.audio)
 		// A breakthrough: the front is in the next sector, the bases and the battle's square with it
 		this.match.onSector = () => {
 			this.border.show(this.map.terrain)
@@ -141,7 +144,9 @@ export class Game {
 		this.hud.garage.onGo = () => this.go()
 		this.hud.garage.onNet = () => void this.goOnline()
 		this.lobby.onFree = () => setTimeout(() => void this.records.load(1), ONLINE.recordsAfter * 1000)
-		this.records.onChange = () => this.hud.garage.refreshRecord()
+		this.records.onChange = () => this.hud.recordsChanged()
+		// Signed in or out: the history to show is another player's
+		this.hud.profile.onChange = () => void this.records.load(1)
 		this.loadMap()
 		this.hud.showGarage(true)
 		this.input.overlay = true
@@ -238,6 +243,8 @@ export class Game {
 		this.match.enter(this.map.terrain)
 		this.online = new OnlineSession(link, this.map.terrain)
 		this.shells.passive = true
+		// The server fells the trees (its spotting looks through the gaps): here only when it says so
+		this.map.props.passive = true
 		this.controller.remote = this.online
 		this.adoptTeams(this.online.tanks, this.online.player)
 		this.bots = []
@@ -261,7 +268,9 @@ export class Game {
 				this.env.scene.add(fresh.view.group)
 			},
 			back: (t) => this.playerBack(t),
+			signal: (ev) => this.signals.receive(ev, this.tanks, this.world.zones, this.time),
 		})
+		this.signals.age(this.time)
 		hud.room.update(session.room, this.tanks, session.you)
 		if (session.room && this.input.justPressed('Enter')) hud.room.onReady?.() // as the button: ready, and the mouse locked
 		if (session.room || (was === 'countdown' && match.phase === 'battle')) hud.center('')
@@ -397,8 +406,8 @@ export class Game {
 	/** Round clock and the screens that go with each phase change. */
 	private updatePhase(dt: number) {
 		const { match, hud } = this
-		const changed = match.update(dt, this.tanks)
-		// A frontline: the tanks whose wait is over are back at their bases
+		const changed = match.update(dt, this.tanks, this.map.terrain)
+		// A mode with returns: the tanks whose wait is over are back
 		if (match.phase === 'battle') for (const t of match.returning) this.putBack(t)
 		if (changed && match.phase === 'result') this.showResult()
 		if (changed && match.phase === 'garage') this.toGarage()
@@ -420,7 +429,7 @@ export class Game {
 		if (this.opts.autostart) this.autostartSoon()
 	}
 
-	/** A frontline: `t` returns to its base; a bot plans its battle anew from there, the player gets the camera back. */
+	/** A mode with returns: `t` comes back (its base, its start or a point); a bot plans its battle anew from there, the player gets the camera back. */
 	private putBack(t: Tank) {
 		if (!this.match.respawn(t, this.tanks, this.map.terrain)) return
 		const bot = this.bots.find((b) => b.tank === t)
@@ -473,10 +482,19 @@ export class Game {
 		if (this.match.phase === 'battle') {
 			for (const tac of this.tactics) tac.update(world, this.teamBots[tac.team], this.time, dt)
 			for (const b of this.bots) b.update(dt, world, shells, this.time)
-		}
+			this.signals.update(world, this.tactics, this.teamBots, this.time)
+		} else this.signals.age(this.time) // the marks still go on the result screen
 		for (const t of tanks) t.update(dt, world)
 		// Tanks standing at their own base take on shells; the player hears when the rack is full again
-		const topUp = this.match.phase === 'battle' ? resupplyAll(tanks, this.map.terrain.bases, world.zones, dt) : null
+		const topUp =
+			this.match.phase === 'battle'
+				? resupplyAll(
+						tanks,
+						[0, 1].map((team) => restockBase(this.map.terrain, team as 0 | 1, world.zones)),
+						world.zones,
+						dt,
+					)
+				: null
 		if (this.resupplying && !topUp && this.player.ammoShare >= 1) this.hud.log('Пополнение завершено', COLOR.good)
 		this.resupplying = topUp
 		for (const t of tanks) {
@@ -613,6 +631,11 @@ export class Game {
 			},
 			get tanks() {
 				return game.tanks
+			},
+			signals: this.signals,
+			squad: () => game.squad(),
+			get online() {
+				return game.online
 			},
 			setTimeScale: (k: number) => {
 				game.timeScale = k

@@ -105,9 +105,9 @@ export class Tank {
 	damageDealt = 0
 	/** Damage taken in the battle, over every life. */
 	damageTaken = 0
-	/** Times knocked out in the battle (more than one only where tanks come back: a frontline). */
+	/** Times knocked out in the battle (more than one only where tanks come back: every mode but a skirmish). */
 	deaths = 0
-	/** s left in which nothing hurts the tank (just back at its base in a frontline); its first shot ends it. */
+	/** s left in which nothing hurts the tank (just back in the battle); its first shot ends it. */
 	shield = 0
 	spots = 0
 	/** Battle stats behind the ribbons and medals. */

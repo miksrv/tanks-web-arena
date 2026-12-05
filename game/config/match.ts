@@ -1,13 +1,17 @@
 import type { Nation, Role } from './types'
 
 /**
- * Standard: both bases can be captured; encounter: one neutral base in the middle; assault: one side defends;
- * frontline: five points to hold (both bases and three in the middle), reserves that run down, tanks come back;
- * breakthrough: one side takes the sectors between the bases one after another, the other holds them.
+ * Every mode but the skirmish has reserves that run down and tanks that come back (`RESERVES`, `RETURNS`).
+ * Skirmish: no bases, no returns, the last side standing wins; standard («Рубеж», Line): a base each that cannot be
+ * taken; encounter: no bases, one point in the middle; assault: one side defends its base; frontline: five points to
+ * hold (both bases and three in the middle); breakthrough: one side takes the sectors between the bases one after
+ * another, the other holds them.
  */
-export type BattleMode = 'standard' | 'encounter' | 'assault' | 'frontline' | 'breakthrough'
+export type BattleMode = 'skirmish' | 'standard' | 'encounter' | 'assault' | 'frontline' | 'breakthrough'
 /** Modes whose circles lie in the open middle of the map: no river runs there. */
 export const NO_RIVER_MODES: readonly BattleMode[] = ['encounter', 'frontline', 'breakthrough']
+/** Modes played only in the browser, never on the ranked server (a mode without returns: nobody waits out a battle there). */
+export const OFFLINE_MODES: readonly BattleMode[] = ['skirmish']
 
 export const MATCH = {
 	teamSize: 7,
@@ -18,8 +22,9 @@ export const MATCH = {
 	composition: { light: 1, medium: 2, heavy: 2, td: 1, spg: 1 } as Record<Role, number>,
 	ratingSpread: 1.5, // bots' vehicles are rated within this of the player's (the nearest when none is)
 	ratingTolerance: 0.5, // team rating sums may differ by this much
-	// A breakthrough is a prototype: it is played only when picked in the garage (or by `?mode=breakthrough`)
-	modeOdds: { standard: 0.45, encounter: 0.2, assault: 0.15, frontline: 0.2, breakthrough: 0 } as Record<
+	// A breakthrough is a prototype and a skirmish has no returns: each is played only when picked in the garage
+	// (or by `?mode=`)
+	modeOdds: { skirmish: 0, standard: 0.3, encounter: 0.25, assault: 0.2, frontline: 0.25, breakthrough: 0 } as Record<
 		BattleMode,
 		number
 	>,
@@ -64,50 +69,113 @@ export const BOT_NAMES: Record<Nation, string[]> = {
 	],
 }
 
-/** Battle medals in a frontline (the other thresholds are in `medals.ts`, scaled to a 7 × 7 battle without returns). */
+/** Battle medals in a mode with returns (the other thresholds are in `medals.ts`, scaled to a 7 × 7 skirmish). */
 export const MEDALS = {
-	frontlineScale: 2, // × every count: kills, damage, spots, blocked… (tanks come back, and so do the targets)
-	frontlineCapture: 150, // capture points for «Захватчик» (Invader): a point and a half taken alone
+	returnsScale: 2, // × every count: kills, damage, spots, blocked… (tanks come back, and so do the targets)
+	returnsCapture: 150, // capture points for «Захватчик» (Invader): a point and a half taken alone
 }
 
-/** Team signals (T / G / B and the Q wheel). */
+/** Team signals: the Q ring menu of the players, and the bots' own calls (`game/ai/comms.ts`). */
 export const SIGNALS = {
-	cooldown: 2, // s between two signals
+	cooldown: 2, // s between two signals of one sender
 	focusTime: 25, // s the team prefers the called-out target
+	artyCalls: 3, // calls to the artillery a side keeps at once (beyond that the oldest goes)
+	artyNear: 40, // m: a mark on the ground draws the artillery onto the enemy nearest it within this
 	orderHold: 40, // s bots sent by a signal stay where they were sent
+	replyWindow: 10, // s: «Так точно!» (Affirmative) this soon after a teammate's request answers it
+	/** s a mark stays over a tank or on the ground, by signal. */
+	markTime: { attack: 8, arty: 25, help: 10, defend: 10, yes: 5, no: 5 },
+	/** The bots' own calls. */
+	bots: {
+		cooldown: 25, // s between two calls of one bot
+		helpCooldown: 40, // s after a bot's call for help before it calls again
+		gap: 6, // s between two calls of the side's bots
+		artyTracked: 10, // s: an enemy that will sit on a broken track this long (no repair kit left) is called to the artillery
+		helpHp: 0.35, // share of hit points below which a bot under fire asks for help
+		helpNear: 160, // m: the visible enemy must be this close for that
+		helpCapture: 0.25, // share of the capture done before a lone capturer asks for help
+		helpRange: 300, // m: only bots this close answer a bot's call for help
+	},
 }
 
 export const MODE_LABEL: Record<BattleMode, string> = {
-	standard: 'стандартный бой',
+	skirmish: 'схватка',
+	standard: 'рубеж',
 	encounter: 'встречный бой',
 	assault: 'штурм',
 	frontline: 'линия фронта',
 	breakthrough: 'прорыв',
 }
 
+/** The modes with reserves of their own (a breakthrough has its own count, `BREAKTHROUGH`; a skirmish has none). */
+export type ReservesMode = 'standard' | 'encounter' | 'assault' | 'frontline'
+
 /**
- * «Линия фронта» (Frontline): both bases and three points across the middle are held or taken, any number of times.
- * Each side has reserves: a lost tank costs some, and the side holding fewer points keeps losing them. A knocked-out
- * tank comes back at its base. Reserves at zero lose the battle; on time, the side with more left wins.
+ * Reserves: the bars by the clock. Each side starts with `reserves` (an assault's defence with `defence`); a lost tank
+ * costs its side `lossCost`, and the side holding fewer circles that change hands loses `bleed` a second for every
+ * one of the difference. Reserves at zero loses the battle; on time, the side with more left wins (an assault's
+ * defence wins on time anyway).
  */
-export const FRONTLINE = {
-	reserves: 300, // points each side starts with
-	lossCost: 6, // reserves a knocked-out tank costs its side
-	bleed: 0.3, // reserves per second, per point the enemy holds more than we do
-	respawn: 15, // s from a tank's loss to its return at the base
+export const RESERVES: Record<ReservesMode, { reserves: number; defence?: number; lossCost: number; bleed: number }> = {
+	// No circle changes hands: only the losses count, so there are fewer
+	standard: { reserves: 100, lossCost: 6, bleed: 0 },
+	// The one point in the middle: holding it bleeds the enemy
+	encounter: { reserves: 150, lossCost: 6, bleed: 0.4 },
+	// The attack has more and no base; the defence has its base, fewer reserves and the clock
+	assault: { reserves: 160, defence: 100, lossCost: 6, bleed: 0 },
+	frontline: { reserves: 300, lossCost: 6, bleed: 0.3 },
+}
+
+/**
+ * Coming back, the same in every mode with returns. A side comes back at its base, at its start (in a mode where it
+ * has no base: the far end of the map, which nothing blocks), and on the points it holds (`pointSpawn` modes). A base
+ * or a point is closed while an enemy is inside its circle, and while the enemy's capture of it is past half (its flag
+ * is down and the taker's is going up); an enemy close by but outside the circle closes nothing. A side with no
+ * place open waits; a side with no tank in the battle and no place of its own at all has lost.
+ */
+export const RETURNS = {
+	respawn: 15, // s from a tank's loss to its return
 	shield: 4, // s a returned tank cannot be hurt (ends with its first shot)
 	// Coming back on a point: the player picks one on the enlarged map while waiting, a bot picks for itself.
 	// false: every tank comes back at its base
 	respawnChoice: true,
-	spawnClear: 120, // m: a point is open to come back on while its side holds it, nobody is taking it and no enemy is this close
+	/**
+	 * Modes where a side comes back on the points it holds, not only at its base. Not an encounter: the side holding
+	 * its one point would come back on it while the other drives in from the far end, and the point could not be won back.
+	 */
+	pointSpawn: ['frontline'] as readonly BattleMode[],
 	spawnRadius: 24, // m around the point's centre a tank comes back within
-	botSpawnForward: 0.75, // chance a bot comes back on the open point nearest the fight (artillery and scouts: always the base)
+	// A bot: heavies and mediums come back on a place of ours the enemy is heading for (its tanks seen within
+	// `threatRange` of it, or its capture begun) before anything else
+	threatRange: 180, // m
+	botSpawnForward: 0.75, // otherwise, chance a bot comes back on the open point nearest the fight (artillery and scouts: always the base)
 	botSpawnGain: 0.8, // …when that point is at least this much nearer the fight than the base (× the base's distance)
+	pointResupply: 0.5, // × the base's rate: a point a side holds tops up shells (and consumables) while nobody takes it
+}
+
+/**
+ * «Линия фронта» (Frontline): both bases and three points across the middle are held or taken, any number of times.
+ * A knocked-out tank comes back at its base or on a point its side holds.
+ */
+export const FRONTLINE = {
 	spread: 270, // m from the middle point to each flank one, across the line between the bases
 	spreadTight: 200, // …on a coast map (the beach begins further out) and on a pass (its saddles are there)
 	captureRate: 4, // capture points per second per tank at a middle point: alone, 25 s
 	baseCaptureRate: 2.5, // …and at a base: alone, 40 s
-	pointResupply: 0.5, // × the base's rate: shells come on any circle a side holds and nobody is taking (no consumables)
+}
+
+/** «Встречный бой» (Encounter): the point in the middle, taken and lost any number of times. */
+export const ENCOUNTER = {
+	captureRate: 3, // capture points per second per tank: alone, 33 s
+	/**
+	 * A wood across the straight way from each start to the point, the two mirrored: the point is not in sight from
+	 * afar, and the attackers come in round the wood. The centre lane bends round it.
+	 */
+	screen: {
+		gap: 12, // m between the wood and the town's clearance (the town's radius + 20 m)
+		r: [36, 46] as const, // m, the wood's radius
+		detour: 26, // m beyond the wood's radius the lane passes it
+	},
 }
 
 /**

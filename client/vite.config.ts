@@ -27,12 +27,18 @@ function phpApi(): Plugin {
 			// Several workers: PHP's built-in server otherwise answers one connection at a time, and a browser's idle
 			// keep-alive connection holds everyone else's requests up
 			const env = { ...process.env, PHP_CLI_SERVER_WORKERS: '4' }
-			const args = ['spark', 'serve', '--host', '127.0.0.1', '--port', String(API_PORT)]
+			// PHP's own server, not `spark serve`: that one moves to the next port when its server stops, so an API
+			// left over from an earlier run kept answering where Vite no longer sends anything. One left over from a
+			// run that was killed is stopped first, or it would hold the port
+			const leftovers = () => spawnSync('pkill', ['-f', `php -S 127.0.0.1:[0-9]+ -t ${API_DIR}/public`])
+			leftovers()
+			const router = resolve(API_DIR, 'vendor/codeigniter4/framework/system/rewrite.php')
+			const args = ['-S', `127.0.0.1:${API_PORT}`, '-t', resolve(API_DIR, 'public'), router]
 			const php = spawn('php', args, { cwd: API_DIR, stdio: 'ignore', env })
-			// Everything it started first (the server itself and its workers): they would outlive it and keep the port
+			// The server and its workers: they would outlive Vite and keep the port
 			const stop = () => {
-				spawnSync('pkill', ['-f', `127.0.0.1:${API_PORT}`])
 				php.kill()
+				leftovers()
 			}
 			server.httpServer?.on('close', stop)
 			process.on('exit', stop)

@@ -1,4 +1,6 @@
-import { BOT_AI, WORLD_HALF } from '../config'
+import { BOT_AI, RETURNS, WORLD_HALF } from '../config'
+import { restocksAt } from '../match/capture'
+import { restockBase } from '../match/reserves'
 import type { Tank, WorldRefs } from '../tank/tank'
 import type { LanePoint, Terrain } from '../world/terrain'
 import { flatSpot } from './positions'
@@ -92,22 +94,54 @@ export function leaveBase(lane: LanePoint[]): LanePoint[] {
 }
 
 /**
- * Where `team` falls back to and restocks: its base, or in a frontline with the base lost the circle it holds
- * nearest to it (shells come on any held circle).
+ * Where `me` restocks shells: its side's base, if it has one in this mode and holds it, else the circle its side
+ * holds nearest to `me` (shells come on any held circle nobody is taking); null when there is none.
  */
-export function rearOf(w: WorldRefs, team: 0 | 1): Pt {
-	const base = w.terrain.bases[team]
-	const home = w.zones.find((z) => z.home === team)
-	if (!home || home.owner === team) return base
-	const held = w.zones.filter((z) => z.owner === team)
-	if (!held.length) return base
-	const d = (z: Pt) => Math.hypot(z.x - base.x, z.z - base.z)
-	return held.reduce((a, b) => (d(b) < d(a) ? b : a))
+export function restockOf(w: WorldRefs, me: Tank): Pt | null {
+	const base = restockBase(w.terrain, me.team, w.zones)
+	if (base) return base
+	return nearest(
+		w.zones.filter((z) => restocksAt(z, me.team)),
+		me.pos,
+	)
+}
+
+const nearest = <T extends Pt>(list: readonly T[], to: Pt): T | null =>
+	list.reduce<T | null>(
+		(a, b) => (!a || Math.hypot(b.x - to.x, b.z - to.z) < Math.hypot(a.x - to.x, a.z - to.z) ? b : a),
+		null,
+	)
+
+/**
+ * Where `me` goes for shells (`restockOf`); artillery with an empty rack and nowhere to restock drives into the fight
+ * instead: onto the nearest circle (ours restocks it; at the enemy's it is knocked out and comes back with a full
+ * rack), or with no circle at all toward the enemy's start.
+ */
+export function whereToRestock(w: WorldRefs, me: Tank): Pt | null {
+	const rear = restockOf(w, me)
+	// A skirmish brings nobody back: an empty gun there is done
+	if (rear || !me.def.gun.howitzer || me.ammoShare > 0 || w.terrain.mode === 'skirmish') return rear
+	return (
+		nearest(
+			w.zones.filter((z) => !z.locked),
+			me.pos,
+		) ?? w.terrain.bases[1 - me.team]
+	)
+}
+
+/**
+ * Where `me` falls back to: its base while its side holds it, else (a frontline's lost base) the circle it holds
+ * nearest that base, else its side's start. Never forward onto a point in the fight (an encounter's).
+ */
+export function rearOf(w: WorldRefs, me: Tank): Pt {
+	const home = w.terrain.bases[me.team]
+	const back = RETURNS.pointSpawn.includes(w.terrain.mode) ? w.zones.filter((z) => restocksAt(z, me.team)) : []
+	return restockBase(w.terrain, me.team, w.zones) ?? nearest(back, home) ?? home
 }
 
 /** Fall back toward our own base, behind the nearest building on the way if there is one (artillery: level ground). */
 export function planRetreat(w: WorldRefs, me: Tank): { path: Pt[]; holdSpot: Pt } {
-	const own = rearOf(w, me.team)
+	const own = rearOf(w, me)
 	const dx = own.x - me.pos.x
 	const dz = own.z - me.pos.z
 	const l = Math.hypot(dx, dz) || 1

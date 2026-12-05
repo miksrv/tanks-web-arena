@@ -1,9 +1,16 @@
+import type { Sent } from '@game/ai/comms'
 import { AMMO, type AmmoId } from '@game/config'
-import { F, type TankSnap } from '@game/protocol'
+import type { CaptureZone } from '@game/match/capture'
+import type { Match } from '@game/match/match'
+import { F, type FrontSnap, type NetEvent, type SignalEvent, type TankSnap } from '@game/protocol'
 import type { Tank } from '@game/tank/tank'
+import type { Props, Tree } from '@game/world/props'
 
 // How the battle's numbers are written into a snapshot: rounded, so a message stays short.
 
+export const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+/** The farthest an aim point may be from the map's middle, m: a real one is on the map or in the sky just over it. */
+export const AIM_LIMIT = 1e5
 export const r2 = (v: number) => Math.round(v * 100) / 100
 export const r3 = (v: number) => Math.round(v * 1000) / 1000
 
@@ -31,4 +38,47 @@ export function tankSnap(t: Tank): TankSnap {
 		t.kills,
 		Math.round(t.damageDealt),
 	]
+}
+
+/** The reserves left on each side and a breakthrough's sector (null in a mode without reserves). */
+export function frontSnap(match: Match): FrontSnap | null {
+	const { score, breakthrough } = match
+	if (!score) return null
+	const left = (v: number) => (Number.isFinite(v) ? r2(v) : null)
+	return [left(score.reserves[0]), left(score.reserves[1]), breakthrough?.sector ?? 0, breakthrough?.taken ?? 0]
+}
+
+/** A team signal for its side's people, as it stands at the end of the step (the bots' answers counted). */
+export function signalEvent(s: Sent, tanks: readonly Tank[], zones: readonly CaptureZone[], time: number): SignalEvent {
+	const seats = (list: readonly Tank[]) => list.map((t) => tanks.indexOf(t)).filter((i) => i >= 0)
+	return {
+		e: 'signal',
+		id: s.id,
+		sig: s.sig,
+		kind: s.kind,
+		by: tanks.indexOf(s.by),
+		text: s.text,
+		on: s.on ? tanks.indexOf(s.on) : -1,
+		at: s.at ? [r2(s.at.x), r2(s.at.z)] : null,
+		zone: s.zone ? zones.indexOf(s.zone) : -1,
+		life: r2(s.until - time),
+		ans: seats(s.answered),
+		re: s.replyTo?.id ?? -1,
+		reAns: s.replyTo ? seats(s.replyTo.answered) : [],
+		note: s.note,
+	}
+}
+
+/** Every tree down so far, as one `trees` event (none: no event), for a player joining a battle already on. */
+export function fallenTrees(props: Props): NetEvent[] {
+	const fell = props.felled().map(([i, x, z]): [number, number, number] => [i, r2(x), r2(z)])
+	return fell.length ? [{ e: 'trees', fell }] : []
+}
+
+/** A tree came down: into the step's `trees` event (one per step, made with the first). */
+export function treeFell(events: NetEvent[], t: Tree) {
+	const fell: [number, number, number] = [t.i, r2(t.dirX), r2(t.dirZ)]
+	const last = events.find((e) => e.e === 'trees')
+	if (last) last.fell.push(fell)
+	else events.push({ e: 'trees', fell: [fell] })
 }

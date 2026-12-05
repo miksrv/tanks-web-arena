@@ -35,8 +35,6 @@ export interface Bot {
 	goTo(w: WorldRefs, spot: Pt): void
 	/** Go and look for the enemy (mode 'hunt'): around the last sighting, or across its half of the map. */
 	seek(w: WorldRefs, time: number): void
-	/** Take a base circle (always with `force`, else by the team's odds); false when there is none to take. */
-	capture(w: WorldRefs, force: boolean): boolean
 	/** Drive into the circle `z` and stay in it (to take it, or to keep it). */
 	occupy(w: WorldRefs, z: CaptureZone): void
 	/** Give up the circle it was taking (the next move is the role's). */
@@ -76,4 +74,6 @@ export interface RoleAi {
 	aheadBy?(bot: Bot, w: WorldRefs, engaged: boolean): number
 	/** Driving in a role's own mode (e.g. 'regroup'); true when it drove this frame. */
 	drive?(bot: Bot, w: WorldRefs, cmd: DriveCommand): boolean
+	/** A spot on the ground the gun shells instead of a target (the artillery's opening barrage), else null. */
+	barrage?(bot: Bot, w: WorldRefs, time: number): Pt | null
 }

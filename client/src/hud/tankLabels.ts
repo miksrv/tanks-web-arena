@@ -2,16 +2,19 @@ import * as THREE from 'three'
 import { HUD } from '@game/config'
 import { Spotting } from '@game/match/spotting'
 import type { Tank } from '@game/tank/tank'
-import { $, createEl, ndcToScreen, setStyle, show } from './dom'
+import { $, createEl, ndcToScreen, setClass, setHtml, setStyle, show } from './dom'
+import { markHtml, type SignalMarks } from './signalMarks'
 
 interface LabelEl {
 	root: HTMLDivElement
+	/** The side's signal mark over this tank (help, a target for the artillery…). */
+	mark: HTMLDivElement
 	name: HTMLSpanElement
 	bar: HTMLDivElement
 	last: string
 }
 
-/** Name and health bar floating over every visible tank except the player's own. */
+/** Name and health bar floating over every visible tank except the player's own, and the side's signal mark over it. */
 export class TankLabels {
 	private readonly labels = new Map<Tank, LabelEl>()
 	private readonly tmp = new THREE.Vector3()
@@ -20,6 +23,8 @@ export class TankLabels {
 		for (const l of this.labels.values()) l.root.remove()
 		this.labels.clear()
 	}
+
+	constructor(private readonly marks: SignalMarks) {}
 
 	update(player: Tank, tanks: Tank[], camera: THREE.Camera, time: number) {
 		// A vehicle that has left the battle (an online battle: a person took a bot's place) takes its label with it
@@ -43,9 +48,10 @@ export class TankLabels {
 		let el = this.labels.get(t)
 		if (el) return el
 		const root = createEl('div', 'label', $('labels'))
+		const mark = createEl('div', 'tmark', root)
 		const name = createEl('span', '', root)
 		const bar = createEl('div', '', createEl('div', 'lbar', root))
-		el = { root, name, bar, last: '' }
+		el = { root, mark, name, bar, last: '' }
 		this.labels.set(t, el)
 		return el
 	}
@@ -69,5 +75,11 @@ export class TankLabels {
 		}
 		setStyle(el.bar, 'width', `${(t.hpFrac * 100).toFixed(0)}%`)
 		setStyle(el.bar, 'background', HUD.labels.colors.bar[t.team])
+		const m = this.marks.markOver(t)
+		show(el.mark, !!m, 'flex')
+		if (m) {
+			setHtml(el.mark, markHtml(m))
+			setClass(el.mark, `tmark ${m.sig}`)
+		}
 	}
 }

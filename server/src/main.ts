@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { TANKS } from '@game/config'
+import { OFFLINE_MODES, TANKS } from '@game/config'
 import { readChoice } from '@game/world/choice'
 import { DEFAULT_PORT, PROTOCOL, TICK_RATE, type ClientMsg, type ServerMsg, type ServerStatus } from '@game/protocol'
 import { Battle } from './battle'
@@ -91,7 +91,10 @@ wss.on('connection', (ws: WebSocket, req) => {
 		if (typeof msg.tank !== 'string' || !Object.hasOwn(TANKS, msg.tank)) return refuse('Неизвестная машина')
 		if (msg.t === 'create') {
 			if (battle) return refuse('На сервере уже идёт бой: к нему можно присоединиться')
-			battle = new Battle(msg.tank, readChoice(msg.choice))
+			const choice = readChoice(msg.choice)
+			// A mode without returns is the browser's own: here someone would wait out the battle knocked out
+			if (choice.mode !== 'random' && OFFLINE_MODES.includes(choice.mode)) choice.mode = 'random'
+			battle = new Battle(msg.tank, choice)
 			log('battle', battle.id, 'created by', who, JSON.stringify(battle.map))
 		} else if (!battle) return refuse('Бой уже закончился')
 		const seat = battle.join(msg.tank, send, playerOf(msg.ticket), msg.t === 'create')

@@ -1,15 +1,23 @@
-import type { RespawnTicket, SpawnOption } from '@game/match/frontline'
+import type { RespawnTicket, SpawnOption } from '@game/match/reserves'
 
 /**
- * The caption over the enlarged map while the player waits to come back in a frontline: the seconds left, the place
- * chosen, and every place with its key (a closed one is dimmed: the enemy is near it or taking it, or it is not ours).
+ * The caption over the enlarged map while the player waits to come back: the seconds left, the place chosen, and
+ * every place with its key (a closed one is dimmed: an enemy is in its circle, its capture is past half, or it is not
+ * ours).
  */
-const place = (o: SpawnOption) =>
-	!o.zone ? `база ${o.label}` : o.zone.home !== null ? `база противника ${o.label}` : `точка ${o.label}`
-const short = (o: SpawnOption) => o.label || 'база'
+const place = (o: SpawnOption) => {
+	if (o.start) return 'исходная позиция'
+	if (!o.zone) return `база ${o.label}`.trim()
+	return o.zone.home !== null ? `база противника ${o.label}` : `точка ${o.label}`
+}
+const short = (o: SpawnOption) => (o.start ? 'старт' : o.label || 'база')
 const NOWHERE = 'все точки потеряны: ждём, пока союзники возьмут хоть одну'
-const when = (pick: RespawnTicket) =>
-	pick.nowhere ? NOWHERE : `возвращение через ${Math.ceil(pick.timer)} с: <b>${place(pick.options[pick.chosen])}</b>`
+const BLOCKED = 'противник в круге: ждём, пока союзники его выбьют'
+const when = (pick: RespawnTicket) => {
+	if (pick.nowhere) return pick.blocked ? BLOCKED : NOWHERE
+	const at = pick.options[pick.chosen]
+	return `возвращение через ${Math.ceil(pick.timer)} с${at ? `: <b>${place(at)}</b>` : ''}`
+}
 
 export function respawnPickHtml(pick: RespawnTicket): string {
 	const keys = pick.options

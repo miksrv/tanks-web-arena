@@ -39,19 +39,11 @@ export interface LanePlan {
 	lanes: 'any' | 'flank' | 'centre' | 'flanks' | 'fork'
 }
 
-/** A tactic of the lane-based modes (standard, encounter, assault). */
+/** A tactic of the lane-based modes (skirmish, «Рубеж»). */
 export interface LaneTactic extends Tactic, LanePlan {}
 
 /** How a side stands in the battle: what it waits for and what it goes for. */
 export interface Stance {
-	/** Holds its ground: no push past the middle, no going for a base; only losses send it forward. */
-	defence: boolean
-	/** Pushes past the middle as one wave, once the battle turns late, not tank by tank. */
-	wave: boolean
-	/** Past the middle, a base to take beats driving on up the lane. */
-	captureFirst: boolean
-	/** Can only win by a capture: near the end everyone not fighting makes for the circle. */
-	rush: boolean
 	/** s into the battle after which everyone closes in anyway. */
 	lateTime: number
 }
@@ -63,7 +55,7 @@ export interface Objective {
 }
 
 /**
- * A team's plan for a mode with objectives of its own (a frontline's points): it deals the bots out every frame, and
+ * A team's plan for a mode with objectives of its own (a frontline's points, the one circle of an encounter, an assault or a breakthrough's sector): it deals the bots out every frame, and
  * answers what the shared roles ask about the objectives.
  */
 export interface TeamPlan {

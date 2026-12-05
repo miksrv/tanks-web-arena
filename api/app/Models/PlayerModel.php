@@ -5,8 +5,9 @@ namespace App\Models;
 use CodeIgniter\Model;
 
 /**
- * Players. One is made on a browser's first visit and is anonymous: an id and a secret token the browser keeps.
- * Only the token's hash is stored, so a leaked database gives nobody's player away.
+ * Players. One is made on a browser's first visit and is a guest: an id, and a token the browser keeps (in
+ * `sessions`). A guest may register on the same record, a name and a password, so nothing they have earned is lost,
+ * and then sign in to it from other browsers.
  */
 class PlayerModel extends Model
 {
@@ -14,32 +15,93 @@ class PlayerModel extends Model
     protected $primaryKey       = 'id';
     protected $useAutoIncrement = false;
     protected $returnType       = 'array';
-    protected $allowedFields    = ['id', 'token_hash', 'created_at'];
+    protected $allowedFields    = ['id', 'created_at', 'name', 'name_key', 'email', 'password_hash', 'registered_at'];
 
     /**
-     * A new player.
+     * A new guest.
      *
      * @return array{id: string, token: string} for the browser to keep
      */
     public function enroll(int $now): array
     {
-        $id    = bin2hex(random_bytes(16));
-        $token = bin2hex(random_bytes(24));
-        $this->insert(['id' => $id, 'token_hash' => self::hash($token), 'created_at' => $now]);
+        $id = bin2hex(random_bytes(16));
+        $this->insert(['id' => $id, 'created_at' => $now]);
 
-        return ['id' => $id, 'token' => $token];
+        return ['id' => $id, 'token' => model(SessionModel::class)->issue($id, $now)];
     }
 
-    /** True when `$token` is the token of the player `$id`. */
-    public function authentic(string $id, string $token): bool
+    /** How names are compared: case does not make a name another. */
+    public static function nameKey(string $name): string
     {
-        $player = $this->find($id);
-
-        return $player !== null && hash_equals($player['token_hash'], self::hash($token));
+        return mb_strtolower($name, 'UTF-8');
     }
 
-    private static function hash(string $token): string
+    public function byName(string $name): ?array
     {
-        return hash('sha256', $token);
+        return $this->where('name_key', self::nameKey($name))->first();
+    }
+
+    public function emailTaken(string $email, string $except = ''): bool
+    {
+        return $this->where('email', $email)->where('id !=', $except)->countAllResults() > 0;
+    }
+
+    /** The guest `$id` becomes a registered player: the same record, so its battles stay its own. */
+    public function register(string $id, string $name, string $password, ?string $email, int $now): void
+    {
+        $this->update($id, [
+            'name'          => $name,
+            'name_key'      => self::nameKey($name),
+            'email'         => $email,
+            'password_hash' => password_hash($password, PASSWORD_BCRYPT),
+            'registered_at' => $now,
+        ]);
+    }
+
+    /** @param array<string, mixed>|null $player */
+    public static function passwordFits(?array $player, string $password): bool
+    {
+        return $player !== null && $player['password_hash'] !== null && password_verify($password, $player['password_hash']);
+    }
+
+    public function setPassword(string $id, string $password): void
+    {
+        $this->update($id, ['password_hash' => password_hash($password, PASSWORD_BCRYPT)]);
+    }
+
+    /**
+     * What the player's browser is told about their account; null for a guest.
+     *
+     * @param array<string, mixed>|null $player
+     *
+     * @return array{name: string, email: string, registeredAt: int}|null
+     */
+    public static function account(?array $player): ?array
+    {
+        if ($player === null || $player['registered_at'] === null) {
+            return null;
+        }
+
+        return ['name' => $player['name'], 'email' => $player['email'] ?? '', 'registeredAt' => (int) $player['registered_at']];
+    }
+
+    /**
+     * The guest `$guest` signed in to the account `$account` in its browser: the guest's battles become the
+     * account's and the guest is gone. A battle both have (one network battle, two browsers) stays the account's.
+     */
+    public function absorb(string $account, string $guest): void
+    {
+        $this->db->transStart();
+        $both = $this->db->table('battles g')->select('g.id')
+            ->join('battles a', 'a.battle_id = g.battle_id')
+            ->where('g.player_id', $guest)->where('a.player_id', $account)
+            ->get()->getResultArray();
+        if ($both !== []) {
+            $this->db->table('battles')->whereIn('id', array_column($both, 'id'))->delete();
+        }
+        $this->db->table('battles')->where('player_id', $guest)->set('player_id', $account)->update();
+        $this->db->table('sessions')->where('player_id', $guest)->delete();
+        $this->delete($guest);
+        $this->db->transComplete();
     }
 }

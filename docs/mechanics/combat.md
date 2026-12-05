@@ -22,6 +22,7 @@ Code: `game/combat/armor.ts`, `game/combat/shells.ts`, `game/combat/ballistics.t
 - Switching the type on a loaded gun costs up to 2.5 s of reload.
 - A click during the last 0.3 s of the reload is remembered: the shot goes off the moment the gun is loaded (switching the shell cancels it). The end of the reload for guns with a reload of 2 s or more is marked by a short beep.
 - Howitzers (SU-122, Hummel) are loaded with HE by default, splash 6–7.5 m.
+- Trees do not stop a shell: a tree whose trunk it passes within 0.7 m × the tree's scale, below the tree's top, falls the way the shell flies (`COMBAT.treeTrunk`, `Props.shellThrough`), and the shell flies on. An artillery HE shell (any SPG's) brings down every tree, haystack and fence inside its blast circle, the ring drawn on the ground; a rocket mortar's shock wave does it within 1.3 × its blast (`fellRadius` in `game/combat/shells.ts`).
 
 ## Hit (`testShell`)
 
@@ -69,7 +70,7 @@ The hitboxes stayed the same (hull and turret) plus a small commander's cupola b
 
 ## Crew (`CREW`, `game/tank/crew.ts`)
 
-- A penetration wounds, with a 30 % chance, one crew member from the compartment behind the penetrated plate: turret — commander, gunner, loader; hull front — driver; hull side — driver or loader; roof — anyone; rear (engine) and running gear — nobody. HE fragments through the roof — 12 % × proximity to the burst (×2.5 on open casemates).
+- A penetration wounds, with a 30 % chance, one crew member from the compartment behind the penetrated plate: turret — commander, gunner, loader; hull front — driver; hull side — driver or loader; roof — anyone; rear (engine) and running gear — nobody. HE fragments may wound one or two men (see HE fragments below; ×2.5 on open casemates).
 - A wounded member (until a first aid kit) degrades the vehicle: commander — view range ×0.85, gunner — dispersion and aim time ×1.25, driver — speed, acceleration and hull rotation ×0.85, loader — reload ×1.25.
 - First aid kit (E), 1 pc., heals everyone. Bots use it on their own after 3–8 s × (1.3 − skill).
 - Small crews (`TankDef.crew`): with three men (Pz II F) the commander also lays the gun, with two (T-60, T-70) he loads it as well. A wound to any of his roles wounds him, so every penalty of those roles applies at once; the panel and the log name him as the commander.
@@ -78,7 +79,19 @@ The hitboxes stayed the same (hull and turret) plus a small commander's cupola b
 - Ramming: closing speed > 3 m/s → damage `1.4 · speed · mass ratio` (mass = hit points), doubled for the rammed vehicle. The rammer is the one that brought more of the closing speed; it gets the ram ribbon. A pair is resolved once per frame, both vehicles lose speed.
 - Rocket artillery (`gun.salvo`): a shot launches a salvo, the remaining rockets leave on their own at `salvoInterval` intervals (`Tank.salvoTick`, polled by the game loop), each along the current position of the rails with its own dispersion; the reload counts from the first rocket. HE only, an attempt to switch the shell is rejected.
 - Empty rack: no shot happens, the gun switches to another shell on its own with the switch delay (see "Ammunition").
-- HE splash: everyone within the radius takes `0.6 · dmg · (1 − d/r)` minus `roof · 1.1`; a track is knocked off with a chance of `0.3 · (1 − d/r)`.
+- HE splash: everyone within the radius takes `0.6 · dmg · (1 − d/r)` minus `roof · 1.1`.
+- HE fragments (`HE_FRAG` in `game/config/combat.ts`): a burst beside a tank, or a direct HE hit that did not go through, may knock a track off, wound one man (and maybe a second) and jam the turret ring. Chances are full at the centre and fall to `edge ×` at the blast's edge:
+
+| Kind (who fires it)                              | Track | Crew | 2nd man | Ring | At the edge | Needs damage through the roof |
+| ------------------------------------------------ | ----- | ---- | ------- | ---- | ----------- | ----------------------------- |
+| Gun (direct fire under 100 mm; splash only)      | 30 %  | 12 % | —       | —    | ×0          | yes                           |
+| Heavy (direct fire 100 mm and more: KV-2, IS-2…) | 65 %  | 35 % | 30 %    | 12 % | ×0.3        | no                            |
+| Howitzer (SU-76, SU-122, Wespe, Hummel)          | 85 %  | 45 % | 35 %    | 15 % | ×0.5        | no                            |
+| Rockets (BM-13, Panzerwerfer; each rocket rolls) | 50 %  | 20 % | 25 %    | 5 %  | ×0.6        | no                            |
+| Rocket mortar (Sturmtiger)                       | 90 %  | 60 % | 50 %    | 25 % | ×0          | no                            |
+
+A direct hit on the turret breaks a track at ×0.4 of the chance. Rockets do little damage but cover a wide patch (6–7 m blasts), so a salvo nearby nearly always breaks a track.
+
 - The kill is credited to whoever dealt the last damage (including fire and ramming). A destroyed tank becomes a wreck: dark, turret askew, smoking. After an ammo rack detonation the turret flies off (9–13 m/s upward, 1.5–4 m/s sideways, tumbling) and lands on the hull roof or on the ground nearby — also cover only by the hull (the turret box stays in place).
 
 ## Artillery view (SPG, Shift)

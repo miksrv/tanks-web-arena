@@ -6,22 +6,13 @@ import type { Hud } from '../hud'
 import type { Input } from '../input'
 import type { Tank } from '@game/tank/tank'
 import { respawnFoldedHtml } from '../hud/respawnPick'
-import type { RespawnTicket } from '@game/match/frontline'
+import type { RespawnTicket } from '@game/match/reserves'
 import type { Phase } from '@game/match/match'
 import { COLOR, SPECTATE_HTML, respawnHtml, wreckHtml } from './messages'
 import { Spotting } from '@game/match/spotting'
+import type { Signal, SignalAim } from '@game/ai/comms'
 
-/**
- * Team signals: T — attack (the enemy under the reticle, or that spot), G — help me, B — defend the base; or all
- * three on the radial menu while Q is held.
- */
-export type Signal = 'attack' | 'help' | 'defend'
-const SIGNAL_KEYS: [string, Signal][] = [
-	['KeyT', 'attack'],
-	['KeyG', 'help'],
-	['KeyB', 'defend'],
-]
-
+/** Held, opens the ring of team signals (`game/ai/comms.ts`); released, sends the one picked. */
 const MENU_KEY = 'KeyQ'
 
 /** The player's commands to a vehicle simulated on the server. */
@@ -50,12 +41,16 @@ export class PlayerController {
 	private seen = false
 	/** The reticle has opened up since it last converged: the next convergence gets the "aimed" cue. */
 	private aimArmed = false
-	/** A frontline: the wait of the player's knocked-out tank for its return (null: it stays a wreck). */
+	/** A mode with returns: the wait of the player's knocked-out tank for its return (null: it stays a wreck). */
 	respawn: RespawnTicket | null = null
 	/** The map of places to come back on is unfolded (Space folds it to watch the battle, a click or a number opens it). */
 	private pickOpen = true
-	/** A team signal key was pressed (the game hands it to the bots). */
-	onSignal: ((s: Signal) => void) | null = null
+	/** A team signal was picked on the ring, with what the reticle was on when it opened. */
+	onSignal: ((s: Signal, aim: SignalAim) => void) | null = null
+	/** The ring opens: its labels for this aim (null: no signals here, the ring stays shut). */
+	onMenu: ((aim: SignalAim) => Record<Signal, string> | null) | null = null
+	/** What the reticle was on when the ring opened. */
+	private menuAim: SignalAim | null = null
 	/** The dead player asked to leave the battle (Enter). */
 	onLeave: (() => void) | null = null
 	/**
@@ -80,7 +75,7 @@ export class PlayerController {
 		this.queuedShot = this.loading = this.seen = this.aimArmed = false
 	}
 
-	/** A frontline: the player's tank is back at its base, the camera with it. */
+	/** A mode with returns: the player's tank is back, the camera with it. */
 	respawned(player: Tank) {
 		this.resetRound()
 		this.rig.setMode('chase', player)
@@ -121,8 +116,6 @@ export class PlayerController {
 		player.lookNarrow = this.rig.mode === 'sniper' ? SPOTTING.sniperSector : 1
 		this.consumables(player)
 		this.ammoKeys(player)
-		if (phase === 'battle')
-			for (const [key, sig] of SIGNAL_KEYS) if (this.input.justPressed(key)) this.onSignal?.(sig)
 		if (!menu) this.trigger(player, phase)
 	}
 
@@ -135,12 +128,21 @@ export class PlayerController {
 		const menu = this.hud.radial
 		const can = phase === 'battle' && player.alive && input.locked
 		if (can && input.down(MENU_KEY)) {
-			if (!menu.isOpen) menu.open()
+			if (!menu.isOpen) {
+				// The aim is taken now: the camera stands still while the ring is open, but the target may drive off
+				const { rig } = this
+				const aim = { tank: rig.aimedTank, x: rig.aimPoint.x, z: rig.aimPoint.z }
+				const labels = this.onMenu?.(aim)
+				if (!labels) return false
+				this.menuAim = aim
+				menu.open(labels)
+			}
 			menu.move(input.mouseDx, input.mouseDy)
 			return true
 		}
 		const sig = menu.close()
-		if (sig && can) this.onSignal?.(sig)
+		if (sig && can && this.menuAim) this.onSignal?.(sig, this.menuAim)
+		this.menuAim = null
 		return false
 	}
 
@@ -171,16 +173,17 @@ export class PlayerController {
 			return
 		}
 		const wait = this.respawn?.timer ?? null
+		const blocked = !!this.respawn?.nowhere
 		if (this.wreckView <= 0) {
 			// The wait for the base is counted down on the slim line too
-			if (wait !== null && phase === 'battle') this.hud.centerSlim(respawnHtml(wait, true))
+			if (wait !== null && phase === 'battle') this.hud.centerSlim(respawnHtml(wait, true, blocked))
 			return
 		}
 		this.wreckView -= dt
 		if (phase !== 'battle') return
 		if (wait !== null) {
-			if (this.wreckView > 0) this.hud.center(respawnHtml(wait, false))
-			else this.hud.centerSlim(respawnHtml(wait, true))
+			if (this.wreckView > 0) this.hud.center(respawnHtml(wait, false, blocked))
+			else this.hud.centerSlim(respawnHtml(wait, true, blocked))
 		} else if (this.wreckView > 0) this.hud.center(wreckHtml(this.wreckView))
 		else this.hud.centerSlim(SPECTATE_HTML)
 	}

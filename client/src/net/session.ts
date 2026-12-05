@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import type { Shells } from '@game/combat/shells'
-import { AMMO, CREW_ROLES, HULL_ROCK, MATCH, MORTAR, TANKS, WEATHER, type AmmoId } from '@game/config'
+import { AMMO, CREW_ROLES, HULL_ROCK, MATCH, TANKS, WEATHER, type AmmoId } from '@game/config'
 import { wrapAngle } from '@game/core/math'
 import type { CaptureZone } from '@game/match/capture'
-import type { RespawnTicket } from '@game/match/frontline'
+import type { RespawnTicket } from '@game/match/reserves'
 import type { Match } from '@game/match/match'
 import { COLOR } from '../app/messages'
 import { crushUnder } from '@game/tank/collisions'
@@ -19,8 +19,10 @@ import {
 	type OwnSnap,
 	type RoomSnap,
 	type ServerMsg,
+	type SignalEvent,
 	type Snapshot,
 } from '@game/protocol'
+import type { Signal, SignalAim } from '@game/ai/comms'
 
 type Result = Extract<ServerMsg, { t: 'result' }>
 type Kit = 'repair' | 'medkit' | 'extinguisher'
@@ -33,8 +35,10 @@ export interface SessionDeps {
 	log: (text: string, color?: string) => void
 	/** A vehicle has left the battle and another stands in its seat: out of the scene and into it. */
 	swap: (old: Tank, fresh: Tank) => void
-	/** The player's vehicle is back in the battle (a frontline, a breakthrough). */
+	/** The player's vehicle is back in the battle (every mode but a skirmish). */
 	back: (player: Tank) => void
+	/** A team signal of the player's side. */
+	signal: (ev: SignalEvent) => void
 }
 
 const now = () => performance.now() / 1000
@@ -46,7 +50,7 @@ const now = () => performance.now() / 1000
 const BACKLOG = TICK_RATE
 /** Events that are only seen and heard for a moment: a shot, a hit, an impact. The others change who is where. */
 const passing = (ev: NetEvent) =>
-	ev.e === 'fire' || ev.e === 'hit' || ev.e === 'splash' || (ev.e === 'impact' && !ev.shock)
+	ev.e === 'fire' || ev.e === 'hit' || ev.e === 'splash' || (ev.e === 'impact' && !ev.fell)
 
 /**
  * An online battle in the browser. The server simulates it; here its snapshots are laid onto ordinary `Tank` objects
@@ -134,6 +138,11 @@ export class OnlineSession {
 	}
 	kit(kit: Kit) {
 		this.link.send({ t: 'kit', kit })
+	}
+	/** A team signal from the ring, with what the reticle was on when it opened. */
+	signal(sig: Signal, aim: SignalAim) {
+		const tank = aim.tank ? this.tanks.indexOf(aim.tank) : -1
+		this.link.send({ t: 'signal', sig, tank, x: Math.round(aim.x * 10) / 10, z: Math.round(aim.z * 10) / 10 })
 	}
 
 	/**
@@ -238,7 +247,7 @@ export class OnlineSession {
 
 	/** The reserves, and a breakthrough's front: moved on to the sector the server fights over. */
 	private front(snap: Snapshot, match: Match) {
-		const score = match.frontline ?? match.breakthrough
+		const score = match.reserves ?? match.breakthrough
 		if (!snap.front || !score) return
 		const [a, b, sector, taken] = snap.front
 		const front = match.breakthrough
@@ -255,7 +264,7 @@ export class OnlineSession {
 	private own(me: OwnSnap, match: Match) {
 		const p = this.player
 		const wait = me.wait < 0 ? null : me.wait
-		match.frontline?.setWait(p, wait)
+		match.reserves?.setWait(p, wait)
 		match.breakthrough?.setWait(p, wait)
 		p.reload = me.reload
 		p.reloadFull = me.reloadFull
@@ -326,24 +335,31 @@ export class OnlineSession {
 			if (ev.hit.damage > 0) hurt(target)
 			const spec = { pen: by.shellPen, dmg: by.shellDmg, caliber: by.def.gun.caliber, ammo: AMMO[ev.ammo] }
 			shells.onTankHit?.(target, by, ev.hit, spec)
-		} else if (ev.e === 'impact') {
-			const by = tank(ev.by)
-			shells.remove(ev.id)
-			if (by) shells.onImpact?.(ev, by, ev.id)
-			if (ev.shock) d.world.props.blast(ev.x, ev.z, ev.splash * MORTAR.fellRadius)
-		} else if (ev.e === 'splash') {
+		} else if (ev.e === 'impact' || ev.e === 'trees') this.shellEnd(ev, d)
+		else if (ev.e === 'splash') {
 			const target = tank(ev.target)
 			const by = tank(ev.by)
 			if (!target || !by) return
-			hurt(target)
-			shells.onSplashDamage?.(target, by, ev.dmg)
+			if (ev.dmg > 0) hurt(target)
+			shells.onSplash?.(target, by, ev)
 		} else if (ev.e === 'dead') {
 			const t = tank(ev.tank)
 			if (!t?.alive) return
 			t.detonated = ev.detonated
 			wreck(t, true, tank(ev.by))
 		} else if (ev.e === 'back') this.back(ev.tank, d, at)
+		else if (ev.e === 'signal') d.signal(ev)
 		else this.seat(ev, d, at)
+	}
+
+	/** A shell burst, or brought trees down on its way: the burst's effects, and what it felled. */
+	private shellEnd(ev: Extract<NetEvent, { e: 'impact' | 'trees' }>, d: SessionDeps) {
+		const { props } = d.world
+		if (ev.e === 'trees') return ev.fell.forEach(([i, dx, dz]) => props.fellTree(i, dx, dz))
+		const by = this.tanks[ev.by] as Tank | undefined
+		d.shells.remove(ev.id)
+		if (by) d.shells.onImpact?.(ev, by, ev.id)
+		if (ev.fell > 0) props.blast(ev.x, ev.z, ev.fell)
 	}
 
 	/** A knocked-out vehicle is back in the battle. */

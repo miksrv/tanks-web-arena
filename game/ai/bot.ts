@@ -10,7 +10,7 @@ import { BotGunner, type HoldFire } from './gunner'
 import { gunHasLos } from './lineOfFire'
 import { vantage } from './positions'
 import { createRoleAi, type Bot, type Frame, type RoleAi } from './roles'
-import { rearOf, routeAcross } from './routes'
+import { routeAcross, whereToRestock } from './routes'
 import { claimSpot, driveToSpot, faceToward, friendSpots, occupied, steerTo } from './steering'
 import { inReach, nearestEnemyDist, pickTarget } from './targeting'
 import { inZone, type CaptureZone } from '../match/capture'
@@ -69,7 +69,7 @@ export class BotBrain implements Bot {
 	private captureZone: CaptureZone | null = null
 	/** Driving back to the base for shells, or taking them on there. */
 	private restocking = false
-	/** The base or the circle the bot went to restock at (as `rearOf` gave it). */
+	/** The base or the circle the bot went to restock at (as `restockAt` gave it). */
 	private restockAt: Pt | null = null
 	/** The circle this bot was last sent to defend (counts while the team keeps it among its defenders). */
 	private defendZone: CaptureZone | null = null
@@ -84,6 +84,11 @@ export class BotBrain implements Bot {
 		this.gunner = new BotGunner(tank, this.skill)
 		this.fighter = new Fighter(tank, this.gunner)
 		this.role = createRoleAi(tank, battle)
+	}
+
+	/** Pick the target again on the next step (a call to the artillery). */
+	retargetNow() {
+		this.retarget = 0
 	}
 
 	/** Debug: why the last gunnery pass did not fire. */
@@ -195,7 +200,9 @@ export class BotBrain implements Bot {
 		me.throttle = cmd.throttle
 		me.steer = cmd.steer
 
-		this.gunner.update(w, shells, this.target, dt)
+		const spot = this.role.barrage?.(this, w, time)
+		if (spot) this.gunner.barrage(w, shells, spot, dt)
+		else this.gunner.update(w, shells, this.target, dt)
 	}
 
 	/** The target is gone: back to the route, or hold at its end. */
@@ -230,7 +237,7 @@ export class BotBrain implements Bot {
 
 	seek(w: WorldRefs, time: number) {
 		const tac = this.tactics
-		if (this.capture(w, false)) return
+		if (this.capture(w)) return
 		const prey = tac.lastEnemy ?? tac.freshestSighting(w, time)
 		const p = tac.searchPoint(w, prey, this.slot, this.slots, time)
 		this.setPath(routeAcross(w.terrain, { x: this.tank.pos.x, z: this.tank.pos.z }, p), null)
@@ -238,14 +245,14 @@ export class BotBrain implements Bot {
 	}
 
 	/**
-	 * Take a base: stay in the circle we are in, or drive into it — always with `force`, otherwise by the team's odds
-	 * (instead of looking for the enemy). True when that is the plan now.
+	 * Take a base instead of looking for the enemy: stay in the circle we are in, or drive into it by the team's odds.
+	 * True when that is the plan now.
 	 */
-	capture(w: WorldRefs, force: boolean): boolean {
+	private capture(w: WorldRefs): boolean {
 		const me = this.tank
 		const z = this.tactics.zoneToTake(w, me)
 		if (!z) return false
-		if (!inZone(z, me.pos.x, me.pos.z) && !force && Math.random() >= this.tactics.captureChance(w)) return false
+		if (!inZone(z, me.pos.x, me.pos.z) && Math.random() >= this.tactics.captureChance(w)) return false
 		this.occupy(w, z)
 		return true
 	}
@@ -315,9 +322,8 @@ export class BotBrain implements Bot {
 	// ---------------------------------------------------------------- decisions
 
 	/**
-	 * Nearly out of shells (and not hunting the last enemy, taking or defending a base, or on the player's order): back
-	 * to our base to take on more; once the rack is nearly full again the role plans the battle anew from there. True
-	 * while that is what the bot is doing.
+	 * Nearly out of shells (not hunting the last enemy, on an objective or an order): off to restock where
+	 * `whereToRestock` says, then the role plans anew. True while that is what the bot is doing.
 	 */
 	private resupply(w: WorldRefs): boolean {
 		const me = this.tank
@@ -328,9 +334,9 @@ export class BotBrain implements Bot {
 				this.restocking = false
 				return false
 			}
-			if (me.ammoShare < BOT_AI.core.resupplyDone) {
-				// The circle it was heading for has changed hands (a frontline): shells are somewhere else now
-				const rear = rearOf(w, me.team)
+			const rear = this.restockAt && me.ammoShare < BOT_AI.core.resupplyDone ? whereToRestock(w, me) : null
+			if (rear) {
+				// The circle it was heading for has changed hands: shells are somewhere else now
 				if (rear !== this.restockAt) this.restockTo(w, rear)
 				return true
 			}
@@ -341,8 +347,10 @@ export class BotBrain implements Bot {
 			return false
 		}
 		if (me.ammoShare >= AMMO_LOAD.lowShare || this.hunting || busy) return false
+		const rear = whereToRestock(w, me)
+		if (!rear) return false
 		this.restocking = true
-		this.restockTo(w, rearOf(w, me.team))
+		this.restockTo(w, rear)
 		return true
 	}
 
@@ -379,7 +387,9 @@ export class BotBrain implements Bot {
 		const lost = t && (!t.alive || !Spotting.visibleTo(me.team, t, time))
 		if (this.retarget > 0 && !lost) return
 		const focus = this.tactics.focused(time)
-		this.target = this.role.preferTarget?.(this, w, time) ?? pickTarget(w, me, t, time, focus)
+		// The artillery takes the target called out to it, if it can reach it
+		const arty = me.def.gun.howitzer ? this.tactics.artyTarget(w, me, time) : null
+		this.target = arty ?? this.role.preferTarget?.(this, w, time) ?? pickTarget(w, me, t, time, focus)
 		this.retarget = BOT_AI.core.retarget
 		if (this.target !== t) this.fighter.retarget()
 	}

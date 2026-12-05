@@ -7,12 +7,12 @@ import { zonesFor } from '@game/match/capture'
 import { battleFacts } from '@game/match/facts'
 import { Match, departDelay } from '@game/match/match'
 import { awardMedals } from '@game/match/medals'
+import { restockBase } from '@game/match/reserves'
 import { Spotting } from '@game/match/spotting'
 import { choiceSpec, type MapChoice } from '@game/world/choice'
 import { buildMap, randomSeed } from '@game/world/map'
 import {
 	type ClientMsg,
-	type FrontSnap,
 	type MapSeed,
 	type NetEvent,
 	type OwnSnap,
@@ -29,7 +29,8 @@ import type { Props } from '@game/world/props'
 import type { Terrain } from '@game/world/terrain'
 import type { BattleInfo, PlayerRow } from './api'
 import { Room } from './room'
-import { ammoId, r2, r3, tankSnap } from './snap'
+import { BattleSignals } from './signals'
+import { AIM_LIMIT, ammoId, fallenTrees, finite, treeFell, frontSnap, r2, r3, tankSnap } from './snap'
 
 /** A person in the battle: their seat, how to reach them and what they last asked of their vehicle. */
 interface Seat {
@@ -47,12 +48,9 @@ interface Seat {
 	resupply: boolean
 }
 
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const unit = (v: unknown) => (finite(v) ? Math.max(-1, Math.min(1, v)) : 0)
 /** s a person's controls hold without news from them: after that the vehicle stops (a hidden tab, a stalled network). */
 const INPUT_HOLD = 0.5
-/** The farthest an aim point may be from the map's middle, m: a real one is on the map or in the sky just over it. */
-const AIM_LIMIT = 1e5
 
 let playerNo = 0
 
@@ -76,6 +74,8 @@ export class Battle {
 	/** Each vehicle's bot call sign: its name again when a person leaves it. */
 	private readonly callSigns: string[]
 	private events: NetEvent[] = []
+	/** Each side's team signals: the people's from the ring, the bots' own. */
+	private readonly signals = new BattleSignals()
 	private time = 0
 	/**
 	 * The room before the battle: people gather on the map and say when they are ready. Null once the battle has
@@ -101,6 +101,7 @@ export class Battle {
 		const { terrain, props, buildings } = buildMap(seed, choiceSpec(choice))
 		this.terrain = terrain
 		this.props = props
+		props.onFell = (t) => treeFell(this.events, t)
 		const { mode, season, weather, archetype } = terrain
 		this.map = { seed, mode, season, weather, archetype }
 		this.tanks = this.match.compose(TANKS[tankId], terrain)
@@ -172,7 +173,9 @@ export class Battle {
 		tank.name = name
 		this.events.push({ e: 'seat', tank: i, name, human: true, def: def.id })
 		try {
-			send({ t: 'welcome', you: i, map: this.map, seats: this.seatList(), snap: this.snapshot(seat, []) })
+			// The trees down so far come with it: the wood it sees is the one the server's spotting sees
+			const snap = this.snapshot(seat, fallenTrees(this.props))
+			send({ t: 'welcome', you: i, map: this.map, seats: this.seatList(), snap })
 		} catch (err) {
 			// The seat must not outlive a join that failed: nobody would ever free it
 			this.leave(i)
@@ -311,9 +314,9 @@ export class Battle {
 				he: imp.he,
 				splash: imp.splash,
 				shock: imp.shock,
+				fell: r2(imp.fell),
 			})
-		shells.onSplashDamage = (target, by, dmg) =>
-			this.events.push({ e: 'splash', target: no(target), by: no(by), dmg })
+		shells.onSplash = (target, by, hit) => this.events.push({ e: 'splash', target: no(target), by: no(by), ...hit })
 		Tank.onDestroyed = (t, by) => this.events.push({ e: 'dead', tank: no(t), by: no(by), detonated: t.detonated })
 	}
 
@@ -322,20 +325,21 @@ export class Battle {
 		if (this.over) return
 		const { match, tanks, world, shells } = this
 		// While people gather, the battle's clock (its countdown first) stands
-		if (!this.room) match.update(dt, tanks)
+		if (!this.room) match.update(dt, tanks, this.terrain)
 		else if (this.room.wait(dt, [...this.seats.keys()])) this.room = null
-		// A frontline, a breakthrough: the vehicles whose wait is over are back
+		// A mode with returns: the vehicles whose wait is over are back
 		if (match.phase === 'battle') for (const t of match.returning) this.putBack(t)
 		for (const seat of this.seats.values()) this.control(seat)
 		if (match.phase === 'battle') {
 			const bots = ([0, 1] as const).map((team) => this.bots.filter((b) => b.tank.team === team))
 			for (const tac of this.tactics) tac.update(world, bots[tac.team], this.time, dt)
 			for (const b of this.bots) b.update(dt, world, shells, this.time)
+			this.signals.update(world, this.tactics, bots, this.time)
 		}
 		for (const t of tanks) t.update(dt, world)
 		if (match.phase === 'battle') {
 			tanks.forEach((t, i) => {
-				const at = resupply(t, dt, this.terrain.bases[t.team], world.zones)
+				const at = resupply(t, dt, restockBase(this.terrain, t.team, world.zones), world.zones)
 				const seat = this.seats.get(i)
 				if (seat) seat.resupply = at !== null
 			})
@@ -350,7 +354,9 @@ export class Battle {
 		this.time += dt
 		const events = this.events
 		this.events = []
-		for (const seat of this.seats.values()) seat.send(this.snapshot(seat, events))
+		// Each side hears only its own signals
+		const told = this.signals.take(world, this.time).map((own) => [...events, ...own])
+		for (const seat of this.seats.values()) seat.send(this.snapshot(seat, told[this.tanks[seat.tank].team]))
 		if (match.phase === 'result') this.finish()
 	}
 
@@ -362,7 +368,7 @@ export class Battle {
 		this.events.push({ e: 'back', tank: this.tanks.indexOf(t) })
 	}
 
-	/** A frontline: the waiting player's pick of where to come back, if that place is one of theirs and open. */
+	/** A mode with returns: the waiting player's pick of where to come back, if that place is one of theirs and open. */
 	private pickSpawn(t: Tank, zoneNo: unknown) {
 		const ticket = this.match.respawnTicket(t, this.tanks, this.terrain)
 		if (!ticket) return
@@ -394,6 +400,8 @@ export class Battle {
 				const shot = t.fire()
 				if (shot) this.shells.fire(t, shot)
 			} else if (msg.t === 'ammo' && Object.hasOwn(AMMO, msg.id)) t.setAmmo(msg.id)
+			else if (msg.t === 'signal' && battle)
+				this.signals.receive(t, msg, this.world, this.tactics[t.team], this.bots, this.time)
 			else if (msg.t === 'kit') {
 				if (msg.kit === 'repair') t.useRepairKit()
 				else if (msg.kit === 'medkit') t.crew.treat()
@@ -414,17 +422,10 @@ export class Battle {
 			roundLeft: r2(match.roundLeft),
 			tanks: this.tanks.map((t) => (Spotting.visibleTo(me.team, t, time) ? tankSnap(t) : 0)),
 			zones: match.capture.zones.map((z) => [r2(z.points), z.owner, z.capturing ?? -1, z.contested]),
-			front: this.frontSnap(),
+			front: frontSnap(match),
 			me: this.ownSnap(me, seat),
 			ev,
 		}
-	}
-
-	private frontSnap(): FrontSnap | null {
-		const { score, breakthrough } = this.match
-		if (!score) return null
-		const left = (v: number) => (Number.isFinite(v) ? r2(v) : null)
-		return [left(score.reserves[0]), left(score.reserves[1]), breakthrough?.sector ?? 0, breakthrough?.taken ?? 0]
 	}
 
 	private ownSnap(t: Tank, seat: Seat): OwnSnap {

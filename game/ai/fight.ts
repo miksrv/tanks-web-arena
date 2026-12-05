@@ -159,8 +159,9 @@ export class Fighter {
 	}
 
 	/**
-	 * On the firing spot: keep the range, angle the hull ~35° to the threat and shoot; lights and mediums roll while
-	 * loading but stop for the aim time before the gun is ready, so the shot is an aimed one.
+	 * On the firing spot: keep the range, angle the hull ~35° to the threat and shoot; mediums roll while loading but
+	 * stop for the aim time before the gun is ready, so the shot is an aimed one. Lights never stop within their
+	 * harassing range (they shoot on the move); only a target farther off is worth a halt.
 	 */
 	private fight(cmd: DriveCommand, t: Tank, d: number, ideal: number) {
 		const me = this.me
@@ -175,6 +176,10 @@ export class Fighter {
 		const offset = me.def.shape.turret ? this.angleSign * 0.6 : this.angleSign * Math.min(0.3, me.def.gun.arc * 0.5)
 		const angled = wrapAngle(toT + offset - me.yaw)
 		cmd.steer = Math.abs(angled) > 0.12 ? clamp(angled * 1.5, -1, 1) : 0
+		if (me.def.role === 'light' && d < BOT_AI.gunner.snapRange) {
+			cmd.throttle = 0.7
+			return
+		}
 		const rolls = me.def.role === 'light' || (me.def.role === 'medium' && !this.cover)
 		cmd.throttle = rolls && me.reload > Math.max(1.5, me.def.gun.aimTime) ? 0.6 : 0
 	}

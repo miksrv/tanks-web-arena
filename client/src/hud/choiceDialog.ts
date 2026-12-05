@@ -1,55 +1,47 @@
 import { $, createEl } from './dom'
+import { Modal } from './modal'
 
 /** One card of the picker. */
 export interface ChoiceItem {
 	id: string
 	name: string
-	/** A short line under the name (country, season, weather). */
-	meta?: string
-	note: string
+	/** What it is, in a sentence: shown under the row for the card pointed at, or else the picked one. */
+	note?: string
 	/** The picture: markup (an image or an inline SVG). */
 	art: string
 }
 
 /**
- * The garage's picker dialog (map, battle mode): a grid of cards with a picture, a name and a description. A click
- * on a card picks it and closes the dialog; the cross, a click beside the sheet or Esc close it without a change.
+ * The garage's picker dialog (season, battle mode, weather): one row of cards with a picture and a name, and a line
+ * under it that says what the card pointed at is. A click on a card picks it and closes the dialog; closing it as any
+ * modal leaves the choice as it was.
  */
 export class ChoiceDialog {
-	private readonly el = $('choice')
-
-	constructor() {
-		$('choiceClose').onclick = () => this.close()
-		this.el.addEventListener('click', (e) => {
-			if (e.target === this.el) this.close()
-		})
-		window.addEventListener('keydown', (e) => {
-			if (e.code === 'Escape') this.close()
-		})
-	}
+	private readonly modal = new Modal('choice')
 
 	open(title: string, items: ChoiceItem[], current: string, onPick: (id: string) => void) {
 		$('choiceTitle').textContent = title
 		const body = $('choiceBody')
 		body.innerHTML = ''
-		// One row up to five cards, otherwise two even rows
-		const n = items.length
-		body.style.setProperty('--cols', String(n <= 5 ? n : Math.min(5, Math.ceil(n / 2))))
+		// One row: five cards at full size, more of them smaller
+		const row = createEl('div', items.length > 5 ? 'cards small' : 'cards', body)
+		row.style.setProperty('--cols', String(items.length))
+		const note = createEl('p', 'note', body)
+		const say = (item: ChoiceItem | undefined) => (note.textContent = item?.note ?? '')
+		const picked = items.find((i) => i.id === current)
+		say(picked)
+		note.hidden = !items.some((i) => i.note)
 		for (const item of items) {
-			const card = createEl('button', item.id === current ? 'card on' : 'card', body)
+			const card = createEl('button', item.id === current ? 'card on' : 'card', row)
 			createEl('div', 'art', card).innerHTML = item.art
 			createEl('b', '', card).textContent = item.name
-			if (item.meta) createEl('span', 'meta', card).textContent = item.meta
-			createEl('small', '', card).textContent = item.note
+			card.onmouseenter = card.onfocus = () => say(item)
+			card.onmouseleave = card.onblur = () => say(picked)
 			card.onclick = () => {
 				onPick(item.id)
-				this.close()
+				this.modal.close()
 			}
 		}
-		this.el.classList.add('on')
-	}
-
-	close() {
-		this.el.classList.remove('on')
+		this.modal.open()
 	}
 }

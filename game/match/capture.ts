@@ -1,4 +1,4 @@
-import { BREAKTHROUGH, CAPTURE, FRONTLINE, type BattleMode } from '../config'
+import { BREAKTHROUGH, CAPTURE, ENCOUNTER, FRONTLINE, type BattleMode } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 
@@ -17,11 +17,16 @@ export interface CaptureZone {
 	capturing: 0 | 1 | null
 	/** Capturers in the circle, but no more of them than of the other side: the capture stands still. */
 	contested: boolean
-	/** Frontline: the side whose base this is (it changes hands like any point), null for a middle point. */
+	/** The side whose base this is (in a frontline it changes hands like any point), null for a point. */
 	home: 0 | 1 | null
-	/** Frontline: a middle point (neither side's base). */
+	/** A point (neither side's base): a frontline's middle ones, the encounter's, a breakthrough's sectors. */
 	point: boolean
-	/** The circle's letter, in every mode: «A» is the USSR's base (or the only circle), the last one Germany's. */
+	/**
+	 * A base nobody can take («Рубеж», Line): it is also `locked`, has no letter, and is shown on neither the strip at
+	 * the top nor the minimap as a circle to take; it still restocks its side and is closed to it while an enemy is in it.
+	 */
+	fixed: boolean
+	/** The circle's letter: «A» is the USSR's base (or the only circle), the last one Germany's; '' for a fixed base. */
 	label: string
 	/** Capture points per second per tank. */
 	rate: number
@@ -40,6 +45,7 @@ export function zonesFor(t: Terrain, mode: BattleMode): CaptureZone[] {
 		contested: false,
 		home: null,
 		point: false,
+		fixed: false,
 		label: '',
 		rate: CAPTURE.rate,
 		locked: false,
@@ -67,12 +73,13 @@ function circles(
 		return t.neutrals.map((p, i) => zone(p.x, p.z, t.defender, { point: true, rate, locked: i !== first }))
 	}
 	const n = t.neutrals[0]
-	if (mode === 'encounter' && n) return [zone(n.x, n.z, -1)]
+	if (mode === 'encounter' && n) return [zone(n.x, n.z, -1, { point: true, rate: ENCOUNTER.captureRate })]
 	if (mode === 'assault') {
 		const b = t.bases[t.defender]
-		return [zone(b.x, b.z, t.defender)]
+		return [zone(b.x, b.z, t.defender, { home: t.defender })]
 	}
-	return t.bases.map((b, i) => zone(b.x, b.z, i as 0 | 1))
+	if (mode === 'skirmish') return []
+	return t.bases.map((b, i) => zone(b.x, b.z, i as 0 | 1, { home: i as 0 | 1, fixed: true, locked: true }))
 }
 
 /**
@@ -82,13 +89,20 @@ function circles(
 function lettered(zones: CaptureZone[]): CaptureZone[] {
 	const side = (z: CaptureZone) => (z.home ?? z.owner) as number
 	const rank = (z: CaptureZone) => (z.point || side(z) === -1 ? 0 : side(z) === 0 ? -1 : 1)
-	const order = [...zones].sort((a, b) => rank(a) - rank(b))
+	const order = [...zones].filter((z) => !z.fixed).sort((a, b) => rank(a) - rank(b))
 	order.forEach((z, i) => (z.label = CAPTURE.letters[i] ?? ''))
 	return zones
 }
 
+/**
+ * Does a circle restock `team` in the field: one it holds that nobody is taking, other than its own base (a point,
+ * or the enemy base it took; the own base restocks as the base, `restockBase`)?
+ */
+export const restocksAt = (z: CaptureZone, team: 0 | 1) =>
+	z.owner === team && !z.locked && z.capturing === null && z.home !== team
+
 /** Can `team` take this circle? */
-export const capturableBy = (z: CaptureZone, team: 0 | 1) => z.owner === -1 || z.owner !== team
+export const capturableBy = (z: CaptureZone, team: 0 | 1) => !z.locked && (z.owner === -1 || z.owner !== team)
 
 export const inZone = (z: CaptureZone, x: number, zz: number) => Math.hypot(x - z.x, zz - z.z) < CAPTURE.radius
 
@@ -96,7 +110,8 @@ export const inZone = (z: CaptureZone, x: number, zz: number) => Math.hypot(x - 
  * Base capture for one battle. Capturers outnumbering the other side in the circle add points at the zone's rate per
  * tank of the difference (up to `maxTanks`); with as many or more of the other side the capture stands still; the
  * other side alone in the circle knocks it down to zero. The side that completes a capture wins — or, with
- * `changeHands` (a frontline), becomes the circle's owner, and the other side may take it back.
+ * `changeHands` (a frontline, an encounter, a breakthrough), becomes the circle's owner, and the other side may take
+ * it back.
  */
 export class Capture {
 	/** A capture was knocked down by `by` standing in the circle (who earns the defence points). */

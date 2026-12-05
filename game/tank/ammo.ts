@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { AMMO, AMMO_IDS, AMMO_LOAD, FRONTLINE, type AmmoId, type TankDef } from '../config'
-import { inZone, type CaptureZone } from '../match/capture'
+import { AMMO, AMMO_IDS, AMMO_LOAD, RETURNS, type AmmoId, type TankDef } from '../config'
+import { inZone, restocksAt, type CaptureZone } from '../match/capture'
 import type { Tank } from './tank'
 
 const { clamp } = THREE.MathUtils
@@ -88,38 +88,37 @@ function restockKits(t: Tank, dt: number, at: boolean): boolean {
 	return false
 }
 
-/** Where a tank is taking on shells: at its own base (consumables too), or on a circle its side holds. */
+/** Where a tank is taking on shells: at its own base, or on a circle its side holds. */
 export type Resupply = 'base' | 'point' | null
 
-/** A circle `t` stands in that its side holds, with nobody taking it (a frontline; the own base is not one of them). */
+/** A circle `t` stands in that its side holds, with nobody taking it (a point, or the enemy base it took). */
 function onHeldPoint(t: Tank, zones: readonly CaptureZone[]): boolean {
-	return zones.some(
-		(z) =>
-			(z.point || z.home !== null) &&
-			z.home !== t.team &&
-			z.owner === t.team &&
-			z.capturing === null &&
-			inZone(z, t.pos.x, t.pos.z),
-	)
+	return zones.some((z) => restocksAt(z, t.team) && inZone(z, t.pos.x, t.pos.z))
 }
 
 /**
- * Standing (or crawling) inside the own base circle tops up shells and consumables; in a frontline, a circle the side
- * holds gives shells too, at `pointResupply` of the rate. Returns where it is being topped up, null when it is not.
+ * Standing (or crawling) inside the own base circle tops up shells and consumables; a circle the side holds does
+ * too, at `pointResupply` of the rate. `base` is null for a side with no base of its own (`restockBase`).
+ * Returns where it is being topped up, null when it is not.
  */
-export function resupply(t: Tank, dt: number, base: { x: number; z: number }, zones: readonly CaptureZone[]): Resupply {
+export function resupply(
+	t: Tank,
+	dt: number,
+	base: { x: number; z: number } | null,
+	zones: readonly CaptureZone[],
+): Resupply {
 	const slow = t.alive && Math.abs(t.speed) <= AMMO_LOAD.resupplyMaxSpeed
-	const atBase = slow && Math.hypot(t.pos.x - base.x, t.pos.z - base.z) < AMMO_LOAD.resupplyRadius
+	const atBase = slow && !!base && Math.hypot(t.pos.x - base.x, t.pos.z - base.z) < AMMO_LOAD.resupplyRadius
 	const atPoint = slow && !atBase && onHeldPoint(t, zones)
-	const shells = t.rack.topUp(dt * (atBase ? 1 : FRONTLINE.pointResupply), atBase || atPoint)
-	const kits = restockKits(t, dt, atBase)
+	const shells = t.rack.topUp(dt * (atBase ? 1 : RETURNS.pointResupply), atBase || atPoint)
+	const kits = restockKits(t, dt * (atBase ? 1 : RETURNS.pointResupply), atBase || atPoint)
 	return kits || shells ? (atBase ? 'base' : 'point') : null
 }
 
 /** Every tank at its own base (or on a held circle) takes on shells; returns what the first one (the player) is doing. */
 export function resupplyAll(
 	tanks: Tank[],
-	bases: readonly { x: number; z: number }[],
+	bases: readonly ({ x: number; z: number } | null)[],
 	zones: readonly CaptureZone[],
 	dt: number,
 ): Resupply {

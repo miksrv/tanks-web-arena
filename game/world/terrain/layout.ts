@@ -3,6 +3,7 @@ import { shuffled } from '../../core/math'
 import { COAST, FLANKS, TERRAIN_GEN, WORLD, WORLD_HALF, type ArchetypeDef, type BattleMode } from '../../config'
 import type { Railway } from './railway'
 import { groves, outerLanePoints } from './flanks'
+import { encounterScreens, screenedLane, type Screens } from './screens'
 import { crossingPath, type River } from './river'
 import { layBreakthrough, layFrontline } from './points'
 import { inHollow } from './relief'
@@ -70,6 +71,8 @@ export class MapLayout {
 	private readonly halfRiver: number
 	/** Middle points of the outer roads (a map without a river), one per flank that has room for one. */
 	private readonly outer: LanePoint[] = []
+	/** An encounter's two woods across the way from each start to the point (W's first), and the side the lane passes them. */
+	private screens: Screens | null = null
 
 	constructor(private readonly t: LayoutTarget) {
 		this.r = t.rnd
@@ -83,6 +86,7 @@ export class MapLayout {
 			this.outer.push(...outerLanePoints(this.t))
 			this.t.anchors.push(...this.outer)
 		}
+		this.screens = encounterScreens(this.t)
 		this.villages()
 		this.farmsteads()
 		this.forestPatches()
@@ -96,7 +100,7 @@ export class MapLayout {
 
 	// ---------------------------------------------------------------- placement rules
 
-	/** Clear of every settlement, the bases (neutral one too), the railway, and inland of a coast. */
+	/** Clear of the settlements, bases, railway and an encounter's screening woods, and inland of a coast. */
 	private clearOfPlaces(x: number, z: number, rr: number) {
 		const { settlements, bases, neutrals, railway } = this.t
 		return (
@@ -104,7 +108,8 @@ export class MapLayout {
 			bases.every((b) => Math.hypot(b.x - x, b.z - z) > rr + 90) &&
 			neutrals.every((n) => Math.hypot(n.x - x, n.z - z) > rr + 70) &&
 			(!railway || railway.dist(x, z) > rr + 18) &&
-			this.t.seaward(x, z) < COAST.start - rr - 30
+			this.t.seaward(x, z) < COAST.start - rr - 30 &&
+			(!this.screens || this.screens.woods.every((w) => Math.hypot(w.x - x, w.z - z) > w.r + rr + 10))
 		)
 	}
 
@@ -156,8 +161,8 @@ export class MapLayout {
 
 	/**
 	 * No river: three open lane anchors across the axis; the town sits on the middle one (a railway, which runs along
-	 * the same line, goes through it as a station). In an encounter the middle anchor is the neutral base instead (on
-	 * the line equally far from both bases, nearest the map centre) and the town moves to a flank. In a frontline
+	 * the same line, goes through it as a station). In an encounter the middle anchor is the point instead (on the line
+	 * equally far from both bases, nearest the map centre), and the town always stands around it. In a frontline
 	 * all three anchors are its points, on that same line, and the town stands around the middle one.
 	 */
 	private anchorsAndTown() {
@@ -168,13 +173,6 @@ export class MapLayout {
 			// The pass relief has its saddles exactly on the lane lines
 			const vv = t.relief_ === 'pass' ? v : v + (r() - 0.5) * 60
 			t.anchors.push({ x: u * dx + vv * px, z: u * dz + vv * pz, fixed: true })
-		}
-		// The town moves to the flank away from any sea
-		const flank = () => {
-			const [a, b] = [t.anchors[0], t.anchors[2]]
-			const sa = t.seaward(a.x, a.z)
-			const sb = t.seaward(b.x, b.z)
-			return sa === sb ? (r() < 0.5 ? a : b) : sa < sb ? a : b
 		}
 		// The point of the line equally far from both bases that is nearest the map centre, and the line's direction
 		const [W, E] = t.bases
@@ -188,10 +186,11 @@ export class MapLayout {
 		const k = -(mx * bx + mz * bz)
 		const onLine = (v: number): Point => ({ x: mx + bx * (k + v), z: mz + bz * (k + v) })
 		if (t.mode === 'encounter') {
-			t.neutrals.push(onLine(0))
-			t.anchors[1] = { ...t.neutrals[0], fixed: true }
-			const f = flank()
-			this.addTown(f.x, f.z, Math.atan2(dz, dx))
+			// The fight is for the middle: the town (or the factory district) always stands around the point
+			const n = onLine(0)
+			t.neutrals.push(n)
+			t.anchors[1] = { ...n, fixed: true }
+			this.addTown(n.x, n.z, Math.atan2(dz, dx), true)
 			return
 		}
 		if (t.mode === 'breakthrough') {
@@ -344,6 +343,12 @@ export class MapLayout {
 			const k = rank.indexOf(i)
 			const gW = gate(W, first, k)
 			const gE = gate(E, last, k)
+			const screened = screenedLane(this.screens, t, mid, gW, gE)
+			if (screened) {
+				t.lanes.push(screened)
+				t.tracks.add(smoothPath(screened.slice(1, -1), 12))
+				return
+			}
 			const lane: LanePoint[] = [
 				W,
 				gW,

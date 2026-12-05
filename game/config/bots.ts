@@ -57,20 +57,16 @@ export const BOT_AI = {
 		updateInterval: 0.4, // s
 		leadFresh: 45, // s: a last sighting older than this is no lead any more, the hunt sweeps the map instead
 		/**
-		 * Bots sent back to break up a capture, by battle mode (at least one more than the capturers in the circle).
-		 * An assault's defence has one base and loses with it; a neutral circle is half the map's worth.
+		 * «Рубеж» (Line): bots sent back to drive the enemy out of our base (it closes the base to our returns), at least
+		 * one more than the enemies in it. The modes with a plan (`modes/`) defend their circles by it.
 		 */
-		defenders: { standard: 2, encounter: 3, assault: 4, frontline: 2, breakthrough: 2 },
-		defendUrgent: 50, // capture points past which bots already in a fight are pulled back to the circle too
+		defenders: 2,
 		/** Share of idle bots that go and take a base instead of looking for the enemy, by battle mode. */
-		captureChance: { standard: 0.3, encounter: 0.5, assault: 0.7, frontline: 1, breakthrough: 1 },
-		captureChanceLate: { standard: 0.55, encounter: 0.8, assault: 1, frontline: 1, breakthrough: 1 },
-		/** s before the end: a side that can only win by a capture (the assault's attack, both sides of an encounter) rushes the base. */
-		hurryTime: 110,
+		captureChance: { skirmish: 0, standard: 0, encounter: 1, assault: 1, frontline: 1, breakthrough: 1 },
+		captureChanceLate: { skirmish: 0, standard: 0, encounter: 1, assault: 1, frontline: 1, breakthrough: 1 },
 		/** The enemy is "thinned out" (scouts raid, everyone closes in) at this share of its starting strength or less. */
 		fewEnemies: 0.6,
 		lateTime: 120, // s into the battle after which everyone closes in anyway, so the round does not drag on
-		assaultLateTime: 80, // s, the same in an assault
 	},
 	/**
 	 * A frontline: the team deals its bots out over the five points by one of several tactics, picked at random for
@@ -88,6 +84,7 @@ export const BOT_AI = {
 		finalPush: 75, // s before the end everyone closes in
 		contactRange: 110, // m: an enemy this close on the way to a point is fought first; farther ones are shot from short halts
 		coverBack: 110, // m short of its point (toward our base) a tank destroyer takes its firing spot
+		guardRing: 80, // m around a held circle its guards take their spots (an encounter, an assault's defence)
 		coverIdle: 12, // s there with nobody in reach before it drives into the circle itself
 		relocateCooldown: 12, // s between two moves of a tank destroyer flushed out of its firing spot
 	},
@@ -150,6 +147,18 @@ export const BOT_AI = {
 		snapRange: 250,
 		snapBloom: 16, // = DRIVE.maxBloom: it does not wait for the reticle at all
 		snapLaying: 3, // × the usual tolerance of the turret's and the gun's laying before such a shot
+		/**
+		 * A scout's choice of where to put a shell (`weakSpots`): the running gear while the track is whole, otherwise
+		 * the plate it goes through best (the turret ring and the engine count a little extra). A spot worth less than
+		 * `worthMin` is no shot at all (unless the target is nearly done).
+		 */
+		weak: {
+			every: 0.4, // s between two looks for the spot
+			retrack: 1, // s left of a broken track at which the scout lays on the running gear again
+			ringBonus: 0.25, // × more for a plate low on a turret whose ring is still whole
+			engineBonus: 0.15,
+			worthMin: 0.25,
+		},
 	},
 	roles: {
 		common: {
@@ -187,6 +196,17 @@ export const BOT_AI = {
 			raidRest: 30, // s after a raid found no artillery before it looks for it again
 			prowl: [70, 230] as const, // m from the enemy base toward the middle: where it lurks in their rear
 			pointCheck: 3, // s between its looks for a point nobody guards (a frontline)
+			crowdScore: 0.6, // × more of its distance per other seen enemy within `passBy.crowd` of a target: it picks lone ones
+			/** Driving past a lone target, firing on the move all the way and never stopping. */
+			passBy: {
+				start: 170, // m: a lone target this close is worth driving past
+				crowd: 100, // m: another seen enemy within this of the target or of the scout, and the target is not lone
+				hp: 0.5, // the scout's own health share below which it does not start…
+				leaveHp: 0.35, // …and below which it turns away
+				side: 40, // m off the target's side the way past runs…
+				beyond: 90, // …and on this far past it
+				cooldown: 15, // s before it drives past a target again
+			},
 		},
 		td: {
 			/** Contact closer than this (m) while moving up turns into a fight; from an ambush spot it shoots from there. */
@@ -201,6 +221,9 @@ export const BOT_AI = {
 			tiltRelocate: 3, // s the gun may be stuck at its elevation stop before moving to level ground
 			hitMove: 50, // m aside it moves after a hit, its firing spot found out…
 			hitCooldown: 15, // …at most once in this many s
+			// An assault's attack: blind shots at the defenders' base while the tanks go in, before any spotted target
+			openingShots: 2,
+			openingTime: 60, // s into the battle after which the barrage is given up
 		},
 	},
 }

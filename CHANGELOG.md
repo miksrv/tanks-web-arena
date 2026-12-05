@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0
+
+Battle modes reworked around reserves and returns, optional accounts, team signals, and woods that hide tanks.
+
+### Minor Changes
+
+- Every mode but Skirmish now has reserves that run down, and knocked-out tanks come back
+- An enemy inside a base or point (or past half its capture) stops your side coming back there
+- New Skirmish mode: elimination with no bases, repair or returns, in local battles only
+- "Line" replaces Standard: each side has a base that cannot be taken, reserves decide the battle
+- Encounter: no bases, one point in a town in the middle, woods screen the way in from each side
+- Assault: either side may defend; the attack has more reserves, the defence the base and the clock
+- Optional account: a name and a password keep your progress; a guest's battles stay with it
+- Profile page with the account and your statistics; sign in on another browser to carry on there
+- Team signals on a Q ring menu: six signals with marks on tanks and the ground; bots answer and call
+- Woods hide what is behind them; shells bring down the trees they pass
+- An artillery shell flattens every tree, haystack and fence inside its blast circle
+- HE fragments break tracks, wound crew and jam turrets by gun type; rockets nearly always hit tracks
+- Scouts drive past lone targets firing at the tracks and weak spots, and keep away from groups
+- Resupply on a held point now restores consumables too, at half the base's rate
+- New season, mode and weather pickers with pictures from the game itself
+
 ## 0.5.0
 
 Network battles against people on our own server, and statistics kept on the site instead of the browser.

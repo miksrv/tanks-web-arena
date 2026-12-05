@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { COMBAT, CREW, CREW_ROLES, GRAVITY, MORTAR } from '../config'
+import { COMBAT, CREW, GRAVITY, HE_FRAG, MORTAR, type CrewRole, type FragKind } from '../config'
 import type { ShotParams, Tank, WorldRefs } from '../tank/tank'
 import { hitBoxes, testShell, type HitResult, type ShellSpec } from './armor'
 import { HOWITZER } from './ballistics'
@@ -17,6 +17,8 @@ interface Shell {
 	spec: ShellSpec
 	he: boolean
 	splash: number
+	/** What its fragments do (`HE_FRAG`). */
+	frag: FragKind
 	howitzer: boolean
 	gravity: number
 	life: number
@@ -38,6 +40,36 @@ export interface Impact {
 	splash: number
 	/** The burst of a rocket mortar round. */
 	shock: boolean
+	/** m around the burst in which trees, haystacks and fences go down (0: none): a rocket mortar's, an artillery shell's. */
+	fell: number
+}
+
+/** What an HE blast did to a vehicle beside it (not the one it struck). */
+export interface SplashHit {
+	dmg: number
+	/** A track knocked off (it was whole). */
+	tracked: boolean
+	/** Crew wounded, by their own titles. */
+	crew: CrewRole[]
+	/** The turret ring jammed. */
+	ring: boolean
+}
+
+/**
+ * How far around its burst a shell brings trees, haystacks and fences down: a rocket mortar's shock wave beyond its
+ * blast (`MORTAR.fellRadius`), an artillery HE shell its blast circle (the ring the player aims with), others nothing.
+ */
+function fellRadius(s: Shell): number {
+	if (s.shock) return s.splash * MORTAR.fellRadius
+	return s.he && s.owner.def.role === 'spg' ? s.splash : 0
+}
+
+/** The fragments' kind of a shot: by the gun that fired it. */
+function fragKind(p: Pick<ShotParams, 'shock' | 'rocket' | 'howitzer' | 'caliber'>): FragKind {
+	if (p.shock) return 'shock'
+	if (p.rocket) return 'rockets'
+	if (p.howitzer) return 'howitzer'
+	return p.caliber >= HE_FRAG.heavyCaliber ? 'heavy' : 'gun'
 }
 
 type ContactKind = 'tank' | 'wreck' | 'building' | 'ground'
@@ -59,7 +91,8 @@ export class Shells {
 	onFire?: (owner: Tank, shot: ShotParams) => void
 	onTankHit?: (target: Tank, by: Tank, hit: HitResult, shell: ShellSpec) => void
 	onImpact?: (imp: Impact, by: Tank, id: number) => void
-	onSplashDamage?: (target: Tank, by: Tank, dmg: number) => void
+	/** An HE blast hurt a vehicle beside it: hit points, a track, the crew or the turret ring. */
+	onSplash?: (target: Tank, by: Tank, hit: SplashHit) => void
 	/** A puff of the smoke trail behind a rocket mortar round. */
 	onTrail?: (x: number, y: number, z: number) => void
 	/** Debug counters for balancing. */
@@ -96,6 +129,7 @@ export class Shells {
 			spec: { pen: p.pen, dmg: p.dmg, caliber: p.caliber, ammo: p.ammo },
 			he: p.ammo.he,
 			splash: p.splash,
+			frag: fragKind(p),
 			howitzer: p.howitzer,
 			gravity: p.howitzer ? HOWITZER.gravity : GRAVITY,
 			life: p.howitzer ? COMBAT.howitzerShellLife : p.shock ? MORTAR.shellLife : COMBAT.shellLife,
@@ -182,8 +216,10 @@ export class Shells {
 			he: s.he,
 			splash: s.splash,
 			shock: s.shock,
+			fell: fellRadius(s),
 		}
 		this.onImpact?.(imp, s.owner, s.id)
+		if (imp.fell > 0) w.props.blast(imp.x, imp.z, imp.fell)
 		if (s.he && s.splash > 0) this.splash(imp, s, w, c.tank)
 	}
 
@@ -207,7 +243,7 @@ export class Shells {
 		return best
 	}
 
-	/** The earliest contact on the step a → b: tanks and wrecks, buildings, the ground, then rocks. */
+	/** The earliest contact on the step a → b: tanks and wrecks, buildings, the ground, then rocks; trees on the way fall. */
 	private sweep(
 		s: Shell,
 		w: WorldRefs,
@@ -231,6 +267,9 @@ export class Shells {
 		const ez = az + (bz - az) * k
 		const tr = k > 0 ? w.props.rockContact(ax, ay, az, ex, ey, ez) : -1
 		if (tr >= 0) best = { t: k * tr, kind: 'building', tank: null, hit: null }
+		// Trees do not stop a shell: the ones it meets on the way fall
+		const kt = best?.t ?? 1
+		w.props.shellThrough(ax, ay, az, ax + (bx - ax) * kt, ay + (by - ay) * kt, az + (bz - az) * kt)
 		return best
 	}
 
@@ -269,25 +308,28 @@ export class Shells {
 		if (target.shield > 0) {
 			hit.damage = 0
 			hit.penetrated = hit.tracked = hit.fire = hit.gunHit = hit.engine = hit.ring = false
-			hit.crew = hit.ammoRack = null
+			hit.crew = hit.crew2 = hit.ammoRack = null
+			hit.frag = false
 			this.onTankHit?.(target, s.owner, hit, s.spec)
 			return
 		}
+		if (s.he && !hit.penetrated && !hit.ricochet) this.fragments(s, target, hit)
 		this.tally(s, target, hit)
-		if (hit.damage > 0) {
+		if (hit.damage > 0 || hit.frag) {
 			if (hit.tracked && target.tracked <= 0) target.tracked = COMBAT.trackRepair
 			if (hit.fire && target.burning <= 0) target.burning = COMBAT.fireTime
 			if (hit.gunHit) target.gunDamaged = COMBAT.gunDamageTime
 			if (hit.engine) target.engineDamaged = COMBAT.engineTime
 			if (hit.ring) target.ringDamaged = COMBAT.ringTime
 			if (hit.crew) target.crew.wound(hit.crew)
+			if (hit.crew2) target.crew.wound(hit.crew2)
 			if (hit.ammoRack === 'damaged') target.rackDamaged = COMBAT.rackDamageTime
 			// A detonation takes whatever is left of the tank
 			if (hit.ammoRack === 'boom') {
 				target.detonated = true
 				hit.damage = Math.max(hit.damage, target.hp)
 			}
-			target.damage(hit.damage, s.owner)
+			if (hit.damage > 0) target.damage(hit.damage, s.owner)
 		} else if (hit.tracked && target.tracked <= 0 && hit.part === 'tracks') {
 			target.tracked = COMBAT.trackRepair
 		}
@@ -301,9 +343,10 @@ export class Shells {
 		if (enemy && hit.penetrated) {
 			by.pens++
 			if (Math.hypot(target.pos.x - s.owner.pos.x, target.pos.z - s.owner.pos.z) >= COMBAT.longShot) by.longPens++
-			if (hit.crew || hit.ammoRack || hit.gunHit || hit.engine || hit.ring) by.crits++
 			if (hit.fire && target.burning <= 0) by.fires++
 		}
+		if (enemy && (hit.penetrated || hit.frag) && (hit.crew || hit.ammoRack || hit.gunHit || hit.engine || hit.ring))
+			by.crits++
 		if (enemy && hit.tracked && target.tracked <= 0) by.tracks++
 		if (enemy && !hit.penetrated && hit.part !== 'tracks' && hit.damage < s.spec.dmg) {
 			target.stats.blocked += s.spec.dmg - hit.damage
@@ -312,14 +355,27 @@ export class Shells {
 	}
 
 	/**
-	 * HE blast: every tank within the radius takes falling damage through its roof armour. A rocket mortar round adds
-	 * a shock wave: tracks and crews suffer far more often, even where the armour took all the damage, and the trees
-	 * around go down.
+	 * A direct HE hit that did not go through: its fragments may still break the track, wound the crew or jam the
+	 * ring (`HE_FRAG`), whatever the armour kept out. A burst on the turret is far from the running gear.
+	 */
+	private fragments(s: Shell, target: Tank, hit: HitResult) {
+		const f = HE_FRAG.kinds[s.frag]
+		if (!f.direct || (f.roof && hit.damage <= 0)) return
+		const fx = rollFragments(target, f, 1, hit.part === 'turret' ? HE_FRAG.turretTrack : 1)
+		hit.tracked ||= fx.tracked
+		hit.ring ||= fx.ring
+		hit.crew = fx.crew[0] ?? null
+		hit.crew2 = fx.crew[1] ?? null
+		hit.frag = fx.tracked || fx.ring || fx.crew.length > 0
+	}
+
+	/**
+	 * HE blast: every tank within the radius takes falling damage through its roof armour, and its fragments may break
+	 * a track, wound the crew and jam the ring (`HE_FRAG`), big HE even where the armour took all the damage.
 	 */
 	private splash(imp: Impact, s: Shell, w: WorldRefs, direct: Tank | null) {
-		if (s.shock) w.props.blast(imp.x, imp.z, s.splash * MORTAR.fellRadius)
-		const trackChance = s.shock ? MORTAR.trackChance : COMBAT.splashTrackChance
-		const crewChance = s.shock ? MORTAR.crewChance : CREW.splashChance
+		const f = HE_FRAG.kinds[s.frag]
+		const by = s.owner
 		for (const t of w.tanks) {
 			if (!t.alive || t === direct || t.shield > 0) continue
 			// Height counts too: a burst on a roof or a cliff top is far from a tank below it
@@ -330,13 +386,17 @@ export class Shells {
 			const k = 1 - Math.max(0, d) / s.splash
 			const raw = s.spec.dmg * COMBAT.splashDamage * k * (1 + (Math.random() - 0.5) * COMBAT.splashRng)
 			const dmg = Math.max(0, raw - t.def.armor.top * COMBAT.heArmorFactor)
-			if (dmg <= 0 && !s.shock) continue
-			if (Math.random() < trackChance * k && t.tracked <= 0) t.tracked = COMBAT.trackRepair
-			const crewK = crewChance * k * (t.def.shape.openTop ? CREW.openTopSplash : 1)
-			if (Math.random() < crewK) t.crew.wound(CREW_ROLES[Math.floor(Math.random() * CREW_ROLES.length)])
-			if (dmg <= 0) continue
-			t.damage(dmg, s.owner)
-			this.onSplashDamage?.(t, s.owner, dmg)
+			if (dmg <= 0 && f.roof) continue
+			const fx = rollFragments(t, f, f.edge + (1 - f.edge) * k, 1)
+			if (fx.tracked) t.tracked = COMBAT.trackRepair
+			if (fx.ring) t.ringDamaged = COMBAT.ringTime
+			for (const r of fx.crew) t.crew.wound(r)
+			if (by.team !== t.team) {
+				if (fx.tracked) by.stats.tracks++
+				if (fx.ring || fx.crew.length) by.stats.crits++
+			}
+			if (dmg > 0) t.damage(dmg, by)
+			if (dmg > 0 || fx.tracked || fx.ring || fx.crew.length) this.onSplash?.(t, by, { dmg, ...fx })
 		}
 	}
 
@@ -361,4 +421,24 @@ export class Shells {
 		g.setDrawRange(0, k * 2)
 		;(g.attributes.position as THREE.BufferAttribute).needsUpdate = true
 	}
+}
+
+/**
+ * Dice for HE fragments on `t` at `k` (1 at the centre of the blast) of their full chances: a track that is whole, a
+ * turret ring not jammed yet, one man and maybe another one beside him (open-topped vehicles take far more).
+ */
+function rollFragments(t: Tank, f: (typeof HE_FRAG.kinds)[FragKind], k: number, trackK: number) {
+	const tracked = t.tracked <= 0 && Math.random() < f.track * k * trackK
+	const ring = t.def.shape.turret && t.ringDamaged <= 0 && Math.random() < f.ring * k
+	const open = t.def.shape.openTop ? CREW.openTopSplash : 1
+	const crew: CrewRole[] = []
+	if (Math.random() < Math.min(HE_FRAG.maxCrew, f.crew * k * open)) {
+		const seats = t.crew.seats
+		const first = seats[Math.floor(Math.random() * seats.length)]
+		crew.push(first)
+		const rest = seats.filter((r) => r !== first)
+		if (rest.length && Math.random() < Math.min(HE_FRAG.maxCrew, f.crew2 * k * open))
+			crew.push(rest[Math.floor(Math.random() * rest.length)])
+	}
+	return { tracked, ring, crew }
 }
