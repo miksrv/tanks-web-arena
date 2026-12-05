@@ -19,13 +19,17 @@ let identity: Promise<Identity | null> | null = null
 /** The hosting was asked for a new player in place of one it did not know: once per page, never in a loop. */
 let renewed = false
 
-type Method = 'GET' | 'POST' | 'PUT'
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
-/** The API's answer: its status (0: none came) and what it sent with a yes. */
+/** The API's answer: its status (0: none came), what it sent with a yes, and why it said no. */
 interface Answer<T> {
 	status: number
 	data: T | null
+	/** The API's word for a refusal (`name taken`, …); `server` for a fault of the hosting; '' with a yes or with no answer. */
+	error: string
 }
+
+const NO_ANSWER = { status: 0, data: null, error: '' }
 
 async function request<T>(method: Method, path: string, body?: object, who?: Identity): Promise<Answer<T>> {
 	try {
@@ -36,9 +40,13 @@ async function request<T>(method: Method, path: string, body?: object, who?: Ide
 			signal: AbortSignal.timeout(5000),
 			cache: 'no-store',
 		})
-		return { status: res.status, data: res.ok ? ((await res.json()) as T) : null }
+		const sent = (await res.json().catch(() => null)) as (T & { error?: unknown }) | null
+		if (res.ok) return { status: res.status, data: sent, error: '' }
+		// A fault of the hosting (or of the dev server's proxy, with the API not running) is not a refusal
+		const error = res.status >= 500 ? 'server' : typeof sent?.error === 'string' ? sent.error : 'error'
+		return { status: res.status, data: null, error }
 	} catch {
-		return { status: 0, data: null }
+		return NO_ANSWER
 	}
 }
 
@@ -51,18 +59,23 @@ function stored(): Identity | null {
 	}
 }
 
-async function signUp(): Promise<Identity | null> {
-	const made = (await request<Identity>('POST', 'players')).data
-	if (typeof made?.id !== 'string' || typeof made.token !== 'string') return null
+/** Keep `who` as this browser's player (or forget it, with null). */
+function keep(who: Identity | null) {
 	try {
-		localStorage.setItem(STORE_KEY, JSON.stringify(made))
+		if (who) localStorage.setItem(STORE_KEY, JSON.stringify({ id: who.id, token: who.token }))
+		else localStorage.removeItem(STORE_KEY)
 	} catch {
 		/* storage blocked: the player lasts for the session */
 	}
+}
+
+async function signUp(): Promise<Identity | null> {
+	const made = (await request<Identity>('POST', 'players')).data
+	if (typeof made?.id !== 'string' || typeof made.token !== 'string') return null
+	keep(made)
 	return made
 }
 
-const NO_ANSWER = { status: 0, data: null }
 /** Tries to report a finished battle to a hosting that does not answer, and s between them. */
 const END_TRIES = 3
 const END_RETRY = 3
@@ -89,6 +102,20 @@ async function asPlayer<T>(method: Method, path: string, body?: object): Promise
 	return fresh ? request<T>(method, path, body, fresh) : NO_ANSWER
 }
 
+/** A registered player's account as the API describes it. */
+export interface Account {
+	name: string
+	email: string
+	/** Unix time, s. */
+	registeredAt: number
+}
+
+/** What an account call came to: the account, or the API's word for a refusal ('' when it did not answer). */
+export type AccountAnswer = { account: Account } | { error: string }
+
+const accountOf = (answer: Answer<{ account: Account | null }>): AccountAnswer =>
+	answer.data?.account ? { account: answer.data.account } : { error: answer.error }
+
 export const api = {
 	/** `host:port` of the ranked server; '' when the hosting names none, null when it did not answer. */
 	server: async () => {
@@ -113,4 +140,41 @@ export const api = {
 	},
 	/** Proof of who the player is, for the ranked server ('' when the hosting gives none). */
 	ticket: async () => (await asPlayer<{ ticket: string }>('POST', 'tickets')).data?.ticket ?? '',
+	/** The player's account: null for a guest, undefined when the API did not answer. */
+	account: async () => {
+		const answer = await asPlayer<{ account: Account | null }>('GET', 'account')
+		return answer.data ? answer.data.account : undefined
+	},
+	/** The guest of this browser registers: the same player, so its battles stay. */
+	register: async (name: string, password: string, email: string) =>
+		accountOf(await asPlayer<{ account: Account }>('POST', 'account', { name, password, email })),
+	/**
+	 * Sign in to an account. The browser's guest goes with the request, so its battles become the account's; from
+	 * now on this browser is the account's player.
+	 */
+	signIn: async (name: string, password: string): Promise<AccountAnswer> => {
+		const guest = await (identity ?? Promise.resolve(stored()))
+		const answer = await request<Identity & { account: Account }>(
+			'POST',
+			'sessions',
+			{ name, password },
+			guest ?? undefined,
+		)
+		const made = answer.data
+		if (!made || typeof made.id !== 'string' || typeof made.token !== 'string') return { error: answer.error }
+		keep(made)
+		identity = Promise.resolve({ id: made.id, token: made.token })
+		return { account: made.account }
+	},
+	/** This browser signs out of the account and plays as a new guest from the next call. */
+	signOut: async () => {
+		// As the stored player only: a session already ended elsewhere must not make a new guest just to be refused
+		const who = await (identity ?? Promise.resolve(stored()))
+		if (who) await request('DELETE', 'sessions', undefined, who)
+		keep(null)
+		identity = null
+	},
+	/** A new email or password, with the password in use (`current`). */
+	updateAccount: async (current: string, change: { email?: string; password?: string }) =>
+		accountOf(await asPlayer<{ account: Account }>('PATCH', 'account', { current, ...change })),
 }

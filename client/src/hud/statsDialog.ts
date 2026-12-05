@@ -1,6 +1,7 @@
 import { ROLE_LABEL, TANKS } from '@game/config'
 import type { Records, TankRecord } from '../app/records'
 import { $ } from './dom'
+import { Modal } from './modal'
 
 const num = (v: number) => Math.round(v).toLocaleString('ru-RU')
 const per = (a: number, b: number) => (b ? a / b : 0)
@@ -95,53 +96,56 @@ function detailHtml(id: string, r: TankRecord): string {
 }
 
 /**
- * The battle history dialog of the garage: totals, a table of the vehicles the player has fought on (most played
- * first) and the full record of the selected one. Vehicles without battles are not listed.
+ * The battle history: totals, a table of the vehicles the player has fought on (most played
+ * first) and the full record of the selected one. Vehicles without battles are not listed. Shown in the statistics
+ * dialog and on the profile page.
  */
-export class StatsDialog {
+export class StatsView {
 	records: Records = {}
-	private readonly el = $('stats')
 	private selected = ''
 
-	constructor() {
-		$('statsClose').onclick = () => this.close()
-		// A click on the dimmed backdrop, outside the sheet
-		this.el.addEventListener('click', (e) => {
-			if (e.target === this.el) this.close()
-		})
-		$('statsBody').addEventListener('click', (e) => {
+	constructor(private readonly el: HTMLElement) {
+		el.addEventListener('click', (e) => {
 			const id = (e.target as HTMLElement).closest<HTMLElement>('tr[data-id]')?.dataset.id
 			if (id && id !== this.selected) {
 				this.selected = id
 				this.render()
 			}
 		})
-		window.addEventListener('keydown', (e) => {
-			if (e.code === 'Escape') this.close()
-		})
+	}
+
+	/** Show `tankId` if it has battles, otherwise the most played vehicle. */
+	select(tankId: string) {
+		this.selected = tankId
+		this.render()
+	}
+
+	render() {
+		const ids = Object.keys(this.records).sort((a, b) => this.records[b].battles - this.records[a].battles)
+		if (!ids.length) {
+			this.el.innerHTML = '<p class="none">Боёв пока не было: статистика появится после первого боя.</p>'
+			return
+		}
+		if (!this.records[this.selected]) this.selected = ids[0]
+		this.el.innerHTML =
+			summaryHtml(ids.map((id) => this.records[id])) +
+			tableHtml(ids, this.records, this.selected) +
+			detailHtml(this.selected, this.records[this.selected])
+	}
+}
+
+/** The battle history dialog of the garage. */
+export class StatsDialog {
+	private readonly modal = new Modal('stats')
+	private readonly view = new StatsView($('statsBody'))
+
+	set records(records: Records) {
+		this.view.records = records
 	}
 
 	/** Open on `tankId` if it has battles, otherwise on the most played vehicle. */
 	open(tankId: string) {
-		this.selected = tankId
-		this.render()
-		this.el.classList.add('on')
-	}
-
-	close() {
-		this.el.classList.remove('on')
-	}
-
-	private render() {
-		const ids = Object.keys(this.records).sort((a, b) => this.records[b].battles - this.records[a].battles)
-		if (!ids.length) {
-			$('statsBody').innerHTML = '<p class="none">Боёв пока не было: статистика появится после первого боя.</p>'
-			return
-		}
-		if (!this.records[this.selected]) this.selected = ids[0]
-		$('statsBody').innerHTML =
-			summaryHtml(ids.map((id) => this.records[id])) +
-			tableHtml(ids, this.records, this.selected) +
-			detailHtml(this.selected, this.records[this.selected])
+		this.view.select(tankId)
+		this.modal.open()
 	}
 }
