@@ -8,7 +8,7 @@ Requirements for battles on the ranked server and for the player's statistics (d
 - **Hosting**: where the game is served from (`tanks.miksoft.pro`, or the developer's machine). Beside the static files it has the **API** (`api/`, PHP, CodeIgniter 4) with a database (MySQL or MariaDB on the hosting, SQLite locally). The API may move to a host of its own later (`api.tanks.miksoft.pro`): the game is built with its address, nothing else changes.
 - **Local battle**: a battle simulated in the browser against bots.
 - **Network battle**: a battle simulated on the ranked server; every vehicle is driven by a person or by a server bot.
-- **Player**: an anonymous record in the database, made on the first visit; the browser keeps its id and a secret token. Signing in comes later, is never needed to play or to keep statistics, and attaches an account to the same record; what needs an account (progression, see below) is decided then.
+- **Player**: a record in the database, made on the first visit as a **guest**; the browser keeps its id and a secret token. A guest may register (section 6): the same record gets a name and a password.
 
 ## 1. Statistics
 
@@ -46,7 +46,7 @@ A network battle is counted by the server, so its result can be trusted. A local
 19. «В бой!» (To battle) is always there and always starts a local battle.
 20. Under it is its twin of the same size and look: «Сетевой бой» (Network battle). Its second line says what a click will do: «Сервер свободен» (Server free): start a battle there; «Идёт бой · …» (Battle on): join it. While the server is in reach, «В бой!» has a second line too: «Локальная игра с ботами» (Local game with bots). With the server out of reach the network button is disabled («Сервер недоступен», Server unavailable) and «В бой!» has no second line.
 21. The server's address comes from the API, so the game finds it by itself and the server may move.
-22. The first player sets a network battle up: the season, the mode and the weather picked in their garage (a «Случайная» (Random) pick is rolled by the server) and their vehicle. Every mode of the game can be played on the server.
+22. The first player sets a network battle up: the season, the mode and the weather picked in their garage (a «Случайная» (Random) pick is rolled by the server) and their vehicle. Every mode of the game but Skirmish can be played on the server: a mode without returns would leave a knocked-out player nothing to do (`OFFLINE_MODES`; a Skirmish picked in the garage becomes «Случайная» (Random), which never rolls it).
 
 ## 4. The life of a network battle
 
@@ -66,11 +66,25 @@ A network battle is counted by the server, so its result can be trusted. A local
 33. The first «Готов» starts a minute: when it runs out the battle begins whoever is not ready, so nobody can hold the others up. A room lasts five minutes at most even with nobody ready.
 34. While the room is open the garage's network button says «Сбор игроков · …» (Gathering); a player who joins comes into the room. After the start, joining works as before (requirement 24).
 
-## 6. Later, not now
+## 6. Accounts
+
+Discussed on 2026-12-04. Today an account keeps the player's progress; later, progression will need one.
+
+35. Playing never needs an account: a guest plays and keeps statistics as before.
+36. The account button in the garage's top bar: for a guest it says «Войти» (Sign in) and opens a dialog to register or sign in; a guest has no profile page, their history is in the statistics dialog. For a registered player it shows their name and opens «Профиль» (Profile), a page with the account first, then the battle history (the same view as the statistics dialog, which stays as it was). Registering or signing in goes on to that page.
+37. Registering: a name (3 to 20 letters, digits, `_` or `-`; unique regardless of case), a password (at least 6 characters) and, if the player wants, an email. The guest's record becomes the account, so every battle played in this browser stays the player's.
+38. Signing in from another browser: its guest's battles move to the account and the guest is deleted, so nothing is lost there either. A battle both had (one network battle in two browsers) is kept once.
+39. A player may be signed in on several browsers at once. Signing out forgets only this browser, which then plays as a new guest.
+40. A registered player sees their name and the date they registered, and may change their email or password (with the password in use). A new password signs every other browser out.
+41. Passwords are stored only as bcrypt hashes; sign-ins are limited to 10 a minute per address.
+
+## 7. Later, not now
 
 - Votes for the season, the mode and the weather in the room.
 - Spectators.
-- Accounts: signing in is optional. Playing and keeping statistics never need it; progression (experience, upgrades, ranks, seasonal rewards, tasks) will. An account attaches to the player record the browser already has, so nothing earned before is lost.
+- Progression (experience, upgrades of vehicles and crews, modules, ranks, seasonal rewards, tasks): it will need an account.
+- Restoring a forgotten password by email.
+- Account names in network battles in place of «Игрок N» (Player N).
 - Several battles at once.
 - Client-side prediction and lag compensation (needed over the internet, not on a local network).
 - The API on a host of its own.
@@ -90,11 +104,11 @@ A network battle is counted by the server, so its result can be trusted. A local
 | Ranked server | `server/` | Node, one WebSocket port. Runs a battle 30 times a second, sends each player what their side sees, reports results to the API. |
 | API           | `api/`    | PHP (CodeIgniter 4). Players, battles, the ranked server's address. Its calls are listed in [api/README.md](../api/README.md). |
 
-The database changes only through migrations (`api/app/Database/Migrations/`). Today it has `players` (id, the hash of the token) and `battles` (one row per player and battle, with its source).
+The database changes only through migrations (`api/app/Database/Migrations/`). Today it has `players` (id; for a registered one the name, email, password hash), `sessions` (a token hash per browser the player is in) and `battles` (one row per player and battle, with its source).
 
 Trust between the parts:
 
-- A browser proves who it is to the API with its token (`Authorization: Bearer <id>.<token>`).
+- A browser proves who it is to the API with its token (`Authorization: Bearer <id>.<token>`). A guest's browser got the token when the guest was made, a registered player's browser when it signed in.
 - The API tells the ranked server who a player is with a ticket signed with the shared secret; the browser only carries it.
 - The ranked server signs every result it reports with the same secret.
 
@@ -102,19 +116,21 @@ Trust between the parts:
 
 | Requirements | State                                                                   |
 | ------------ | ----------------------------------------------------------------------- |
-| 1–17, 19–34  | built                                                                   |
+| 1–17, 19–41  | built                                                                   |
 | 12           | results wait in the server's memory: a restart of the server loses them |
 | 29           | built for vehicles; shots of unseen enemies are still sent              |
 
 What keeps the server up: nothing a browser sends is trusted to be a message at all (anything else closes that connection), a fault inside a battle stops that battle and frees the server, a connection that asks for no seat is closed after 10 s. A result the hosting refuses (a wrong secret, a clock five minutes off) is written to the server's log.
 
+Team signals (the Q ring): the browser sends the signal and what the reticle was on (the vehicle under it counts only if the player's side sees it). The server gives it by the same rules as a battle with bots (`game/ai/comms.ts`): its bots answer and make their own calls. Each side is told only its own signals (the `signal` event), the bots' answers already counted.
+
+Trees fall only on the server (rammed, shot through, blown over): woods hide what is behind them, so every browser must see the wood the server's spotting sees. The server sends the felled trees with each step, and all of them to a player who joins a battle already on.
+
 Known limits:
 
 - No prediction: the player's own vehicle answers a few server steps late. Fine on a local network.
-- Team signals (T, G, B) do nothing online.
-- Trees felled by other vehicles and by blasts are not shown to a player who joins later.
 - Players are named «Игрок N» (Player N).
-- A frontline's map of places to come back on is drawn from what the browser knows: an enemy out of sight near a point is not counted there. The server decides where the vehicle really comes back.
+- The map of places to come back on is drawn from what the browser knows: an enemy out of sight near a point is not counted there. The server decides where the vehicle really comes back.
 - A vehicle that comes back is drawn at its base for a moment before it jumps to its real place.
 - Not on the hosting yet: the API needs its settings there first (see [api/README.md](../api/README.md)), and the ranked server needs a public address with a certificate (`wss://`).
 

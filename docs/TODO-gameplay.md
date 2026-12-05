@@ -54,6 +54,8 @@ A choice inside the battle. A consumable that lays a smoke screen for a short ti
 
 Open questions: how many per battle, which vehicle classes carry them, whether bots use them, how smoke interacts with artillery view.
 
+Also a smoke screen laid by the artillery, asked for with a new signal of the ring menu («Нужна дымовая завеса», Need a smoke screen: one more line in `SIGNAL_ORDER`, `game/ai/comms.ts`).
+
 ## 5. Frontline: ideas to enrich the mode
 
 Collected on 2026-12-01 from Enlisted, Battlefield V and World of Tanks; nothing here is decided yet. In the order they were recommended:
