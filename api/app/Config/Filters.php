@@ -4,7 +4,7 @@ namespace Config;
 
 use App\Filters\PlayerFilter;
 use App\Filters\SignedFilter;
-use App\Filters\SignUpsFilter;
+use App\Filters\ThrottleFilter;
 use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\Cors;
 use CodeIgniter\Filters\ForceHTTPS;
@@ -25,8 +25,8 @@ class Filters extends BaseFilters
         'player'      => PlayerFilter::class,
         // The ranked server: signed with the shared secret
         'signed'      => SignedFilter::class,
-        // New players at a human pace
-        'signups'     => SignUpsFilter::class,
+        // At a human pace: `throttle:signUps` (new players), `throttle:signIns` (passwords tried)
+        'throttle'    => ThrottleFilter::class,
     ];
 
     /**

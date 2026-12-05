@@ -27,7 +27,7 @@ class Cors extends BaseConfig
         'supportsCredentials'    => false,
         'allowedHeaders'         => ['Authorization', 'Content-Type'],
         'exposedHeaders'         => [],
-        'allowedMethods'         => ['GET', 'POST', 'PUT', 'OPTIONS'],
+        'allowedMethods'         => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         'maxAge'                 => 7200,
     ];
 

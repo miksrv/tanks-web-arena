@@ -13,7 +13,9 @@ $routes->group('v1', static function (RouteCollection $routes): void {
 
     // Anyone
     $routes->get('server', 'Server::show');
-    $routes->post('players', 'Players::create', ['filter' => 'signups']);
+    $routes->post('players', 'Players::create', ['filter' => 'throttle:signUps']);
+    // Sent with the browser's guest, if it has one: the guest's battles go to the account
+    $routes->post('sessions', 'Sessions::create', ['filter' => 'throttle:signIns']);
 
     // A player (`Authorization: Bearer <id>.<token>`)
     $routes->group('', ['filter' => 'player'], static function (RouteCollection $routes): void {
@@ -21,6 +23,11 @@ $routes->group('v1', static function (RouteCollection $routes): void {
         $routes->post('battles', 'Battles::open');
         $routes->put('battles/(:segment)', 'Battles::report/$1');
         $routes->post('tickets', 'Tickets::create');
+        $routes->get('account', 'Account::show');
+        // Both answer whether a name, an email or a password is right: tried at the sign-ins' pace
+        $routes->post('account', 'Account::create', ['filter' => 'throttle:signIns']);
+        $routes->patch('account', 'Account::update', ['filter' => 'throttle:signIns']);
+        $routes->delete('sessions', 'Sessions::delete');
     });
 
     // The ranked server: signed with the secret it shares with the API

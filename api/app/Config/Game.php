@@ -38,6 +38,21 @@ class Game extends BaseConfig
 
     public int $signUpsWindow = 3600;
 
+    /** An account's name: this many characters (letters, digits, `_` and `-`). */
+    public int $nameMin = 3;
+
+    public int $nameMax = 20;
+
+    /** An account's password, characters (bcrypt reads no further than 72 bytes). */
+    public int $passwordMin = 6;
+
+    public int $passwordMax = 72;
+
+    /** Sign-in attempts one address may make, and in how many seconds. */
+    public int $signIns = 10;
+
+    public int $signInsWindow = 60;
+
     /**
      * The numbers of a battle and the most each may be.
      *
