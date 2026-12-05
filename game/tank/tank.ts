@@ -22,6 +22,7 @@ import { drive } from './drive'
 import { launch, layGun, updateBloom } from './gunnery'
 import { HullRock } from './hullRock'
 import { hullPose, type HullPose } from './suspension'
+import { SupportLedger } from './support'
 import { TankView } from './tankView'
 import type { ShotParams, WorldRefs } from './types'
 
@@ -101,6 +102,7 @@ export class Tank {
 	lastSeen: [number, number] = [-99, -99]
 	/** The map's weather multiplier on the view range. */
 	viewMult = 1
+	human = false // online: a person drives it (the score table marks it, and the browser's own player)
 	kills = 0
 	damageDealt = 0
 	/** Damage taken in the battle, over every life. */
@@ -133,6 +135,8 @@ export class Tank {
 	elevRate = 0
 
 	static onDestroyed: ((t: Tank, by: Tank | null) => void) | null = null
+	/** Who damaged it in this life and who called the artillery onto it: the support others earn off it. */
+	readonly support = new SupportLedger()
 
 	constructor(
 		readonly def: TankDef,
@@ -297,6 +301,7 @@ export class Tank {
 		this.salvoLeft = 0
 		this.shield = 0
 		this.lastHitBy = null
+		this.support.reset()
 		this.aimTarget.set(x + this.fx * 100, this.pos.y + 1.5, z + this.fz * 100)
 		this.view.setWreck(false)
 		this.view.group.visible = true
@@ -330,11 +335,7 @@ export class Tank {
 		if (enemy) {
 			const dealt = Math.min(amount, this.hp + amount)
 			from.damageDealt += dealt
-			const sp = this.spotter[from.team]
-			if (sp && sp !== from && this.spottedBy[from.team]) {
-				sp.stats.assist += dealt
-				sp.stats.assistHits++
-			}
+			this.support.hit(this, from, dealt)
 		}
 		if (impact) {
 			this.hits++
@@ -349,6 +350,7 @@ export class Tank {
 		this.view.setWreck(true)
 		if (this.detonated) this.view.blowTurret()
 		if (enemy) from.kills++
+		this.support.knockedOut(enemy ? from : null)
 		Tank.onDestroyed?.(this, from)
 		return true
 	}
@@ -468,6 +470,7 @@ export class Tank {
 	/** Reload, repairs and fire damage. Returns true when the fire destroyed the tank. */
 	private tickModules(dt: number): boolean {
 		this.shield = Math.max(0, this.shield - dt)
+		this.support.tick(dt)
 		this.reload = Math.max(0, this.reload - dt * (this.loadingStalled ? MORTAR.movingReload : 1))
 		this.camoFire = Math.max(0, this.camoFire - dt)
 		this.gunDamaged = Math.max(0, this.gunDamaged - dt)

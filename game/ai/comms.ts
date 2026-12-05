@@ -350,6 +350,8 @@ export class TeamComms {
 	private callArtillery(s: Sent, w: WorldRefs, tac: TeamTactics, bots: readonly BotBrain[], time: number) {
 		const at = s.on ? { x: s.on.pos.x, z: s.on.pos.z } : (s.at ?? s.by.pos)
 		tac.artyOn(s.on, at, s.until)
+		// The guns' damage to the marked tank, while the call holds, is the sender's support
+		if (s.on) s.on.support.mark(s.by, s.until - time)
 		const guns = bots.filter((b) => b.tank.alive && isArty(b.tank) && b.tank !== s.by)
 		for (const b of guns) b.retargetNow()
 		const anyGun = w.tanks.some((t) => t.alive && t.team === this.team && isArty(t) && t !== s.by)

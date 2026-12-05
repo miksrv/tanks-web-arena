@@ -35,6 +35,18 @@ export const MODE_NOTE: Record<BattleMode, string> = {
 	breakthrough:
 		'Прототип. Одна команда берёт секторы один за другим, другая их держит. Взятая точка становится базой, фронт сдвигается. Потери атакующих стоят резервов.',
 }
+/**
+ * What a side is to do, in one line, on the card before the battle: `[attack, defence]` where the two sides' tasks
+ * differ (an assault; a breakthrough's lines are made with its sectors), else one for both.
+ */
+export const MODE_GOAL: Record<BattleMode, string | readonly [string, string]> = {
+	skirmish: 'Уничтожьте все машины противника',
+	standard: 'Выбивайте противника: у кого раньше кончатся резервы, тот проиграл',
+	encounter: 'Захватите точку в центре и удержите её',
+	assault: ['Захватите базу противника', 'Удержите базу до конца времени'],
+	frontline: 'Держите больше точек, чем противник',
+	breakthrough: ['Возьмите секторы один за другим', 'Удержите секторы до конца времени'],
+}
 /** Where a hit landed, for the battle log and the report: the struck part, or the special zone on it. */
 export const HIT_PART_LABEL = { hull: 'корпус', turret: 'башня', tracks: 'гусеница' }
 export const HIT_ZONE_LABEL = {
@@ -44,15 +56,5 @@ export const HIT_ZONE_LABEL = {
 	screen: 'экран',
 }
 export const SEASON_LABEL = { spring: 'весна', summer: 'лето', autumn: 'осень', winter: 'зима' } as const
-export const SCOREBOARD_HEADER = [
-	'Команда',
-	'Танкист',
-	'Машина',
-	'Урон',
-	'По засвету',
-	'Броня',
-	'Уничтожил',
-	'Обнаружил',
-]
-/** A frontline's extra column: vehicles lost. */
-export const SCOREBOARD_LOSSES = 'Потерял'
+/** The Tab table: the battle score (`scoreOf`), enemies knocked out, times knocked out. The detail is on the result screen. */
+export const SCOREBOARD_HEADER = ['Команда', 'Танкист', 'Машина', 'Очки', 'Уничтожил', 'Потери']

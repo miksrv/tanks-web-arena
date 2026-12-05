@@ -2,6 +2,7 @@ import type { ShotTotals } from '../tank/crew'
 import type { Tank } from '../tank/tank'
 import type { Match } from './match'
 import type { Medal } from './medals'
+import { scoreOf, supportOf } from './score'
 
 /** One person's finished battle as the API stores it (`battles` in api/): the only numbers statistics are made from. */
 export interface BattleFacts extends ShotTotals {
@@ -16,6 +17,9 @@ export interface BattleFacts extends ShotTotals {
 	assist: number
 	blocked: number
 	spots: number
+	/** The battle score («Очки», `scoreOf`) and its support part («Помощь», `supportOf`). */
+	score: number
+	support: number
 	/** Medal names. */
 	medals: string[]
 }
@@ -42,6 +46,8 @@ export function battleFacts(
 		assist: Math.round(t.stats.assist),
 		blocked: Math.round(t.stats.blocked),
 		spots: t.spots,
+		score: Math.round(scoreOf(t)),
+		support: Math.round(supportOf(t)),
 		...shooting,
 		medals: left ? [] : medals.map((m) => m.name),
 	}
