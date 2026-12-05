@@ -53,7 +53,7 @@ A network battle is counted by the server, so its result can be trusted. A local
 23. The server simulates everything: driving, shots, hits, damage, modules, spotting, capture, bots and each vehicle's statistics. The client sends the player's controls and draws what the server sends.
 24. A player who joins takes the map, the season, the weather and the mode from the server and arrives on the vehicle selected in their garage: it stands at their side's base, whole, in place of one of that side's bots (one of the same class if there is one, the nearest to the base), whose vehicle leaves the battle.
 25. A side with no bot left in the battle takes nobody else. Watching as a spectator comes later.
-26. A player who leaves or loses the connection is replaced by a bot at once, in the same vehicle. This holds for the player who started the battle too. A connection that went silent without closing (a lost network, a sleeping machine) is found by the server's check within half a minute; until then the vehicle stands still: controls hold only for half a second without news from the player.
+26. A player who leaves or loses the connection is replaced by a bot at once, in the same vehicle. This holds for the player who started the battle too. A connection that went silent without closing (a lost network, a sleeping machine) is found by the server's check within half a minute; until then the vehicle stands still: controls hold only for half a second without news from the player. A player has one seat in a battle: a second connection of the same player is refused («Вы уже в этом бою», You are already in this battle). Someone who left a battle under way and comes back plays on, but the loss already recorded stays their result of it.
 27. The battle goes on while at least one person is connected, whether their vehicle is still alive or not. When the last one leaves, it is stopped and the server is free again. If somebody who left is owed its result (requirement 5), the bots play it out first, as fast as the machine goes (about a second).
 28. A battle that ends by its rules sends the result to everyone in it; then the server is free.
 29. An enemy nobody on the player's side sees is not sent to that player.
@@ -114,13 +114,13 @@ Trust between the parts:
 
 ## State
 
-| Requirements | State                                                                   |
-| ------------ | ----------------------------------------------------------------------- |
-| 1–17, 19–41  | built                                                                   |
-| 12           | results wait in the server's memory: a restart of the server loses them |
-| 29           | built for vehicles; shots of unseen enemies are still sent              |
+| Requirements | State                                                                           |
+| ------------ | ------------------------------------------------------------------------------- |
+| 1–17, 19–41  | built                                                                           |
+| 12           | results wait in the server's memory: a stop hands them over, a crash loses them |
+| 29           | built for vehicles; shots of unseen enemies are still sent                      |
 
-What keeps the server up: nothing a browser sends is trusted to be a message at all (anything else closes that connection), a fault inside a battle stops that battle and frees the server, a connection that asks for no seat is closed after 10 s. A result the hosting refuses (a wrong secret, a clock five minutes off) is written to the server's log.
+What keeps the server up: nothing a browser sends is trusted to be a message at all (anything else closes that connection), a fault inside a battle stops that battle and frees the server, a connection that asks for no seat is closed after 10 s, one that sends more than 120 messages in a second or takes nothing in (a megabyte waiting to be sent) is closed too. A server told to stop (a deploy) gives the hosting up to 10 s to take the results it still holds. A result the hosting refuses (a wrong secret, a clock five minutes off) is written to the server's log.
 
 Team signals (the Q ring): the browser sends the signal and what the reticle was on (the vehicle under it counts only if the player's side sees it). The server gives it by the same rules as a battle with bots (`game/ai/comms.ts`): its bots answer and make their own calls. Each side is told only its own signals (the `signal` event), the bots' answers already counted.
 

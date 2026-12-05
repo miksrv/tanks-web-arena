@@ -43,6 +43,8 @@
 | Space / Enter   | after death: next ally / leave the battle (a defeat)                                                                        |
 | Esc             | pause and release the mouse; click to continue, or leave the battle (a defeat)                                              |
 
+On a tablet or a phone held on its side the battle is played by touch: a stick under the left thumb, a swipe on the right to aim, buttons for fire, the sight and team signals, the shells and consumables tapped on their icons (the help in the game lists them).
+
 ## Tech stack
 
 - [Three.js](https://threejs.org/) for rendering, [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/)
