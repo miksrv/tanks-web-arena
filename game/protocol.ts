@@ -1,14 +1,16 @@
 import type { AmmoId, Archetype, BattleMode, SeasonId, Weather } from './config'
 import type { HitResult } from './combat/armor'
+import type { SplashHit } from './combat/shells'
 import type { Outcome, Phase } from './match/match'
 import type { MapChoice } from './world/choice'
+import type { Signal, SignalKind } from './ai/comms'
 import type { BattleStats } from './tank/crew'
 
 // What the browser and the ranked server say to each other (JSON over one WebSocket), and the server's state for the
 // garage (`GET /status`). Requirements: docs/online.md.
 
 /** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 3
+export const PROTOCOL = 7
 export const DEFAULT_PORT = 3100
 /** Simulation steps per second on the server; a snapshot goes out with every step. */
 export const TICK_RATE = 30
@@ -109,8 +111,8 @@ export interface OwnSnap {
 }
 
 /**
- * A frontline's or a breakthrough's score: each side's reserves (null: not counted, a breakthrough's defenders), the
- * sector fought over and the sectors taken (both 0 in a frontline).
+ * The score of a mode with returns: each side's reserves (null: not counted, a breakthrough's defenders), the
+ * sector fought over and the sectors taken (both 0 outside a breakthrough).
  */
 export type FrontSnap = [number | null, number | null, number, number]
 
@@ -147,16 +149,44 @@ export type NetEvent =
 			he: boolean
 			splash: number
 			shock: boolean
+			/** m around the burst in which trees, haystacks and fences go down (0: none). */
+			fell: number
 	  }
-	| { e: 'splash'; target: number; by: number; dmg: number }
+	/** Trees came down (rammed, shot through, blown over): `[index in the map's trees, dirX, dirZ]` each. */
+	| { e: 'trees'; fell: [number, number, number][] }
+	/** An HE blast beside a vehicle: hit points, and what its fragments did (`SplashHit`). */
+	| ({ e: 'splash'; target: number; by: number } & SplashHit)
 	| { e: 'dead'; tank: number; by: number; detonated: boolean }
 	/**
 	 * A seat changed hands. A person came: the bot's vehicle is gone and theirs (`def`) stands at the base. A person
 	 * left: a bot drives their vehicle on.
 	 */
 	| { e: 'seat'; tank: number; name: string; human: boolean; def: string }
-	/** A knocked-out vehicle is back in the battle, whole (a frontline, a breakthrough). */
+	/** A knocked-out vehicle is back in the battle, whole (every mode but a skirmish). */
 	| { e: 'back'; tank: number }
+	| SignalEvent
+
+/**
+ * A team signal (`game/ai/comms.ts`), told only to its own side. Seats and circles by number, −1 for none; the mark
+ * stays `life` s; `ans`: who has answered it; an answer names its request (`re`) and who has answered that one now.
+ */
+export interface SignalEvent {
+	e: 'signal'
+	id: number
+	sig: Signal
+	kind: SignalKind
+	by: number
+	text: string
+	on: number
+	at: [number, number] | null
+	zone: number
+	life: number
+	ans: number[]
+	re: number
+	reAns: number[]
+	/** For the sender: why nothing will come of it, or ''. */
+	note: string
+}
 
 /** The room before the battle, while people gather in it. */
 export interface RoomSnap {
@@ -224,5 +254,7 @@ export type ClientMsg =
 	| { t: 'ready' }
 	| { t: 'ammo'; id: AmmoId }
 	| { t: 'kit'; kit: 'repair' | 'medkit' | 'extinguisher' }
-	/** A frontline: where the waiting player wants to come back, a circle by its number or −1 for the base. */
+	/** A team signal from the ring: the seat under the reticle when it opened (−1: none) and the point on the ground. */
+	| { t: 'signal'; sig: Signal; tank: number; x: number; z: number }
+	/** A mode with returns: where the waiting player wants to come back, a circle by its number or −1 for the base. */
 	| { t: 'spawn'; zone: number }
