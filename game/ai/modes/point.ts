@@ -1,14 +1,15 @@
-import { BOT_AI } from '../../../config'
-import type { CaptureZone } from '../../../match/capture'
-import { Spotting } from '../../../match/spotting'
-import type { WorldRefs } from '../../../tank/tank'
-import type { Objective, TeamPlan } from '../types'
+import { BOT_AI } from '../../config'
+import type { CaptureZone } from '../../match/capture'
+import { Spotting } from '../../match/spotting'
+import type { WorldRefs } from '../../tank/tank'
+import type { Objective, TeamPlan } from './types'
 
 /**
- * One side's plan for a breakthrough: there is one objective, the circle of the sector fought over. The attackers
- * take it, the defenders stand on it; when the front moves, so does everyone.
+ * A plan with one objective for the whole team: the one circle fought over (an encounter's point, an assault's base,
+ * a breakthrough's sector). The side that does not hold it takes it, the side that does stands on it; when it changes
+ * hands, or the front moves on, so does everyone.
  */
-export class SectorPlan implements TeamPlan {
+export class PointPlan implements TeamPlan {
 	private job: Objective | null = null
 
 	constructor(private readonly team: 0 | 1) {}

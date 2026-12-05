@@ -2,7 +2,7 @@ import { BREAKTHROUGH, WORLD, WORLD_HALF } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 import type { CaptureZone } from './capture'
-import type { RespawnTicket } from './frontline'
+import type { RespawnTicket } from './reserves'
 
 const B = BREAKTHROUGH
 
@@ -30,7 +30,14 @@ export class Breakthrough {
 	private readonly waiting = new Map<Tank, number>()
 	/** The attackers' first base, the sector points in the order they are taken, the defenders' last base. */
 	private readonly line: Pt[]
-	private readonly ticketOf: RespawnTicket = { timer: 0, options: [], nowhere: false, chosen: 0, choose: () => 0 }
+	private readonly ticketOf: RespawnTicket = {
+		timer: 0,
+		options: [],
+		nowhere: false,
+		blocked: false,
+		chosen: 0,
+		choose: () => 0,
+	}
 
 	constructor(private readonly terrain: Terrain) {
 		this.attacker = (1 - terrain.defender) as 0 | 1

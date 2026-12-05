@@ -1,6 +1,7 @@
 import { BOT_AI } from '../../../config'
 import type { WorldRefs } from '../../../tank/tank'
-import { vantage } from '../../positions'
+import { inZone } from '../../../match/capture'
+import { holdSpot, vantage } from '../../positions'
 import { IdleClock } from '../../roles/common'
 import type { Bot, Frame, RoleAi, RoundPlan } from '../../roles/types'
 import { watchPoint } from '../../routes'
@@ -16,6 +17,10 @@ const cfg = BOT_AI.front
  * that gets within `contactRange` on the way is fought first. A tank destroyer covers its point from a firing spot
  * `coverBack` short of it, and drives in itself only when nobody else does. Nobody falls back hurt: a lost tank is
  * back in a moment, a point given up is not.
+ *
+ * `guard` (an encounter, an assault's defence): a circle we hold is not sat on but held from around it, from spots
+ * ahead of it and off its flanks, behind buildings where there are any (`holdSpot`); once the enemy is in the circle
+ * or its capture has begun, everyone drives back in.
  */
 export class FrontAi implements RoleAi {
 	private job: Objective | null = null
@@ -24,7 +29,11 @@ export class FrontAi implements RoleAi {
 	private relocateTimer = 0
 	private readonly idle = new IdleClock()
 
-	constructor(private readonly cover: boolean) {}
+	/** `cover`: a tank destroyer's way, from a firing spot short of the point; `guard`: see above. */
+	constructor(
+		private readonly cover: boolean,
+		private readonly guard = false,
+	) {}
 
 	plan(_w: WorldRefs, bot: Bot): RoundPlan {
 		this.job = null
@@ -51,22 +60,69 @@ export class FrontAi implements RoleAi {
 		// The final push: nobody stops to fight on the way or sits back, everyone drives into the circles
 		const late = bot.tactics.late
 		if (late && job.kind === 'take') this.covering = false
-		const moving = !bot.holdingCircle && (bot.mode === 'advance' || bot.mode === 'hold')
-		const foe = moving && !late && !changed ? bot.target : null
-		if (foe && bot.dist(foe) < cfg.contactRange) bot.mode = 'engage'
-		// A fight is left for a new point (the team may need it at once), in the final push, or once the target is
-		// far off; otherwise it is fought out
-		const far = !bot.target || bot.dist(bot.target) > cfg.contactRange * cfg.leaveFight
-		if (bot.mode === 'engage' && !changed && !late && !far) return
+		if (this.fighting(bot, changed || late) || this.guardTurn(bot, f.w, job)) return
 		// The fight (or a blocked spot) took it off its point: back to it
 		if (changed || (!this.covering && !bot.capturing)) this.go(bot, f.w, job)
 		else if (this.covering) this.holdCover(bot, f, job, idle)
 	}
 
+	/**
+	 * An enemy within `contactRange` on the way is fought (not with a new point to go to, nor in the final push:
+	 * `pressing`). A fight is left once the target is far off; otherwise it is fought out. True while it fights.
+	 */
+	private fighting(bot: Bot, pressing: boolean): boolean {
+		const moving = !bot.holdingCircle && (bot.mode === 'advance' || bot.mode === 'hold')
+		const foe = moving && !pressing ? bot.target : null
+		if (foe && bot.dist(foe) < cfg.contactRange) bot.mode = 'engage'
+		const far = !bot.target || bot.dist(bot.target) > cfg.contactRange * cfg.leaveFight
+		return bot.mode === 'engage' && !pressing && !far
+	}
+
+	/**
+	 * A held circle under attack: everyone guarding it drives back in; once it is clear, out to the spots again.
+	 * True when that decided the frame.
+	 */
+	private guardTurn(bot: Bot, w: WorldRefs, job: Objective): boolean {
+		if (!this.guarding(job)) return false
+		const pressed = this.pressed(w, bot, job)
+		if (this.covering && pressed) {
+			this.covering = false
+			this.idle.reset()
+			bot.occupy(w, job.zone)
+			return true
+		}
+		if (this.covering || pressed) return false
+		this.go(bot, w, job)
+		return true
+	}
+
+	/** Holding a circle from around it rather than sitting on it. */
+	private guarding(job: Objective): boolean {
+		return this.guard && job.kind === 'hold'
+	}
+
+	/** The enemy is in the circle, or its capture has begun. */
+	private pressed(w: WorldRefs, bot: Bot, job: Objective): boolean {
+		const z = job.zone
+		const foe = 1 - bot.tank.team
+		if (z.capturing === foe && z.points > 0) return true
+		return w.tanks.some((o) => o.alive && o.team === foe && inZone(z, o.pos.x, o.pos.z))
+	}
+
 	private go(bot: Bot, w: WorldRefs, job: Objective) {
 		this.idle.reset()
-		if (this.cover && !(bot.tactics.late && job.kind === 'take')) this.takeCover(bot, w, job)
+		if (this.guarding(job) && !this.pressed(w, bot, job)) this.guardSpot(bot, w, job)
+		else if (this.cover && !(bot.tactics.late && job.kind === 'take')) this.takeCover(bot, w, job)
 		else bot.occupy(w, job.zone)
+	}
+
+	/** A spot around the circle we hold, facing the enemy's side of the map (`holdSpot`). */
+	private guardSpot(bot: Bot, w: WorldRefs, job: Objective) {
+		const me = bot.tank
+		const from = w.terrain.bases[1 - me.team]
+		const avoid = [...friendSpots(w, me), { x: me.pos.x, z: me.pos.z }]
+		bot.goTo(w, holdSpot(w, me, job.zone, from, cfg.guardRing, avoid))
+		this.covering = true
 	}
 
 	/** A firing spot short of the point, on our side of it: high ground or a bush with the circle in view. */
@@ -97,7 +153,8 @@ export class FrontAi implements RoleAi {
 		if (bot.mode !== 'hold') return
 		if (f.hurt && this.relocateTimer <= 0) {
 			this.relocateTimer = cfg.relocateCooldown
-			this.takeCover(bot, f.w, job)
+			if (this.guarding(job)) this.guardSpot(bot, f.w, job)
+			else this.takeCover(bot, f.w, job)
 		} else if (job.kind === 'take' && idle > cfg.coverIdle) {
 			this.covering = false
 			bot.occupy(f.w, job.zone)

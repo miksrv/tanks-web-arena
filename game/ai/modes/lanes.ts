@@ -12,13 +12,7 @@ export const LANE_TACTICS: readonly LaneTactic[] = [
 ]
 
 /** A side with nothing special about it: it pushes when the middle is quiet, and closes in after `lateTime`. */
-export const PLAIN_STANCE: Stance = {
-	defence: false,
-	wave: false,
-	captureFirst: false,
-	rush: false,
-	lateTime: BOT_AI.team.lateTime,
-}
+export const PLAIN_STANCE: Stance = { lateTime: BOT_AI.team.lateTime }
 
 /** The brief of a lane-based mode: the tactic's lanes, the side's stance, no plan of its own. */
 export const laneBrief = (t: LaneTactic, stance: Stance): Brief => ({
