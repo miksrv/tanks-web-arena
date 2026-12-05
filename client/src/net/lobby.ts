@@ -10,6 +10,8 @@ import { ONLINE, PROTOCOL, type ServerStatus } from '@game/protocol'
 export class Lobby {
 	/** `host:port` of the server (null: the game plays local battles only): the hosting names it. */
 	private address: string | null = null
+	/** How long the server takes to answer, ms (smoothed); null while it does not. */
+	private ping: number | null = null
 	/** The server's last known state (null: none, or out of reach). */
 	private status: ServerStatus | null = null
 	connecting = false
@@ -40,6 +42,8 @@ export class Lobby {
 		// A hosting that names no server, or stays silent, is asked rarely: every open page would knock on it for good
 		if (named === null && !this.idle()) this.unfound++
 		const soon = named === null && this.unfound < ONLINE.findTries
+		// Nothing to wait for any more: the garage stops showing a check under way
+		if (!soon && !this.idle()) this.garage.setServer(null)
 		setTimeout(() => void this.find(), (soon ? ONLINE.findEvery : ONLINE.findIdle) * 1000)
 	}
 
@@ -55,12 +59,15 @@ export class Lobby {
 
 	private async watch(address: string) {
 		if (!this.idle() && !this.connecting) {
-			const status = await fetchStatus(address)
+			const got = await fetchStatus(address)
+			const status = got?.status ?? null
 			// One missed answer (a busy moment) does not take the button away: two in a row do
 			this.missed = status ? 0 : this.missed + 1
 			if (this.status?.state === 'battle' && status?.state === 'idle') this.onFree?.()
 			if (status || this.missed > 1) this.status = status
-			if (!this.connecting) this.garage.setServer(this.status)
+			if (got) this.ping = this.ping === null ? got.ms : this.ping + (got.ms - this.ping) * ONLINE.pingBlend
+			if (!this.status) this.ping = null
+			if (!this.connecting) this.garage.setServer(this.status, this.ping)
 		}
 		setTimeout(() => void this.watch(address), ONLINE.statusEvery * 1000)
 	}

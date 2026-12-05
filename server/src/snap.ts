@@ -1,8 +1,9 @@
 import type { Sent } from '@game/ai/comms'
-import { AMMO, type AmmoId } from '@game/config'
+import { AMMO, CREW_ROLES, type AmmoId } from '@game/config'
 import type { CaptureZone } from '@game/match/capture'
 import type { Match } from '@game/match/match'
-import { F, type FrontSnap, type NetEvent, type SignalEvent, type TankSnap } from '@game/protocol'
+import { scoreOf } from '@game/match/score'
+import { F, type FrontSnap, type NetEvent, type OwnSnap, type SignalEvent, type TankSnap } from '@game/protocol'
 import type { Tank } from '@game/tank/tank'
 import type { Props, Tree } from '@game/world/props'
 
@@ -37,7 +38,32 @@ export function tankSnap(t: Tank): TankSnap {
 		flags,
 		t.kills,
 		Math.round(t.damageDealt),
+		Math.round(scoreOf(t)),
 	]
+}
+
+/** A shell's id as a browser may send it: one of ours, and a string (an array of one would pass as a key). */
+export const isAmmo = (id: unknown): id is AmmoId => typeof id === 'string' && Object.hasOwn(AMMO, id)
+
+/** What only the vehicle's own person gets. `seen`: by the enemy now; `wait`: s to its return, −1 when not waiting. */
+export function ownSnap(t: Tank, own: { seen: boolean; resupply: boolean; wait: number }): OwnSnap {
+	return {
+		reload: r2(t.reload),
+		reloadFull: r2(t.reloadFull),
+		bloom: r3(t.bloom),
+		ammo: t.ammo,
+		count: t.ammoCount,
+		mods: [t.tracked, t.gunDamaged, t.engineDamaged, t.ringDamaged, t.rackDamaged, t.burning].map(
+			r2,
+		) as OwnSnap['mods'],
+		crew: CREW_ROLES.map((r) => t.crew.wounded[r]) as OwnSnap['crew'],
+		kits: [t.repairKit, t.crew.medkit, t.extinguisher],
+		seen: own.seen,
+		resupply: own.resupply,
+		salvoLeft: t.salvoLeft,
+		spots: t.spots,
+		wait: r2(own.wait),
+	}
 }
 
 /** The reserves left on each side and a breakthrough's sector (null in a mode without reserves). */

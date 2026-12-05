@@ -81,8 +81,11 @@ export class BattleReport {
 		return { shots: this.shots, hits, pens }
 	}
 
-	/** The breakdown for the garage, or '' when the player neither fired nor was hit. */
-	html(): string {
+	/**
+	 * The breakdown for the garage, or '' when the player neither fired nor was hit; `score`: what the battle score is
+	 * made of, a line over it.
+	 */
+	html(score = ''): string {
 		if (!this.shots && !this.taken.size) return ''
 		const dealt = [...this.dealt.values()]
 		const { hits, pens } = this.totals()
@@ -94,6 +97,7 @@ export class BattleReport {
 			`получено ${r([...this.taken.values()].reduce((s, x) => s + x.damage, 0))}`,
 		].join(' · ')
 		return (
+			(score ? `<div class="totals">${score}</div>` : '') +
 			`<div class="totals">${totals}</div>` +
 			table('Нанесено', 'Цель', dealt, 'kill') +
 			table('Получено', 'Стрелял', [...this.taken.values()], 'killer')

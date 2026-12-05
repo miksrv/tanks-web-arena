@@ -3,6 +3,7 @@ import {
 	HIT_PART_LABEL,
 	HIT_ZONE_LABEL,
 	HUD,
+	MODE_GOAL,
 	MODE_LABEL,
 	NATION_LABEL,
 	SEASON_LABEL,
@@ -13,6 +14,7 @@ import type { Terrain } from '@game/world/terrain'
 import type { CaptureZone } from '@game/match/capture'
 import type { Match, Outcome } from '@game/match/match'
 import type { Medal } from '@game/match/medals'
+import { scoreOf, supportOf } from '@game/match/score'
 import type { HitResult } from '@game/combat/armor'
 import type { Tank } from '@game/tank/tank'
 
@@ -85,6 +87,15 @@ export function takenText(z: CaptureZone, by: 0 | 1, team: 0 | 1): string {
 	return ours ? 'База противника взята' : 'Противник отбил свою базу'
 }
 
+/**
+ * A breakthrough's sector is taken and the clock has `seconds` more: the line every player is shown, as `team` sees it.
+ */
+export function sectorText(z: CaptureZone | undefined, attacker: 0 | 1, team: 0 | 1, seconds: number): string {
+	const sector = z?.label ? `Сектор ${z.label}` : 'Сектор'
+	const time = `+${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`
+	return `${sector} ${team === attacker ? 'взят' : 'потерян'} · время ${time}`
+}
+
 /** The enemy has started on a circle: the warning for the log, as `team` sees it. */
 export function threatText(z: CaptureZone, team: 0 | 1): string {
 	if (z.point) return `Противник захватывает точку ${z.label}!`
@@ -92,99 +103,124 @@ export function threatText(z: CaptureZone, team: 0 | 1): string {
 	return z.owner === -1 ? 'Противник захватывает базу!' : 'Нашу базу захватывают!'
 }
 
-/** The line that opens a battle: its number, mode and country. */
-export function introHtml(m: Match, t: Terrain): string {
-	return `Бой ${m.round}: ${MODE_LABEL[t.mode]} · ${mapTitle(t)}`
-}
-
-/**
- * A breakthrough: what `team` is to do, with the sectors in the order they are fought over ('' in the other modes).
- */
+/** A breakthrough: the sectors in the order they are fought over, and what else counts ('' in the other modes). */
 function taskOf(m: Match, team: 0 | 1): string {
 	const b = m.breakthrough
 	if (!b) return ''
 	const order = m.capture.zones.map((z) => z.label)
 	if (b.attacker === 1) order.reverse()
-	const sectors = order.join(' → ')
-	return team === b.attacker
-		? `<small>Атака: возьмите секторы ${sectors}</small><small>Потерянная машина стоит резервов</small>`
-		: `<small>Оборона: удержите секторы ${sectors}</small><small>До конца времени или резервов противника</small>`
+	const note = team === b.attacker ? 'Потерянная машина стоит резервов' : 'Или пока у противника не кончатся резервы'
+	return `<small>Секторы ${order.join(' → ')} · ${note}</small>`
 }
 
-/** The score of a mode with reserves for the result screen (null in the other modes). */
-export function scoreLine(m: Match): string | null {
-	const ceil = Math.ceil
-	if (m.reserves) {
-		const [a, b] = m.reserves.reserves
-		return `Резервы: ${NATION_LABEL.ussr} ${ceil(a)} · ${NATION_LABEL.germany} ${ceil(b)}`
-	}
-	const b = m.breakthrough
-	if (!b) return null
-	return `Взято секторов: ${b.taken} из ${b.sectors} · резервы атакующих: ${ceil(b.reserves[b.attacker])}`
-}
-
-/**
- * Result screen for the finished round: who won and why, the player's numbers and medals. A mode with reserves adds
- * its score (`score`) and the vehicles the player lost.
- */
-export function resultHtml(
-	winner: 0 | 1 | -1 | null,
-	outcome: Outcome,
-	player: Tank,
-	medals: Medal[],
-	score: string | null = null,
-): string {
-	const title = winner === -1 ? 'Ничья' : winner === player.team ? 'Победа!' : 'Поражение'
-	const reason =
-		winner === -1 || winner === null
-			? (DRAW[outcome] ?? 'Время вышло')
-			: OUTCOME[outcome](NATION_LABEL[winner === 0 ? 'ussr' : 'germany'])
+/** What the player's battle score is made of (the support as one number, as in Battlefield V), for the report. */
+export function scoreParts(player: Tank): string {
 	const s = player.stats
 	const parts = [
 		`урон ${r(player.damageDealt)}`,
 		`по засвету ${r(s.assist)}`,
-		`заблокировано ${r(s.blocked)}`,
+		`пробитий ${s.pens}`,
 		`уничтожено ${player.kills}`,
-		`обнаружено ${player.spots}`,
+		`помощь ${r(supportOf(player))}`,
 	]
-	if (score) parts.push(`потеряно машин ${player.deaths}`)
-	const stats = parts.join(' · ')
-	const scored = score ? `<small>${score}</small>` : ''
+	return `Очки ${r(scoreOf(player))}: ${parts.join(' · ')}`
+}
+
+/**
+ * Result screen for the finished round: the outcome in big letters, why in one line, the player's score and what
+ * counts most, and the medals. The detail is in the battle report.
+ */
+export function resultHtml(winner: 0 | 1 | -1 | null, outcome: Outcome, player: Tank, medals: Medal[]): string {
+	const won = winner !== null && winner !== -1 && winner === player.team
+	const draw = winner === -1 || winner === null
+	const title = draw ? 'Ничья' : won ? 'Победа' : 'Поражение'
+	const reason = draw
+		? (DRAW[outcome] ?? 'Время вышло')
+		: OUTCOME[outcome](NATION_LABEL[winner === 0 ? 'ussr' : 'germany'])
+	const numbers = `Очки ${r(scoreOf(player))} · уничтожено ${player.kills} · урон ${r(player.damageDealt)}`
 	const list = medals.map((m) => `<span class="medal"><b>${m.name}</b>${m.why}</span>`).join('')
 	return (
-		`${title}<small>${reason}</small>${scored}<small>${stats}</small>` +
-		(list ? `<div class="medals">${list}</div>` : '') +
-		`<small>Возврат в гараж через несколько секунд</small>`
+		`<span class="outcome ${draw ? 'draw' : won ? 'win' : 'loss'}">${title}</span>` +
+		`<small>${reason}</small><span class="numbers">${numbers}</span>` +
+		(list ? `<div class="medals">${list}</div>` : '')
 	)
 }
 
-/** The count before a battle, with the side's task in a mode that has one. */
-export function countdownHtml(m: Match, player: Tank): string {
-	const hint = player.def.gun.howitzer ? '<small>Колесо вперёд или Shift — артиллерийский вид</small>' : ''
-	return `${Math.ceil(m.timer)}<small>Приготовиться</small>${taskOf(m, player.team)}${hint}`
+/** What `team` is to do in this battle, in one line. */
+function goalOf(m: Match, team: 0 | 1): string {
+	const goal = MODE_GOAL[m.mode]
+	if (typeof goal === 'string') return goal
+	const attacker = m.breakthrough ? m.breakthrough.attacker : 1 - m.defender
+	return goal[team === attacker ? 0 : 1]
 }
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/**
+ * The card in the middle before a battle, and for a moment on joining one under way: the mode, what the player's side
+ * is to do, the map in small letters and `when` (the count, or the time left). A player who left everything random
+ * learns here what fell out, without a word about the rules.
+ */
+function briefHtml(m: Match, t: Terrain, player: Tank, when: string, more = '', kind = ''): string {
+	return (
+		`<div class="brief${kind}"><span class="kicker">${mapTitle(t)}</span>` +
+		`<span class="mode">${cap(MODE_LABEL[m.mode])}</span><span class="goal">${goalOf(m, player.team)}</span>` +
+		`${taskOf(m, player.team)}${when}${more}</div>`
+	)
+}
+
+/**
+ * The room before an online battle: the same card, over the list of people. No count in it: the list says when the
+ * battle begins, and the card keeps its height so the list stays right under it.
+ */
+export function roomCardHtml(m: Match, t: Terrain, player: Tank): string {
+	return briefHtml(m, t, player, '', '', ' room')
+}
+
+/** The count before a battle. */
+export function countdownHtml(m: Match, t: Terrain, player: Tank): string {
+	const hint = player.def.gun.howitzer
+		? '<small class="keys">Колесо вперёд или Shift — артиллерийский вид</small>'
+		: ''
+	return briefHtml(m, t, player, `<span class="count">${Math.ceil(m.timer)}</span>`, hint)
+}
+
+/** Joining an online battle under way: the same card, with the time the battle has left. */
+export function joinedHtml(m: Match, t: Terrain, player: Tank, roundLeft: number): string {
+	const left = Math.max(0, Math.round(roundLeft))
+	const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+	return briefHtml(m, t, player, `<span class="when">Бой идёт · осталось <b>${clock}</b></span>`)
+}
+
+const LEAVE = '<small class="keys">Enter — завершить бой</small>'
 
 /** The player's tank is knocked out: the camera stays on the wreck for `timer` more seconds. */
 export function wreckHtml(timer: number): string {
-	return `Танк подбит<small>Наблюдение за боем через ${Math.ceil(timer)} с</small><small>Enter — завершить бой</small>`
+	return (
+		'<div class="brief"><span class="mode bad">Танк подбит</span><small>Наблюдение за боем через</small>' +
+		`<span class="count">${Math.ceil(timer)}</span>${LEAVE}</div>`
+	)
 }
 
 /**
  * A mode with returns and no choice of the place: the player's tank is knocked out and will be back at the base in
- * `timer` seconds, or waits for it to be freed (`blocked`: an enemy is in the circle).
+ * `timer` seconds, or waits for it to be freed (`blocked`: an enemy is in the circle). `slim`: one line low on the
+ * screen, the battle in view.
  */
 export function respawnHtml(timer: number, slim: boolean, blocked = false): string {
-	const back =
-		blocked && timer <= 0
-			? '<small>Противник в круге базы: возвращение, когда союзники его выбьют</small>'
-			: `<small>Возвращение через ${Math.ceil(timer)} с</small>`
-	const leave = '<small>Enter — завершить бой</small>'
-	return slim ? `${back}<small>Пробел — следующий союзник</small>${leave}` : `Танк подбит${back}${leave}`
+	const wait = blocked && timer <= 0
+	const held = '<small>Противник в круге базы: возвращение, когда союзники его выбьют</small>'
+	if (slim) {
+		const back = wait ? held : `<small>Возвращение через <b>${Math.ceil(timer)}</b> с</small>`
+		return `${back}<small class="keys">Пробел — следующий союзник</small>${LEAVE}`
+	}
+	const back = wait ? held : `<small>Возвращение через</small><span class="count">${Math.ceil(timer)}</span>`
+	return `<div class="brief"><span class="mode bad">Танк подбит</span>${back}${LEAVE}</div>`
 }
 
 /** The slim lines low on the screen while the dead player watches a teammate: one thing per line. */
 export const SPECTATE_HTML =
-	'<small>Наблюдение</small><small>Пробел — следующий союзник</small><small>Enter — завершить бой</small>'
+	'<small>Наблюдение</small><small class="keys">Пробел — следующий союзник</small><small class="keys">Enter — завершить бой</small>'
 
 export function killHtml(t: Tank, by: Tank | null): string {
 	const who = by ? `<b>${by.name}</b> (${by.def.name})` : 'Кто-то'

@@ -58,7 +58,7 @@ export const BOT_AI = {
 		leadFresh: 45, // s: a last sighting older than this is no lead any more, the hunt sweeps the map instead
 		/**
 		 * «Рубеж» (Line): bots sent back to drive the enemy out of our base (it closes the base to our returns), at least
-		 * one more than the enemies in it. The modes with a plan (`modes/`) defend their circles by it.
+		 * this many, and more until they outweigh the enemies in it (ratings summed). The modes with a plan (`modes/`) defend their circles by it.
 		 */
 		defenders: 2,
 		/** Share of idle bots that go and take a base instead of looking for the enemy, by battle mode. */
@@ -75,10 +75,13 @@ export const BOT_AI = {
 	front: {
 		assignInterval: 1.5, // s between two deals
 		threatRange: 90, // m from a point: a seen enemy this close is after it
-		maxDefenders: 4, // bots sent to one threatened point at most (one more than the enemies there)
+		maxDefenders: 4, // bots sent to one threatened point at most (one more than the enemies there weigh, in our tanks)
 		baseAfter: 2, // middle points to hold before anyone goes for the enemy base
 		keepJob: 0.3, // × the travel time to a threatened point for a bot whose point it already is
 		scoutFar: 1.4, // × the distance for a scout choosing a point: the middle one and the bases count as farther
+		scoutSafe: 220, // m: a seen enemy this close to a point (or one in it) keeps the scout off it
+		scoutAhead: 60, // m past the point (toward the enemy) a scout kept off it watches from…
+		scoutFlank: 140, // …and this far off to the side of it
 		leaveFight: 1.6, // × contactRange: a fight with a target farther than this is left for the point
 		homeWeight: 3, // weight of our own base once the enemy holds it: getting it back comes first
 		finalPush: 75, // s before the end everyone closes in

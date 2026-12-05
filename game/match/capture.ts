@@ -4,8 +4,8 @@ import type { Terrain } from '../world/terrain'
 
 /**
  * A base circle. `owner` is the side whose base it is (−1: neutral, either side may take it). The capture points
- * belong to the capturing side: they stay when its tanks leave the circle or are hit, and are lost only when the
- * other side stands in the circle with none of the capturers left in it.
+ * belong to the capturing side: they stay when its tanks leave the circle or are hit; they go back while the other
+ * side outweighs the capturers in the circle, and are lost at once when it stands there with none of them left.
  */
 export interface CaptureZone {
 	x: number
@@ -15,7 +15,7 @@ export interface CaptureZone {
 	points: number
 	/** The side taking it right now, or null. */
 	capturing: 0 | 1 | null
-	/** Capturers in the circle, but no more of them than of the other side: the capture stands still. */
+	/** Capturers in the circle, as heavy as the other side there (ratings summed): the capture stands still. */
 	contested: boolean
 	/** The side whose base this is (in a frontline it changes hands like any point), null for a point. */
 	home: 0 | 1 | null
@@ -28,7 +28,7 @@ export interface CaptureZone {
 	fixed: boolean
 	/** The circle's letter: «A» is the USSR's base (or the only circle), the last one Germany's; '' for a fixed base. */
 	label: string
-	/** Capture points per second per tank. */
+	/** Capture points per second per tank of superiority (in tanks of the battle's average rating). */
 	rate: number
 	/** Breakthrough: not fought over now (a sector already taken, or one the front has not reached): nobody takes it. */
 	locked: boolean
@@ -107,17 +107,20 @@ export const capturableBy = (z: CaptureZone, team: 0 | 1) => !z.locked && (z.own
 export const inZone = (z: CaptureZone, x: number, zz: number) => Math.hypot(x - z.x, zz - z.z) < CAPTURE.radius
 
 /**
- * Base capture for one battle. Capturers outnumbering the other side in the circle add points at the zone's rate per
- * tank of the difference (up to `maxTanks`); with as many or more of the other side the capture stands still; the
- * other side alone in the circle knocks it down to zero. The side that completes a capture wins — or, with
- * `changeHands` (a frontline, an encounter, a breakthrough), becomes the circle's owner, and the other side may take
- * it back.
+ * Base capture for one battle. Each side's weight in a circle is the sum of its tanks' ratings. The capturers
+ * outweighing the other side add points at the zone's rate per tank of the difference (counted in tanks of the
+ * battle's average rating, up to `maxTanks`); the other side outweighing them, with capturers still in the circle,
+ * takes points off at the same rate; equal weights freeze the capture; the other side alone in the circle knocks it
+ * down to zero at once. The side that completes a capture wins — or, with `changeHands` (a frontline, an encounter,
+ * a breakthrough), becomes the circle's owner, and the other side may take it back.
  */
 export class Capture {
-	/** A capture was knocked down by `by` standing in the circle (who earns the defence points). */
+	/** A capture was knocked down to zero by `by` standing in the circle (who earns the defence points). */
 	onReset?: (zone: CaptureZone, by: Tank, points: number) => void
 	/** A circle changed hands (`changeHands` only). */
 	onTaken?: (zone: CaptureZone, by: 0 | 1) => void
+	/** Points the other side has taken off a capture under way while outweighing it, for the knock-down's message. */
+	private readonly pushedBack = new Map<CaptureZone, number>()
 
 	constructor(
 		readonly zones: CaptureZone[],
@@ -127,15 +130,18 @@ export class Capture {
 	/** Advance every circle; returns the side that has just captured one, −1 if both did in the same frame, else null. */
 	update(dt: number, tanks: Tank[]): 0 | 1 | -1 | null {
 		let won: 0 | 1 | -1 | null = null
+		// The weight of an average tank of this battle: the unit of superiority
+		const unit = tanks.length ? tanks.reduce((s, t) => s + t.def.rating, 0) / tanks.length : 1
 		for (const z of this.zones) {
 			if (z.locked) continue
-			const side = this.updateZone(z, dt, tanks)
+			const side = this.updateZone(z, dt, tanks, unit)
 			if (side === null) continue
 			if (this.changeHands) {
 				z.owner = side
 				z.points = 0
 				z.capturing = null
 				z.contested = false
+				this.pushedBack.delete(z)
 				this.onTaken?.(z, side)
 			} else won = won === null || won === side ? side : -1
 		}
@@ -147,39 +153,56 @@ export class Capture {
 		return this.zones.filter((z) => z.owner === team).length
 	}
 
-	private updateZone(z: CaptureZone, dt: number, tanks: Tank[]): 0 | 1 | null {
+	private updateZone(z: CaptureZone, dt: number, tanks: Tank[], unit: number): 0 | 1 | null {
 		const inside = tanks.filter((t) => t.alive && inZone(z, t.pos.x, t.pos.z))
-		const count = [0, 0]
-		for (const t of inside) count[t.team]++
-		z.capturing ??= challenger(z, count)
+		const weight = [0, 0]
+		for (const t of inside) weight[t.team] += t.def.rating
+		z.capturing ??= challenger(z, weight)
 		z.contested = false
 		const side = z.capturing
 		if (side === null) return null
-		const attackers = count[side]
-		const defenders = count[1 - side]
-		if (attackers > defenders) {
-			const gain = z.rate * dt * Math.min(attackers - defenders, CAPTURE.maxTanks)
-			z.points = Math.min(CAPTURE.points, z.points + gain)
-			for (const t of inside) if (t.team === side) t.stats.capture += gain / attackers
-		} else if (attackers > 0) z.contested = true
-		else if (defenders > 0) {
+		const ours = inside.filter((t) => t.team === side)
+		const theirs = inside.filter((t) => t.team !== side)
+		const lead = (weight[side] - weight[1 - side]) / unit
+		const step = z.rate * dt * Math.min(Math.abs(lead), CAPTURE.maxTanks)
+		if (lead > 0) {
+			z.points = Math.min(CAPTURE.points, z.points + step)
+			for (const t of ours) t.stats.capture += step / ours.length
+			this.pushedBack.delete(z) // what was pushed back is being made up: a later knock-down counts from here
+		} else if (ours.length && lead < 0) {
+			// The other side outweighs the capturers: the capture goes back, the heavier side shares the credit
+			const lost = Math.min(z.points, step)
+			z.points -= lost
+			for (const t of theirs) t.stats.defense += lost / theirs.length
+			const pushed = (this.pushedBack.get(z) ?? 0) + lost
+			this.pushedBack.set(z, pushed)
+			if (z.points <= 0) {
+				// Nothing left to take off: a neutral circle is free for the heavier side to take; in an owned one the
+				// lighter enemy still stands, so the circle is disputed (no resupply there, the HUD shows it)
+				if (pushed > 0 || z.owner === -1) this.knockDown(z, theirs, pushed)
+				else z.contested = true
+			}
+		} else if (ours.length) z.contested = true
+		else if (theirs.length) {
 			// Only the other side in the circle: the capture is knocked down, the defenders share the credit
 			const lost = z.points
-			z.points = 0
-			z.capturing = null
-			if (lost > 0) {
-				for (const t of inside) {
-					t.stats.defense += lost / defenders
-					this.onReset?.(z, t, lost / defenders)
-				}
-			}
+			for (const t of theirs) t.stats.defense += lost / theirs.length
+			this.knockDown(z, theirs, lost + (this.pushedBack.get(z) ?? 0))
 		}
 		return z.points >= CAPTURE.points ? side : null
 	}
+
+	/** The capture is down to zero: nobody is taking the circle; `total` is what the defenders took off it. */
+	private knockDown(z: CaptureZone, by: Tank[], total: number) {
+		z.points = 0
+		z.capturing = null
+		this.pushedBack.delete(z)
+		if (total > 0) for (const t of by) this.onReset?.(z, t, total / by.length)
+	}
 }
 
-/** Who starts taking a circle nobody is taking: the enemy of its owner if in it; in a neutral one, the side with more tanks there. */
-function challenger(z: CaptureZone, count: number[]): 0 | 1 | null {
-	if (z.owner !== -1) return count[1 - z.owner] > 0 ? ((1 - z.owner) as 0 | 1) : null
-	return count[0] > count[1] ? 0 : count[1] > count[0] ? 1 : null
+/** Who starts taking a circle nobody is taking: the enemy of its owner if in it; in a neutral one, the heavier side there. */
+function challenger(z: CaptureZone, weight: number[]): 0 | 1 | null {
+	if (z.owner !== -1) return weight[1 - z.owner] > 0 ? ((1 - z.owner) as 0 | 1) : null
+	return weight[0] > weight[1] ? 0 : weight[1] > weight[0] ? 1 : null
 }

@@ -57,14 +57,17 @@ export class Breakthrough {
 		return zones[this.attacker === 0 ? this.sector : this.sectors - 1 - this.sector]
 	}
 
-	/** Advance the waits; returns the tanks whose wait is over. A lost attacker costs its side reserves. */
+	/**
+	 * Advance the waits (the attackers' shorter, `respawn`); returns the tanks whose wait is over. A lost attacker
+	 * costs its side reserves.
+	 */
 	update(dt: number, tanks: readonly Tank[]): Tank[] {
 		const back: Tank[] = []
 		for (const t of tanks) {
 			if (t.alive) continue
 			const left = this.waiting.get(t)
 			if (left === undefined) {
-				this.waiting.set(t, B.respawn)
+				this.waiting.set(t, t.team === this.attacker ? B.respawn.attack : B.respawn.defence)
 				if (t.team === this.attacker) this.reserves[t.team] = Math.max(0, this.reserves[t.team] - B.lossCost)
 			} else if (left - dt <= 0) {
 				this.waiting.set(t, 0)
@@ -90,6 +93,13 @@ export class Breakthrough {
 		if (next) next.locked = false
 		this.enter()
 		return true
+	}
+
+	/** The circle of the sector taken last (none before the first is taken). */
+	lastTaken(zones: readonly CaptureZone[]): CaptureZone | undefined {
+		if (this.taken <= 0) return undefined
+		const i = this.taken - 1
+		return zones[this.attacker === 0 ? i : this.sectors - 1 - i]
 	}
 
 	/** The player's wait for the return (there is no choice of the place); null while the tank is in the battle. */

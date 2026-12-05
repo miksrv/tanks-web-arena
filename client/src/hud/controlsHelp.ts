@@ -44,6 +44,20 @@ const GROUPS: { title: string; rows: HelpRow[] }[] = [
 	},
 ]
 
+/** A tablet's controls (`client/src/touch.ts`), shown before the keyboard's. */
+const TOUCH_GROUP = {
+	title: 'Планшет',
+	rows: [
+		{ keys: ['Слева'], text: 'Джойстик: газ, задний ход, повороты' },
+		{ keys: ['Справа'], text: 'Провести пальцем: прицел, башня идёт за камерой' },
+		{ keys: ['Огонь'], text: 'Выстрел; не отпуская, можно вести прицел' },
+		{ keys: ['Прицел'], text: 'Снайперский или артиллерийский режим' },
+		{ keys: ['Команды'], text: 'Удерживать, провести к команде и отпустить' },
+		{ keys: ['Снаряд', 'Расходник'], text: 'Коснуться его значка внизу экрана' },
+		{ keys: ['Пауза'], text: 'Кнопка в левом верхнем углу, там же счёт и полный экран' },
+	],
+}
+
 function rowHtml(r: HelpRow): string {
 	const keys = r.keys.map((k) => `<kbd>${k}</kbd>`).join('')
 	return `<div class="row"><span class="keys">${keys}</span><span>${r.text}</span></div>`
@@ -56,8 +70,11 @@ function rowHtml(r: HelpRow): string {
 export class ControlsHelp {
 	private readonly modal = new Modal('help')
 
-	constructor() {
-		const groups = GROUPS.map((g) => `<section><h3>${g.title}</h3>${g.rows.map(rowHtml).join('')}</section>`)
+	/** `touch`: a tablet's controls come first. */
+	constructor(touch: boolean) {
+		const groups = (touch ? [TOUCH_GROUP, ...GROUPS] : GROUPS).map(
+			(g) => `<section><h3>${g.title}</h3>${g.rows.map(rowHtml).join('')}</section>`,
+		)
 		$('helpBody').innerHTML = `<div class="groups">${groups.join('')}</div>`
 		$('helpBtn').onclick = () => this.toggle()
 	}

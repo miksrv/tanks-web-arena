@@ -1,28 +1,38 @@
-import { HUD, NATION_LABEL, SCOREBOARD_HEADER, SCOREBOARD_LOSSES } from '@game/config'
+import { HUD, NATION_LABEL, SCOREBOARD_HEADER } from '@game/config'
+import { scoreOf } from '@game/match/score'
 import type { Tank } from '@game/tank/tank'
 import { $, show } from './dom'
 
-function rowHtml(t: Tank, player: Tank, losses: boolean): string {
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+
+/** A person at the controls, not a bot: a head and shoulders before the name. */
+const PERSON =
+	'<svg class="person" viewBox="0 0 12 12" aria-label="Игрок"><circle cx="6" cy="3.6" r="2.6"/>' +
+	'<path d="M1 12 C1 8.4 3 7 6 7 S11 8.4 11 12 Z"/></svg>'
+
+function rowHtml(t: Tank, player: Tank, score: number): string {
 	const cls = `${t === player ? 'me' : ''} ${t.alive ? '' : 'dead'}`
 	const cells = [
 		`<td class="${t.def.nation}">${NATION_LABEL[t.def.nation]}</td>`,
-		`<td>${t.name}${t.alive ? '' : ' †'}</td>`,
+		`<td>${t.human || t.isPlayer ? PERSON : ''}${esc(t.name)}${t.alive ? '' : ' †'}</td>`,
 		`<td>${t.def.name}</td>`,
-		`<td>${Math.round(t.damageDealt)}</td>`,
-		`<td>${Math.round(t.stats.assist)}</td>`,
-		`<td>${Math.round(t.stats.blocked)}</td>`,
+		`<td>${Math.round(score)}</td>`,
 		`<td>${t.kills}</td>`,
-		`<td>${t.spots}</td>`,
+		`<td>${t.deaths}</td>`,
 	]
-	if (losses) cells.push(`<td>${t.deaths}</td>`)
 	return `<tr class="${cls}">${cells.join('')}</tr>`
 }
 
-/** The Tab score table: both teams sorted by damage dealt. A mode with returns adds the vehicles each tanker has lost. */
+/**
+ * The Tab score table, kept short: each tanker's battle score (damage, spotting damage, penetrations, kills and
+ * support in one number, `scoreOf`), the enemies they knocked out and how many times they were knocked out; each
+ * team sorted by score. A person at the controls (online: everyone connected) has a mark before the name. The
+ * detail is on the result screen and in the statistics.
+ */
 export class Scoreboard {
 	private timer = 0
 
-	update(dt: number, visible: boolean, tanks: Tank[], player: Tank, losses: boolean) {
+	update(dt: number, visible: boolean, tanks: Tank[], player: Tank) {
 		this.timer -= dt
 		if (!visible) {
 			show($('scores'), false)
@@ -33,9 +43,9 @@ export class Scoreboard {
 		this.timer = HUD.scoreboard.refresh
 		const el = $('scores')
 		show(el, true)
-		const rows = [...tanks].sort((a, b) => a.team - b.team || b.damageDealt - a.damageDealt)
-		const titles = losses ? [...SCOREBOARD_HEADER, SCOREBOARD_LOSSES] : SCOREBOARD_HEADER
-		const head = `<tr>${titles.map((h) => `<th>${h}</th>`).join('')}</tr>`
-		el.innerHTML = `<table>${head}${rows.map((t) => rowHtml(t, player, losses)).join('')}</table>`
+		const rows = tanks.map((t) => ({ t, score: scoreOf(t) }))
+		rows.sort((a, b) => a.t.team - b.t.team || b.score - a.score)
+		const head = `<tr>${SCOREBOARD_HEADER.map((h) => `<th>${h}</th>`).join('')}</tr>`
+		el.innerHTML = `<table>${head}${rows.map((r) => rowHtml(r.t, player, r.score)).join('')}</table>`
 	}
 }

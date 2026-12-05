@@ -17,5 +17,6 @@ export const breakthrough: ModeAi = {
 		stance: { ...PLAIN_STANCE, lateTime: BREAKTHROUGH.roundTime - BREAKTHROUGH.finalPush },
 		plan: new PointPlan(team),
 	}),
-	role: (tank) => (tank.def.role === 'spg' ? null : new FrontAi(tank.def.role === 'td')),
+	role: (tank) =>
+		tank.def.role === 'spg' ? null : new FrontAi(tank.def.role === 'td', false, tank.def.role === 'light'),
 }

@@ -19,10 +19,13 @@ class Signer
         return $secret !== '' && hash_equals(self::sign($text, $secret), $signature);
     }
 
-    /** A ticket naming `$playerId`, good until `$expires` (Unix s): `<player>.<expires>.<signature>`. */
-    public static function ticket(string $playerId, int $expires, string $secret): string
+    /**
+     * A ticket naming `$playerId`, good until `$expires` (Unix s): `<player>.<expires>.<name>.<signature>`. `$name`:
+     * the account's name, shown to the others in the battle ('' for a guest; a name has no dots, `Account::nameFits`).
+     */
+    public static function ticket(string $playerId, int $expires, string $name, string $secret): string
     {
-        $claim = $playerId . '.' . $expires;
+        $claim = $playerId . '.' . $expires . '.' . $name;
 
         return $claim . '.' . self::sign($claim, $secret);
     }

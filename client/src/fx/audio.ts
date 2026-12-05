@@ -53,21 +53,11 @@ export class Audio {
 	private readonly ear = { x: 0, z: 0, yaw: 0 }
 
 	constructor() {
-		// Every key or click tries to start the sound until the context really runs: a first key that is not an
-		// activating gesture (Esc) leaves it suspended
-		const stop = () => {
-			window.removeEventListener('keydown', start)
-			window.removeEventListener('mousedown', start)
-		}
-		const start = () => {
-			this.ensure()
-			const ctx = this.ctx
-			if (!ctx) return
-			if (ctx.state === 'running') stop()
-			else ctx.onstatechange = () => ctx.state === 'running' && stop()
-		}
-		window.addEventListener('keydown', start)
-		window.addEventListener('mousedown', start)
+		// Every key or click tries to start the sound: a first key that is not an activating gesture (Esc) leaves the
+		// context suspended, and iOS stops a running one (a call, another app's sound) and gives it back only to a
+		// gesture. So for the page's life; with the context running it does nothing.
+		// iOS lets audio start only from the end of a touch: a tablet needs `touchend` as well
+		for (const g of ['keydown', 'mousedown', 'touchend'] as const) window.addEventListener(g, () => this.ensure())
 		// Silent while the tab is hidden (engines and rain would play on in the background); back when the player returns
 		document.addEventListener('visibilitychange', () => {
 			if (!this.ctx) return
@@ -79,7 +69,8 @@ export class Audio {
 
 	private ensure() {
 		if (this.ctx) {
-			if (this.ctx.state === 'suspended' && this.live) this.ctx.resume().catch(() => undefined)
+			// Not only 'suspended': iOS has 'interrupted' too
+			if (this.ctx.state !== 'running' && this.live) this.ctx.resume().catch(() => undefined)
 			return
 		}
 		const ctx = (this.ctx = new AudioContext())

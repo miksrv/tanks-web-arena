@@ -275,16 +275,19 @@ export class Match {
 	}
 
 	/**
-	 * A breakthrough's battle: the sector's circle taken moves the front on (the last one ends the battle); the
-	 * attackers out of reserves or out of time have lost.
+	 * A breakthrough's battle: the sector's circle taken moves the front on and adds `sectorTime` to the clock (the
+	 * last one ends the battle); the attackers out of reserves or out of time have lost.
 	 */
 	private updateBreakthrough(dt: number, tanks: Tank[], front: Breakthrough) {
 		this.capture.update(dt, tanks)
 		this.returning = front.update(dt, tanks)
 		const defender = (1 - front.attacker) as 0 | 1
 		if (front.zone(this.capture.zones)?.owner === front.attacker) {
-			if (front.advance(this.capture.zones)) this.onSector?.()
-			else this.finish(front.attacker, 'broken')
+			if (front.advance(this.capture.zones)) {
+				// The next sector comes with time of its own (an online client takes the clock from the server)
+				this.roundLeft += BREAKTHROUGH.sectorTime
+				this.onSector?.()
+			} else this.finish(front.attacker, 'broken')
 		} else if (front.reserves[front.attacker] <= 0) this.finish(defender, 'reserves')
 		else if (this.roundLeft <= 0) this.finish(defender, 'defended')
 	}

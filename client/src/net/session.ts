@@ -5,6 +5,7 @@ import { wrapAngle } from '@game/core/math'
 import type { CaptureZone } from '@game/match/capture'
 import type { RespawnTicket } from '@game/match/reserves'
 import type { Match } from '@game/match/match'
+import { setNetScore } from '@game/match/score'
 import { COLOR } from '../app/messages'
 import { crushUnder } from '@game/tank/collisions'
 import { rockAngle } from '@game/tank/hullRock'
@@ -101,6 +102,7 @@ export class OnlineSession {
 			if (s) t.spawn(s[0], s[1], s[2], terrain)
 			else t.spawn(base.x, base.z, 0, terrain)
 			t.viewMult = WEATHER[terrain.weather].view
+			t.human = welcome.seats[i].human
 			if (s && !(s[8] & F.alive)) wreck(t, false)
 		})
 		this.fresh.push(welcome.snap)
@@ -113,6 +115,11 @@ export class OnlineSession {
 
 	close() {
 		this.link.close()
+	}
+
+	/** The way to the server and back, ms; null until it is known. */
+	get ping(): number | null {
+		return this.link.ping
 	}
 
 	private receive(snap: Snapshot) {
@@ -206,6 +213,8 @@ export class OnlineSession {
 			t.spots = r.spots
 			match.setLastStand(t, r.lastStand)
 			Object.assign(t.stats, r.stats)
+			// Every number behind the score is here now: it is counted from them like offline
+			setNetScore(t, null)
 		})
 		match.winner = result.winner
 		match.outcome = result.outcome
@@ -235,6 +244,7 @@ export class OnlineSession {
 			t.hp = s[7]
 			t.kills = s[9]
 			t.damageDealt = s[10]
+			setNetScore(t, s[11])
 			if (t.alive && !(flags & F.alive)) wreck(t, false)
 			if (t !== this.player) {
 				t.burning = flags & F.burning ? 1 : 0
@@ -392,6 +402,7 @@ export class OnlineSession {
 			t = fresh
 		}
 		t.name = ev.name
+		t.human = ev.human
 		d.log(
 			ev.human ? `${ev.name} вступает в бой (${t.def.name})` : `Игрок вышел: ${t.def.name} ведёт бот`,
 			COLOR.warn,

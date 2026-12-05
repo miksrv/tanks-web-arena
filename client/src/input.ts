@@ -19,6 +19,11 @@ export class Input {
 	locked = false
 	/** Set by the HUD while an overlay (garage, result) wants plain mouse input. */
 	overlay = false
+	/**
+	 * A tablet's touch controls feed this input (`touch.ts`): there is no pointer lock, `locked` is simply "in the
+	 * battle, not paused", and the mouse events the browser makes up from taps are ignored.
+	 */
+	touch = false
 
 	constructor(private readonly el: HTMLElement) {
 		window.addEventListener('keydown', (e) => {
@@ -43,7 +48,7 @@ export class Input {
 			if (!this.locked) this.releaseAll()
 		})
 		el.addEventListener('mousedown', (e) => {
-			if (this.overlay) return
+			if (this.overlay || this.touch) return
 			if (!this.locked) {
 				this.lock()
 				return
@@ -80,8 +85,12 @@ export class Input {
 	justPressed(code: string) {
 		return this.pressed.has(code)
 	}
-	/** Ask for the pointer lock (needs a user gesture; a refusal is not an error). */
+	/** Ask for the pointer lock (needs a user gesture; a refusal is not an error). With touch controls, just "playing". */
 	lock() {
+		if (this.touch) {
+			this.locked = true
+			return
+		}
 		try {
 			const r = this.el.requestPointerLock() as unknown as Promise<void> | undefined
 			r?.catch?.(() => undefined)
@@ -90,7 +99,10 @@ export class Input {
 		}
 	}
 	unlock() {
-		if (this.locked) document.exitPointerLock()
+		if (this.touch) {
+			this.locked = false
+			this.releaseAll()
+		} else if (this.locked) document.exitPointerLock()
 	}
 	endFrame() {
 		this.pressed.clear()

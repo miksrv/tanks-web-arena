@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { BotBrain } from '@game/ai/bot'
 import { TeamTactics } from '@game/ai/team'
 import { Shells } from '@game/combat/shells'
-import { AMMO, BOT_NAMES, CREW_ROLES, MATCH, SPOTTING, TANKS, WEATHER, type TankDef } from '@game/config'
+import { BOT_NAMES, BREAKTHROUGH, MATCH, SPOTTING, TANKS, WEATHER, setWorldHalf, type TankDef } from '@game/config'
 import { zonesFor } from '@game/match/capture'
 import { battleFacts } from '@game/match/facts'
 import { Match, departDelay } from '@game/match/match'
@@ -15,7 +15,6 @@ import {
 	type ClientMsg,
 	type MapSeed,
 	type NetEvent,
-	type OwnSnap,
 	type SeatInfo,
 	type ServerMsg,
 	type ServerStatus,
@@ -27,10 +26,10 @@ import type { ShotTotals } from '@game/tank/crew'
 import { Tank, type WorldRefs } from '@game/tank/tank'
 import type { Props } from '@game/world/props'
 import type { Terrain } from '@game/world/terrain'
-import type { BattleInfo, PlayerRow } from './api'
+import type { BattleInfo, PlayerRow, Ticket } from './api'
 import { Room } from './room'
 import { BattleSignals } from './signals'
-import { AIM_LIMIT, ammoId, fallenTrees, finite, treeFell, frontSnap, r2, r3, tankSnap } from './snap'
+import { AIM_LIMIT, ammoId, fallenTrees, finite, isAmmo, ownSnap, treeFell, frontSnap, r2, r3, tankSnap } from './snap'
 
 /** A person in the battle: their seat, how to reach them and what they last asked of their vehicle. */
 interface Seat {
@@ -51,8 +50,6 @@ interface Seat {
 const unit = (v: unknown) => (finite(v) ? Math.max(-1, Math.min(1, v)) : 0)
 /** s a person's controls hold without news from them: after that the vehicle stops (a hidden tab, a stalled network). */
 const INPUT_HOLD = 0.5
-
-let playerNo = 0
 
 /**
  * One battle, simulated here from start to finish with the game's own systems: the same step as the browser's
@@ -93,12 +90,17 @@ export class Battle {
 	readonly started = Math.round(Date.now() / 1000)
 	/** Each seat's shooting: shots fired, direct hits on enemies, penetrations. */
 	private readonly shooting: ShotTotals[]
+	/** The map's size (`WORLD_HALF`): the world's while this battle is stepped, whatever was made since. */
+	private readonly half: number
+	private onDead: typeof Tank.onDestroyed = null
+	/** Players whose result of this battle is already theirs (they left it): coming back does not count it again. */
+	private readonly counted = new Set<string>()
 
 	/** The first player sets the battle up: their vehicle and their garage's season, mode and weather. */
 	constructor(tankId: string, choice: MapChoice) {
-		// One battle at a time: the world keeps this map's size until the next battle is made
 		const seed = randomSeed()
-		const { terrain, props, buildings } = buildMap(seed, choiceSpec(choice))
+		const { terrain, props, buildings, half } = buildMap(seed, choiceSpec(choice))
+		this.half = half
 		this.terrain = terrain
 		this.props = props
 		props.onFell = (t) => treeFell(this.events, t)
@@ -125,6 +127,7 @@ export class Battle {
 		for (const b of this.bots) this.brief(b, departDelay(b.tank, terrain))
 		// A breakthrough's front has moved on, the bases with it: the bots plan anew
 		this.match.onSector = () => {
+			for (const tac of this.tactics) tac.extend(BREAKTHROUGH.sectorTime)
 			for (const b of this.bots) if (b.tank.alive) this.brief(b)
 		}
 		this.hookEvents()
@@ -147,7 +150,10 @@ export class Battle {
 	 * nearest to the base): the bot's vehicle leaves the battle and theirs stands at the base. Returns the seat, or
 	 * the reason there is none.
 	 */
-	join(tankId: string, send: Seat['send'], player: string | null, creator = false): number | string {
+	join(tankId: string, send: Seat['send'], who: Ticket | null, creator = false): number | string {
+		this.enter()
+		// One seat a player: a second tab would play both sides, and only one of its results could be kept
+		if (who && [...this.seats.values()].some((s) => s.player === who.player)) return 'Вы уже в этом бою'
 		const def = TANKS[tankId]
 		const team = def.nation === 'ussr' ? 0 : 1
 		let i = 0
@@ -165,7 +171,11 @@ export class Battle {
 			this.replace(i, def)
 		}
 		const tank = this.tanks[i]
-		const name = `Игрок ${++playerNo}`
+		let n = 1 // A guest is «Игрок N» (Player N): the lowest number nobody in this battle has now
+		while ([...this.seats.values()].some((s) => s.name === `Игрок ${n}`)) n++
+		const name = who?.name ?? `Игрок ${n}`
+		// Back after leaving: the loss is recorded and stays, this time they play as a guest does
+		const player = who && !this.counted.has(who.player) ? who.player : null
 		const seat: Seat = { tank: i, name, player, send, input: null, inputAt: 0, queue: [], resupply: false }
 		this.seats.set(i, seat)
 		this.bots = this.bots.filter((b) => this.tanks.includes(b.tank) && b.tank !== tank)
@@ -201,6 +211,7 @@ export class Battle {
 		old.dispose()
 		this.tanks[i] = fresh
 		this.shooting[i] = { shots: 0, hits: 0, pens: 0 }
+		this.tactics[old.team].adopt(old, fresh)
 	}
 
 	/**
@@ -210,6 +221,7 @@ export class Battle {
 	leave(seatNo: number): PlayerRow | null {
 		const seat = this.seats.get(seatNo)
 		if (!seat) return null
+		this.enter()
 		const tank = this.tanks[seatNo]
 		let row: PlayerRow | null = null
 		if (this.match.phase === 'battle' && !this.over) {
@@ -217,6 +229,7 @@ export class Battle {
 			// (a guest has no result to wait for)
 			if (tank.alive || this.match.score) row = this.row(seat, true)
 			else if (seat.player) this.gone.push(seat)
+			if (seat.player) this.counted.add(seat.player)
 		}
 		this.seats.delete(seatNo)
 		this.room?.leave(seatNo)
@@ -317,12 +330,24 @@ export class Battle {
 				fell: r2(imp.fell),
 			})
 		shells.onSplash = (target, by, hit) => this.events.push({ e: 'splash', target: no(target), by: no(by), ...hit })
-		Tank.onDestroyed = (t, by) => this.events.push({ e: 'dead', tank: no(t), by: no(by), detonated: t.detonated })
+		this.onDead = (t, by) => this.events.push({ e: 'dead', tank: no(t), by: no(by), detonated: t.detonated })
+	}
+
+	/** The world is this battle's from here on: its map's size, and the vehicles' losses told to it. */
+	private enter() {
+		setWorldHalf(this.half)
+		Tank.onDestroyed = this.onDead
+	}
+
+	/** The battle is done with: nothing of the simulation holds on to it (its map, its vehicles). */
+	release() {
+		if (Tank.onDestroyed === this.onDead) Tank.onDestroyed = null
 	}
 
 	/** One step of the battle, then a snapshot to every person in it. */
 	step(dt: number) {
 		if (this.over) return
+		this.enter()
 		const { match, tanks, world, shells } = this
 		// While people gather, the battle's clock (its countdown first) stands
 		if (!this.room) match.update(dt, tanks, this.terrain)
@@ -356,7 +381,8 @@ export class Battle {
 		this.events = []
 		// Each side hears only its own signals
 		const told = this.signals.take(world, this.time).map((own) => [...events, ...own])
-		for (const seat of this.seats.values()) seat.send(this.snapshot(seat, told[this.tanks[seat.tank].team]))
+		const frame = this.frame()
+		for (const seat of this.seats.values()) seat.send(this.snapshot(seat, told[this.tanks[seat.tank].team], frame))
 		if (match.phase === 'result') this.finish()
 	}
 
@@ -399,7 +425,7 @@ export class Battle {
 			else if (msg.t === 'fire' && battle) {
 				const shot = t.fire()
 				if (shot) this.shells.fire(t, shot)
-			} else if (msg.t === 'ammo' && Object.hasOwn(AMMO, msg.id)) t.setAmmo(msg.id)
+			} else if (msg.t === 'ammo' && isAmmo(msg.id)) t.setAmmo(msg.id)
 			else if (msg.t === 'signal' && battle)
 				this.signals.receive(t, msg, this.world, this.tactics[t.team], this.bots, this.time)
 			else if (msg.t === 'kit') {
@@ -410,42 +436,41 @@ export class Battle {
 		}
 	}
 
-	private snapshot(seat: Seat, ev: NetEvent[]): Snapshot {
-		const me = this.tanks[seat.tank]
-		const { match, time } = this
+	/** What one step's snapshots share, made once for everyone: the battle's state, each side's view of the vehicles. */
+	private frame() {
+		const { match, time, tanks } = this
+		const all = tanks.map(tankSnap)
+		const seenBy = (team: 0 | 1) => all.map((s, i) => (Spotting.visibleTo(team, tanks[i], time) ? s : 0))
 		return {
-			t: 'snap',
+			t: 'snap' as const,
 			time: r3(time),
 			room: this.room?.snap([...this.seats.keys()]) ?? null,
 			phase: match.phase,
 			timer: r2(match.timer),
 			roundLeft: r2(match.roundLeft),
-			tanks: this.tanks.map((t) => (Spotting.visibleTo(me.team, t, time) ? tankSnap(t) : 0)),
-			zones: match.capture.zones.map((z) => [r2(z.points), z.owner, z.capturing ?? -1, z.contested]),
+			sides: [seenBy(0), seenBy(1)],
+			zones: match.capture.zones.map((z): Snapshot['zones'][number] => [
+				r2(z.points),
+				z.owner,
+				z.capturing ?? -1,
+				z.contested,
+			]),
 			front: frontSnap(match),
-			me: this.ownSnap(me, seat),
-			ev,
 		}
 	}
 
-	private ownSnap(t: Tank, seat: Seat): OwnSnap {
-		const enemy = (1 - t.team) as 0 | 1
+	private snapshot(seat: Seat, ev: NetEvent[], frame = this.frame()): Snapshot {
+		const me = this.tanks[seat.tank]
+		const { sides, ...shared } = frame
 		return {
-			reload: r2(t.reload),
-			reloadFull: r2(t.reloadFull),
-			bloom: r3(t.bloom),
-			ammo: t.ammo,
-			count: t.ammoCount,
-			mods: [t.tracked, t.gunDamaged, t.engineDamaged, t.ringDamaged, t.rackDamaged, t.burning].map(
-				r2,
-			) as OwnSnap['mods'],
-			crew: CREW_ROLES.map((r) => t.crew.wounded[r]) as OwnSnap['crew'],
-			kits: [t.repairKit, t.crew.medkit, t.extinguisher],
-			seen: t.alive && Spotting.visibleTo(enemy, t, this.time),
-			resupply: seat.resupply,
-			salvoLeft: t.salvoLeft,
-			spots: t.spots,
-			wait: r2(this.match.respawnTicket(t, this.tanks, this.terrain)?.timer ?? -1),
+			...shared,
+			tanks: sides[me.team],
+			me: ownSnap(me, {
+				seen: me.alive && Spotting.visibleTo((1 - me.team) as 0 | 1, me, this.time),
+				resupply: seat.resupply,
+				wait: this.match.respawnTicket(me, this.tanks, this.terrain)?.timer ?? -1,
+			}),
+			ev,
 		}
 	}
 

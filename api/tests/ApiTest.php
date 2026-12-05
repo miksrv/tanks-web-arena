@@ -89,7 +89,8 @@ final class ApiTest extends CIUnitTestCase
     {
         return $over + [
             'result' => 1, 'outcome' => 'destroyed', 'survived' => true, 'kills' => 3, 'damage' => 1500, 'taken' => 200,
-            'assist' => 100, 'blocked' => 50, 'spots' => 2, 'shots' => 10, 'hits' => 8, 'pens' => 6, 'medals' => ['Воин'],
+            'assist' => 100, 'blocked' => 50, 'spots' => 2, 'shots' => 10, 'hits' => 8, 'pens' => 6, 'score' => 2100,
+            'support' => 150, 'medals' => ['Воин'],
         ];
     }
 
@@ -123,6 +124,9 @@ final class ApiTest extends CIUnitTestCase
         $this->assertSame(1, $record['battles']);
         $this->assertSame(1, $record['wins']);
         $this->assertSame(1500, $record['damage']);
+        $this->assertSame(2100, $record['score']);
+        $this->assertSame(150, $record['support']);
+        $this->assertSame(2100, $record['bestScore']);
         $this->assertSame(['Воин' => 1], $record['medals']);
         $this->seeInDatabase('battles', ['battle_id' => $battle, 'source' => 'local', 'kills' => 3]);
 
@@ -157,7 +161,9 @@ final class ApiTest extends CIUnitTestCase
         $battle = $this->json($this->as($player)->withBodyFormat('json')->post('v1/battles', ['vehicle' => 'tiger']))['battle'];
 
         $this->later(30);
-        $claim  = $this->facts(['damage' => 999999, 'kills' => 999, 'shots' => 5, 'hits' => 50, 'pens' => 50]);
+        $claim  = $this->facts([
+            'damage' => 999999, 'kills' => 999, 'shots' => 5, 'hits' => 50, 'pens' => 50, 'score' => 99999, 'support' => 99999,
+        ]);
         $record = $this->json($this->as($player)->withBodyFormat('json')->put("v1/battles/{$battle}", $claim))['records']['tiger'];
 
         // 30 s of battle: 500 + 30 × 100
@@ -165,6 +171,9 @@ final class ApiTest extends CIUnitTestCase
         $this->assertSame(40, $record['kills']);
         $this->assertSame(5, $record['hits']);
         $this->assertSame(5, $record['pens']);
+        // 30 s: 2000 + 30 × 50 of support; the score no more than its parts: damage, assist, 10 a shot, 100 a kill, support
+        $this->assertSame(3500, $record['support']);
+        $this->assertSame(3500 + 100 + 50 + 4000 + 3500, $record['score']);
     }
 
     public function testABattleLeftOpenIsALoss(): void
@@ -194,7 +203,15 @@ final class ApiTest extends CIUnitTestCase
 
         $this->assertSame(1, $this->json($this->signed('v1/results', $result))['stored']);
         $this->assertSame(0, $this->json($this->signed('v1/results', $result))['stored']);
-        $this->seeInDatabase('battles', ['battle_id' => 'b-1', 'source' => 'server', 'player_id' => $player['id']]);
+        $this->seeInDatabase('battles', [
+            'battle_id' => 'b-1', 'source' => 'server', 'player_id' => $player['id'], 'score' => 2100, 'support' => 150,
+        ]);
+
+        // A body changed after it was signed is not the server's
+        $forged = json_encode(['battle' => 'b-2', 'rows' => [$this->facts(['player' => $player['id'], 'vehicle' => 'is2', 'score' => 99999])]] + $result);
+        $this->withHeaders(['X-Signature' => Signer::sign(json_encode(['battle' => 'b-2'] + $result), self::SECRET), 'Content-Type' => 'application/json'])
+            ->withBody($forged)->post('v1/results')->assertStatus(403);
+        $this->dontSeeInDatabase('battles', ['battle_id' => 'b-2']);
 
         // A captured request is of no use later
         $this->later(600);
@@ -208,8 +225,15 @@ final class ApiTest extends CIUnitTestCase
         $parts   = explode('.', $ticket);
         $expires = Time::now()->getTimestamp() + config(Game::class)->signedWindow;
 
-        $this->assertSame([$player['id'], (string) $expires], array_slice($parts, 0, 2));
-        $this->assertTrue(Signer::valid("{$parts[0]}.{$parts[1]}", $parts[2], self::SECRET));
+        // A guest's carries no name
+        $this->assertSame([$player['id'], (string) $expires, ''], array_slice($parts, 0, 3));
+        $this->assertTrue(Signer::valid("{$parts[0]}.{$parts[1]}.{$parts[2]}", $parts[3], self::SECRET));
+
+        // An account's carries its name, for the others in the battle
+        $this->register($player)->assertStatus(201);
+        $parts = explode('.', $this->json($this->as($player)->post('v1/tickets'))['ticket']);
+        $this->assertSame('Ivan_1943', $parts[2]);
+        $this->assertTrue(Signer::valid("{$parts[0]}.{$parts[1]}.{$parts[2]}", $parts[3], self::SECRET));
     }
     private function register(array $player, string $name = 'Ivan_1943', string $password = 'secret-7'): TestResponse
     {

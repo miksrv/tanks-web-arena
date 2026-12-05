@@ -57,7 +57,13 @@ class Battles extends BaseController
             return $this->refuse(422, 'not a battle');
         }
 
-        $facts['damage'] = min($facts['damage'], $game->damageBase + $lasted * $game->damagePerSecond);
+        $facts['damage']  = min($facts['damage'], $game->damageBase + $lasted * $game->damagePerSecond);
+        $facts['support'] = min($facts['support'], $game->supportBase + $lasted * $game->supportPerSecond);
+        // The score is made of the other numbers (`game/match/score.ts`): no more than they can give at their most
+        $facts['score'] = min(
+            $facts['score'],
+            $facts['damage'] + $facts['assist'] + 10 * $facts['shots'] + 100 * $facts['kills'] + $facts['support'],
+        );
         $battles->close($player, $battle, $this->now(), $facts);
 
         return $this->answer(['records' => $battles->records($player)]);

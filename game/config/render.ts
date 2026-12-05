@@ -219,3 +219,13 @@ export const CONTROLS = {
 	shotBuffer: 0.3, // s: a click this close to the end of the reload fires the moment the gun is loaded
 	reloadCueMin: 2, // s: guns that reload faster than this (autocannons) give no "loaded" cue
 }
+
+/** Touch controls of a tablet (`client/src/touch.ts`). */
+export const TOUCH = {
+	look: 1.6, // a finger's drag, px → the mouse's px (the camera's own sensitivity does the rest)
+	stickArea: 0.4, // share of the screen's width from the left where a touch takes the drive stick
+	stickRadius: 60, // px: the stick's travel
+	stickDead: 0.3, // share of the travel before a direction counts as pressed
+	tapTime: 0.25, // s: a touch shorter than this, that barely moved, is a tap
+	tapMove: 12, // px
+}

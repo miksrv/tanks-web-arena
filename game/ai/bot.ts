@@ -146,6 +146,7 @@ export class BotBrain implements Bot {
 		this.gunner.resetRound()
 		this.evadeTimer = 0
 		this.fighter.reset()
+		this.avoidance.reset()
 		this.restocking = false
 		this.fellBack = false
 		const p = this.role.plan(w, this)

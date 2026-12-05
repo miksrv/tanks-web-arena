@@ -118,6 +118,12 @@ export class Reserves {
 		this.reserves = [of(0), of(1)]
 	}
 
+	/** Seconds from a loss to the return: an assault's attack and defence each have their own, the rest `RETURNS`. */
+	private respawnOf(team: 0 | 1): number {
+		const own = RESERVES[this.mode].respawn
+		return own ? (team === this.defender ? own.defence : own.attack) : RETURNS.respawn
+	}
+
 	/** Advance the reserves and the waits; returns the tanks whose wait is over (the game puts them back if it can). */
 	update(dt: number, tanks: readonly Tank[], capture: Capture): Tank[] {
 		const back: Tank[] = []
@@ -125,7 +131,7 @@ export class Reserves {
 			if (t.alive) continue
 			const left = this.waiting.get(t)
 			if (left === undefined) {
-				this.waiting.set(t, RETURNS.respawn)
+				this.waiting.set(t, this.respawnOf(t.team))
 				this.lose(t.team, RESERVES[this.mode].lossCost)
 			} else if (left - dt <= 0) {
 				// It stays in the list until the game has put it back: with no place open, it is offered again next frame

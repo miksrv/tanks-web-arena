@@ -3,7 +3,7 @@ import { BotBrain } from '@game/ai/bot'
 import { TeamTactics } from '@game/ai/team'
 import { CameraRig } from '../camera'
 import { Shells } from '@game/combat/shells'
-import { CAMERA, MATCH, RENDER, TANKS, WEATHER } from '@game/config'
+import { BREAKTHROUGH, CAMERA, HUD, MATCH, RENDER, TANKS, WEATHER } from '@game/config'
 import { ArtyView } from '../fx/artyView'
 import { Audio } from '../fx/audio'
 import { Particles } from '../fx/particles'
@@ -11,6 +11,7 @@ import { Precipitation } from '../fx/precipitation'
 import { emitTankFx } from '../fx/tankFx'
 import { Hud } from '../hud'
 import { Input } from '../input'
+import { TouchControls, touchDevice } from '../touch'
 import type { Link } from '../net/link'
 import { Lobby } from '../net/lobby'
 import { ONLINE } from '@game/protocol'
@@ -28,7 +29,7 @@ import { Match, departDelay } from '@game/match/match'
 import { BattleReport } from './battleReport'
 import { awardMedals } from '@game/match/medals'
 import { restockBase } from '@game/match/reserves'
-import { COLOR, countdownHtml, introHtml, resultHtml, scoreLine } from './messages'
+import { COLOR, countdownHtml, joinedHtml, roomCardHtml, resultHtml, scoreParts, sectorText } from './messages'
 import { playEngines } from './engineAudio'
 import { PlayerController } from './playerController'
 import { TankRecords } from './records'
@@ -46,7 +47,10 @@ export class Game {
 	private readonly rig = new CameraRig()
 	private readonly input: Input
 	private readonly audio = new Audio()
-	private readonly hud = new Hud()
+	/** A tablet: touch controls over the battle instead of the captured mouse. */
+	private readonly touchOn = touchDevice()
+	private readonly hud = new Hud(this.touchOn)
+	private readonly touch: TouchControls | null
 	private readonly particles = new Particles()
 	private readonly precip = new Precipitation()
 	private readonly artyView = new ArtyView()
@@ -58,6 +62,8 @@ export class Game {
 	private readonly feedback: CombatFeedback
 	private readonly signals: TeamSignals
 	private readonly worldGroup = new THREE.Group()
+	/** The last round's vehicles, out of the scene and not freed yet. */
+	private stale: Tank[] = []
 	private readonly report = new BattleReport()
 	private readonly records = new TankRecords()
 
@@ -99,6 +105,7 @@ export class Game {
 			this.env.lowerShadowQuality(this.renderer),
 		)
 		this.input = new Input(this.renderer.domElement)
+		this.touch = this.touchOn ? new TouchControls(this.input) : null
 		this.controller = new PlayerController(this.input, this.rig, this.hud, this.audio, this.shells)
 		this.feedback = new CombatFeedback({
 			hud: this.hud,
@@ -124,6 +131,8 @@ export class Game {
 		// A breakthrough: the front is in the next sector, the bases and the battle's square with it
 		this.match.onSector = () => {
 			this.border.show(this.map.terrain)
+			this.callSector()
+			for (const tac of this.tactics) tac.extend(BREAKTHROUGH.sectorTime)
 			for (const b of this.bots) if (b.tank.alive) this.brief(b)
 		}
 		this.hud.setRecords(this.records.all)
@@ -181,7 +190,7 @@ export class Game {
 	}
 
 	private loadMap() {
-		if (this.map) disposeMap(this.map)
+		const old = this.map as GeneratedMap | undefined
 		this.worldGroup.clear()
 		this.map = enterMap(this.nextMap ?? generateMap(this.hud, this.request()))
 		this.nextMap = null
@@ -190,6 +199,12 @@ export class Game {
 		this.precip.setWeather(terrain.weather)
 		this.hud.setMap(this.map.minimap)
 		this.worldGroup.add(terrain.mesh, terrain.water, props.group, buildings.group)
+		if (old) {
+			// The new map takes the shader programs before the old one lets go of them: the last user gone, they would
+			// be deleted and compiled again in the round's first frame (a long one, on a phone above all)
+			this.renderer.compile(this.worldGroup, this.rig.camera, this.env.scene)
+			disposeMap(old)
+		}
 		this.particles.clear()
 		this.shells.list.length = 0
 		this.mapPlayed = false
@@ -251,6 +266,16 @@ export class Game {
 		this.teamBots = [[], []]
 		this.tactics = []
 		this.enterRound()
+		this.freeStale()
+		// Come into a battle under way: what it is and what to do, for a moment (otherwise the count shows it)
+		const { snap } = link.welcome
+		if (!snap.room && snap.phase === 'battle') {
+			this.match.phase = 'battle' // not the count the round opens with: its end would wipe the card
+			this.hud.flash(
+				joinedHtml(this.match, this.map.terrain, this.player, snap.roundLeft),
+				HUD.messages.joinedTime,
+			)
+		}
 	}
 
 	/** An online battle's frame: the server's state onto the scene, then what a local step does for the eye only. */
@@ -272,9 +297,12 @@ export class Game {
 		})
 		this.signals.age(this.time)
 		hud.room.update(session.room, this.tanks, session.you)
+		hud.setPing(session.ping)
 		if (session.room && this.input.justPressed('Enter')) hud.room.onReady?.() // as the button: ready, and the mouse locked
-		if (session.room || (was === 'countdown' && match.phase === 'battle')) hud.center('')
-		else if (match.phase === 'countdown') hud.center(countdownHtml(match, this.player))
+		const { room } = session
+		if (room) hud.center(roomCardHtml(match, this.map.terrain, this.player))
+		else if (was === 'countdown' && match.phase === 'battle') hud.center('')
+		else if (match.phase === 'countdown') hud.center(countdownHtml(match, this.map.terrain, this.player))
 		this.resupplying = session.resupply ? 'base' : null
 		this.shells.update(dt, this.world)
 		this.feedback.flushMissMarker()
@@ -295,6 +323,7 @@ export class Game {
 		this.online?.close()
 		this.online = null
 		this.hud.room.update(null, [], -1)
+		this.hud.setPing(null)
 		// Shells still in flight were the server's: here they would start hitting things on their own
 		this.shells.list.length = 0
 		this.shells.passive = false
@@ -308,11 +337,21 @@ export class Game {
 	/** The last round's vehicles and markers are taken away. */
 	private clearRound() {
 		this.zoneMarkers.clear()
-		for (const t of this.tanks) {
-			this.env.scene.remove(t.view.group)
-			t.dispose()
-		}
+		// Out of the scene now, freed once the next round's vehicles are in it (`freeStale`)
+		for (const t of this.tanks) this.env.scene.remove(t.view.group)
+		this.stale.push(...this.tanks)
 		this.hud.reset()
+	}
+
+	/**
+	 * The last round's vehicles are freed, after the new ones have taken the shader programs they share: freed first,
+	 * the programs would lose their last user, be deleted and compiled again in the round's first frame.
+	 */
+	private freeStale() {
+		if (!this.stale.length) return
+		this.renderer.compile(this.env.scene, this.rig.camera)
+		for (const t of this.stale) t.dispose()
+		this.stale = []
 	}
 
 	private startRound() {
@@ -327,6 +366,7 @@ export class Game {
 		this.mapPlayed = true
 		this.composeTeams()
 		this.enterRound()
+		this.freeStale()
 		const { terrain } = this.map
 		this.bots = this.tanks.filter((t) => !t.isPlayer).map((t) => new BotBrain(t, terrain.mode))
 		this.teamBots = [0, 1].map((team) => this.bots.filter((b) => b.tank.team === team))
@@ -337,12 +377,24 @@ export class Game {
 		if (!this.opts.unrecorded) this.records.start(this.player.def.id, terrain.mode)
 	}
 
+	/** A breakthrough's sector taken: every player is told, with the time it added to the clock (online too). */
+	private callSector() {
+		const front = this.match.breakthrough
+		if (!front) return
+		const z = front.lastTaken(this.world.zones)
+		const ours = this.player.team === front.attacker
+		const text = sectorText(z, front.attacker, this.player.team, BREAKTHROUGH.sectorTime)
+		this.hud.announce(`<b>${text}</b>`)
+		this.hud.log(text, ours ? COLOR.good : COLOR.bad)
+		if (z) this.hud.ping(z.x, z.z, front.attacker === 0 ? COLOR.bad : COLOR.info)
+	}
+
 	/** The vehicles are on the map: the match, its circles, the camera and the screens of a round's start. */
 	private enterRound() {
 		const { terrain } = this.map
 		this.match.start(terrain.mode, terrain.defender, zonesFor(terrain, terrain.mode))
 		this.world.zones = this.match.capture.zones
-		this.signals.reset(this.match.capture, this.player)
+		this.signals.reset(this.match.capture, this.player, terrain.mode !== 'breakthrough')
 		this.zoneMarkers.show(this.world.zones, terrain)
 		this.border.show(terrain)
 		this.controller.resetRound()
@@ -354,7 +406,6 @@ export class Game {
 		this.hud.showResult('')
 		this.hud.center('')
 		this.input.overlay = false
-		this.hud.announce(introHtml(this.match, terrain))
 	}
 
 	private autostartSoon() {
@@ -417,7 +468,7 @@ export class Game {
 			this.rig.artyPoint.set(0, 0, 0)
 			this.rig.distance = 520
 		}
-		if (match.phase === 'countdown') hud.center(countdownHtml(match, this.player))
+		if (match.phase === 'countdown') hud.center(countdownHtml(match, this.map.terrain, this.player))
 	}
 
 	private toGarage() {
@@ -456,12 +507,12 @@ export class Game {
 		// The bots stop thinking now: let them roll to a halt instead of driving on blind for the whole result screen
 		for (const b of this.bots) b.tank.throttle = b.tank.steer = 0
 		const medals = match.outcome === 'left' ? [] : awardMedals(this.player, this.tanks, match)
-		hud.showResult(resultHtml(match.winner, match.outcome, this.player, medals, scoreLine(match)))
+		hud.showResult(resultHtml(match.winner, match.outcome, this.player, medals))
 		// Automated runs (`?autostart`) and changed rules (`?round`, `?speed`) leave the history alone; so does an
 		// online battle: its statistics are the server's to keep (docs/online.md)
 		if (!this.opts.unrecorded && !online) void this.records.finish(this.player, match, medals, this.report.totals())
 		hud.center('')
-		hud.setReport(this.report.html())
+		hud.setReport(this.report.html(scoreParts(this.player)))
 		// The next map is built once the result screen is up, not in the frame that shows it
 		afterPaint(() => match.phase === 'result' && (this.nextMap ??= generateMap(hud, this.request())))
 	}
@@ -539,6 +590,8 @@ export class Game {
 		this.audio.rain(!garage && this.map.terrain.weather === 'rain' ? 0.1 : 0) // the garage is silent
 		// The garage draws its own hangar: the battle scene is neither updated nor drawn behind it
 		if (!garage) this.drawScene(dt, paused, camTarget)
+		const fighting = this.match.phase === 'countdown' || this.match.phase === 'battle'
+		this.touch?.update({ active: fighting && !this.hud.covered, alive: player.alive })
 		this.hud.update({
 			dt,
 			time: this.time,

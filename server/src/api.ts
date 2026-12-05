@@ -18,14 +18,28 @@ export const apiOn = URL !== '/' && SECRET !== ''
 
 const sign = (text: string) => createHmac('sha256', SECRET).update(text).digest('hex')
 
-/** The player a ticket from the hosting names (`player.expires.signature`), or null: a guest, nothing is recorded. */
-export function playerOf(ticket: unknown): string | null {
-	if (!apiOn || typeof ticket !== 'string') return null
-	const [player, expires, signature] = ticket.split('.')
-	if (!player || !expires || !signature || Number(expires) < Date.now() / 1000) return null
-	const want = Buffer.from(sign(`${player}.${expires}`))
+/** Who a ticket names: the player's id, and the account's name (null for a guest, or an API that sends none). */
+export interface Ticket {
+	player: string
+	name: string | null
+}
+
+/**
+ * Who a ticket from the hosting names (`player.expires.name.signature`; an older API's has no name), or null: a guest,
+ * nothing is recorded. Only the secret is needed for it: a server that reports nothing still shows the names.
+ */
+export function playerOf(ticket: unknown): Ticket | null {
+	if (SECRET === '' || typeof ticket !== 'string') return null
+	const parts = ticket.split('.')
+	if (parts.length !== 3 && parts.length !== 4) return null
+	const signature = parts.pop() ?? ''
+	const [player, expires, name = ''] = parts
+	if (!player || !expires || Number(expires) < Date.now() / 1000) return null
+	const want = Buffer.from(sign(parts.join('.')))
 	const got = Buffer.from(signature)
-	return got.length === want.length && timingSafeEqual(got, want) ? player : null
+	if (got.length !== want.length || !timingSafeEqual(got, want)) return null
+	// Signed by the hosting, but drawn in other people's browsers: letters, digits, '_' and '-' only, and short
+	return { player, name: /^[\p{L}\p{N}_-]{1,24}$/u.test(name) ? name : null }
 }
 
 /** One person's battle as the server counted it (a row of the API's `battles`). */
@@ -43,6 +57,8 @@ export interface BattleInfo {
 
 /** Results the hosting has not confirmed yet (kept in memory: a restart of the server loses them). */
 const pending: (BattleInfo & { rows: PlayerRow[] })[] = []
+/** The hosting's answers that are not a refusal of the result itself: too busy, too many requests. Tried again. */
+const BUSY = [408, 425, 429]
 
 async function deliver(item: (typeof pending)[number]): Promise<boolean> {
 	// Signed afresh on every try: the hosting refuses a request with an old time
@@ -52,31 +68,41 @@ async function deliver(item: (typeof pending)[number]): Promise<boolean> {
 			method: 'POST',
 			body,
 			headers: { 'X-Signature': sign(body), 'Content-Type': 'application/json' },
+			// A redirect (http to https, a moved API) would arrive as a GET with no body: an address to put right
+			redirect: 'manual',
 			signal: AbortSignal.timeout(8000),
 		})
+		if (res.ok) return true
+		const { status } = res
+		if (status >= 300 && status < 400) {
+			log('result of battle', item.battle, `not delivered: API_URL redirects (${status}), set the final address`)
+			return false
+		}
+		if (status >= 500 || BUSY.includes(status)) return false
 		// A refusal will not turn into a yes later: only an unreachable or failing hosting is tried again. It is
 		// worth a line in the log: a wrong secret or a clock five minutes off loses every result this way
-		if (res.status >= 400 && res.status < 500) {
-			const why = (await res.text().catch(() => '')).slice(0, 200)
-			log('result of battle', item.battle, `refused by the hosting (${res.status}): dropped.`, why)
-		}
-		return res.status < 500
+		const why = (await res.text().catch(() => '')).slice(0, 200)
+		log('result of battle', item.battle, `refused by the hosting (${status}): dropped.`, why)
+		return true
 	} catch {
 		return false
 	}
 }
 
-let flushing = false
-async function flush() {
-	if (flushing) return
-	flushing = true
-	// The one being delivered is taken by its place: `report` may drop the oldest meanwhile
-	for (let item = pending.at(0); item && (await deliver(item)); item = pending.at(0)) {
-		const i = pending.indexOf(item)
-		if (i >= 0) pending.splice(i, 1)
-	}
-	if (pending.length) log(pending.length, 'result(s) wait for the hosting')
-	flushing = false
+let flushing: Promise<void> | null = null
+
+/** Deliver what waits, oldest first, until one is not taken. Resolves when this round of tries is over. */
+export function flush(): Promise<void> {
+	flushing ??= (async () => {
+		// The one being delivered is taken by its place: `report` may drop the oldest meanwhile
+		for (let item = pending.at(0); item && (await deliver(item)); item = pending.at(0)) {
+			const i = pending.indexOf(item)
+			if (i >= 0) pending.splice(i, 1)
+		}
+		if (pending.length) log(pending.length, 'result(s) wait for the hosting')
+		flushing = null
+	})()
+	return flushing
 }
 
 /** Report people's results of a battle to the hosting (now, and again later while it does not answer). */

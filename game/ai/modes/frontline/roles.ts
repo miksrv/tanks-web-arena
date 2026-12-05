@@ -6,6 +6,8 @@ import { IdleClock } from '../../roles/common'
 import type { Bot, Frame, RoleAi, RoundPlan } from '../../roles/types'
 import { watchPoint } from '../../routes'
 import { friendSpots } from '../../steering'
+import type { Pt } from '../../types'
+import { underFire } from '../../weight'
 import type { Objective } from '../types'
 
 const cfg = BOT_AI.front
@@ -21,6 +23,11 @@ const cfg = BOT_AI.front
  * `guard` (an encounter, an assault's defence): a circle we hold is not sat on but held from around it, from spots
  * ahead of it and off its flanks, behind buildings where there are any (`holdSpot`); once the enemy is in the circle
  * or its capture has begun, everyone drives back in.
+ *
+ * `scout` (a light tank of a mode with one circle): it drives into a circle to take only while nobody of the enemy
+ * is in it or seen within shot of it (`underFire`); otherwise it watches the point from off its flank, past it toward
+ * the enemy (`scoutAhead`, `scoutFlank`), lighting up its defenders, and drives in once the point is clear. In the
+ * final push it drives in like everyone else.
  */
 export class FrontAi implements RoleAi {
 	private job: Objective | null = null
@@ -28,17 +35,25 @@ export class FrontAi implements RoleAi {
 	private covering = false
 	private relocateTimer = 0
 	private readonly idle = new IdleClock()
+	/** A scout kept off its point, watching it from the flank; the spot, and s until it looks at the point again. */
+	private flank: Pt | null = null
+	private scoutTimer = 0
+	/** The side of the point it watches from (+1 / −1 across the way to it). */
+	private readonly flankSide = Math.random() < 0.5 ? 1 : -1
 
-	/** `cover`: a tank destroyer's way, from a firing spot short of the point; `guard`: see above. */
+	/** `cover`: a tank destroyer's way, from a firing spot short of the point; `guard`, `scout`: see above. */
 	constructor(
 		private readonly cover: boolean,
 		private readonly guard = false,
+		private readonly scout = false,
 	) {}
 
 	plan(_w: WorldRefs, bot: Bot): RoundPlan {
 		this.job = null
 		this.covering = false
 		this.relocateTimer = 0
+		this.flank = null
+		this.scoutTimer = 0
 		this.idle.reset()
 		// The first `think` sends it to its point
 		const me = bot.tank
@@ -61,6 +76,7 @@ export class FrontAi implements RoleAi {
 		const late = bot.tactics.late
 		if (late && job.kind === 'take') this.covering = false
 		if (this.fighting(bot, changed || late) || this.guardTurn(bot, f.w, job)) return
+		if (this.scout && this.scoutTurn(bot, f, job, changed)) return
 		// The fight (or a blocked spot) took it off its point: back to it
 		if (changed || (!this.covering && !bot.capturing)) this.go(bot, f.w, job)
 		else if (this.covering) this.holdCover(bot, f, job, idle)
@@ -94,6 +110,59 @@ export class FrontAi implements RoleAi {
 		if (this.covering || pressed) return false
 		this.go(bot, w, job)
 		return true
+	}
+
+	/**
+	 * A scout's look at the point it is to take, every `pointCheck` s: under fire, it keeps off it and watches it from
+	 * the flank; clear, it drives in. True while it keeps off.
+	 */
+	private scoutTurn(bot: Bot, f: Frame, job: Objective, changed: boolean): boolean {
+		const off = job.kind === 'take' && !bot.tactics.late
+		if (!off) {
+			if (!this.flank) return false
+			this.flank = null
+			this.go(bot, f.w, job)
+			return true
+		}
+		this.scoutTimer -= f.dt
+		if (this.scoutTimer > 0 && !changed) return this.flank !== null
+		this.scoutTimer = BOT_AI.roles.light.pointCheck
+		if (!underFire(f.w, bot.tank.team, job.zone, f.time)) {
+			if (!this.flank) return false
+			this.flank = null
+			this.go(bot, f.w, job)
+			return true
+		}
+		const me = bot.tank
+		// Pushed off its spot (a fight, a slip away): back to it, or to a new one if the point has moved on
+		const far = !this.flank || Math.hypot(me.pos.x - this.flank.x, me.pos.z - this.flank.z) > 30
+		// Not kept off yet (on its way into the circle): it turns away now, not once it has driven in
+		if (changed || !this.flank || (far && (bot.pathDone || bot.mode === 'hold'))) {
+			bot.dropCapture()
+			this.flank = this.flankSpot(bot, f.w, job)
+			bot.goTo(f.w, this.flank)
+		}
+		return true
+	}
+
+	/** Off the point's flank, a little past it toward the enemy, with the circle in view; inside a breakthrough's square. */
+	private flankSpot(bot: Bot, w: WorldRefs, job: Objective): Pt {
+		const me = bot.tank
+		const z = job.zone
+		const own = w.terrain.bases[me.team]
+		const l = Math.hypot(z.x - own.x, z.z - own.z) || 1
+		const fx = (z.x - own.x) / l
+		const fz = (z.z - own.z) / l
+		let p = {
+			x: z.x + fx * cfg.scoutAhead - fz * cfg.scoutFlank * this.flankSide,
+			z: z.z + fz * cfg.scoutAhead + fx * cfg.scoutFlank * this.flankSide,
+		}
+		const a = w.terrain.arena
+		if (a) {
+			const r = a.half - 40
+			p = { x: Math.max(a.x - r, Math.min(a.x + r, p.x)), z: Math.max(a.z - r, Math.min(a.z + r, p.z)) }
+		}
+		return vantage(w, p, 45, { bushes: true, watch: watchPoint(w.terrain, z), avoid: friendSpots(w, me) })
 	}
 
 	/** Holding a circle from around it rather than sitting on it. */

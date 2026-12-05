@@ -5,7 +5,7 @@ import { HOWITZER, howitzerSolve } from '@game/combat/ballistics'
 import { traceShot } from '@game/combat/trace'
 import { ARMOR_ZONE_LABEL, GRAVITY, HUD } from '@game/config'
 import type { Tank, WorldRefs } from '@game/tank/tank'
-import { $, ndcToScreen, setAttr, setClass, setStyle, setText, show } from './dom'
+import { $, ndcToScreen, setAttr, setClass, setStyle, setText, show, viewport } from './dom'
 
 const R = HUD.reticle
 
@@ -48,7 +48,7 @@ export class Reticle {
 
 	/** Diameter in px of a dispersion of `reticle` m at 100 m, as an angle through the camera. */
 	private circlePx(reticle: number, rig: CameraRig): number {
-		return (Math.tan(reticle / 100) / Math.tan((rig.camera.fov * Math.PI) / 360)) * window.innerHeight
+		return (Math.tan(reticle / 100) / Math.tan((rig.camera.fov * Math.PI) / 360)) * viewport.h
 	}
 
 	/**
@@ -112,7 +112,7 @@ export class Reticle {
 			return
 		}
 		// Never smaller than the reticle: converged, the two rings are one
-		const px = Math.min(window.innerHeight * R.maxShare, this.circlePx(player.reticle, rig))
+		const px = Math.min(viewport.h * R.maxShare, this.circlePx(player.reticle, rig))
 		const size = `${Math.max(minPx, px).toFixed(0)}px`
 		const s = ndcToScreen(THREE.MathUtils.clamp(p.x, -0.97, 0.97), THREE.MathUtils.clamp(p.y, -0.95, 0.95))
 		show(el, true)

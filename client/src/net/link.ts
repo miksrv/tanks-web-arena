@@ -1,4 +1,4 @@
-import { DEFAULT_PORT, PROTOCOL, type ClientMsg, type ServerMsg, type ServerStatus } from '@game/protocol'
+import { DEFAULT_PORT, ONLINE, PROTOCOL, type ClientMsg, type ServerMsg, type ServerStatus } from '@game/protocol'
 
 // Finding the ranked server and talking to it. Its address comes from the hosting (`api.server`, docs/online.md);
 // the `?server=host:port` URL parameter, or `VITE_SERVER` of the build, names another one.
@@ -13,15 +13,20 @@ export function serverAddress(search = location.search): string | null {
 /** A page served over https may only talk to a server with a certificate. */
 const secure = () => location.protocol === 'https:'
 
-/** The server's state for the garage; null when it does not answer (or speaks another version). */
-export async function fetchStatus(address: string): Promise<ServerStatus | null> {
+/**
+ * The server's state for the garage and how long the answer took, ms (about the way there and back: the connection
+ * is kept between questions); null when it does not answer (or speaks another version).
+ */
+export async function fetchStatus(address: string): Promise<{ status: ServerStatus; ms: number } | null> {
 	try {
+		const asked = performance.now()
 		const res = await fetch(`${secure() ? 'https' : 'http'}://${address}/status`, {
 			signal: AbortSignal.timeout(4000),
 			cache: 'no-store',
 		})
+		const ms = performance.now() - asked
 		const status = (await res.json()) as ServerStatus
-		return status.protocol === PROTOCOL ? status : null
+		return status.protocol === PROTOCOL ? { status, ms } : null
 	} catch {
 		return null
 	}
@@ -38,6 +43,8 @@ export interface Link {
 	onMessage: ((msg: ServerMsg) => void) | null
 	/** The connection is gone (not after `close`). */
 	onLost: (() => void) | null
+	/** The way to the server and back, ms (smoothed); null until the first answer. */
+	ping: number | null
 }
 
 /**
@@ -58,10 +65,17 @@ export function connect(address: string, request: Extract<ClientMsg, { t: 'creat
 			} catch {
 				return // not the server's: nothing to act on
 			}
+			if (link && msg.t === 'pong') {
+				const trip = performance.now() - msg.at
+				link.ping = link.ping === null ? trip : link.ping + (trip - link.ping) * ONLINE.pingBlend
+				return
+			}
 			if (link) return link.onMessage?.(msg)
 			if (msg.t === 'refused') return reject(new Error(msg.text))
 			if (msg.t !== 'welcome') return
 			clearTimeout(timer)
+			const pinger = setInterval(() => link?.send({ t: 'ping', at: performance.now() }), ONLINE.pingEvery * 1000)
+			ws.addEventListener('close', () => clearInterval(pinger))
 			link = {
 				welcome: msg,
 				send: (m) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m)),
@@ -71,7 +85,9 @@ export function connect(address: string, request: Extract<ClientMsg, { t: 'creat
 				},
 				onMessage: null,
 				onLost: null,
+				ping: null,
 			}
+			link.send({ t: 'ping', at: performance.now() })
 			resolve(link)
 		}
 		ws.onclose = () => {
