@@ -3,6 +3,7 @@
 export * from './ammo'
 export * from './bots'
 export * from './combat'
+export * from './destruction'
 export * from './labels'
 export * from './match'
 export * from './score'

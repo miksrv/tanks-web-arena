@@ -1,9 +1,10 @@
 import * as THREE from 'three'
-import { STRUCTURES } from '../../config'
+import { STRUCTURES, type Material } from '../../config'
 import { placeY } from '../../core/geometryBuilder'
 import { C, groundUnder, type BuildContext } from './builder'
 import {
 	annex,
+	houseMaterial,
 	boxFrame,
 	chimney,
 	door,
@@ -238,5 +239,7 @@ export const PUBLIC_SIZE: readonly (readonly [number, number])[] = [
 
 /** A public building of form `form` (an index into the game's forms, from the map's kit). */
 export function publicBuilding(ctx: BuildContext, form: number, x: number, z: number, rot: number) {
-	FORMS[form](ctx, x, z, rot)
+	ctx.structure(MATERIAL[form] ?? houseMaterial(ctx), () => FORMS[form](ctx, x, z, rot))
 }
+/** What each form is built of (null: what the map's houses are). */
+const MATERIAL: readonly (Material | null)[] = [null, null, 'brick', 'wood', 'wood', 'brick']

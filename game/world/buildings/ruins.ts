@@ -245,12 +245,14 @@ const WALLS = ['brick', 'plaster', 'wall', 'whitewash', 'brickDark'] as const
  * stand and the worse the rest are hit.
  */
 export function ruin(ctx: BuildContext, x: number, z: number, w: number, d: number, rot: number, damage: number) {
-	const y = groundUnder(ctx.t, x, z, w, d, rot) - 0.3
-	const [f0, f1] = BUILDING_KIT.townFloors
-	const floors = f0 + Math.floor(ctx.rnd() * (f1 - f0 + 1))
-	const wall = C[WALLS[Math.floor(ctx.look() * WALLS.length)]].clone().multiplyScalar(0.9 + ctx.look() * 0.2)
-	const lot: Lot = { x, z, w, d, rot, y, floors, h: floors * F + 0.5, at: boxFrame(x, z, rot), wall }
-	const roll = ctx.rnd()
-	if (roll >= damage) standing(ctx, lot)
-	else HIT[Math.min(HIT.length - 1, Math.floor((roll / damage) * (0.6 + damage) * 2.6))](ctx, lot)
+	ctx.structure('brick', () => {
+		const y = groundUnder(ctx.t, x, z, w, d, rot) - 0.3
+		const [f0, f1] = BUILDING_KIT.townFloors
+		const floors = f0 + Math.floor(ctx.rnd() * (f1 - f0 + 1))
+		const wall = C[WALLS[Math.floor(ctx.look() * WALLS.length)]].clone().multiplyScalar(0.9 + ctx.look() * 0.2)
+		const lot: Lot = { x, z, w, d, rot, y, floors, h: floors * F + 0.5, at: boxFrame(x, z, rot), wall }
+		const roll = ctx.rnd()
+		if (roll >= damage) standing(ctx, lot)
+		else HIT[Math.min(HIT.length - 1, Math.floor((roll / damage) * (0.6 + damage) * 2.6))](ctx, lot)
+	})
 }

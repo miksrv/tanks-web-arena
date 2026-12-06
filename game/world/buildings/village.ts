@@ -46,58 +46,60 @@ function onion(ctx: BuildContext, x: number, y: number, z: number, r: number) {
  * belfry under a tent roof. A ruined one has no roof and no domes, and a broken tower.
  */
 export function church(ctx: BuildContext, x: number, z: number, rot: number, ruined: boolean) {
-	const { t, b } = ctx
-	const w = 8
-	const d = 14
-	const y = groundUnder(t, x, z, w, d, rot) - 0.3
-	const h = ruined ? 4.5 : 6
-	const wallColor = ruined ? C.brickDark : C.church
-	const c = Math.cos(rot)
-	const s = Math.sin(rot)
-	const at = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c]
-	b.box(w + 0.3, 0.7, d + 0.3, C.stone, x, y + 0.25, z, rot)
-	b.box(w, h, d, wallColor, x, y + h / 2, z, rot)
-	// Tall windows down both sides
-	for (const side of [1, -1]) {
-		for (const k of [-0.5, 0.5, 1.5]) {
-			const [wx, wz] = at(side * (w / 2 + 0.03), k * 3.2)
-			b.box(0.06, Math.min(2.6, h - 2), 0.8, C.window, wx, y + 1.6 + Math.min(2.6, h - 2) / 2, wz, rot)
+	ctx.structure('brick', () => {
+		const { t, b } = ctx
+		const w = 8
+		const d = 14
+		const y = groundUnder(t, x, z, w, d, rot) - 0.3
+		const h = ruined ? 4.5 : 6
+		const wallColor = ruined ? C.brickDark : C.church
+		const c = Math.cos(rot)
+		const s = Math.sin(rot)
+		const at = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c]
+		b.box(w + 0.3, 0.7, d + 0.3, C.stone, x, y + 0.25, z, rot)
+		b.box(w, h, d, wallColor, x, y + h / 2, z, rot)
+		// Tall windows down both sides
+		for (const side of [1, -1]) {
+			for (const k of [-0.5, 0.5, 1.5]) {
+				const [wx, wz] = at(side * (w / 2 + 0.03), k * 3.2)
+				b.box(0.06, Math.min(2.6, h - 2), 0.8, C.window, wx, y + 1.6 + Math.min(2.6, h - 2) / 2, wz, rot)
+			}
 		}
-	}
-	const tz = -d / 2 + 2
-	const [tx, tzw] = at(0, tz)
-	const th = ruined ? 9 : 11
-	b.box(4, th, 4, wallColor, tx, y + th / 2, tzw, rot)
-	const [dx, dz] = at(0, -d / 2 - 0.03)
-	b.box(1.5, 2.6, 0.08, C.timber, dx, y + 1.5, dz, rot)
-	if (!ruined) {
-		const roof = roofColor(ctx, C.roofGrey)
-		b.prism(w + 0.6, 3, d + 0.4, roof, x, y + h, z, rot)
-		// The apse at the east end
-		const [ax, az] = at(0, d / 2)
-		b.shape(new THREE.CylinderGeometry(2.6, 2.6, h - 1, 8), wallColor, placeY(ax, y + (h - 1) / 2, az, rot))
-		b.shape(new THREE.ConeGeometry(2.9, 1.8, 8), roof, placeY(ax, y + h - 1 + 0.9, az, rot))
-		ctx.place('church', ax, az, 5.2, 5.2, rot, y, h)
-		// The dome over the nave on its drum
-		const [mx, mz] = at(0, 2.5)
-		b.shape(new THREE.CylinderGeometry(1.5, 1.5, 3, 8), wallColor, placeY(mx, y + h + 2.6, mz, rot))
-		onion(ctx, mx, y + h + 4.1, mz, 1.9)
-		// The belfry: an open stage on posts, a tent roof and a small dome
-		for (const [px, pz] of [
-			[1.6, 1.6],
-			[1.6, -1.6],
-			[-1.6, 1.6],
-			[-1.6, -1.6],
-		]) {
-			const [qx, qz] = at(px, tz + pz)
-			b.box(0.6, 2.2, 0.6, wallColor, qx, y + th + 1.1, qz, rot)
+		const tz = -d / 2 + 2
+		const [tx, tzw] = at(0, tz)
+		const th = ruined ? 9 : 11
+		b.box(4, th, 4, wallColor, tx, y + th / 2, tzw, rot)
+		const [dx, dz] = at(0, -d / 2 - 0.03)
+		b.box(1.5, 2.6, 0.08, C.timber, dx, y + 1.5, dz, rot)
+		if (!ruined) {
+			const roof = roofColor(ctx, C.roofGrey)
+			b.prism(w + 0.6, 3, d + 0.4, roof, x, y + h, z, rot)
+			// The apse at the east end
+			const [ax, az] = at(0, d / 2)
+			b.shape(new THREE.CylinderGeometry(2.6, 2.6, h - 1, 8), wallColor, placeY(ax, y + (h - 1) / 2, az, rot))
+			b.shape(new THREE.ConeGeometry(2.9, 1.8, 8), roof, placeY(ax, y + h - 1 + 0.9, az, rot))
+			ctx.place('church', ax, az, 5.2, 5.2, rot, y, h)
+			// The dome over the nave on its drum
+			const [mx, mz] = at(0, 2.5)
+			b.shape(new THREE.CylinderGeometry(1.5, 1.5, 3, 8), wallColor, placeY(mx, y + h + 2.6, mz, rot))
+			onion(ctx, mx, y + h + 4.1, mz, 1.9)
+			// The belfry: an open stage on posts, a tent roof and a small dome
+			for (const [px, pz] of [
+				[1.6, 1.6],
+				[1.6, -1.6],
+				[-1.6, 1.6],
+				[-1.6, -1.6],
+			]) {
+				const [qx, qz] = at(px, tz + pz)
+				b.box(0.6, 2.2, 0.6, wallColor, qx, y + th + 1.1, qz, rot)
+			}
+			b.box(4.3, 0.4, 4.3, wallColor, tx, y + th + 2.4, tzw, rot)
+			b.shape(new THREE.ConeGeometry(3.1, 4.2, 4), roof, placeY(tx, y + th + 4.7, tzw, rot + Math.PI / 4))
+			onion(ctx, tx, y + th + 6.6, tzw, 0.9)
 		}
-		b.box(4.3, 0.4, 4.3, wallColor, tx, y + th + 2.4, tzw, rot)
-		b.shape(new THREE.ConeGeometry(3.1, 4.2, 4), roof, placeY(tx, y + th + 4.7, tzw, rot + Math.PI / 4))
-		onion(ctx, tx, y + th + 6.6, tzw, 0.9)
-	}
-	ctx.place('church', x, z, w, d, rot, y, h + 3)
-	ctx.place('church', tx, tzw, 4, 4, rot, y, th + (ruined ? 0 : 2.6))
+		ctx.place('church', x, z, w, d, rot, y, h + 3)
+		ctx.place('church', tx, tzw, 4, 4, rot, y, th + (ruined ? 0 : 2.6))
+	})
 }
 
 /**
@@ -105,44 +107,56 @@ export function church(ctx: BuildContext, x: number, z: number, rot: number, rui
  * west end and an apse at the east one. It stands on the same ground as the stone church.
  */
 export function woodChurch(ctx: BuildContext, x: number, z: number, rot: number) {
-	const { t, b } = ctx
-	const w = 6.4
-	const d = 13
-	const y = groundUnder(t, x, z, w, d, rot) - 0.3
-	const at = boxFrame(x, z, rot)
-	const roof = roofColor(ctx, C.plank)
-	const h = 5.5
-	b.box(w + 0.3, 0.7, d + 0.3, C.stone, x, y + 0.25, z, rot)
-	// The body under the tent, the porch house before it and the apse behind
-	const [mx, mz] = at(0, 0.5)
-	walls(ctx, { x: mx, z: mz, rot, w, d: 6.4, y, h, at: boxFrame(mx, mz, rot), skin: 0.2 }, C.logDark, true)
-	const [px, pz] = at(0, -4.6)
-	walls(ctx, { x: px, z: pz, rot, w: 5, d: 3.8, y, h: 3.4, at: boxFrame(px, pz, rot), skin: 0.2 }, C.logDark, true)
-	b.prism(5.9, 1.8, 4.2, roof, px, y + 3.4, pz, rot)
-	const [ax, az] = at(0, 5.1)
-	walls(ctx, { x: ax, z: az, rot, w: 4, d: 2.8, y, h: 3.2, at: boxFrame(ax, az, rot), skin: 0.2 }, C.logDark, true)
-	b.prism(4.8, 1.5, 3.2, roof, ax, y + 3.2, az, rot)
-	b.shape(new THREE.CylinderGeometry(3.3, 3.5, 2.4, 8), C.logDark, placeY(mx, y + h + 1.2, mz, rot + Math.PI / 8))
-	b.shape(new THREE.ConeGeometry(4.2, 7.5, 8), roof, placeY(mx, y + h + 2.4 + 3.75, mz, rot + Math.PI / 8))
-	onion(ctx, mx, y + h + 9.6, mz, 0.9)
-	for (const side of [1, -1]) {
-		const [wx, wz] = at(side * (w / 2 + 0.24), 0.5)
-		b.box(0.06, 1.6, 0.7, C.window, wx, y + 2.8, wz, rot)
-		b.box(
-			0.05,
-			1.9,
-			1,
-			C[t.kit.trim],
-			wx - side * 0.01 * Math.cos(rot),
-			y + 2.8,
-			wz + side * 0.01 * Math.sin(rot),
-			rot,
+	ctx.structure('wood', () => {
+		const { t, b } = ctx
+		const w = 6.4
+		const d = 13
+		const y = groundUnder(t, x, z, w, d, rot) - 0.3
+		const at = boxFrame(x, z, rot)
+		const roof = roofColor(ctx, C.plank)
+		const h = 5.5
+		b.box(w + 0.3, 0.7, d + 0.3, C.stone, x, y + 0.25, z, rot)
+		// The body under the tent, the porch house before it and the apse behind
+		const [mx, mz] = at(0, 0.5)
+		walls(ctx, { x: mx, z: mz, rot, w, d: 6.4, y, h, at: boxFrame(mx, mz, rot), skin: 0.2 }, C.logDark, true)
+		const [px, pz] = at(0, -4.6)
+		walls(
+			ctx,
+			{ x: px, z: pz, rot, w: 5, d: 3.8, y, h: 3.4, at: boxFrame(px, pz, rot), skin: 0.2 },
+			C.logDark,
+			true,
 		)
-	}
-	const [dx, dz] = at(0, -6.5 - 0.24)
-	b.box(1.3, 2.2, 0.08, C.timber, dx, y + 1.4, dz, rot)
-	ctx.place('church', x, z, w, d, rot, y, 3.6)
-	ctx.place('church', mx, mz, w, 6.4, rot, y, h + 8)
+		b.prism(5.9, 1.8, 4.2, roof, px, y + 3.4, pz, rot)
+		const [ax, az] = at(0, 5.1)
+		walls(
+			ctx,
+			{ x: ax, z: az, rot, w: 4, d: 2.8, y, h: 3.2, at: boxFrame(ax, az, rot), skin: 0.2 },
+			C.logDark,
+			true,
+		)
+		b.prism(4.8, 1.5, 3.2, roof, ax, y + 3.2, az, rot)
+		b.shape(new THREE.CylinderGeometry(3.3, 3.5, 2.4, 8), C.logDark, placeY(mx, y + h + 1.2, mz, rot + Math.PI / 8))
+		b.shape(new THREE.ConeGeometry(4.2, 7.5, 8), roof, placeY(mx, y + h + 2.4 + 3.75, mz, rot + Math.PI / 8))
+		onion(ctx, mx, y + h + 9.6, mz, 0.9)
+		for (const side of [1, -1]) {
+			const [wx, wz] = at(side * (w / 2 + 0.24), 0.5)
+			b.box(0.06, 1.6, 0.7, C.window, wx, y + 2.8, wz, rot)
+			b.box(
+				0.05,
+				1.9,
+				1,
+				C[t.kit.trim],
+				wx - side * 0.01 * Math.cos(rot),
+				y + 2.8,
+				wz + side * 0.01 * Math.sin(rot),
+				rot,
+			)
+		}
+		const [dx, dz] = at(0, -6.5 - 0.24)
+		b.box(1.3, 2.2, 0.08, C.timber, dx, y + 1.4, dz, rot)
+		ctx.place('church', x, z, w, d, rot, y, 3.6)
+		ctx.place('church', mx, mz, w, 6.4, rot, y, h + 8)
+	})
 }
 
 /** Low dry-stone wall, length `len` along `rot`; skipped where it would cross a road or water. */
@@ -151,43 +165,47 @@ export function stoneWall(ctx: BuildContext, x: number, z: number, rot: number, 
 	const c = Math.cos(rot)
 	const s = Math.sin(rot)
 	for (let d = -len / 2; d <= len / 2; d += len / 4) if (isWetOrRoad(t, x + c * d, z + s * d)) return
-	const y = t.height(x, z) - 0.2
-	b.box(len, 1.1, 0.5, C.stone, x, y + 0.55, z, -rot)
-	b.box(len, 0.12, 0.6, C.stone, x, y + 1.12, z, -rot)
-	ctx.place('wall', x, z, len, 0.5, -rot, y, 1.1)
+	ctx.structure('stone', () => {
+		const y = t.height(x, z) - 0.2
+		b.box(len, 1.1, 0.5, C.stone, x, y + 0.55, z, -rot)
+		b.box(len, 0.12, 0.6, C.stone, x, y + 1.12, z, -rot)
+		ctx.place('wall', x, z, len, 0.5, -rot, y, 1.1)
+	})
 }
 
 /** The village well, of the kind the map's kit rolled: under a small roof, with a sweep, or a windlass under a lid. */
 function well(ctx: BuildContext, x: number, z: number, rot: number) {
-	const { t, b } = ctx
-	const y = t.height(x, z) - 0.2
-	const kind = t.kit.well
-	const c = Math.cos(rot)
-	const s = Math.sin(rot)
-	if (kind === 1) {
-		// A sweep well: a log frame, a forked post beside it and a long pole across the fork
-		b.box(1.5, 0.9, 1.5, C.logDark, x, y + 0.45, z, rot)
-		b.box(1.1, 0.06, 1.1, C.window, x, y + 0.91, z, rot)
-		b.box(0.3, 4, 0.3, C.timber, x + 2.6 * c, y + 2, z - 2.6 * s, rot)
-		const pole = new THREE.Matrix4()
-			.makeRotationY(rot)
-			.multiply(new THREE.Matrix4().makeRotationZ(0.42))
-			.setPosition(x + 1.9 * c, y + 3.9, z - 1.9 * s)
-		b.shape(new THREE.BoxGeometry(6.4, 0.16, 0.16), C.timber, pole)
-		b.box(0.06, 2.4, 0.06, C.timber, x - 0.75 * c, y + 1.7, z + 0.75 * s, rot)
-		ctx.place('well', x, z, 1.5, 1.5, rot, y, 0.9)
-		return
-	}
-	b.box(1.6, 1.0, 1.6, kind === 2 ? C.logDark : C.stone, x, y + 0.5, z, rot)
-	for (const k of [-1, 1]) b.box(0.12, 2.2, 0.12, C.timber, x + k * 0.7 * c, y + 1.6, z - k * 0.7 * s, rot)
-	if (kind === 2) {
-		// A windlass with its crank under a flat lid
-		const drum = new THREE.CylinderGeometry(0.16, 0.16, 1.4, 6).rotateZ(Math.PI / 2)
-		b.shape(drum, C.plank, placeY(x, y + 1.9, z, rot))
-		b.box(0.06, 0.5, 0.06, C.timber, x + 0.85 * c, y + 1.7, z - 0.85 * s, rot)
-		b.box(2.3, 0.1, 2, roofColor(ctx, C.plank), x, y + 2.75, z, rot)
-	} else b.prism(2.2, 0.7, 2.2, roofColor(ctx, C.roof), x, y + 2.6, z, rot)
-	ctx.place('well', x, z, 1.6, 1.6, rot, y, 2.6)
+	ctx.structure('stone', () => {
+		const { t, b } = ctx
+		const y = t.height(x, z) - 0.2
+		const kind = t.kit.well
+		const c = Math.cos(rot)
+		const s = Math.sin(rot)
+		if (kind === 1) {
+			// A sweep well: a log frame, a forked post beside it and a long pole across the fork
+			b.box(1.5, 0.9, 1.5, C.logDark, x, y + 0.45, z, rot)
+			b.box(1.1, 0.06, 1.1, C.window, x, y + 0.91, z, rot)
+			b.box(0.3, 4, 0.3, C.timber, x + 2.6 * c, y + 2, z - 2.6 * s, rot)
+			const pole = new THREE.Matrix4()
+				.makeRotationY(rot)
+				.multiply(new THREE.Matrix4().makeRotationZ(0.42))
+				.setPosition(x + 1.9 * c, y + 3.9, z - 1.9 * s)
+			b.shape(new THREE.BoxGeometry(6.4, 0.16, 0.16), C.timber, pole)
+			b.box(0.06, 2.4, 0.06, C.timber, x - 0.75 * c, y + 1.7, z + 0.75 * s, rot)
+			ctx.place('well', x, z, 1.5, 1.5, rot, y, 0.9)
+			return
+		}
+		b.box(1.6, 1.0, 1.6, kind === 2 ? C.logDark : C.stone, x, y + 0.5, z, rot)
+		for (const k of [-1, 1]) b.box(0.12, 2.2, 0.12, C.timber, x + k * 0.7 * c, y + 1.6, z - k * 0.7 * s, rot)
+		if (kind === 2) {
+			// A windlass with its crank under a flat lid
+			const drum = new THREE.CylinderGeometry(0.16, 0.16, 1.4, 6).rotateZ(Math.PI / 2)
+			b.shape(drum, C.plank, placeY(x, y + 1.9, z, rot))
+			b.box(0.06, 0.5, 0.06, C.timber, x + 0.85 * c, y + 1.7, z - 0.85 * s, rot)
+			b.box(2.3, 0.1, 2, roofColor(ctx, C.plank), x, y + 2.75, z, rot)
+		} else b.prism(2.2, 0.7, 2.2, roofColor(ctx, C.roof), x, y + 2.6, z, rot)
+		ctx.place('well', x, z, 1.6, 1.6, rot, y, 2.6)
+	})
 }
 
 /** A house and a barn facing each other across the yard. */
