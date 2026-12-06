@@ -5,6 +5,7 @@ import type { Match } from '@game/match/match'
 import { scoreOf } from '@game/match/score'
 import { F, type FrontSnap, type NetEvent, type OwnSnap, type SignalEvent, type TankSnap } from '@game/protocol'
 import type { Tank } from '@game/tank/tank'
+import type { Buildings, Structure } from '@game/world/buildings'
 import type { Props, Tree } from '@game/world/props'
 
 // How the battle's numbers are written into a snapshot: rounded, so a message stays short.
@@ -46,7 +47,10 @@ export function tankSnap(t: Tank): TankSnap {
 export const isAmmo = (id: unknown): id is AmmoId => typeof id === 'string' && Object.hasOwn(AMMO, id)
 
 /** What only the vehicle's own person gets. `seen`: by the enemy now; `wait`: s to its return, −1 when not waiting. */
-export function ownSnap(t: Tank, own: { seen: boolean; resupply: boolean; wait: number }): OwnSnap {
+export function ownSnap(
+	t: Tank,
+	own: { seen: boolean; resupply: OwnSnap['resupply']; wait: number; ack: number },
+): OwnSnap {
 	return {
 		reload: r2(t.reload),
 		reloadFull: r2(t.reloadFull),
@@ -63,6 +67,7 @@ export function ownSnap(t: Tank, own: { seen: boolean; resupply: boolean; wait: 
 		salvoLeft: t.salvoLeft,
 		spots: t.spots,
 		wait: r2(own.wait),
+		ack: own.ack,
 	}
 }
 
@@ -93,6 +98,19 @@ export function signalEvent(s: Sent, tanks: readonly Tank[], zones: readonly Cap
 		reAns: s.replyTo ? seats(s.replyTo.answered) : [],
 		note: s.note,
 	}
+}
+
+/** Every building and bridge hit so far, as one quiet `ruin` event (none: no event), for a player joining a battle. */
+export function ruined(buildings: Buildings): NetEvent[] {
+	const s = buildings.damaged()
+	return s.length ? [{ e: 'ruin', s, quiet: true }] : []
+}
+
+/** A structure went down a state: into the step's `ruin` event (one per step, made with the first). */
+export function structureState(events: NetEvent[], s: Structure) {
+	const last = events.find((e) => e.e === 'ruin')
+	if (last) last.s.push([s.id, s.state])
+	else events.push({ e: 'ruin', s: [[s.id, s.state]] })
 }
 
 /** Every tree down so far, as one `trees` event (none: no event), for a player joining a battle already on. */

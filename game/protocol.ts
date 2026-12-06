@@ -1,4 +1,4 @@
-import type { AmmoId, Archetype, BattleMode, SeasonId, Weather } from './config'
+import type { AmmoId, Archetype, BattleMode, SeasonId, StructureState, Weather } from './config'
 import type { HitResult } from './combat/armor'
 import type { SplashHit } from './combat/shells'
 import type { Outcome, Phase } from './match/match'
@@ -10,7 +10,7 @@ import type { BattleStats } from './tank/crew'
 // garage (`GET /status`). Requirements: docs/online.md.
 
 /** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 8
+export const PROTOCOL = 9
 export const DEFAULT_PORT = 3100
 /** Simulation steps per second on the server; a snapshot goes out with every step. */
 export const TICK_RATE = 30
@@ -106,12 +106,17 @@ export interface OwnSnap {
 	kits: [boolean, boolean, boolean]
 	/** The enemy sees the vehicle. */
 	seen: boolean
-	/** Taking on shells at the base. */
-	resupply: boolean
+	/** At a supply station: taking on shells and consumables, and being repaired too ('repair'); null: not. */
+	resupply: 'supply' | 'repair' | null
 	salvoLeft: number
 	spots: number
 	/** Knocked out in a mode with returns: s until the vehicle is back in the battle; −1 otherwise. */
 	wait: number
+	/**
+	 * The last of the player's inputs (`n`) the vehicle in this snapshot has been driven on (0: none yet): the browser
+	 * drives it on from here with the ones sent after it.
+	 */
+	ack: number
 }
 
 /**
@@ -122,6 +127,9 @@ export type FrontSnap = [number | null, number | null, number, number]
 
 /** A base circle: points, owner (−1 neutral), the side taking it (−1 nobody), contested. */
 export type ZoneSnap = [number, number, number, boolean]
+
+/** A supply station, in the battle's order (`Stations.list`): s of rebuilding left, put up. */
+export type StationSnap = [number, boolean]
 
 /** Things that happened in a step, in their order. Vehicles are named by their seat number. */
 export type NetEvent =
@@ -155,9 +163,18 @@ export type NetEvent =
 			shock: boolean
 			/** m around the burst in which trees, haystacks and fences go down (0: none). */
 			fell: number
+			/** It burst on a building, a rock, a tree or a supply station. */
+			solid: boolean
+			/** It struck a building or a bridge. */
+			wall: boolean
 	  }
 	/** Trees came down (rammed, shot through, blown over): `[index in the map's trees, dirX, dirZ]` each. */
 	| { e: 'trees'; fell: [number, number, number][] }
+	/**
+	 * Buildings and bridges went down a state: `[structure number, state]` each. `quiet`: not just now, the state of
+	 * the battle told to a player joining it.
+	 */
+	| { e: 'ruin'; s: [number, StructureState][]; quiet?: boolean }
 	/** An HE blast beside a vehicle: hit points, and what its fragments did (`SplashHit`). */
 	| ({ e: 'splash'; target: number; by: number } & SplashHit)
 	| { e: 'dead'; tank: number; by: number; detonated: boolean }
@@ -214,6 +231,7 @@ export interface Snapshot {
 	roundLeft: number
 	tanks: TankSnap[]
 	zones: ZoneSnap[]
+	stations: StationSnap[]
 	/** Null in a mode without reserves. */
 	front: FrontSnap | null
 	me: OwnSnap
@@ -253,8 +271,19 @@ export type ClientMsg =
 	/** `ticket`: the hosting's proof of who the player is ('' for a guest, whose battle is not recorded). */
 	| { t: 'create'; protocol: number; tank: string; ticket: string; choice: MapChoice }
 	| { t: 'join'; protocol: number; tank: string; ticket: string }
-	/** Throttle, steer, the aim point, where the crew looks (null: along the gun), the view sector's share. */
-	| { t: 'input'; th: number; st: number; aim: [number, number, number]; look: number | null; narrow: number }
+	/**
+	 * One step's controls, numbered (`n`, from 1): throttle, steer, the aim point, where the crew looks (null: along
+	 * the gun), the view sector's share. Sent once a step; the server acts on them one a step, in order (`OwnSnap.ack`).
+	 */
+	| {
+			t: 'input'
+			n: number
+			th: number
+			st: number
+			aim: [number, number, number]
+			look: number | null
+			narrow: number
+	  }
 	| { t: 'fire' }
 	/** In the room before the battle: the player is ready. */
 	| { t: 'ready' }
