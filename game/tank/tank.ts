@@ -16,7 +16,7 @@ import type { Props } from '../world/props'
 import type { Terrain } from '../world/terrain'
 import { AmmoRack } from './ammo'
 import { createBoxes, placeBoxes } from './hitBoxes'
-import { resolveCollisions } from './collisions'
+import { resolveCollisions, resolvePredicted } from './collisions'
 import { Crew, freshStats } from './crew'
 import { drive } from './drive'
 import { launch, layGun, updateBloom } from './gunnery'
@@ -31,6 +31,8 @@ export type { ShotParams, WorldRefs } from './types'
 const { clamp } = THREE.MathUtils
 /** Scratch pose for `updatePose` (every tank, every frame). */
 const poseTmp: HullPose = { pitch: 0, roll: 0, y: 0 }
+/** m: a wreck this far above the ground under it has lost its footing (a fallen bridge) and comes down. */
+const WRECK_DROP = 0.5
 
 let nextUid = 0
 
@@ -249,9 +251,13 @@ export class Tank {
 		const g = this.def.gun
 		return g.howitzer || g.derp || g.mortar ? 'he' : 'ap'
 	}
-	/** Rocket mortar: the round is loaded at a halt; true while driving holds the loading back. */
+	/**
+	 * The rocket mortar and the rocket launchers: the round or the rails are loaded at a halt; true while driving holds
+	 * the loading back (`MORTAR.movingReload`).
+	 */
 	get loadingStalled(): boolean {
-		return !!this.def.gun.mortar && this.reload > 0 && Math.abs(this.speed) > MORTAR.standSpeed
+		const g = this.def.gun
+		return (!!g.mortar || !!g.salvo) && this.reload > 0 && Math.abs(this.speed) > MORTAR.standSpeed
 	}
 	turretForward(out = { x: 0, z: 0 }) {
 		const a = this.worldTurretYaw
@@ -428,6 +434,7 @@ export class Tank {
 	update(dt: number, w: WorldRefs) {
 		this.view.update(dt)
 		if (!this.alive) {
+			this.settleWreck(w.terrain)
 			if (this.rock.active) this.rockWreck(dt)
 			placeBoxes(this)
 			return
@@ -446,6 +453,19 @@ export class Tank {
 	}
 
 	/**
+	 * The browser's own vehicle in an online battle, driven ahead of the server on the player's controls so that it
+	 * answers them at once: the engine, the tracks, the walls and the turret, as `update` does, but no modules, no
+	 * damage and no other vehicle moved (`resolvePredicted`). The server's snapshots correct it (`net/predict.ts`);
+	 * `puppet` then sets it on the ground and draws it.
+	 */
+	predict(dt: number, w: WorldRefs) {
+		if (!this.alive) return
+		drive(this, dt, w.terrain)
+		resolvePredicted(this, w, dt)
+		layGun(this, dt)
+	}
+
+	/**
 	 * An online battle's vehicle in the browser: the server has moved it (`pos`, `yaw`, the turret, the speeds), here
 	 * it is only set on the ground and drawn.
 	 */
@@ -457,8 +477,22 @@ export class Tank {
 			this.view.spin(this.speed * dt - swing, this.speed * dt + swing)
 			this.aimDist = Math.hypot(this.aimTarget.x - this.pos.x, this.aimTarget.z - this.pos.z)
 			this.updatePose(terrain, dt)
-		} else if (this.rock.active) this.rockWreck(dt)
+		} else {
+			this.settleWreck(terrain)
+			if (this.rock.active) this.rockWreck(dt)
+		}
 		placeBoxes(this)
+	}
+
+	/** A wreck whose ground went from under it (a bridge brought down) comes down onto what is below. */
+	private settleWreck(t: Terrain) {
+		const s = this.def.shape
+		const pose = hullPose(t, this.pos.x, this.pos.z, this.fx, this.fz, s.hullL, s.hullW, poseTmp)
+		if (pose.y > this.pos.y - WRECK_DROP) return
+		this.pos.y = pose.y
+		this.pitch = pose.pitch
+		this.roll = pose.roll
+		this.placeView()
 	}
 
 	/** A wreck still rocks out the blast that killed it. */

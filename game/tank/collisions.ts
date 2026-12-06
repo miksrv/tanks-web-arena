@@ -10,6 +10,15 @@ export function resolveCollisions(me: Tank, w: WorldRefs, dt: number) {
 	for (const o of w.tanks) if (o !== me) collideWithTank(me, o, dt)
 }
 
+/**
+ * The same against the browser's own vehicle in an online battle, driven ahead of the server (`Tank.predict`): only
+ * it moves and slows, nothing is damaged, the other vehicles stay where the server put them.
+ */
+export function resolvePredicted(me: Tank, w: WorldRefs, dt: number) {
+	collideWithWorld(me, w, dt)
+	for (const o of w.tanks) if (o !== me) collideWithTank(me, o, dt, true)
+}
+
 /** Where along the hull (share of its length from the centre) the world is probed: nose, centre, tail. */
 const PROBES = [0.33, 0, -0.33] as const
 
@@ -69,7 +78,8 @@ function dampIntoObstacle(me: Tank, nx: number, nz: number, dt: number) {
 	me.speed *= 1 - c * c * Math.min(1, COLLISION.wallDamping * dt)
 }
 
-function collideWithTank(me: Tank, o: Tank, dt: number) {
+/** `passive`: only `me` is moved and slowed, and nobody is damaged (`resolvePredicted`). */
+function collideWithTank(me: Tank, o: Tank, dt: number, passive = false) {
 	const d = Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z)
 	const rr = me.radius + o.radius
 	if (d > rr || d < 1e-4) return
@@ -81,7 +91,7 @@ function collideWithTank(me: Tank, o: Tank, dt: number) {
 	const pen = rr - d
 	me.pos.x -= nx * pen * wa
 	me.pos.z -= nz * pen * wa
-	if (o.alive) {
+	if (o.alive && !passive) {
 		o.pos.x += nx * pen * wb
 		o.pos.z += nz * pen * wb
 	}
@@ -90,7 +100,7 @@ function collideWithTank(me: Tank, o: Tank, dt: number) {
 		// Ram: resolved once per pair (the other tank's update sees the same closing speed and would double it)
 		const mine = me.speed * (me.fx * nx + me.fz * nz)
 		me.speed *= COLLISION.ramSpeedKept
-		if (o.alive) {
+		if (o.alive && !passive) {
 			// The rammer is the one that brought more of the closing speed: it deals double and takes the plain hit
 			const rammer = mine >= rel - mine ? me : o
 			const victim = rammer === me ? o : me
