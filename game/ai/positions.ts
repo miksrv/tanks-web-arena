@@ -144,15 +144,23 @@ export function coverFrom(w: WorldRefs, me: Tank, threat: Tank): Pt | null {
  * its flanks (never behind it), behind a building when one is there (on its far side from the enemy), else on the
  * best ground. The tanks of a side spread out over such spots (`avoid`: theirs).
  */
-export function holdSpot(w: WorldRefs, me: Tank, z: Pt, from: Pt, ring: number, avoid: readonly Pt[]): Pt {
+export function holdSpot(
+	w: WorldRefs,
+	me: Tank,
+	z: Pt & { radius?: number },
+	from: Pt,
+	ring: number,
+	avoid: readonly Pt[],
+): Pt {
 	const t = w.terrain
+	const edge = z.radius ?? CAPTURE.radius
 	const facing = Math.atan2(from.x - z.x, from.z - z.z)
 	let best: Pt | null = null
 	let bs = -Infinity
 	for (let i = 0; i < 12; i++) {
 		// Within 100° either way of the enemy's direction, past the circle's edge
 		const a = facing + (Math.random() - 0.5) * 3.5
-		const d = CAPTURE.radius + 8 + Math.random() * (ring - CAPTURE.radius - 8)
+		const d = edge + 8 + Math.random() * Math.max(0, ring - edge - 8)
 		let p = { x: z.x + Math.sin(a) * d, z: z.z + Math.cos(a) * d }
 		const b = w.buildings.nearest(p.x, p.z, 30)
 		if (b) {

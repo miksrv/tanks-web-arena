@@ -118,6 +118,8 @@ export class LightAi implements RoleAi {
 		this.preyRest -= dt
 		// Its own point is taken, or a fight took it off it
 		if (this.point && (this.point.owner === me.team || !bot.capturing)) {
+			// Taken: it looks for the next one at once
+			if (this.point.owner === me.team) this.pointCheck = 0
 			this.point = null
 			bot.dropCapture()
 			this.sideFromHere(bot, w)

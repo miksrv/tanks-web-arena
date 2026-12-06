@@ -1,9 +1,10 @@
-import { BOT_AI, CAPTURE, SIGNALS, WORLD, WORLD_HALF } from '../config'
+import { BOT_AI, SIGNALS, WORLD, WORLD_HALF } from '../config'
 import { capturableBy, inZone, type CaptureZone } from '../match/capture'
 import { Spotting } from '../match/spotting'
 import type { Tank, WorldRefs } from '../tank/tank'
 import { MODE_AI, type LanePlan, type Stance, type TeamPlan } from './modes'
-import { scatterNear } from './positions'
+import { scatterNear, slopeAt } from './positions'
+import { friendSpots } from './steering'
 import { inReach } from './targeting'
 import type { BotMode, Pt } from './types'
 import { weightOf } from './weight'
@@ -35,15 +36,47 @@ export interface Member {
 const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)]
 const zoneDist = (z: CaptureZone, t: Tank) => Math.hypot(z.x - t.pos.x, z.z - t.pos.z)
 
-/** A random open spot well inside the circle. */
-export function spotInZone(w: WorldRefs, z: CaptureZone): Pt {
-	for (let i = 0; i < 20; i++) {
+const pushTmp = { x: 0, z: 0 }
+
+/**
+ * A spot of its own inside the circle `z` for `me`. A point's circle is natural ground with whatever the map has there,
+ * so the spot is clear of buildings, rocks and trees, on gentle ground and away from the friends' spots, and behind
+ * cover from the enemy's side when there is some (a building, a rock or a crest just toward the enemy base).
+ */
+export function spotInZone(w: WorldRefs, me: Tank, z: CaptureZone): Pt {
+	const t = w.terrain
+	const cfg = BOT_AI.zoneSpot
+	const foe = t.bases[1 - me.team]
+	const friends = friendSpots(w, me)
+	let best: Pt | null = null
+	let bs = -Infinity
+	for (let i = 0; i < cfg.tries; i++) {
 		const a = Math.random() * Math.PI * 2
-		const d = Math.sqrt(Math.random()) * CAPTURE.radius * 0.6
-		const p = { x: z.x + Math.cos(a) * d, z: z.z + Math.sin(a) * d }
-		if (inZone(z, p.x, p.z) && w.terrain.passable(p.x, p.z) && w.terrain.waterDepth(p.x, p.z) <= 0) return p
+		const d = Math.sqrt(Math.random()) * z.radius * cfg.reach
+		const x = z.x + Math.cos(a) * d
+		const zz = z.z + Math.sin(a) * d
+		if (!t.passable(x, zz) || t.waterDepth(x, zz) > 0 || t.deckAt(x, zz) || slopeAt(t, x, zz) > cfg.maxSlope)
+			continue
+		if (w.buildings.collideCircle(x, zz, me.radius + 1, pushTmp)) continue
+		if (w.props.rockAt(x, zz, me.radius) || w.props.treeAt(x, zz, me.radius)) continue
+		// Cover: the line a few metres toward the enemy, at the height of the hull, is blocked
+		const l = Math.hypot(foe.x - x, foe.z - zz) || 1
+		const ex = x + ((foe.x - x) / l) * cfg.coverReach
+		const ez = zz + ((foe.z - zz) / l) * cfg.coverReach
+		const y = t.height(x, zz) + cfg.coverHeight
+		const ey = t.height(ex, ez) + cfg.coverHeight
+		const covered =
+			!t.lineOfSight(x, y, zz, ex, ey, ez) ||
+			w.buildings.blocksLos(x, y, zz, ex, ey, ez) ||
+			w.props.blocksSegment(x, y, zz, ex, ey, ez)
+		const crowded = friends.some((f) => Math.hypot(f.x - x, f.z - zz) < BOT_AI.positions.crowdDist)
+		const s = (covered ? cfg.coverBonus : 0) - (crowded ? cfg.crowdPenalty : 0) + Math.random() * cfg.jitter
+		if (s > bs) {
+			bs = s
+			best = { x, z: zz }
+		}
 	}
-	return { x: z.x, z: z.z }
+	return best ?? { x: z.x, z: z.z }
 }
 
 /**

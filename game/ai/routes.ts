@@ -1,19 +1,20 @@
 import { BOT_AI, RETURNS, WORLD_HALF } from '../config'
-import { restocksAt } from '../match/capture'
-import { restockBase } from '../match/reserves'
+import { holdsQuietly } from '../match/capture'
+import { heldBase } from '../match/reserves'
 import type { Tank, WorldRefs } from '../tank/tank'
 import type { LanePoint, Terrain } from '../world/terrain'
 import { flatSpot } from './positions'
 import type { Pt } from './types'
 
-/** Route from a to b that crosses the river only over a bridge or through a ford. */
+/** Route from a to b that crosses the river only over a standing bridge or through a ford (a map always has one). */
 export function routeAcross(t: Terrain, from: Pt, to: Pt): Pt[] {
 	const sf = t.riverSide(from.x, from.z)
 	const st = t.riverSide(to.x, to.z)
-	if (sf === 0 || st === 0 || sf === st || !t.crossings.length) return roundWoods(t, from, [to])
-	let best = t.crossings[0]
+	const open = t.crossings.filter((c) => !c.down)
+	if (sf === 0 || st === 0 || sf === st || !open.length) return roundWoods(t, from, [to])
+	let best = open[0]
 	let bd = Infinity
-	for (const c of t.crossings) {
+	for (const c of open) {
 		const d = Math.hypot(c.x - from.x, c.z - from.z) + Math.hypot(to.x - c.x, to.z - c.z)
 		if (d < bd) {
 			bd = d
@@ -24,12 +25,36 @@ export function routeAcross(t: Terrain, from: Pt, to: Pt): Pt[] {
 }
 
 /**
- * The way from `from` through `path`, bent round every wood a leg of it would cut through: trees stop a light hull
- * and cost a heavy one its speed. A leg that starts or ends inside the wood, or that follows a road or a lane through
- * it, is left as it is.
+ * The first of `path` from `wp` on that leads over a bridge brought down: −1 when none does (or no bridge is down).
+ * A waypoint on its deck or on the embankment just before it counts.
+ */
+export function overFallenBridge(t: Terrain, path: readonly Pt[], wp: number): number {
+	if (!t.crossings.some((c) => c.down)) return -1
+	for (let i = wp; i < path.length; i++) {
+		const p = path[i]
+		for (const c of t.crossings) {
+			if (!c.down) continue
+			const dx = p.x - c.x
+			const dz = p.z - c.z
+			const along = Math.abs(dx * c.nx + dz * c.nz)
+			const across = Math.abs(-dx * c.nz + dz * c.nx)
+			if (along < c.half + BOT_AI.avoidance.fallenBridge && across < c.hw + 6) return i
+		}
+	}
+	return -1
+}
+
+/**
+ * The way from `from` through `path`, bent round every wood and lake a leg of it would cut through: trees stop a light
+ * hull and cost a heavy one its speed, a lake's water stops everyone. A leg that starts or ends inside the wood or the
+ * lake, or that follows a road or a lane through a wood, is left as it is.
  */
 export function roundWoods(t: Terrain, from: Pt, path: Pt[]): Pt[] {
-	const { woodsCut, woodsClear, woodsRoad } = BOT_AI.avoidance
+	const { woodsCut, woodsClear, woodsRoad, lakeReach } = BOT_AI.avoidance
+	const blocks = [
+		...t.forests.map((f) => ({ x: f.x, z: f.z, r: f.r, cut: woodsCut, lake: false })),
+		...t.lakes.map((l) => ({ x: l.x, z: l.z, r: l.r * lakeReach, cut: 1, lake: true })),
+	]
 	const out: Pt[] = []
 	let a = from
 	for (const b of path) {
@@ -37,21 +62,23 @@ export function roundWoods(t: Terrain, from: Pt, path: Pt[]): Pt[] {
 		const dz = b.z - a.z
 		const l2 = dx * dx + dz * dz
 		const bends: { s: number; p: Pt }[] = []
-		for (const f of t.forests) {
+		for (const f of blocks) {
 			if (l2 < 1 || Math.hypot(a.x - f.x, a.z - f.z) < f.r || Math.hypot(b.x - f.x, b.z - f.z) < f.r) continue
 			const s = ((f.x - a.x) * dx + (f.z - a.z) * dz) / l2
 			if (s <= 0 || s >= 1) continue
 			const cx = a.x + dx * s
 			const cz = a.z + dz * s
 			const off = Math.hypot(cx - f.x, cz - f.z)
-			if (off > f.r * woodsCut || t.routeDist(cx, cz) < woodsRoad) continue
+			if (off > f.r * f.cut || (!f.lake && t.routeDist(cx, cz) < woodsRoad)) continue
 			// Round the side the leg already passes on
 			const l = Math.sqrt(l2)
 			const side = Math.sign((cx - f.x) * (-dz / l) + (cz - f.z) * (dx / l)) || 1
 			const p = { x: f.x + (-dz / l) * side * (f.r + woodsClear), z: f.z + (dx / l) * side * (f.r + woodsClear) }
 			// Not a bend onto the other bank or into the band along the edge of the map, which the bots take for a wall
 			const inside = Math.max(Math.abs(p.x), Math.abs(p.z)) < WORLD_HALF - BOT_AI.avoidance.edgeBand
-			if (inside && t.passable(p.x, p.z) && t.riverSide(p.x, p.z) === t.riverSide(a.x, a.z)) bends.push({ s, p })
+			const dry = t.waterDepth(p.x, p.z) <= 0
+			if (inside && dry && t.passable(p.x, p.z) && t.riverSide(p.x, p.z) === t.riverSide(a.x, a.z))
+				bends.push({ s, p })
 		}
 		bends.sort((u, v) => u.s - v.s)
 		out.push(...bends.map((u) => u.p), b)
@@ -93,17 +120,9 @@ export function leaveBase(lane: LanePoint[]): LanePoint[] {
 	return lane.slice(1)
 }
 
-/**
- * Where `me` restocks shells: its side's base, if it has one in this mode and holds it, else the circle its side
- * holds nearest to `me` (shells come on any held circle nobody is taking); null when there is none.
- */
+/** Where `me` restocks and is repaired: the working supply station of its side nearest to it; null when there is none. */
 export function restockOf(w: WorldRefs, me: Tank): Pt | null {
-	const base = restockBase(w.terrain, me.team, w.zones)
-	if (base) return base
-	return nearest(
-		w.zones.filter((z) => restocksAt(z, me.team)),
-		me.pos,
-	)
+	return w.stations?.nearest(me.team, me.pos) ?? null
 }
 
 const nearest = <T extends Pt>(list: readonly T[], to: Pt): T | null =>
@@ -113,19 +132,28 @@ const nearest = <T extends Pt>(list: readonly T[], to: Pt): T | null =>
 	)
 
 /**
- * Where `me` goes for shells (`restockOf`); artillery with an empty rack and nowhere to restock drives into the fight
- * instead: onto the nearest circle (ours restocks it; at the enemy's it is knocked out and comes back with a full
- * rack), or with no circle at all toward the enemy's start.
+ * Where `me` goes for shells (`restockOf`); artillery with an empty rack and no working station of its side waits at
+ * the nearest one of its side being rebuilt, else drives into the fight: onto the nearest circle not ours (there it is
+ * knocked out and comes back with a full rack), or with none toward the enemy's start.
  */
 export function whereToRestock(w: WorldRefs, me: Tank): Pt | null {
 	const rear = restockOf(w, me)
 	// A skirmish brings nobody back: an empty gun there is done
 	if (rear || !me.def.gun.howitzer || me.ammoShare > 0 || w.terrain.mode === 'skirmish') return rear
+	const st = w.stations
+	const rebuilt = st
+		? nearest(
+				st.list.filter((s) => s.up && st.owner(s) === me.team),
+				me.pos,
+			)
+		: null
 	return (
+		rebuilt ??
 		nearest(
-			w.zones.filter((z) => !z.locked),
+			w.zones.filter((z) => !z.locked && z.owner !== me.team),
 			me.pos,
-		) ?? w.terrain.bases[1 - me.team]
+		) ??
+		w.terrain.bases[1 - me.team]
 	)
 }
 
@@ -135,8 +163,8 @@ export function whereToRestock(w: WorldRefs, me: Tank): Pt | null {
  */
 export function rearOf(w: WorldRefs, me: Tank): Pt {
 	const home = w.terrain.bases[me.team]
-	const back = RETURNS.pointSpawn.includes(w.terrain.mode) ? w.zones.filter((z) => restocksAt(z, me.team)) : []
-	return restockBase(w.terrain, me.team, w.zones) ?? nearest(back, home) ?? home
+	const back = RETURNS.pointSpawn.includes(w.terrain.mode) ? w.zones.filter((z) => holdsQuietly(z, me.team)) : []
+	return heldBase(w.terrain, me.team, w.zones) ?? nearest(back, home) ?? home
 }
 
 /** Fall back toward our own base, behind the nearest building on the way if there is one (artillery: level ground). */

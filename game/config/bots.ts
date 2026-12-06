@@ -33,6 +33,9 @@ export const BOT_AI = {
 		woodsCut: 0.85,
 		woodsClear: 14, // m outside the wood's edge: where the way round it runs
 		woodsRoad: 9, // m: a leg this close to a road or a lane inside the wood follows that through it
+		fallenBridge: 10, // m past a fallen bridge's deck ends: a route with a waypoint there is planned anew by another crossing
+		lakeReach: 1.35, // × a lake's radius: how far its water can reach (its shore is noisy); a leg cutting that goes round
+		lakeProbe: 0.3, // m of water in a lake that the steering takes for a wall (deeper than a ford is shallow)
 		reverseTime: 1.8, // s of backing out (or pivoting) after getting stuck
 		stuckEventsToReroute: 3, // times stuck in a row before the route is redirected
 		stuckClearDistance: 15, // m away from where it last got stuck that wipe the count of times stuck
@@ -49,8 +52,15 @@ export const BOT_AI = {
 		evadeTime: 2.2, // s
 		hitShift: 28, // m aside a holding bot moves its spot after a hit from an enemy it cannot see
 		holdBlindShift: 6, // s the target may stay hidden from a holding bot's gun before it shifts toward it
-		resupplyDone: 0.9, // share of the load at which a bot topping up at the base goes back to the fight
-		resupplySpot: 10, // m around the base centre: well inside the radius where shells are loaded
+		resupplyDone: 0.9, // share of the load (and of its hit points) at which a bot at a station goes back to the fight
+		resupplySpot: 8, // m around a supply station: well inside the radius where shells are loaded
+		repairBelow: 0.35, // share of its hit points below which a bot goes to a station to be repaired
+		repairGiveUp: 10, // s a bot stocked up at a station waits under fire for a repair that cannot start, then fights on
+		repairRetry: 40, // s after giving a repair up before the bot goes to a station for one again
+		stationAmmo: 0.4, // share of the load a bot keeps: below it, no shells on an enemy supply station
+		stationSplash: 4, // m: the splash a gun without its own (`splash`) is reckoned with near a station…
+		stationClear: 4, // …and m more: no shells on a station with a teammate that close to it
+		stationRecheck: 0.75, // s between a bot's looks for an enemy station to shell (the line-of-sight checks are dear)
 	},
 	/** Team tactics: defence, captures, the late game. */
 	team: {
@@ -76,10 +86,11 @@ export const BOT_AI = {
 		assignInterval: 1.5, // s between two deals
 		threatRange: 90, // m from a point: a seen enemy this close is after it
 		maxDefenders: 4, // bots sent to one threatened point at most (one more than the enemies there weigh, in our tanks)
+		minAttack: 2, // bots that keep going for the points not ours, however hard the ones we hold are pressed
 		baseAfter: 2, // middle points to hold before anyone goes for the enemy base
 		keepJob: 0.3, // × the travel time to a threatened point for a bot whose point it already is
 		scoutFar: 1.4, // × the distance for a scout choosing a point: the middle one and the bases count as farther
-		scoutSafe: 220, // m: a seen enemy this close to a point (or one in it) keeps the scout off it
+		scoutSafe: 130, // m: a seen enemy this close to a point (or one in it) keeps the scout off it
 		scoutAhead: 60, // m past the point (toward the enemy) a scout kept off it watches from…
 		scoutFlank: 140, // …and this far off to the side of it
 		leaveFight: 1.6, // × contactRange: a fight with a target farther than this is left for the point
@@ -105,6 +116,17 @@ export const BOT_AI = {
 		faceArc: 0.45, // rad: a turreted tank standing still turns its hull (front armour) to within this of the threat
 	},
 	/** Scoring of spots to stand on. */
+	/** A capturer's or a defender's spot inside a circle (`spotInZone`): on a point's natural ground, behind cover. */
+	zoneSpot: {
+		tries: 16, // candidate spots (each a line-of-sight probe)
+		reach: 0.8, // × the circle's radius: how far from its centre
+		maxSlope: 0.3,
+		coverReach: 14, // m toward the enemy base the probe for cover runs
+		coverHeight: 1.3, // m above the ground: about the middle of a hull
+		coverBonus: 10, // score for a spot behind cover
+		crowdPenalty: 20, // score lost by a spot closer than `positions.crowdDist` to a friend's
+		jitter: 3, // random score, so equal spots are picked at random
+	},
 	positions: {
 		slopeWeight: 120, // how much a spot on a slope is worth losing per unit of gradient (m of the score)
 		heightWeight: 2.5, // vantage scoring: metres of score per metre of height gained over the start point
@@ -224,9 +246,17 @@ export const BOT_AI = {
 			tiltRelocate: 3, // s the gun may be stuck at its elevation stop before moving to level ground
 			hitMove: 50, // m aside it moves after a hit, its firing spot found out…
 			hitCooldown: 15, // …at most once in this many s
-			// An assault's attack: blind shots at the defenders' base while the tanks go in, before any spotted target
-			openingShots: 2,
+			// Every mode where the enemy has a base: blind shots into it while the tanks go to their positions, until
+			// the first enemy is spotted
+			openingShots: [2, 3] as const,
 			openingTime: 60, // s into the battle after which the barrage is given up
+			openingScatter: 8, // m off its mark a blind shot is aimed (the mark is not seen)
+			openingStationClear: 18, // m a blind shot's mark keeps from an enemy supply station (its splash and dispersion)
+			// Now and then, with nothing to shoot at, it shells a bridge to bring it down: once every `bridgeEvery`
+			// s on the average, `bridgeShots` shells at a standing bridge in reach with no friend on it
+			bridgeEvery: 150,
+			bridgeShots: [3, 5] as const,
+			bridgeClear: 30, // m from the bridge's deck (anywhere along it) a friend must be for it to fire, at every shot
 		},
 	},
 }

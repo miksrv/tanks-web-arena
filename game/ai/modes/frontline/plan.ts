@@ -64,13 +64,14 @@ export class FrontPlan implements TeamPlan {
 
 	/**
 	 * A point for the scout: not ours, nobody of theirs in it or seen within shot of it (`underFire`), not full of
-	 * our own tanks already; the nearest one, a flank rather than the middle. Null when there is none.
+	 * our own tanks already; the nearest one, a flank rather than the middle. Capture points the enemy left on it do
+	 * not keep the scout off: nobody is there to defend them. Null when there is none.
 	 */
 	freePoint(w: WorldRefs, me: Tank, time: number): CaptureZone | null {
 		let best: CaptureZone | null = null
 		let bs = Infinity
 		for (const z of w.zones) {
-			if (z.owner === this.team || z.capturing === 1 - this.team || underFire(w, this.team, z, time)) continue
+			if (z.owner === this.team || underFire(w, this.team, z, time)) continue
 			const friends = w.tanks.filter(
 				(t) => t !== me && t.alive && t.team === this.team && inZone(z, t.pos.x, t.pos.z),
 			)
@@ -144,7 +145,6 @@ export class FrontPlan implements TeamPlan {
 		const plan = this.tactic
 		const needs: Need[] = []
 		const ours = w.zones.filter((z) => z.owner === this.team)
-		let left = bots.length
 		// What one of our tanks weighs: the enemies at a point are counted in our tanks (a heavy is more than one)
 		const unit = averageRating(w, this.team)
 		for (const z of ours) {
@@ -153,9 +153,7 @@ export class FrontPlan implements TeamPlan {
 			const n = threatened ? Math.min(cfg.maxDefenders, Math.ceil(foes) + 1) : z.home === null ? plan.guard : 0
 			if (n <= 0) continue
 			needs.push({ zone: z, kind: 'hold', n, urgent: threatened, count: 0 })
-			left -= n
 		}
-		left = Math.max(0, left)
 		// The rest go for what is not ours: the middle points by the plan's weights, the enemy base once enough of
 		// the middle is held, our own base before anything if it was lost
 		const heldMids = ours.filter((z) => z.home === null).length
@@ -163,6 +161,12 @@ export class FrontPlan implements TeamPlan {
 			(z) => z.owner !== this.team && (z.home !== 1 - this.team || heldMids >= cfg.baseAfter),
 		)
 		targets = targets.filter((z) => this.weights[w.zones.indexOf(z)] > 0)
+		// With something left to take, the points we hold do not swallow everyone: `minAttack` bots keep going for it,
+		// and the defenders of each point are thinned in proportion (one at least stays on each)
+		const holding = needs.reduce((s, n) => s + n.n, 0)
+		const room = targets.length ? Math.max(needs.length, bots.length - cfg.minAttack) : bots.length
+		if (holding > room) for (const n of needs) n.n = Math.max(1, Math.floor((n.n * room) / holding))
+		const left = Math.max(0, bots.length - needs.reduce((s, n) => s + n.n, 0))
 		// Nothing left to take: the points we hold are stood on instead
 		const kind = targets.length ? 'take' : 'hold'
 		if (!targets.length) targets = ours.filter((z) => z.home === null && !needs.some((n) => n.zone === z))

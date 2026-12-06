@@ -3,8 +3,10 @@ import { AMMO, BOT_AI, BOTS } from '../config'
 import { HOWITZER } from '../combat/ballistics'
 import { penChance } from '../combat/armor'
 import { Spotting } from '../match/spotting'
+import type { Station } from '../match/stations'
 import type { Tank, WorldRefs } from '../tank/tank'
 import { gunHasLos } from './lineOfFire'
+import type { Pt } from './types'
 
 const fwdTmp = { x: 0, z: 0 }
 /** The hull's heading as a reused vector. */
@@ -150,4 +152,55 @@ export function pickTarget(
 		}
 	}
 	return best
+}
+
+/**
+ * An enemy supply station for `me` to shell while no enemy tank is in sight (`enemyNear` is Infinity): working, in
+ * reach, the nearest, with no teammate near enough for the splash. The gun must see it, or for artillery a teammate
+ * must (an SPG does not shell what nobody can see). Not for a scout (it keeps hidden) nor with few shells left. Null
+ * when there is none.
+ */
+export function stationTarget(w: WorldRefs, me: Tank, enemyNear: number): Station | null {
+	const st = w.stations
+	if (!st || !stationWanted(w, me, enemyNear)) return null
+	const spg = me.def.role === 'spg'
+	const clear = (me.def.gun.splash ?? BOT_AI.core.stationSplash) + BOT_AI.core.stationClear
+	const friends = w.tanks.filter((f) => f !== me && f.alive && f.team === me.team)
+	let best: Station | null = null
+	let bd = Infinity
+	for (const s of st.list) {
+		if (!stationOpen(w, me, s)) continue
+		const d = Math.hypot(s.x - me.pos.x, s.z - me.pos.z)
+		if (d >= bd || !inReach(me, d)) continue
+		if (friends.some((f) => Math.hypot(f.pos.x - s.x, f.pos.z - s.z) < clear)) continue
+		if (spg ? !friends.some((f) => seesStation(w, f, s, f.viewRange)) : !seesStation(w, me, s, Infinity)) continue
+		// A direct-fire gun does not shoot through a teammate
+		if (!spg && friends.some((f) => f.nearSegment(me.pos.x, me.pos.z, s.x, s.z) && distXZ(me, f) < d)) continue
+		bd = d
+		best = s
+	}
+	return best
+}
+
+/** `me` would shell an enemy station now: no enemy tank in sight, not a scout, shells to spare (`stationTarget`). */
+export function stationWanted(w: WorldRefs, me: Tank, enemyNear: number): boolean {
+	return !!w.stations && enemyNear === Infinity && me.def.role !== 'light' && me.ammoShare >= BOT_AI.core.stationAmmo
+}
+
+/** The station `s` is still one for `me` to shell: standing and working for the enemy. */
+export function stationOpen(w: WorldRefs, me: Tank, s: Station): boolean {
+	const st = w.stations
+	const owner = st ? st.owner(s) : -1
+	return !!st && st.working(s) && owner !== me.team && owner !== -1
+}
+
+/** `t` sees the station at `s` within `range`: no crest or building in the way. */
+function seesStation(w: WorldRefs, t: Tank, s: Pt, range: number): boolean {
+	if (Math.hypot(s.x - t.pos.x, s.z - t.pos.z) > range) return false
+	const eye = t.pos.y + t.view.hullTop + 1
+	const y = w.terrain.height(s.x, s.z) + 1
+	return (
+		w.terrain.lineOfSight(t.pos.x, eye, t.pos.z, s.x, y, s.z) &&
+		!w.buildings.blocksLos(t.pos.x, eye, t.pos.z, s.x, y, s.z)
+	)
 }

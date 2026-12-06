@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { AMMO_LOAD, BOT_AI, BOTS, type BattleMode } from '../config'
+import { AMMO_LOAD, BOT_AI, BOTS, STATION, type BattleMode } from '../config'
 import type { Shells } from '../combat/shells'
 import { wrapAngle } from '../core/math'
 import { Spotting } from '../match/spotting'
@@ -10,10 +10,11 @@ import { BotGunner, type HoldFire } from './gunner'
 import { gunHasLos } from './lineOfFire'
 import { vantage } from './positions'
 import { createRoleAi, type Bot, type Frame, type RoleAi } from './roles'
-import { routeAcross, whereToRestock } from './routes'
+import { overFallenBridge, routeAcross, whereToRestock } from './routes'
 import { claimSpot, driveToSpot, faceToward, friendSpots, occupied, steerTo } from './steering'
-import { inReach, nearestEnemyDist, pickTarget } from './targeting'
+import { inReach, nearestEnemyDist, pickTarget, stationOpen, stationTarget, stationWanted } from './targeting'
 import { inZone, type CaptureZone } from '../match/capture'
+import type { Station } from '../match/stations'
 import { spotInZone, type TeamTactics } from './team'
 import type { BotMode, DriveCommand, Pt } from './types'
 
@@ -71,6 +72,13 @@ export class BotBrain implements Bot {
 	private restocking = false
 	/** The base or the circle the bot went to restock at (as `restockAt` gave it). */
 	private restockAt: Pt | null = null
+	/** s at a station waiting for a repair that the enemy's fire keeps from starting. */
+	private repairStall = 0
+	/** Gave a repair up (`repairStall`): not off to a station for one again before this time. */
+	private noRepairUntil = 0
+	/** The enemy station being shelled (`stationToShell`), and s until the next look for one. */
+	private station: Station | null = null
+	private stationCheck = 0
 	/** The circle this bot was last sent to defend (counts while the team keeps it among its defenders). */
 	private defendZone: CaptureZone | null = null
 
@@ -148,6 +156,10 @@ export class BotBrain implements Bot {
 		this.fighter.reset()
 		this.avoidance.reset()
 		this.restocking = false
+		this.repairStall = 0
+		this.noRepairUntil = 0
+		this.station = null
+		this.stationCheck = 0
 		this.fellBack = false
 		const p = this.role.plan(w, this)
 		this.mode = p.mode
@@ -171,7 +183,7 @@ export class BotBrain implements Bot {
 
 		const enemyNear = nearestEnemyDist(w, me, time)
 		if (this.mode === 'advance' && this.pathDone) this.mode = this.holdSpot ? 'hold' : 'engage'
-		const resupplying = this.resupply(w)
+		const resupplying = this.resupply(w, dt)
 		if (!resupplying) {
 			const f = this.frame
 			f.w = w
@@ -190,6 +202,7 @@ export class BotBrain implements Bot {
 		if (!resupplying) this.updateHunt(w, time)
 		if (hurt) this.reactToHit(w, time)
 
+		this.roundFallenBridge(w)
 		const cmd = this.drive(w, time)
 		this.evade(dt, cmd)
 		const reroute = this.avoidance.update(w, dt, this.path, this.wp, cmd.throttle)
@@ -201,9 +214,30 @@ export class BotBrain implements Bot {
 		me.throttle = cmd.throttle
 		me.steer = cmd.steer
 
-		const spot = this.role.barrage?.(this, w, time)
+		this.shoot(w, shells, time, dt, enemyNear)
+	}
+
+	/** The gun: the opening barrage, the target, else with no enemy tank in sight the enemy's supply station. */
+	private shoot(w: WorldRefs, shells: Shells, time: number, dt: number, enemyNear: number) {
+		const spot = this.role.barrage?.(this, w, time) ?? (this.target ? null : this.stationToShell(w, dt, enemyNear))
 		if (spot) this.gunner.barrage(w, shells, spot, dt)
 		else this.gunner.update(w, shells, this.target, dt)
+	}
+
+	/** The enemy station to shell (`stationTarget`), looked for anew every `BOT_AI.core.stationRecheck` s. */
+	private stationToShell(w: WorldRefs, dt: number, enemyNear: number): Station | null {
+		const me = this.tank
+		if (!stationWanted(w, me, enemyNear)) {
+			this.station = null
+			return null
+		}
+		this.stationCheck -= dt
+		if (this.stationCheck <= 0) {
+			this.stationCheck = BOT_AI.core.stationRecheck
+			this.station = stationTarget(w, me, enemyNear)
+		}
+		if (this.station && !stationOpen(w, me, this.station)) this.station = null
+		return this.station
 	}
 
 	/** The target is gone: back to the route, or hold at its end. */
@@ -262,7 +296,7 @@ export class BotBrain implements Bot {
 	occupy(w: WorldRefs, z: CaptureZone) {
 		const me = this.tank
 		const here = inZone(z, me.pos.x, me.pos.z)
-		const spot = here ? { x: me.pos.x, z: me.pos.z } : spotInZone(w, z)
+		const spot = here ? { x: me.pos.x, z: me.pos.z } : spotInZone(w, me, z)
 		this.setPath(here ? [] : routeAcross(w.terrain, { x: me.pos.x, z: me.pos.z }, spot), spot)
 		this.mode = here ? 'hold' : 'advance'
 		this.captureZone = z
@@ -301,7 +335,7 @@ export class BotBrain implements Bot {
 	 * the capturers in it, they hold it still.
 	 */
 	defend(w: WorldRefs, z: CaptureZone) {
-		this.goTo(w, spotInZone(w, z))
+		this.goTo(w, spotInZone(w, this.tank, z))
 		this.defendZone = z
 		if (z.owner === -1) this.captureZone = z // holding a neutral circle is taking it too
 	}
@@ -323,10 +357,10 @@ export class BotBrain implements Bot {
 	// ---------------------------------------------------------------- decisions
 
 	/**
-	 * Nearly out of shells (not hunting the last enemy, on an objective or an order): off to restock where
-	 * `whereToRestock` says, then the role plans anew. True while that is what the bot is doing.
+	 * Nearly out of shells or badly hurt (not hunting the last enemy, on an objective or an order): off to a supply
+	 * station where `whereToRestock` says, then the role plans anew. True while that is what the bot is doing.
 	 */
-	private resupply(w: WorldRefs): boolean {
+	private resupply(w: WorldRefs, dt: number): boolean {
 		const me = this.tank
 		const busy = this.onObjective || this.defending
 		if (this.restocking) {
@@ -335,7 +369,14 @@ export class BotBrain implements Bot {
 				this.restocking = false
 				return false
 			}
-			const rear = this.restockAt && me.ammoShare < BOT_AI.core.resupplyDone ? whereToRestock(w, me) : null
+			// Stocked up but under fire at the station, so the repair never starts: back to the fight after a while
+			const stalled = me.ammoShare >= BOT_AI.core.resupplyDone && this.repairBlocked(w)
+			this.repairStall = stalled ? this.repairStall + dt : 0
+			const short =
+				(me.ammoShare < BOT_AI.core.resupplyDone || me.hpFrac < BOT_AI.core.resupplyDone) &&
+				this.repairStall < BOT_AI.core.repairGiveUp
+			if (this.repairStall >= BOT_AI.core.repairGiveUp) this.noRepairUntil = this.now + BOT_AI.core.repairRetry
+			const rear = this.restockAt && short ? whereToRestock(w, me) : null
 			if (rear) {
 				// The circle it was heading for has changed hands: shells are somewhere else now
 				if (rear !== this.restockAt) this.restockTo(w, rear)
@@ -347,12 +388,21 @@ export class BotBrain implements Bot {
 			this.setPath(p.path, p.holdSpot)
 			return false
 		}
-		if (me.ammoShare >= AMMO_LOAD.lowShare || this.hunting || busy) return false
+		const low =
+			me.ammoShare < AMMO_LOAD.lowShare || (me.hpFrac < BOT_AI.core.repairBelow && this.now >= this.noRepairUntil)
+		if (!low || this.hunting || busy) return false
 		const rear = whereToRestock(w, me)
 		if (!rear) return false
 		this.restocking = true
+		this.repairStall = 0
 		this.restockTo(w, rear)
 		return true
+	}
+
+	/** At a station of its side, but taking damage too often for the repair to begin (`STATION.repairCalm`). */
+	private repairBlocked(w: WorldRefs): boolean {
+		const st = w.stations
+		return !!st && !!st.serving(this.tank) && st.calmOf(this.tank) < STATION.repairCalm
 	}
 
 	private restockTo(w: WorldRefs, rear: Pt) {
@@ -489,6 +539,23 @@ export class BotBrain implements Bot {
 			this.fighter.engage(w, cmd, this.target, time, holdBack, late)
 		} else if (m === 'hold') this.hold(w, cmd, time)
 		return cmd
+	}
+
+	/**
+	 * The route leads over a bridge that has been brought down: the same way's end by another crossing (a standing
+	 * bridge or a ford). Checked only while a bridge is down.
+	 */
+	private roundFallenBridge(w: WorldRefs) {
+		const at = this.pathDone ? -1 : overFallenBridge(w.terrain, this.path, this.wp)
+		if (at < 0) return
+		const end = this.path[this.path.length - 1]
+		// The way ends on the bridge itself: it ends short of it now
+		if (overFallenBridge(w.terrain, [end], 0) >= 0) {
+			this.setPath(this.path.slice(this.wp, at), this.holdSpot)
+			return
+		}
+		const me = this.tank
+		this.setPath(routeAcross(w.terrain, { x: me.pos.x, z: me.pos.z }, end), this.holdSpot)
 	}
 
 	/** The modes that drive along `path`. */
