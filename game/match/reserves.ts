@@ -1,7 +1,8 @@
 import { CAPTURE, RESERVES, RETURNS, type BattleMode, type ReservesMode } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
-import type { Capture, CaptureZone } from './capture'
+import { averageRating, type Capture, type CaptureZone } from './capture'
+import { Waves } from './waves'
 
 interface Pt {
 	x: number
@@ -41,6 +42,16 @@ export interface RespawnTicket {
 const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z)
 
 /**
+ * What losing `t` costs its side: `cost` (a mode's `lossCost`) for a tank of the battle's average rating, more for a
+ * heavier one and less for a lighter one, so a battle's total stays about the same. Artillery, the rocket launchers
+ * too, always costs as much as an average tank.
+ */
+export function lossOf(t: Tank, tanks: readonly Tank[], cost: number): number {
+	if (t.def.role === 'spg') return cost
+	return (cost * t.def.rating) / averageRating(tanks)
+}
+
+/**
  * Does `team` have a base of its own in `mode` (a circle that the enemy can block), or does it come back at its
  * start, at the far end of the map, which nothing blocks?
  */
@@ -50,22 +61,23 @@ export function hasBase(mode: BattleMode, team: 0 | 1, defender: 0 | 1): boolean
 }
 
 /**
- * Where `team` restocks shells and consumables at a base: its base, if it has one in this mode and still holds it;
- * null otherwise (a skirmish, an encounter, an assault's attack, a frontline's lost base).
+ * `team`'s base, if it has one in this mode and still holds it; null otherwise (a skirmish, an encounter, an
+ * assault's attack, a frontline's lost base).
  */
-export function restockBase(terrain: Terrain, team: 0 | 1, zones: readonly CaptureZone[]): Pt | null {
+export function heldBase(terrain: Terrain, team: 0 | 1, zones: readonly CaptureZone[]): Pt | null {
 	if (!hasBase(terrain.mode, team, terrain.defender)) return null
 	const home = zones.find((z) => z.home === team)
 	return home && home.owner !== team ? null : terrain.bases[team]
 }
 
 /**
- * A place of `team` is closed while an enemy is inside its circle, and while the enemy's capture of it (`zone`) is
+ * A place of `team` is closed while an enemy is inside its circle (a base's without a zone: `CAPTURE.radius`), and while the enemy's capture of it (`zone`) is
  * past half: the owner's flag is down and the taker's is going up. An enemy outside the circle closes nothing.
  */
 export function closedTo(team: 0 | 1, at: Pt, zone: CaptureZone | null, tanks: readonly Tank[]): boolean {
 	if (zone?.capturing === 1 - team && zone.points >= CAPTURE.points / 2) return true
-	return tanks.some((o) => o.alive && o.team !== team && near(o.pos, at) < CAPTURE.radius)
+	const r = zone?.radius ?? CAPTURE.radius
+	return tanks.some((o) => o.alive && o.team !== team && near(o.pos, at) < r)
 }
 
 /**
@@ -97,14 +109,15 @@ export function placesOf(
 }
 
 /**
- * The reserves of a mode with returns, and the tanks waiting to come back. A lost tank costs its side `lossCost`; the
- * side holding fewer circles loses `bleed` a second for every one of the difference (`RESERVES`).
+ * The reserves of a mode with returns, and the tanks waiting to come back. A lost tank costs its side `lossCost` by
+ * its rating (`lossOf`); the side holding fewer circles loses `bleed` a second for every one of the difference
+ * (`RESERVES`).
  */
 export class Reserves {
 	readonly reserves: [number, number]
 	readonly full: readonly [number, number]
-	/** Knocked-out tanks and the seconds until each is back in the battle. */
-	private readonly waiting = new Map<Tank, number>()
+	/** Knocked-out tanks, back in waves (`RETURNS.wave`; an assault's attack and defence each have their own). */
+	private readonly waves: Waves
 	/** The point the player asked to come back on (none: the base). */
 	private readonly picks = new Map<Tank, CaptureZone>()
 
@@ -116,29 +129,15 @@ export class Reserves {
 		const of = (team: 0 | 1) => (mode === 'assault' && team === defender ? (c.defence ?? c.reserves) : c.reserves)
 		this.full = [of(0), of(1)]
 		this.reserves = [of(0), of(1)]
+		const own = c.wave
+		this.waves = new Waves((team) => (own ? (team === defender ? own.defence : own.attack) : RETURNS.wave))
 	}
 
-	/** Seconds from a loss to the return: an assault's attack and defence each have their own, the rest `RETURNS`. */
-	private respawnOf(team: 0 | 1): number {
-		const own = RESERVES[this.mode].respawn
-		return own ? (team === this.defender ? own.defence : own.attack) : RETURNS.respawn
-	}
-
-	/** Advance the reserves and the waits; returns the tanks whose wait is over (the game puts them back if it can). */
+	/** Advance the reserves and the waits; returns the tanks whose wave has come (the game puts them back if it can). */
 	update(dt: number, tanks: readonly Tank[], capture: Capture): Tank[] {
-		const back: Tank[] = []
-		for (const t of tanks) {
-			if (t.alive) continue
-			const left = this.waiting.get(t)
-			if (left === undefined) {
-				this.waiting.set(t, this.respawnOf(t.team))
-				this.lose(t.team, RESERVES[this.mode].lossCost)
-			} else if (left - dt <= 0) {
-				// It stays in the list until the game has put it back: with no place open, it is offered again next frame
-				this.waiting.set(t, 0)
-				back.push(t)
-			} else this.waiting.set(t, left - dt)
-		}
+		const back = this.waves.update(dt, tanks, (t) =>
+			this.lose(t.team, lossOf(t, tanks, RESERVES[this.mode].lossCost)),
+		)
 		const lead = capture.held(0) - capture.held(1)
 		const bleed = RESERVES[this.mode].bleed
 		if (lead !== 0 && bleed > 0) this.lose(lead > 0 ? 1 : 0, Math.abs(lead) * bleed * dt)
@@ -152,8 +151,8 @@ export class Reserves {
 
 	/** What the waiting player sees and picks from; null while the tank is in the battle. */
 	ticket(t: Tank, base: Pt, zones: readonly CaptureZone[], tanks: readonly Tank[]): RespawnTicket | null {
-		const timer = this.waiting.get(t)
-		if (timer === undefined) return null
+		const timer = this.waves.wait(t)
+		if (timer === null) return null
 		const places = this.places(t.team, base, zones, tanks)
 		const home = zones.find((z) => z.home === t.team)
 		const own = places.find((p) => p.zone === null)
@@ -242,13 +241,12 @@ export class Reserves {
 
 	/** An online battle: the server's count of `t`'s wait (null: the tank is in the battle). */
 	setWait(t: Tank, left: number | null) {
-		if (left === null) this.waiting.delete(t)
-		else this.waiting.set(t, left)
+		this.waves.setWait(t, left)
 	}
 
 	/** `t` is back in the battle: its wait is over. */
 	returned(t: Tank) {
-		this.waiting.delete(t)
+		this.waves.returned(t)
 	}
 
 	private lose(team: 0 | 1, points: number) {

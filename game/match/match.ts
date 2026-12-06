@@ -11,12 +11,13 @@ import {
 	type TankDef,
 } from '../config'
 import { shuffled } from '../core/math'
-import { Tank } from '../tank/tank'
+import { Tank, type WorldRefs } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 
 import { Capture, type CaptureZone } from './capture'
 import { Breakthrough } from './breakthrough'
 import { closedTo, Reserves } from './reserves'
+import { Stations } from './stations'
 
 export type Phase = 'garage' | 'countdown' | 'battle' | 'result'
 /**
@@ -41,6 +42,7 @@ function candidates(nation: Nation, role: Role, rating: number): string[] {
 	return pool.filter((id) => off(id) === best)
 }
 
+const pushTmp = { x: 0, z: 0 }
 const ratingOf = (ids: string[]) => ids.reduce((sum, id) => sum + TANKS[id].rating, 0)
 
 /**
@@ -115,6 +117,8 @@ export class Match {
 	capture = new Capture([])
 	/** The reserves and returning tanks of a mode with them (every one but the skirmish and the breakthrough). */
 	reserves: Reserves | null = null
+	/** The supply stations of the battle (`STATION`); null before the first one. */
+	stations: Stations | null = null
 	/** The breakthrough's front (sector, reserves, returning tanks); null in the other modes. */
 	breakthrough: Breakthrough | null = null
 	/** A breakthrough's front has moved to the next sector (the bases and the battle's square with it). */
@@ -175,7 +179,8 @@ export class Match {
 		}
 	}
 
-	start(mode: BattleMode, defender: 0 | 1, zones: CaptureZone[]) {
+	start(terrain: Terrain, zones: CaptureZone[]) {
+		const { mode, defender } = terrain
 		this.phase = 'countdown'
 		this.timer = MATCH.countdown
 		this.roundLeft = mode === 'breakthrough' ? BREAKTHROUGH.roundTime : MATCH.roundTime
@@ -185,6 +190,7 @@ export class Match {
 		this.defender = defender
 		this.capture = new Capture(zones, mode === 'frontline' || mode === 'breakthrough' || mode === 'encounter')
 		this.reserves = mode === 'skirmish' || mode === 'breakthrough' ? null : new Reserves(mode, defender)
+		this.stations = new Stations(terrain, zones, this.breakthrough?.homes ?? null)
 		this.returning = []
 		this.lastStands.clear()
 		this.round++
@@ -237,10 +243,12 @@ export class Match {
 	}
 
 	/**
-	 * A mode with returns: `t` is back at its base, its start or a point of its side, on a free spot, facing the
-	 * enemy, and for a moment nothing hurts it. False while its side has no place open (the game asks again next frame).
+	 * A mode with returns: `t` is back at its base, its start or a point of its side, on a free spot (clear of the
+	 * tanks, and of the buildings and rocks a point's natural ground may hold), facing the enemy, and for a moment
+	 * nothing hurts it. False while its side has no place open (the game asks again next frame).
 	 */
-	respawn(t: Tank, tanks: readonly Tank[], terrain: Terrain): boolean {
+	respawn(t: Tank, tanks: readonly Tank[], w: WorldRefs): boolean {
+		const terrain = w.terrain
 		const base = terrain.bases[t.team]
 		const enemy = terrain.bases[1 - t.team]
 		const taken = tanks.filter((o) => o !== t && o.alive).map((o) => ({ x: o.pos.x, z: o.pos.z }))
@@ -253,7 +261,10 @@ export class Match {
 		this.breakthrough?.returned(t)
 		const at = zone ?? base
 		const reach = at === base ? MATCH.spawn.colGap * 3 : RETURNS.spawnRadius
-		const spot = terrain.findSpot(at.x, at.z, reach, taken, MATCH.spawn.colGap)
+		const r = t.radius + 1
+		const blocked = (x: number, z: number) =>
+			w.buildings.collideCircle(x, z, r, pushTmp) || w.props.rockAt(x, z, r) || w.props.treeAt(x, z, r)
+		const spot = terrain.findSpot(at.x, at.z, reach, taken, MATCH.spawn.colGap, blocked)
 		t.spawn(spot.x, spot.z, Math.atan2(enemy.x - spot.x, enemy.z - spot.z), terrain)
 		t.shield = RETURNS.shield
 		return true
@@ -342,6 +353,7 @@ export class Match {
 		}
 		if (this.phase === 'battle') {
 			this.roundLeft -= dt
+			this.stations?.update(dt, tanks)
 			if (this.reserves) this.updateReserves(dt, tanks, terrain, this.reserves)
 			else if (this.breakthrough) this.updateBreakthrough(dt, tanks, this.breakthrough)
 			else this.updateSkirmish(tanks)
