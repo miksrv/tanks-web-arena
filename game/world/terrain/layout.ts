@@ -137,7 +137,7 @@ export class MapLayout {
 	private crossingsAndTown() {
 		const { t, r } = this
 		const nb = pick(r, WORLD.bridges)
-		const nf = Math.floor(r() * (WORLD.fordsMax + 1))
+		const nf = WORLD.fords[0] + Math.floor(r() * (WORLD.fords[1] - WORLD.fords[0] + 1))
 		const n = nb + nf
 		// On a coast the crossings keep off the beach: the river's length runs roughly across the base axis
 		const coast = t.seaward(0, 0) !== -Infinity

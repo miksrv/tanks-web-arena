@@ -141,6 +141,8 @@ export interface Crossing {
 	h: number // bridge: deck height
 	ramp: number // bridge: embankment length past each deck end
 	style: 'stone' | 'wood'
+	/** A bridge brought down by shells: no deck to drive on (`Buildings`). */
+	down?: boolean
 }
 /** Height of the water plane, m. */
 export const WATER_LEVEL = TERRAIN_GEN.waterLevel

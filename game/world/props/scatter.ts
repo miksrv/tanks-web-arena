@@ -82,7 +82,8 @@ class Scatter {
 				const d = Math.sqrt(rnd()) * f.r * 0.97
 				const x = f.x + Math.cos(a) * d
 				const z = f.z + Math.sin(a) * d
-				if (!okGround(t, x, z) || !inWood(f, x, z)) continue
+				// The wood's own ground only: not the clearing of a point in a grove
+				if (!okGround(t, x, z) || !inWood(f, x, z) || t.biome(x, z) !== 'forest') continue
 				this.tree(x, z, this.wildSpecies(x, z, rnd() < t.flora.coniferShare), 0.8 + rnd() * 0.6)
 			}
 		}

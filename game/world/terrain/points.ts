@@ -1,7 +1,21 @@
+import * as THREE from 'three'
 import { BREAKTHROUGH, FRONTLINE, POINTS } from '../../config'
 import { shuffled } from '../../core/math'
 import type { LayoutTarget } from './layout'
-import type { Point, PointPlace } from './types'
+import type { NeutralPoint, Point, PointPlace } from './types'
+
+/**
+ * m a height's hill adds to the ground at (x, z): `lift` at the point, falling off to nothing at `POINTS.hill`, with
+ * no flat top of its own (the flag's pad is levelled on it). 0 for a point that is not a height.
+ */
+export function hillAt(n: NeutralPoint, x: number, z: number): number {
+	if (!n.lift) return 0
+	return n.lift * (1 - THREE.MathUtils.smoothstep(Math.hypot(x - n.x, z - n.z), 0, POINTS.hill))
+}
+
+/** Inside the circle of a point in a grove: a clearing, the wood stands round it, so a tank can drive up to the flag. */
+export const inGroveCircle = (neutrals: readonly NeutralPoint[], x: number, z: number) =>
+	neutrals.some((n) => n.place === 'grove' && Math.hypot(x - n.x, z - n.z) < POINTS.radius)
 
 /** What a flank point can be (the middle one, when the town is not on it, is open ground or a height). */
 const FLANK_PLACES: readonly PointPlace[] = ['hamlet', 'church', 'yard', 'height', 'grove']
