@@ -1,8 +1,11 @@
 import * as THREE from 'three'
 import { COMBAT, CREW, GRAVITY, HE_FRAG, MORTAR, type CrewRole, type FragKind } from '../config'
+import type { Station } from '../match/stations'
+import type { Structure } from '../world/buildings'
 import type { ShotParams, Tank, WorldRefs } from '../tank/tank'
 import { hitBoxes, testShell, type HitResult, type ShellSpec } from './armor'
 import { HOWITZER } from './ballistics'
+import { dropFromFallen } from './bridgeFall'
 
 interface Shell {
 	/** Its number in the battle (an online battle names the shell in what it sends about it). */
@@ -42,6 +45,10 @@ export interface Impact {
 	shock: boolean
 	/** m around the burst in which trees, haystacks and fences go down (0: none): a rocket mortar's, an artillery shell's. */
 	fell: number
+	/** It burst on something hard above the ground (a building, a rock, a tree, a supply station): a burst is shown. */
+	solid: boolean
+	/** It struck a building or a bridge: bits of it fly. */
+	wall: boolean
 }
 
 /** What an HE blast did to a vehicle beside it (not the one it struck). */
@@ -80,9 +87,13 @@ interface Contact {
 	kind: ContactKind
 	tank: Tank | null
 	hit: HitResult | null
+	/** A supply station it struck (`kind` 'building', like a rock or a tree). */
+	station?: Station
+	/** The index of the building's collider it struck (`Buildings.shellHit` names the structure). */
+	wall?: number
 }
 
-/** Shells in flight: segment-swept each frame against tanks (alive or wrecked), buildings, rocks and the ground. */
+/** Shells in flight: segment-swept each frame against tanks (alive or wrecked), buildings, rocks, trees and the ground. */
 export class Shells {
 	readonly lines: THREE.LineSegments
 	readonly list: Shell[] = []
@@ -190,6 +201,7 @@ export class Shells {
 			this.resolve(s, w, c, ax, ay, az, bx, by, bz)
 			this.list.splice(i, 1)
 		}
+		dropFromFallen(w)
 		this.writeTracers()
 	}
 
@@ -209,17 +221,31 @@ export class Shells {
 		if (c.kind === 'tank' && c.tank && !c.hit) c.hit = testShell(c.tank, ax, ay, az, bx, by, bz, s.spec)
 		this.count(c)
 		if (c.kind === 'tank' && c.tank && c.hit) this.applyHit(s, c.tank, c.hit)
+		const x = ax + (bx - ax) * c.t
+		const y = ay + (by - ay) * c.t
+		const z = az + (bz - az) * c.t
+		// A building or a bridge takes the shell; the blast then hurts the others round it
+		const heavy = s.howitzer || s.shock
+		let struck: Structure | null = null
+		if (c.wall !== undefined) struck = w.buildings.shellHit(c.wall, s.spec.dmg, s.spec.ammo.id, heavy)
+		else if (c.kind === 'ground') struck = w.buildings.deckHit(x, y, z, s.spec.dmg, s.spec.ammo.id, heavy)
 		const imp: Impact = {
-			x: ax + (bx - ax) * c.t,
-			y: ay + (by - ay) * c.t,
-			z: az + (bz - az) * c.t,
+			x,
+			y,
+			z,
 			he: s.he,
 			splash: s.splash,
 			shock: s.shock,
 			fell: fellRadius(s),
+			solid: c.kind === 'building',
+			wall: !!struck,
 		}
 		this.onImpact?.(imp, s.owner, s.id)
+		if (s.he && s.splash > 0) w.buildings.blast(x, y, z, s.splash, s.spec.dmg, heavy, struck)
 		if (imp.fell > 0) w.props.blast(imp.x, imp.z, imp.fell)
+		// A supply station has no armour: any shell that strikes it, or HE that bursts close enough, destroys it
+		if (c.station) w.stations?.destroy(c.station, s.owner)
+		if (s.he && s.splash > 0) w.stations?.blast(imp.x, imp.z, s.splash, s.owner)
 		if (s.he && s.splash > 0) this.splash(imp, s, w, c.tank)
 	}
 
@@ -243,7 +269,7 @@ export class Shells {
 		return best
 	}
 
-	/** The earliest contact on the step a → b: tanks and wrecks, buildings, the ground, then rocks; trees on the way fall. */
+	/** The earliest contact on the step a → b: tanks and wrecks, buildings, the ground, then rocks and trees (a tree hit falls). */
 	private sweep(
 		s: Shell,
 		w: WorldRefs,
@@ -257,7 +283,10 @@ export class Shells {
 		let best = this.sweepTanks(s, w, ax, ay, az, bx, by, bz, null)
 		const tb = w.buildings.raySegment(ax, ay, az, bx, by, bz)
 		// A wall or the ground in front of a tank: the tank behind it is not the one hit (and takes the blast)
-		if (tb >= 0 && tb < (best?.t ?? 2)) best = { t: tb, kind: 'building', tank: null, hit: null }
+		if (tb >= 0 && tb < (best?.t ?? 2))
+			best = { t: tb, kind: 'building', tank: null, hit: null, wall: w.buildings.lastHit }
+		const st = w.stations?.raySegment(ax, ay, az, bx, by, bz, (x, z) => w.terrain.height(x, z), s.owner.team)
+		if (st && st.t < (best?.t ?? 2)) best = { t: st.t, kind: 'building', tank: null, hit: null, station: st.s }
 		const tg = this.groundContact(w, ax, ay, az, bx, by, bz)
 		if (tg >= 0 && tg < (best?.t ?? 2)) best = { t: tg, kind: 'ground', tank: null, hit: null }
 		// Rocks: on the way to whatever the shell reaches this step, not only on a step that reaches nothing
@@ -267,9 +296,11 @@ export class Shells {
 		const ez = az + (bz - az) * k
 		const tr = k > 0 ? w.props.rockContact(ax, ay, az, ex, ey, ez) : -1
 		if (tr >= 0) best = { t: k * tr, kind: 'building', tank: null, hit: null }
-		// Trees do not stop a shell: the ones it meets on the way fall
+		// The first tree on the way to that: it falls, and the shell bursts on it
 		const kt = best?.t ?? 1
-		w.props.shellThrough(ax, ay, az, ax + (bx - ax) * kt, ay + (by - ay) * kt, az + (bz - az) * kt)
+		const tt =
+			kt > 0 ? w.props.shellTree(ax, ay, az, ax + (bx - ax) * kt, ay + (by - ay) * kt, az + (bz - az) * kt) : -1
+		if (tt >= 0) best = { t: kt * tt, kind: 'building', tank: null, hit: null }
 		return best
 	}
 
