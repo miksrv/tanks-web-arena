@@ -22,10 +22,11 @@ export class ZoneMarkers {
 
 	constructor(private readonly parent: THREE.Object3D) {}
 
-	show(zones: CaptureZone[], t: Terrain) {
+	/** `blocked`: something stands at (x, z) (a building, a rock): no stake is driven in there. */
+	show(zones: CaptureZone[], t: Terrain, blocked: (x: number, z: number) => boolean = () => false) {
 		this.clear()
 		this.group = new THREE.Group()
-		this.painted = buildZoneMeshes(this.group, zones, t)
+		this.painted = buildZoneMeshes(this.group, zones, t, blocked)
 		this.parent.add(this.group)
 	}
 
@@ -68,8 +69,16 @@ const FLAG_FOOT = 0.6
 
 const zoneColour = (z: CaptureZone) => (z.owner === -1 ? CAPTURE.neutralFlag : CAPTURE.teamFlag[z.owner])
 
-/** Flags and the ring of stakes for each circle; the ring band lies on the ground. Returns what is repainted. */
-function buildZoneMeshes(g: THREE.Group, zones: CaptureZone[], t: Terrain): ZoneMarkers['painted'] {
+/**
+ * Flags and the ring of stakes for each circle (as many stakes a metre as a base's 30 m circle has, none where
+ * something stands); the ring band lies on the ground. Returns what is repainted.
+ */
+function buildZoneMeshes(
+	g: THREE.Group,
+	zones: CaptureZone[],
+	t: Terrain,
+	blocked: (x: number, z: number) => boolean,
+): ZoneMarkers['painted'] {
 	const painted: ZoneMarkers['painted'] = []
 	const pole = new THREE.CylinderGeometry(0.08, 0.1, CAPTURE.poleHeight, 6).translate(0, CAPTURE.poleHeight / 2, 0)
 	// The flag hangs from its top edge: it is moved along the pole
@@ -89,14 +98,18 @@ function buildZoneMeshes(g: THREE.Group, zones: CaptureZone[], t: Terrain): Zone
 		f.position.set(z.x, y + top, z.z)
 		f.rotation.y = Math.random() * Math.PI * 2
 		f.castShadow = true
-		const stakes = new THREE.InstancedMesh(stake, wood, CAPTURE.stakes)
+		const n = Math.round((CAPTURE.stakes * z.radius) / CAPTURE.radius)
+		const stakes = new THREE.InstancedMesh(stake, wood, n)
 		const m = new THREE.Matrix4()
-		for (let i = 0; i < CAPTURE.stakes; i++) {
-			const a = (i / CAPTURE.stakes) * Math.PI * 2
-			const sx = z.x + Math.cos(a) * CAPTURE.radius
-			const sz = z.z + Math.sin(a) * CAPTURE.radius
-			stakes.setMatrixAt(i, m.makeTranslation(sx, t.height(sx, sz), sz))
+		let put = 0
+		for (let i = 0; i < n; i++) {
+			const a = (i / n) * Math.PI * 2
+			const sx = z.x + Math.cos(a) * z.radius
+			const sz = z.z + Math.sin(a) * z.radius
+			if (blocked(sx, sz)) continue
+			stakes.setMatrixAt(put++, m.makeTranslation(sx, t.height(sx, sz), sz))
 		}
+		stakes.count = put
 		stakes.castShadow = true
 		const ring = groundRing(z, t, colour)
 		g.add(p, f, stakes, ring)
@@ -105,18 +118,19 @@ function buildZoneMeshes(g: THREE.Group, zones: CaptureZone[], t: Terrain): Zone
 	return painted
 }
 
-/** A painted band on the ground along the circle, each vertex set onto the terrain. */
+/** A painted band on the ground along the circle, each vertex set onto the terrain (a vertex every 1.5 m or so). */
 function groundRing(
 	z: CaptureZone,
 	t: Terrain,
 	colour: string,
 ): THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial> {
-	const geo = new THREE.RingGeometry(CAPTURE.radius - 0.5, CAPTURE.radius + 0.5, 72, 1).rotateX(-Math.PI / 2)
+	const segments = Math.max(72, Math.round((z.radius * Math.PI * 2) / 1.5))
+	const geo = new THREE.RingGeometry(z.radius - 0.5, z.radius + 0.5, segments, 1).rotateX(-Math.PI / 2)
 	const pos = geo.attributes.position as THREE.BufferAttribute
 	for (let i = 0; i < pos.count; i++) {
 		const x = z.x + pos.getX(i)
 		const zz = z.z + pos.getZ(i)
-		pos.setXYZ(i, x, t.height(x, zz) + 0.12, zz)
+		pos.setXYZ(i, x, t.height(x, zz) + 0.15, zz)
 	}
 	const mat = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.55, depthWrite: false })
 	return new THREE.Mesh(geo, mat)

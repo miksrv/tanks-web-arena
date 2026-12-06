@@ -77,10 +77,11 @@ export class Reticle {
 			info += ` · сведение ${Math.round(100 / (1 + player.bloom))}%`
 		}
 		if (player.def.gun.mortar) {
-			// A slow rocket: the flight time matters for the lead; and the round is loaded only at a halt
+			// A slow rocket: the flight time matters for the lead
 			info += ` · полёт ≈${(dist / (player.def.gun.shellSpeed * player.ammoDef.speedMult)).toFixed(1)} с`
-			if (player.loadingStalled) info += ' · ЗАРЯЖАНИЕ ТОЛЬКО НА МЕСТЕ'
 		}
+		// The rocket mortar and the rocket launchers load only at a halt
+		if (player.loadingStalled) info += ' · ЗАРЯЖАНИЕ ТОЛЬКО НА МЕСТЕ'
 		setClass($('cross'), cls)
 		setClass($('aimInfo'), cls)
 		setText($('aimInfo'), info)
