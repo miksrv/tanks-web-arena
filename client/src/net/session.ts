@@ -12,6 +12,7 @@ import { rockAngle } from '@game/tank/hullRock'
 import { Tank, type WorldRefs } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
 import type { Link } from './link'
+import { Predictor } from './predict'
 import {
 	F,
 	INTERP_DELAY,
@@ -66,8 +67,8 @@ export class OnlineSession {
 	result: Result | null = null
 	/** The connection was lost. */
 	lost = false
-	/** The player's vehicle is taking on shells at its base. */
-	resupply = false
+	/** What the player's vehicle is getting at a supply station (`Resupply`). */
+	resupply: OwnSnap['resupply'] = null
 	/** The room before the battle, while people gather in it (null once the battle has begun). */
 	room: RoomSnap | null
 	/** The player's seat. */
@@ -78,7 +79,8 @@ export class OnlineSession {
 	private fresh: Snapshot[] = []
 	/** Browser clock minus the server's battle clock, by the quickest snapshot so far. */
 	private offset = Infinity
-	private sendIn = 0
+	/** Drives the player's own vehicle ahead of the server and sends its controls. */
+	private readonly predictor: Predictor
 	/** The enemy sees the player's vehicle (the sixth sense lamp). */
 	private seen = false
 	/** Seat → the server time its vehicle was replaced at: older snapshots show another vehicle elsewhere. */
@@ -93,6 +95,7 @@ export class OnlineSession {
 			(s, i) => new Tank(TANKS[s.def], s.team, s.name, i === welcome.you, terrain.season),
 		)
 		this.player = this.tanks[welcome.you]
+		this.predictor = new Predictor(this.player)
 		this.you = welcome.you
 		this.room = welcome.snap.room
 		this.tanks.forEach((t, i) => {
@@ -165,14 +168,13 @@ export class OnlineSession {
 		return { ...t, choose }
 	}
 
-	private sendInput(dt: number) {
-		this.sendIn -= dt
-		if (this.sendIn > 0) return
-		this.sendIn = 1 / TICK_RATE
+	/** The player's controls of step `n` (`Predictor`). */
+	private sendInput(n: number) {
 		const p = this.player
 		const { x, y, z } = p.aimTarget
 		this.link.send({
 			t: 'input',
+			n,
 			th: p.throttle,
 			st: p.steer,
 			aim: [x, y, z],
@@ -193,13 +195,19 @@ export class OnlineSession {
 		}
 		const latest = this.fresh.at(-1)
 		this.fresh = []
-		if (latest) this.state(latest, d.match)
+		if (latest) {
+			this.state(latest, d.match)
+			const mine = latest.tanks[this.you]
+			if (mine) this.predictor.reconcile(mine, latest.me.ack, d.world)
+		}
 		this.blend(time)
+		// The player's own vehicle answers the controls at once, ahead of the server
+		const drive = d.match.phase === 'battle' && !this.room && this.player.alive
+		this.predictor.frame(dt, d.world, drive, (n) => this.sendInput(n))
 		for (const t of this.tanks) {
 			t.puppet(dt, d.world.terrain)
 			if (t.alive && t.view.group.visible) crushUnder(t, d.world)
 		}
-		this.sendInput(dt)
 	}
 
 	/** The server's result onto the vehicles and the match: the result screen and the medals read them. */
@@ -237,6 +245,7 @@ export class OnlineSession {
 			z.capturing = s[2] < 0 ? null : (s[2] as 0 | 1)
 			z.contested = s[3]
 		})
+		match.stations?.sync(snap.stations)
 		this.tanks.forEach((t, i) => {
 			const s = snap.tanks[i]
 			if (!s) return
@@ -309,6 +318,8 @@ export class OnlineSession {
 			t.lastSeen[team] = visible ? time : -99
 			// The moment drawn is before the vehicle came (or came back): it stands where it was put
 			if (!to || b.snap.time < since) return
+			// The player's own vehicle is driven here ahead of the server (`Predictor`)
+			if (t === this.player && this.predictor.active) return
 			const s = from || to
 			t.pos.x = s[0] + (to[0] - s[0]) * k
 			t.pos.z = s[1] + (to[1] - s[1]) * k
@@ -346,7 +357,13 @@ export class OnlineSession {
 			const spec = { pen: by.shellPen, dmg: by.shellDmg, caliber: by.def.gun.caliber, ammo: AMMO[ev.ammo] }
 			shells.onTankHit?.(target, by, ev.hit, spec)
 		} else if (ev.e === 'impact' || ev.e === 'trees') this.shellEnd(ev, d)
-		else if (ev.e === 'splash') {
+		else if (ev.e === 'ruin') {
+			const { buildings } = d.world
+			for (const [id, state] of ev.s) {
+				const s = buildings.byId(id)
+				if (s) buildings.setState(s, state, !!ev.quiet)
+			}
+		} else if (ev.e === 'splash') {
 			const target = tank(ev.target)
 			const by = tank(ev.by)
 			if (!target || !by) return
