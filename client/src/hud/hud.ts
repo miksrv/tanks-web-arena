@@ -46,6 +46,8 @@ export interface HudFrame {
 	roundLeft: number
 	showScores: boolean
 	locked: boolean
+	/** The gun can still fire: the reticle and the gun's circle are drawn (not once the battle is over). */
+	armed: boolean
 	mode: CamMode
 	/** The gun is held while the player looks around. */
 	freeLook: boolean
@@ -234,7 +236,7 @@ export class Hud {
 		this.status.update(f.dt, f.player, f.resupplying, restockWhere(f.world, f.player.team))
 		this.top.update(f.tanks, f.roundLeft, f.front, f.world.zones)
 		this.ribbons.update(f.dt, f.player)
-		this.reticle.update(f.dt, f.player, f.rig, f.world, f.locked, f.mode, f.artyBlocked)
+		this.reticle.update(f.dt, f.player, f.rig, f.world, f.locked && f.armed, f.mode, f.artyBlocked)
 		show($('freeLook'), f.freeLook)
 		if (this.centerTimer > 0 && (this.centerTimer -= f.dt) <= 0) {
 			this.overlay('center', this.centerLater)

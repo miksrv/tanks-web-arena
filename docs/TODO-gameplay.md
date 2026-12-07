@@ -1,6 +1,6 @@
 # Gameplay roadmap (TODO)
 
-Deferred (discussion of 2026-11-19). Nothing here is implemented: these are the mechanics we agreed to add later, with the decisions already made and the questions still open. Numbers are drafts to calibrate in play. Growth between battles builds on the career plan in `TODO-progression.md`.
+Deferred plans: the mechanics we agreed to add later, with the decisions already made and the questions still open. Numbers are drafts to calibrate in play. Growth between battles builds on the career plan in `TODO-progression.md`.
 
 ## 1. Crew levelling and skills
 
@@ -61,15 +61,13 @@ Also a smoke screen laid by the artillery, asked for with a new signal of the ri
 Collected on 2026-12-01 from Enlisted, Battlefield V and World of Tanks; nothing here is decided yet. In the order they were recommended:
 
 1. **A vehicle from a platoon on the return** (Enlisted, WoT's Frontline). The player takes two or three vehicles into the battle and picks one, along with the place, on the map of the return.
-2. **Returns in waves**: decided on 2026-12-05 for every mode with returns, see section 8.
-3. **A bonus for each point by its place** (WoT's repair zones, Battlefield V's supply stations). A height is an observation post (shows the enemy around it to the whole side), a yard repairs slowly, a hamlet restocks shells and consumables faster.
-4. **Overtime** (Battlefield). The battle goes on past the clock or the last reserve while a point is being taken, until the capture ends or is knocked down.
-5. **A way back for the losing side**: a shorter wait for the side holding fewer points.
-6. **Ranks and personal reserves inside the battle** (WoT's Frontline). Capturing and damage raise a rank that opens one-use calls: a recon flight (shows a sector of the map for 10 s), a smoke screen, an artillery strike on a circle. A light, personal form of the commander's reinforcements; better designed together with the server (see `TODO-server.md`).
+2. **A bonus for each point by its place** (WoT's repair zones, Battlefield V's supply stations). A height is an observation post (shows the enemy around it to the whole side), a yard repairs slowly, a hamlet restocks shells and consumables faster.
+3. **Overtime** (Battlefield). The battle goes on past the clock or the last reserve while a point is being taken, until the capture ends or is knocked down.
+4. **A way back for the losing side**: a shorter wait for the side holding fewer points.
+5. **Ranks and personal reserves inside the battle** (WoT's Frontline). Capturing and damage raise a rank that opens one-use calls: a recon flight (shows a sector of the map for 10 s), a smoke screen, an artillery strike on a circle. A light, personal form of the commander's reinforcements; better designed together with the server (`docs/online.md`).
 
 ## 6. New battle modes
 
-- **Breakthrough**: a prototype is in the game since 0.4.0 (only when picked in the garage; rules in `docs/mechanics/spotting-bots-match.md`). What is left is in section 7.
 - **Confrontation** (Enlisted's Confrontation, Battlefield V's Frontlines): five points in a row from base to base, only the one on the line of contact is active; taking it moves the front. Always a concentrated fight and a front line to draw on the minimap, but the flanks go empty again.
 - **Armoured train** (Enlisted's train escort): one side brings an armoured train across the map along the railway, the other stops it. The most spectacular and the most work (the train, its guns, new bot rules).
 
@@ -96,12 +94,10 @@ The map:
 - **A true oblong map** (for example 900 × 1500 m) in place of the larger square one with the bases in its corners. A big rework: the world is square in the height grid, the ground mesh, the mountain rim, roads, bot lanes, scenery and the minimap.
 - **The edge of the battle's square** is only a band on the ground: a translucent wall or a warning on the screen may be needed.
 
-## 8. Left over from 0.8.0
+## 8. To tune by playing
 
-Waves of returns, loss cost by rating, capture circles on natural ground, supply stations, the artillery's opening shots, destructible buildings and bridges, marked fords and the prediction of the player's own vehicle online are in the game (rules in `docs/mechanics/`, `docs/online.md`). The map shots and the heatmap were run before the release (the battle spreads a little wider than in 0.7.0); the buildings' and bridges' hit points were lowered, since bot battles brought down only a few buildings each. Still open:
-
-- To tune by playing: the station's numbers (radius 15 m, repair 1 % a second after 5 s standing still, rebuild 120 s), the bots' thresholds for driving to it and shelling it, the wave lengths, how often the artillery shells a bridge.
-- Online: the shot goes off at the click, but its burst and its hit come a round trip later (the server decides them); a rocket salvo is not shown ahead at all.
+- Supply stations: radius 15 m, repair 1.2 % a second after 5 s standing still, rebuild 120 s, the small core shells must strike; the bots' thresholds for driving to one, topping up at one and shelling the enemy's.
+- The wave lengths, and how often the artillery shells a bridge.
 
 Decided not to do (2026-12-06): bots shooting a building down to bare an enemy behind it (artillery brings buildings down by chance), trees falling with a house, rebuilding a fallen bridge.
 

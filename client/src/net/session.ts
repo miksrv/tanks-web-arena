@@ -195,7 +195,6 @@ export class OnlineSession {
 			th: p.throttle,
 			st: p.steer,
 			aim: [x, y, z],
-			look: p.lookYaw,
 			narrow: p.lookNarrow,
 		})
 	}

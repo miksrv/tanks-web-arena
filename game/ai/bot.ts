@@ -72,6 +72,10 @@ export class BotBrain implements Bot {
 	private restocking = false
 	/** The base or the circle the bot went to restock at (as `restockAt` gave it). */
 	private restockAt: Pt | null = null
+	/** The station of a top-up (`BOT_AI.core.topUpBelow`; null: none, or a restock in earnest), s of it left at the station, and no other before this time. */
+	private topUp: Station | null = null
+	private topUpLeft = 0
+	private noTopUpUntil = 0
 	/** s at a station waiting for a repair that the enemy's fire keeps from starting. */
 	private repairStall = 0
 	/** Gave a repair up (`repairStall`): not off to a station for one again before this time. */
@@ -156,6 +160,8 @@ export class BotBrain implements Bot {
 		this.fighter.reset()
 		this.avoidance.reset()
 		this.restocking = false
+		this.topUp = null
+		this.noTopUpUntil = 0
 		this.repairStall = 0
 		this.noRepairUntil = 0
 		this.station = null
@@ -183,7 +189,7 @@ export class BotBrain implements Bot {
 
 		const enemyNear = nearestEnemyDist(w, me, time)
 		if (this.mode === 'advance' && this.pathDone) this.mode = this.holdSpot ? 'hold' : 'engage'
-		const resupplying = this.resupply(w, dt)
+		const resupplying = this.resupply(w, dt, enemyNear)
 		if (!resupplying) {
 			const f = this.frame
 			f.w = w
@@ -360,9 +366,10 @@ export class BotBrain implements Bot {
 	 * Nearly out of shells or badly hurt (not hunting the last enemy, on an objective or an order): off to a supply
 	 * station where `whereToRestock` says, then the role plans anew. True while that is what the bot is doing.
 	 */
-	private resupply(w: WorldRefs, dt: number): boolean {
+	private resupply(w: WorldRefs, dt: number, enemyNear: number): boolean {
 		const me = this.tank
 		const busy = this.onObjective || this.defending
+		if (this.restocking && this.topUp) return this.toppingUp(w, dt, enemyNear, busy)
 		if (this.restocking) {
 			// Sent elsewhere on the way (a capture, a base to defend, an order), or the last enemy turned up: that first
 			if (busy || (this.hunting && me.ammoShare > 0)) {
@@ -390,13 +397,47 @@ export class BotBrain implements Bot {
 		}
 		const low =
 			me.ammoShare < AMMO_LOAD.lowShare || (me.hpFrac < BOT_AI.core.repairBelow && this.now >= this.noRepairUntil)
-		if (!low || this.hunting || busy) return false
+		if (this.hunting || busy) return false
+		if (!low) return this.startTopUp(w, enemyNear)
 		const rear = whereToRestock(w, me)
 		if (!rear) return false
 		this.restocking = true
+		this.topUp = null
 		this.repairStall = 0
 		this.restockTo(w, rear)
 		return true
+	}
+
+	/** Nothing to hurry for (no enemy in sight) and a station of its side near: off to top up (`topUpBelow`). */
+	private startTopUp(w: WorldRefs, enemyNear: number): boolean {
+		const me = this.tank
+		const cfg = BOT_AI.core
+		if (enemyNear !== Infinity || this.now < this.noTopUpUntil) return false
+		if (me.ammoShare >= cfg.topUpBelow && me.hpFrac >= cfg.topUpBelow) return false
+		const s = w.stations?.nearest(me.team, me.pos)
+		if (!s || Math.hypot(s.x - me.pos.x, s.z - me.pos.z) > cfg.topUpReach) return false
+		this.restocking = true
+		this.topUp = s
+		this.topUpLeft = cfg.topUpStay
+		this.noTopUpUntil = this.now + cfg.topUpRetry
+		this.restockTo(w, s)
+		return true
+	}
+
+	/** On a top-up: on to the station, then up to `topUpStay` s there, unless an enemy shows or the bot is needed. */
+	private toppingUp(w: WorldRefs, dt: number, enemyNear: number, busy: boolean): boolean {
+		const me = this.tank
+		const st = w.stations
+		if (st?.serving(me)) this.topUpLeft -= dt
+		const full = me.ammoShare >= 1 && me.hpFrac >= 1
+		const gone = !st || !this.topUp || !st.working(this.topUp) || st.owner(this.topUp) !== me.team
+		if (enemyNear === Infinity && !busy && !this.hunting && !full && !gone && this.topUpLeft > 0) return true
+		this.restocking = false
+		this.topUp = null
+		const p = this.role.plan(w, this)
+		this.mode = p.mode
+		this.setPath(p.path, p.holdSpot)
+		return false
 	}
 
 	/** At a station of its side, but taking damage too often for the repair to begin (`STATION.repairCalm`). */

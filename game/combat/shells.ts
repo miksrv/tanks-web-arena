@@ -260,7 +260,7 @@ export class Shells {
 		this.onImpact?.(imp, s.owner, s.id)
 		if (s.he && s.splash > 0) w.buildings.blast(x, y, z, s.splash, s.spec.dmg, heavy, struck)
 		if (imp.fell > 0) w.props.blast(imp.x, imp.z, imp.fell)
-		// A supply station has no armour: any shell that strikes it, or HE that bursts close enough, destroys it
+		// A supply station has no armour: any shell that strikes it, or an artillery shell bursting close enough, destroys it
 		if (c.station) w.stations?.destroy(c.station, s.owner)
 		if (s.he && s.splash > 0) w.stations?.blast(imp.x, imp.z, s.splash, s.owner)
 		if (s.he && s.splash > 0) this.splash(imp, s, w, c.tank)

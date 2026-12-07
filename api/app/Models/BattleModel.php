@@ -20,7 +20,7 @@ class BattleModel extends Model
     protected $returnType    = 'array';
     protected $allowedFields = [
         'battle_id', 'player_id', 'source', 'vehicle', 'mode', 'started_at', 'ended_at', 'result', 'outcome',
-        'survived', 'kills', 'damage', 'taken', 'assist', 'blocked', 'spots', 'shots', 'hits', 'pens', 'score',
+        'kills', 'damage', 'taken', 'assist', 'blocked', 'spots', 'shots', 'hits', 'pens', 'score',
         'support', 'medals',
     ];
 
@@ -96,7 +96,7 @@ class BattleModel extends Model
     {
         $finished = ['player_id' => $player, 'ended_at !=' => null];
         $sums     = [
-            'survived', 'kills', 'damage', 'taken', 'assist', 'blocked', 'spots', 'shots', 'hits', 'pens', 'score', 'support',
+            'kills', 'damage', 'taken', 'assist', 'blocked', 'spots', 'shots', 'hits', 'pens', 'score', 'support',
         ];
         $select   = 'vehicle, COUNT(*) AS battles'
             . ', SUM(CASE WHEN result = 1 THEN 1 ELSE 0 END) AS wins'

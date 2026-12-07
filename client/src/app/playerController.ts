@@ -111,8 +111,7 @@ export class PlayerController {
 		this.cameraModeKeys(player)
 		this.drive(player, phase)
 		if (!this.freeLook) player.aimTarget.copy(this.rig.aimPoint)
-		// The crew looks where the camera does (free look too); from the satellite view, along the gun
-		player.lookYaw = this.rig.mode === 'arty' ? null : this.rig.yaw
+		// The crew looks along the turret (Tank.viewYaw), not the camera; the gun sight narrows the sector
 		player.lookNarrow = this.rig.mode === 'sniper' ? SPOTTING.sniperSector : 1
 		this.consumables(player)
 		this.ammoKeys(player)

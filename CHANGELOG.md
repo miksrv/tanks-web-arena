@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.1
+
+The view follows the turret, guns elevate at their own pace, and supply stations are harder to knock out by chance.
+
+### Patch Changes
+
+- Your crew now watches where the turret points, not where the camera looks
+- Guns elevate at a speed set by class: quick on light tanks, slow on heavies and artillery
+- A damaged gun also elevates at half speed
+- Supply stations fall only to a shot aimed at them or to an artillery shell, not to a stray burst
+- Stations repair a little faster
+- Bots top up at a nearby station when no enemy is in sight
+- The reticle and the artillery sight are bolder lines with an outline, easy to read on snow and grass
+- The artillery sight shows where the shell would land right now
+- The reticle is hidden once the battle is over
+- Statistics: "Survived" is gone (with returns it meant little), the average score is shown instead
+
 ## 0.8.0
 
 Supply stations to fight over, destructible buildings and bridges, returns in waves, capture points on natural ground, and a tank that answers at once online.

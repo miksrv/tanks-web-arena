@@ -8,60 +8,37 @@ import type { CameraRig } from '../camera'
 import type { Shells } from '@game/combat/shells'
 import { ARTY_VIEW } from '@game/config'
 import { colorTable } from '@game/core/geometryBuilder'
+import { FatLine } from './fatLine'
 
-const { ringSegments, arcSegments, gunSegments, markers: markerCount, blockSlack } = ARTY_VIEW
+const { ringSegments, arcSegments, gunSegments, markers: markerCount, blockSlack, lines: L } = ARTY_VIEW
 const colors = colorTable(ARTY_VIEW.colors)
 const arcColor = new THREE.Color(ARTY_VIEW.arcColor)
 
 /**
  * Artillery (satellite) view, WoT-style: the reticle is the dispersion circle drawn on the ground (shells land inside
- * it), coloured by convergence, with a faint ring for its fully converged size and one for the splash; the
+ * it), coloured by convergence, with a dark outline; the
  * crosshair takes the colour of the enemy under it. The planned trajectory is drawn as an arc from the muzzle and
  * turns red when a hill or a house is in its way; the player's shells in flight carry a bright marker so the fall of
- * shot is easy to follow.
+ * shot is easy to follow. The lines are a steady width on screen (`FatLine`).
  */
 export class ArtyView {
 	readonly group = new THREE.Group()
 	/** The planned arc comes down short of the aim point (a hill or a house in the way). */
 	blocked = false
-	private ring: THREE.Line
-	private minRing: THREE.Line // the reticle once fully converged
-	private splashRing: THREE.Line
-	private cross: THREE.LineSegments
-	private arc: THREE.Line
-	private ringMat: THREE.LineBasicMaterial
-	private crossMat: THREE.LineBasicMaterial
-	private arcMat: THREE.LineBasicMaterial
+	private ring = new FatLine(ringSegments + 1, { color: colors.white, ...L.ring, order: 20 })
+	private outline = new FatLine(ringSegments + 1, { color: ARTY_VIEW.outlineColor, ...L.outline, order: 19 })
+	private cross = new FatLine(4, { color: colors.white, ...L.cross, order: 20 }, true)
+	private arc = new FatLine(arcSegments + 1, { color: arcColor, ...L.arc, order: 20 })
+	/** Where the barrel, as it points right now, would actually drop the shell. */
+	private gunRing = new FatLine(gunSegments + 1, { color: ARTY_VIEW.gunColor, ...L.gun, order: 20 })
 	private markers: THREE.Mesh[] = []
-	private gunRing: THREE.Line // where the barrel, as it points right now, would actually drop the shell
 	private muzzle = new THREE.Vector3()
 	private muzzleDir = new THREE.Vector3()
 	private land = new THREE.Vector3()
 	private planDir = new THREE.Vector3()
 
 	constructor() {
-		const geo = (n: number) => {
-			const g = new THREE.BufferGeometry()
-			g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
-			return g
-		}
-		const line = <T extends THREE.Line>(l: T): T => {
-			l.frustumCulled = false
-			l.renderOrder = 20
-			return l
-		}
-		const mat = (color: THREE.ColorRepresentation, opacity: number) =>
-			new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false })
-		this.ringMat = mat(colors.white, 0.95)
-		this.crossMat = mat(colors.white, 0.8)
-		this.arcMat = mat(arcColor, 0.45)
-		this.ring = line(new THREE.Line(geo(ringSegments + 1), this.ringMat))
-		this.minRing = line(new THREE.Line(geo(ringSegments + 1), mat(colors.white, 0.35)))
-		this.splashRing = line(new THREE.Line(geo(ringSegments + 1), mat('#ff9a40', 0.3)))
-		this.cross = line(new THREE.LineSegments(geo(4), this.crossMat))
-		this.arc = line(new THREE.Line(geo(arcSegments + 1), this.arcMat))
-		this.gunRing = line(new THREE.Line(geo(gunSegments + 1), mat('#ffdc96', 0.95)))
-		this.group.add(this.ring, this.minRing, this.splashRing, this.cross, this.arc, this.gunRing)
+		for (const l of [this.outline, this.ring, this.cross, this.arc, this.gunRing]) this.group.add(l.mesh)
 		const mg = new THREE.SphereGeometry(1, 10, 8)
 		const mm = new THREE.MeshBasicMaterial({ color: '#ffb347', depthTest: false, transparent: true, opacity: 0.95 })
 		for (let i = 0; i < markerCount; i++) {
@@ -90,23 +67,21 @@ export class ArtyView {
 		const uz = dz / d
 		const sol = howitzerSolve(d, aim.y - this.muzzle.y)
 		const inRange = sol !== null
-		// Reticle: radius = reticle (m at 100 m) scaled to the range, now and once fully converged; and the splash
+		// Reticle: radius = reticle (m at 100 m) scaled to the range
 		const r = (player.reticle / 100) * d
 		this.circle(this.ring, terrain, aim.x, aim.z, r, 0.4)
-		this.circle(this.minRing, terrain, aim.x, aim.z, r / (1 + player.bloom), 0.35)
-		this.circle(this.splashRing, terrain, aim.x, aim.z, player.splashRadius, 0.3)
-		this.minRing.visible = player.bloom > 0.05
-		const cp = this.cross.geometry.attributes.position as THREE.BufferAttribute
+		this.circle(this.outline, terrain, aim.x, aim.z, r, 0.4)
+		const cp = this.cross
 		const c = Math.max(1.5, r * 0.35)
 		const y = aim.y + 0.4
-		cp.setXYZ(0, aim.x - c * uz, y, aim.z + c * ux)
-		cp.setXYZ(1, aim.x + c * uz, y, aim.z - c * ux)
-		cp.setXYZ(2, aim.x - c * ux, y, aim.z - c * uz)
-		cp.setXYZ(3, aim.x + c * ux, y, aim.z + c * uz)
-		cp.needsUpdate = true
+		cp.set(0, aim.x - c * uz, y, aim.z + c * ux)
+		cp.set(1, aim.x + c * uz, y, aim.z - c * ux)
+		cp.set(2, aim.x - c * ux, y, aim.z - c * uz)
+		cp.set(3, aim.x + c * ux, y, aim.z + c * uz)
+		cp.commit()
 		const at = rig.aimedTank
-		this.ringMat.color.copy(inRange ? colors[player.aimClass] : colors.red)
-		this.crossMat.color.copy(
+		this.ring.mat.color.copy(inRange ? colors[player.aimClass] : colors.red)
+		this.cross.mat.color.copy(
 			!inRange
 				? colors.red
 				: at && at.alive && at.team !== player.team
@@ -123,37 +98,30 @@ export class ArtyView {
 		if (plan) {
 			const px = (mx / md) * plan.vx
 			const pz = (mz / md) * plan.vx
-			const ap = this.arc.geometry.attributes.position as THREE.BufferAttribute
+			const ap = this.arc
 			for (let i = 0; i <= arcSegments; i++) {
 				const t = (i / arcSegments) * plan.time
-				ap.setXYZ(
+				ap.set(
 					i,
 					this.muzzle.x + px * t,
 					this.muzzle.y + plan.vy * t - 0.5 * HOWITZER.gravity * t * t,
 					this.muzzle.z + pz * t,
 				)
 			}
-			ap.needsUpdate = true
+			ap.commit()
 			this.planDir.set(px, plan.vy, pz).normalize()
 			traceShot(w, this.muzzle, this.planDir, plan.speed, HOWITZER.gravity, plan.time + 2, player, this.land)
 			const miss = Math.hypot(this.land.x - aim.x, this.land.z - aim.z)
 			this.blocked = miss > Math.max(blockSlack, player.def.gun.splash ?? 0)
 		}
-		this.arcMat.color.copy(this.blocked ? colors.red : arcColor)
-		this.arcMat.opacity = this.blocked ? 0.8 : 0.45
+		this.arc.mat.color.copy(this.blocked ? colors.red : arcColor)
+		this.arc.mat.opacity = this.blocked ? ARTY_VIEW.arcBlockedOpacity : L.arc.opacity
 		// Gun marker: the real fall of shot for the barrel's current lay (the turret and the gun lag behind the aim point)
 		const atStop = player.pitchWant > player.def.gun.elevMax
 		const speed = howitzerSpeed(atStop, Math.asin(this.muzzleDir.y), aim.y - this.muzzle.y, md)
 		traceShot(w, this.muzzle, this.muzzleDir, speed, HOWITZER.gravity, 12, player, this.land)
-		const gp = this.gunRing.geometry.attributes.position as THREE.BufferAttribute
-		const gr = Math.max(2, r * 0.25)
-		for (let i = 0; i <= gunSegments; i++) {
-			const a = (i / gunSegments) * Math.PI * 2
-			const x = this.land.x + Math.cos(a) * gr
-			const z = this.land.z + Math.sin(a) * gr
-			gp.setXYZ(i, x, terrain.height(x, z) + 0.5, z)
-		}
-		gp.needsUpdate = true
+		const gr = Math.max(ARTY_VIEW.gunRing.min, r * ARTY_VIEW.gunRing.share)
+		this.circle(this.gunRing, terrain, this.land.x, this.land.z, gr, 0.5)
 		// The player's shells in flight: a marker whose size holds steady on screen
 		let k = 0
 		for (const s of shells.list) {
@@ -181,14 +149,14 @@ export class ArtyView {
 	}
 
 	/** A ring of radius `r` around (x, z) laid on the ground, `lift` m above it. */
-	private circle(l: THREE.Line, terrain: WorldRefs['terrain'], x: number, z: number, r: number, lift: number) {
-		const p = l.geometry.attributes.position as THREE.BufferAttribute
-		for (let i = 0; i <= ringSegments; i++) {
-			const a = (i / ringSegments) * Math.PI * 2
+	private circle(l: FatLine, terrain: WorldRefs['terrain'], x: number, z: number, r: number, lift: number) {
+		const n = l === this.gunRing ? gunSegments : ringSegments
+		for (let i = 0; i <= n; i++) {
+			const a = (i / n) * Math.PI * 2
 			const px = x + Math.cos(a) * r
 			const pz = z + Math.sin(a) * r
-			p.setXYZ(i, px, terrain.height(px, pz) + lift, pz)
+			l.set(i, px, terrain.height(px, pz) + lift, pz)
 		}
-		p.needsUpdate = true
+		l.commit()
 	}
 }

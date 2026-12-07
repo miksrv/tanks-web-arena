@@ -9,7 +9,6 @@ export interface BattleFacts extends ShotTotals {
 	/** 1 win, 0 draw, −1 loss. */
 	result: 1 | 0 | -1
 	outcome: string
-	survived: boolean
 	kills: number
 	damage: number
 	/** Damage taken. */
@@ -26,7 +25,7 @@ export interface BattleFacts extends ShotTotals {
 
 /**
  * `t`'s battle for the statistics. `left`: its player has left a battle under way, which is a loss whatever their
- * side goes on to do, without medals; and neither that nor coming back after a loss is surviving it.
+ * side goes on to do, without medals.
  */
 export function battleFacts(
 	t: Tank,
@@ -39,7 +38,6 @@ export function battleFacts(
 	return {
 		result: left ? -1 : winner === t.team ? 1 : winner === -1 ? 0 : -1,
 		outcome: left ? 'left' : match.outcome,
-		survived: !left && t.deaths === 0,
 		kills: t.kills,
 		damage: Math.round(t.damageDealt),
 		taken: Math.round(t.damageTaken),

@@ -25,15 +25,13 @@ class BattleFacts
         $facts['hits'] = min($facts['hits'], $facts['shots']);
         $facts['pens'] = min($facts['pens'], $facts['hits']);
 
-        $result            = (int) ($report['result'] ?? -1);
-        $facts['result']   = $result === 1 || $result === 0 ? $result : -1;
-        $facts['outcome']  = self::word($report['outcome'] ?? '', 16);
-        $facts['survived'] = empty($report['survived']) ? 0 : 1;
+        $result           = (int) ($report['result'] ?? -1);
+        $facts['result']  = $result === 1 || $result === 0 ? $result : -1;
+        $facts['outcome'] = self::word($report['outcome'] ?? '', 16);
 
         // Leaving a battle is a loss, whatever the side went on to do
         if ($facts['outcome'] === 'left') {
-            $facts['result']   = -1;
-            $facts['survived'] = 0;
+            $facts['result'] = -1;
         }
 
         $medals = [];

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { DRIVE, HULL_ROCK } from '../config'
+import { COMBAT, DRIVE, HULL_ROCK } from '../config'
 import { howitzerSolve, howitzerSpeed, solveElevation } from '../combat/ballistics'
 import { AXIS_Y, wrapAngle } from '../core/math'
 import { disperse, scatter } from './dispersion'
@@ -71,7 +71,8 @@ export function layGun(me: Tank, dt: number) {
 	const lastDist = me.aimDist
 	me.pitchWant = elevationInTurretFrame(me)
 	const wantPitch = clamp(me.pitchWant, def.gun.elevMin, def.gun.elevMax)
-	const pitchStep = clamp(wantPitch - me.gunPitch, -DRIVE.gunPitchRate * dt, DRIVE.gunPitchRate * dt)
+	const rate = (def.gun.elevRate ?? DRIVE.gunPitchRate[def.role]) * (me.gunDamaged > 0 ? COMBAT.gunDamageElev : 1)
+	const pitchStep = clamp(wantPitch - me.gunPitch, -rate * dt, rate * dt)
 	me.gunPitch += pitchStep
 	// A howitzer's barrel barely moves over hundreds of metres, so for it the range change itself is the angle
 	const laid = def.gun.howitzer ? Math.abs(me.aimDist - lastDist) / Math.max(me.aimDist, 50) : Math.abs(pitchStep)

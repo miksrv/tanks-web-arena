@@ -27,6 +27,7 @@ export const COMBAT = {
 	fireTime: 8, // s, unless extinguished
 	gunDamageChance: 0.15, // penetrating hit on the turret front: dispersion × gunDamageDispersion for a while
 	gunDamageDispersion: 1.5,
+	gunDamageElev: 0.5, // …and the gun elevates at this share of its speed
 	mantletGunChance: 0.5, // …through the mantlet itself
 	gunDamageTime: 12,
 	ringChance: 0.35, // penetrating hit low on the turret: traverse × ringTurn
@@ -202,7 +203,11 @@ export const DRIVE = {
 	yawResponse: 6, // 1/s: how fast the hull turn rate follows the steering
 	casemateTurnAt: 0.85, // share of the gun arc beyond which a casemate turns its hull toward the aim point…
 	casemateSteer: 0.7, // …with at most this much steering
-	gunPitchRate: 1.5, // rad/s of gun elevation
+	/**
+	 * rad/s of gun elevation by class (light 24°/s … SPG 10°/s), unless the vehicle sets its own (`GunDef.elevRate`).
+	 * No WWII gun was stabilised: on rough ground the barrel lags behind the hull's pitching, and so does the circle.
+	 */
+	gunPitchRate: { light: 0.42, medium: 0.35, heavy: 0.26, td: 0.26, spg: 0.17 } as Record<Role, number>,
 	poseSmoothing: 14, // 1/s: how fast the hull settles onto the ground's pitch and roll
 	maxBloom: 16, // the dispersion circle never opens wider than this
 	spawnBloom: 2, // reticle bloom at the start of a round
@@ -220,8 +225,8 @@ export const DRIVE = {
 export const SPOTTING = {
 	interval: 0.3, // s between spotting checks
 	/**
-	 * Full angle of the sector a crew watches, degrees, by class: it is centred on where the turret (the player: the
-	 * camera) points, and only a tank inside it and inside the view range can be spotted. A vehicle may set its own
+	 * Full angle of the sector a crew watches, degrees, by class: it is centred on where the turret points (the
+	 * player's too, not the camera), and only a tank inside it and inside the view range can be spotted. A vehicle may set its own
 	 * (`viewSector`: a commander's cupola widens it, a cramped two-man turret narrows it).
 	 */
 	sector: { light: 64, medium: 54, heavy: 50, td: 44, spg: 40 } as Record<Role, number>,

@@ -1,6 +1,6 @@
 # Online play and statistics: requirements
 
-Requirements for battles on the ranked server and for the player's statistics (discussions of 2026-12-03). The earlier design notes are in [TODO-server.md](TODO-server.md); where the two differ, this file wins. How the parts fit and what is built are at the end.
+Requirements for battles on the ranked server and for the player's statistics (discussions of 2026-12-03). How the parts fit and what is built are at the end.
 
 ## Terms
 
@@ -86,14 +86,15 @@ Discussed on 2026-12-04. Today an account keeps the player's progress; later, pr
 - Restoring a forgotten password by email.
 - Account names in network battles in place of «Игрок N» (Player N).
 - Several battles at once.
-- Client-side prediction and lag compensation (needed over the internet, not on a local network).
+- Lag compensation for hits: the server rewinds its targets by the shooter's ping.
 - The API on a host of its own.
+- The vehicle's model is built on the ranked server too, though nothing is drawn there (`Tank` owns its `view`): the server spends memory and start-up time on meshes and logs three.js warnings. Separate the view from the simulation, so `game/` holds only what a battle needs and `client/` builds the models.
+- `client/src/app/game.ts` is over the lint limit for a file's length: the debug handles, the drawing of a frame and the online round can leave the class (check the main loop by hand afterwards).
 
 ## Open questions
 
 1. Bot battles on the server when it is in reach (one private battle per player) would make them as trustworthy as network battles; the browser would simulate a battle only when the server is out of reach. Worth doing before ratings and ranks?
-2. History made before this change is in the players' browsers (`localStorage`) and is not carried into the database. Import it once, or start clean?
-3. A person who joins late and a person who played the whole battle: the same weight in the statistics?
+2. A person who joins late and a person who played the whole battle: the same weight in the statistics?
 
 ## How it is built
 
@@ -138,7 +139,6 @@ Known limits:
 - Players are named «Игрок N» (Player N).
 - The map of places to come back on is drawn from what the browser knows: an enemy out of sight near a point is not counted there. The server decides where the vehicle really comes back.
 - A vehicle that comes back is drawn at its base for a moment before it jumps to its real place.
-- Not on the hosting yet: the API needs its settings there first (see [api/README.md](../api/README.md)), and the ranked server needs a public address with a certificate (`wss://`).
 
 ### Running it
 

@@ -128,7 +128,7 @@ export class Stations {
 	}
 
 	/**
-	 * The first standing station on the segment a → b (its box, `STATION.size`): the parameter 0..1 along it and the
+	 * The first standing station on the segment a → b (its small box, `STATION.hitSize`): the parameter 0..1 along it and the
 	 * station, or null. `ground` gives the height under a station. A shell of `team` passes its own side's stations
 	 * (the depot is low and its gunners do not fire into it).
 	 */
@@ -143,22 +143,23 @@ export class Stations {
 		team: 0 | 1,
 	): { t: number; s: Station } | null {
 		let best: { t: number; s: Station } | null = null
-		const [w, h, d] = STATION.size
-		const r = Math.max(w, d) / 2
+		const [w, h, d] = STATION.hitSize
 		for (const s of this.list) {
 			if (!this.working(s) || this.owner(s) === team) continue
 			const y = ground(s.x, s.z)
-			const t = slab(ax, ay, az, bx, by, bz, [s.x - r, y, s.z - r], [s.x + r, y + h, s.z + r])
+			const t = slab(ax, ay, az, bx, by, bz, [s.x - w / 2, y, s.z - d / 2], [s.x + w / 2, y + h, s.z + d / 2])
 			if (t >= 0 && (!best || t < best.t)) best = { t, s }
 		}
 		return best
 	}
 
-	/** An HE burst at (x, z): every station whose box its `splash` reaches is destroyed. */
+	/**
+	 * An HE burst at (x, z): an artillery shell's (`STATION.spgReach`) destroys every station within its `splash`;
+	 * any other's does nothing to them (only a direct hit, `raySegment`).
+	 */
 	blast(x: number, z: number, splash: number, by: Tank) {
-		const [w, , d] = STATION.size
-		const r = Math.max(w, d) / 2
-		for (const s of this.list) if (Math.hypot(s.x - x, s.z - z) < splash + r) this.destroy(s, by)
+		if (by.def.role !== 'spg') return
+		for (const s of this.list) if (Math.hypot(s.x - x, s.z - z) < splash + STATION.spgReach) this.destroy(s, by)
 	}
 
 	/**

@@ -177,11 +177,21 @@ export const STATION = {
 	rebuild: 120, // s from its destruction (any shell that strikes it or bursts beside it) until it stands again
 	radius: 15, // m from it a tank of its side restocks and is repaired (unseen)
 	maxSpeed: 2, // m/s: a tank no faster than this restocks
-	repair: 0.01, // of a tank's full hit points a second…
+	repair: 0.012, // of a tank's full hit points a second…
 	repairCalm: 5, // …once it has stood still this long without taking damage
 	repairSpeed: 0.5, // m/s: «standing still» for the repair
 	offset: { point: 6, base: 24 }, // m from the circle's centre: on a point's pad, at a base beside its formation
-	size: [4.4, 2.2, 3.4] as const, // m: across, high, deep (what shells hit)
+	size: [4.4, 2.2, 3.4] as const, // m: across, high, deep (as drawn)
+	/**
+	 * m: across, high, deep of what a shell must strike to destroy it (its fuel and shells in the middle): far smaller
+	 * than the depot, so a shot past it or across it at a tank beyond rarely takes it down, only one aimed at it.
+	 */
+	hitSize: [1.2, 1.1, 1.2] as const,
+	/**
+	 * m: an artillery shell's burst (`role` 'spg') destroys it within its `splash` and this much more; the blast of any
+	 * other HE shell does not (only a direct hit on `hitSize` does).
+	 */
+	spgReach: 2,
 }
 
 /**

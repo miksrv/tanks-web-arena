@@ -12,8 +12,6 @@ export interface TankRecord {
 	battles: number
 	wins: number
 	draws: number
-	/** Battles the vehicle was never knocked out in. */
-	survived: number
 	kills: number
 	damage: number
 	/** Damage taken. */
@@ -47,7 +45,6 @@ function fresh(): TankRecord {
 		battles: 0,
 		wins: 0,
 		draws: 0,
-		survived: 0,
 		kills: 0,
 		damage: 0,
 		taken: 0,

@@ -61,8 +61,6 @@ export class Tank {
 	stillTime = 0
 	/** World point the gun is laid on. */
 	aimTarget = new THREE.Vector3()
-	/** The player's camera heading while it is what the crew looks along (null: the turret's way). */
-	lookYaw: number | null = null
 	/** × the view sector: under 1 while the player looks through the gun sight. */
 	lookNarrow = 1
 	aimDist = 100
@@ -185,9 +183,9 @@ export class Tank {
 	get viewRange() {
 		return this.def.viewRange * this.viewMult * this.crew.view
 	}
-	/** Where the crew looks (rad, world): along the turret, or where the player's camera does. */
+	/** Where the crew looks (rad, world): along the turret, the player's too (the camera turns faster than it). */
 	get viewYaw() {
-		return this.lookYaw ?? this.worldTurretYaw
+		return this.worldTurretYaw
 	}
 	/** Half of the view sector now, rad: the vehicle's, narrower through the gun sight. */
 	get viewHalf() {

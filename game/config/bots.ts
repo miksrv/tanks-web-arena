@@ -57,6 +57,15 @@ export const BOT_AI = {
 		repairBelow: 0.35, // share of its hit points below which a bot goes to a station to be repaired
 		repairGiveUp: 10, // s a bot stocked up at a station waits under fire for a repair that cannot start, then fights on
 		repairRetry: 40, // s after giving a repair up before the bot goes to a station for one again
+		/**
+		 * A top-up: with no enemy in sight and no errand, a bot short of shells or hit points (below `topUpBelow`) drives
+		 * to a working station of its side within `topUpReach`, stands there up to `topUpStay` s (until full) and goes
+		 * back to its plan; an enemy seen on the way or there ends it. Not again for `topUpRetry` s.
+		 */
+		topUpBelow: 0.85,
+		topUpReach: 150, // m
+		topUpStay: 20, // s
+		topUpRetry: 60, // s
 		stationAmmo: 0.4, // share of the load a bot keeps: below it, no shells on an enemy supply station
 		stationSplash: 4, // m: the splash a gun without its own (`splash`) is reckoned with near a station…
 		stationClear: 4, // …and m more: no shells on a station with a teammate that close to it

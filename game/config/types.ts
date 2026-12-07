@@ -17,6 +17,7 @@ export interface GunDef {
 	arc: number // rad, horizontal gun traverse (π for a full turret)
 	elevMin: number // rad, depression (negative)
 	elevMax: number // rad, elevation
+	elevRate?: number // rad/s of elevation (default DRIVE.gunPitchRate of the role)
 	howitzer?: boolean // indirect fire (SPG): HE by default, satellite view, high arc
 	derp?: boolean // direct-fire howitzer (KV-2, StuH 42): HE by default, big splash, no indirect view
 	mortar?: boolean // rocket mortar (Sturmtiger): HE only, shock-wave blast, loads only while standing (MORTAR)
