@@ -71,7 +71,7 @@ export const GROUND_MARKS = {
 
 /** Artillery (satellite) view overlay. */
 export const ARTY_VIEW = {
-	ringSegments: 64, // line segments of the reticle, converged and splash rings
+	ringSegments: 64, // line segments of the reticle
 	arcSegments: 48, // …of the planned trajectory
 	gunSegments: 32, // …of the gun marker ring
 	markers: 16, // the player's shells in flight that carry a marker
@@ -85,6 +85,22 @@ export const ARTY_VIEW = {
 		red: '#ff5a5a',
 	},
 	arcColor: '#ffd080',
+	gunColor: '#ffdc96',
+	outlineColor: '#101418',
+	/**
+	 * Lines on the ground: width in CSS pixels (steady on any screen) and opacity. The reticle has a dark outline under
+	 * it so it reads on snow and on grass alike.
+	 */
+	lines: {
+		ring: { width: 2.5, opacity: 1 },
+		outline: { width: 5.5, opacity: 0.5 },
+		cross: { width: 2, opacity: 0.9 },
+		arc: { width: 1.5, opacity: 0.65 },
+		gun: { width: 2, opacity: 0.95 },
+	},
+	arcBlockedOpacity: 0.9,
+	/** The ring where the barrel would drop the shell right now: this share of the reticle's radius, at least `min` m. */
+	gunRing: { share: 0.4, min: 4 },
 }
 
 /** The tank model: hit flash, wreck, thrown turret, wheels and gun recoil. */

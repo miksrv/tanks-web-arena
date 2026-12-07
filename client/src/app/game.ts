@@ -637,6 +637,7 @@ export class Game {
 			roundLeft: this.match.roundLeft,
 			showScores: this.input.down('Tab'),
 			locked: this.input.locked,
+			armed: this.match.phase !== 'result',
 			mode: rig.mode,
 			freeLook: player.alive && this.controller.freeLook,
 			artyBlocked: this.artyView.blocked,
@@ -662,7 +663,13 @@ export class Game {
 		// The reticle and the arty arc read the player's barrel now; every other tank's matrices are left to the
 		// renderer (a shot brings its own tank's up to date, see `launch`)
 		player.view.group.updateMatrixWorld()
-		this.artyView.update(rig.mode === 'arty' && player.alive, player, rig, world, this.shells)
+		this.artyView.update(
+			rig.mode === 'arty' && player.alive && this.match.phase !== 'result',
+			player,
+			rig,
+			world,
+			this.shells,
+		)
 		// The satellite view looks at the aim point, far from the tank: light and shadows belong there
 		this.env.update(dt, rig.mode, rig.mode === 'arty' ? rig.artyPoint : focus)
 		freezeShadows(this.renderer, paused)
