@@ -286,7 +286,6 @@ export class Battle {
 		this.room?.leave(seatNo)
 		tank.isPlayer = false
 		tank.name = this.callSigns[seatNo]
-		tank.lookYaw = null
 		tank.lookNarrow = 1
 		const bot = new BotBrain(tank, this.map.mode)
 		this.bots.push(bot)
@@ -470,7 +469,6 @@ export class Battle {
 			const aim: unknown = input.aim
 			if (Array.isArray(aim) && aim.length === 3 && aim.every((v) => finite(v) && Math.abs(v) < AIM_LIMIT))
 				t.aimTarget.set(aim[0] as number, aim[1] as number, aim[2] as number)
-			t.lookYaw = finite(input.look) ? input.look : null
 			t.lookNarrow = input.narrow === SPOTTING.sniperSector ? SPOTTING.sniperSector : 1
 		}
 		for (const msg of seat.queue.splice(0)) {

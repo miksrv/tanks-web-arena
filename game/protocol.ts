@@ -10,7 +10,7 @@ import type { BattleStats } from './tank/crew'
 // garage (`GET /status`). Requirements: docs/online.md.
 
 /** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 9
+export const PROTOCOL = 10
 export const DEFAULT_PORT = 3100
 /** Simulation steps per second on the server; a snapshot goes out with every step. */
 export const TICK_RATE = 30
@@ -272,8 +272,8 @@ export type ClientMsg =
 	| { t: 'create'; protocol: number; tank: string; ticket: string; choice: MapChoice }
 	| { t: 'join'; protocol: number; tank: string; ticket: string }
 	/**
-	 * One step's controls, numbered (`n`, from 1): throttle, steer, the aim point, where the crew looks (null: along
-	 * the gun), the view sector's share. Sent once a step; the server acts on them one a step, in order (`OwnSnap.ack`).
+	 * One step's controls, numbered (`n`, from 1): throttle, steer, the aim point, the view sector's share (the crew
+	 * looks along the turret). Sent once a step; the server acts on them one a step, in order (`OwnSnap.ack`).
 	 */
 	| {
 			t: 'input'
@@ -281,7 +281,6 @@ export type ClientMsg =
 			th: number
 			st: number
 			aim: [number, number, number]
-			look: number | null
 			narrow: number
 	  }
 	| { t: 'fire' }

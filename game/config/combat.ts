@@ -220,8 +220,8 @@ export const DRIVE = {
 export const SPOTTING = {
 	interval: 0.3, // s between spotting checks
 	/**
-	 * Full angle of the sector a crew watches, degrees, by class: it is centred on where the turret (the player: the
-	 * camera) points, and only a tank inside it and inside the view range can be spotted. A vehicle may set its own
+	 * Full angle of the sector a crew watches, degrees, by class: it is centred on where the turret points (the
+	 * player's too, not the camera), and only a tank inside it and inside the view range can be spotted. A vehicle may set its own
 	 * (`viewSector`: a commander's cupola widens it, a cramped two-man turret narrows it).
 	 */
 	sector: { light: 64, medium: 54, heavy: 50, td: 44, spg: 40 } as Record<Role, number>,
