@@ -101,7 +101,7 @@ The map:
 Waves of returns, loss cost by rating, capture circles on natural ground, supply stations, the artillery's opening shots, destructible buildings and bridges, marked fords and the prediction of the player's own vehicle online are in the game (rules in `docs/mechanics/`, `docs/online.md`). The map shots and the heatmap were run before the release (the battle spreads a little wider than in 0.7.0); the buildings' and bridges' hit points were lowered, since bot battles brought down only a few buildings each. Still open:
 
 - To tune by playing: the station's numbers (radius 15 m, repair 1 % a second after 5 s standing still, rebuild 120 s), the bots' thresholds for driving to it and shelling it, the wave lengths, how often the artillery shells a bridge.
-- Online: shots are not predicted (the gun fires a round trip after the click); a muzzle flash and the sound at once would hide that.
+- Online: the shot goes off at the click, but its burst and its hit come a round trip later (the server decides them); a rocket salvo is not shown ahead at all.
 
 Decided not to do (2026-12-06): bots shooting a building down to bare an enemy behind it (artillery brings buildings down by chance), trees falling with a house, rebuilding a fallen bridge.
 

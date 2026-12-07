@@ -33,6 +33,21 @@ interface Shell {
 	trail: number
 	/** Where the first step is swept from (the gun's pivot), so a tank inside the barrel's reach is not passed through. */
 	from: THREE.Vector3 | null
+	/** Only drawn: it ends at whatever it meets, doing nothing there (the online player's own shot, `ShellLook`). */
+	ghost: boolean
+	/** Not drawn, no trail: it only waits for the server to say where it landed (`ShellLook`). */
+	hidden: boolean
+}
+
+/**
+ * How a shell of an online battle's browser shows (`Shells.fire`). The player's own shot is shown at the click (the
+ * flash, the sound, a `ghost` tracer that ends at what it meets); the server's shell for it comes a round trip later
+ * `quiet` (no second flash) and `hidden`, and its impact is the server's as for any other shell.
+ */
+export interface ShellLook {
+	quiet?: boolean
+	ghost?: boolean
+	hidden?: boolean
 }
 
 export interface Impact {
@@ -125,7 +140,7 @@ export class Shells {
 	}
 
 	/** `id`: the shell's number as the server gave it (a local battle numbers its own). */
-	fire(owner: Tank, p: ShotParams, id = this.nextId++) {
+	fire(owner: Tank, p: ShotParams, id = this.nextId++, look: ShellLook = {}) {
 		if (this.list.length >= COMBAT.maxShells) this.list.shift()
 		this.stats.fired++
 		this.list.push({
@@ -148,8 +163,10 @@ export class Shells {
 			shock: p.shock,
 			trail: 0,
 			from: p.breech,
+			ghost: !!look.ghost,
+			hidden: !!look.hidden,
 		})
-		this.onFire?.(owner, p)
+		if (!look.quiet) this.onFire?.(owner, p)
 	}
 
 	/** The shell is gone (an online battle: the server reported its impact). */
@@ -163,7 +180,7 @@ export class Shells {
 			const s = this.list[i]
 			// The barrel may already reach into a tank alongside: tanks only (a barrel poking through a wall or over
 			// a rock is not a hit on it) from the gun's pivot to the muzzle, before the first step
-			const from = this.passive ? null : s.from
+			const from = this.passive || s.ghost ? null : s.from
 			s.from = null
 			if (from) {
 				const c0 = this.sweepTanks(s, w, from.x, from.y, from.z, s.x, s.y, s.z, null)
@@ -183,12 +200,12 @@ export class Shells {
 			s.vy -= s.gravity * dt
 			s.life -= dt
 			s.dist += Math.hypot(bx - s.x, by - s.y, bz - s.z)
-			const c = this.passive ? null : this.sweep(s, w, ax, ay, az, bx, by, bz)
+			const c = this.passive && !s.ghost ? null : this.sweep(s, w, ax, ay, az, bx, by, bz)
 			if (!c) {
 				s.x = bx
 				s.y = by
 				s.z = bz
-				if (s.shock && (s.trail -= dt) <= 0) {
+				if (s.shock && !s.hidden && (s.trail -= dt) <= 0) {
 					s.trail = MORTAR.trailStep
 					this.onTrail?.(s.x, s.y, s.z)
 				}
@@ -198,7 +215,7 @@ export class Shells {
 				}
 				continue
 			}
-			this.resolve(s, w, c, ax, ay, az, bx, by, bz)
+			if (!s.ghost) this.resolve(s, w, c, ax, ay, az, bx, by, bz)
 			this.list.splice(i, 1)
 		}
 		dropFromFallen(w)
@@ -437,6 +454,7 @@ export class Shells {
 		let k = 0
 		for (const s of this.list) {
 			if (k >= COMBAT.maxShells) break
+			if (s.hidden) continue
 			const v = Math.hypot(s.vx, s.vy, s.vz) || 1
 			const tl = Math.min(COMBAT.tracerLen, s.dist)
 			const o = k * 6

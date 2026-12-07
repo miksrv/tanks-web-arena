@@ -2,14 +2,14 @@
 
 ## 0.8.0
 
-Supply stations to fight over, destructible buildings and bridges, returns in waves, capture points on natural ground, and a responsive tank online.
+Supply stations to fight over, destructible buildings and bridges, returns in waves, capture points on natural ground, and a tank that answers at once online.
 
 ### Minor Changes
 
 - Buildings can be destroyed: each takes damage in stages down to its foundation, high explosive and artillery most
 - A destroyed building no longer hides tanks or stops shells; town buildings leave a heap of rubble that still does
 - Bridges can be destroyed too, with any tank on them; a fallen bridge can't be crossed; artillery may shell one
-- Online: your own tank answers the controls at once, even with a high ping
+- Online: your own tank drives and fires at once, even with a high ping
 - Every river now has at least one ford, its shallow water seen in the battle and on the minimap
 - Supply stations by every capture point and base: the only place to restock shells, consumables and repair
 - A station serves the side holding its point; any hit destroys it, it burns and is rebuilt in 2 minutes

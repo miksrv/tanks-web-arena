@@ -130,9 +130,11 @@ Supply stations are destroyed and rebuilt only on the server: every snapshot car
 
 The player's own vehicle answers the controls at once, whatever the ping (client-side prediction, `client/src/net/predict.ts`). The browser sends its controls once a server step (30 a second), numbered; the server drives the vehicle on them one a step, in order (at most 4 wait: a longer queue would hold the controls back), and every snapshot says which one it has acted on last (`OwnSnap.ack`). The browser drives its own vehicle a step on each input as it sends it, by the simulation's own rules (`Tank.predict`: the engine, the tracks, walls, other vehicles and the turret; no damage, nothing else moved). On a snapshot it puts the vehicle where the server has it and drives it again on the inputs sent since; what differs (a ram, a tree the server felled, a lost input) is eased in over about 0.15 s, or taken at once beyond 4 m (a return). The vehicle is drawn between its last two steps, so it moves smoothly at any frame rate. Everything else (the other vehicles, shells, hits) is drawn from the snapshots as before, about 70 ms behind the newest.
 
+The player's own shot goes off at the click (`OnlineSession.fire`; not a rocket salvo, whose rockets the server sends one by one): the flash, the sound, the recoil, the reload and the shell spent, and a tracer that ends at the first thing it meets and does nothing there (a ghost shell). The server fires the gun when the click reaches it; its shell for that shot comes back quiet (no second flash) and unseen, and its burst and hit are shown as the server reports them, as for anyone else's shot. Until the server's shot comes back, its snapshots do not overwrite the reload, the bloom and the rack the click left; a shot the server never fires (refused) is forgotten after the ping and 0.5 s.
+
 Known limits:
 
-- Shots, hits and everything else still come a round trip late: only driving and the turret are predicted.
+- What a shot did (the burst, the hit, the damage) comes a round trip after the click: only the shot itself is shown at once.
 - Players are named «Игрок N» (Player N).
 - The map of places to come back on is drawn from what the browser knows: an enemy out of sight near a point is not counted there. The server decides where the vehicle really comes back.
 - A vehicle that comes back is drawn at its base for a moment before it jumps to its real place.
