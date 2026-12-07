@@ -112,7 +112,7 @@ export type ReservesMode = 'standard' | 'encounter' | 'assault' | 'frontline'
 
 /**
  * Reserves: the bars by the clock. Each side starts with `reserves` (an assault's defence with `defence`); a lost tank
- * costs its side `lossCost`, and the side holding fewer circles that change hands loses `bleed` a second for every
+ * costs its side `lossCost` × its rating / the battle's average rating (a heavy more than a light one), and the side holding fewer circles that change hands loses `bleed` a second for every
  * one of the difference. Reserves at zero loses the battle; on time, the side with more left wins (an assault's
  * defence wins on time anyway).
  */
@@ -123,16 +123,16 @@ export const RESERVES: Record<
 		defence?: number
 		lossCost: number
 		bleed: number
-		respawn?: { attack: number; defence: number }
+		wave?: { attack: number; defence: number }
 	}
 > = {
 	// No circle changes hands: only the losses count, so there are fewer
 	standard: { reserves: 100, lossCost: 6, bleed: 0 },
 	// The one point in the middle: holding it bleeds the enemy
 	encounter: { reserves: 150, lossCost: 6, bleed: 0.4 },
-	// The attack has more and no base; the defence has its base, fewer reserves and the clock. The attack comes back
-	// sooner (s from a loss to the return, in place of `RETURNS.respawn`), so a won fight leaves it a window at the base
-	assault: { reserves: 160, defence: 100, lossCost: 6, bleed: 0, respawn: { attack: 10, defence: 18 } },
+	// The attack has more and no base; the defence has its base, fewer reserves and the clock. The attack's waves
+	// come sooner (s between them, in place of `RETURNS.wave`), so a won fight leaves it a window at the base
+	assault: { reserves: 160, defence: 100, lossCost: 6, bleed: 0, wave: { attack: 25, defence: 40 } },
 	frontline: { reserves: 300, lossCost: 6, bleed: 0.3 },
 }
 
@@ -144,7 +144,11 @@ export const RESERVES: Record<
  * place open waits; a side with no tank in the battle and no place of its own at all has lost.
  */
 export const RETURNS = {
-	respawn: 15, // s from a tank's loss to its return (an assault has its own, `RESERVES.assault.respawn`)
+	/**
+	 * s between a side's waves: its knocked-out tanks come back together (`game/match/waves.ts`). The side's clock
+	 * starts at its first loss and runs to the end of the battle. An assault has its own (`RESERVES.assault.wave`).
+	 */
+	wave: 40,
 	shield: 4, // s a returned tank cannot be hurt (ends with its first shot)
 	// Coming back on a point: the player picks one on the enlarged map while waiting, a bot picks for itself.
 	// false: every tank comes back at its base
@@ -160,7 +164,24 @@ export const RETURNS = {
 	threatRange: 180, // m
 	botSpawnForward: 0.75, // otherwise, chance a bot comes back on the open point nearest the fight (artillery and scouts: always the base)
 	botSpawnGain: 0.8, // …when that point is at least this much nearer the fight than the base (× the base's distance)
-	pointResupply: 0.5, // × the base's rate: a point a side holds tops up shells (and consumables) while nobody takes it
+}
+
+/**
+ * A supply station: a field depot by the flag of every circle that can be taken, a base's too (a breakthrough's
+ * start bases also have one; a skirmish has none). The only place to restock shells and consumables and to be
+ * repaired, for the side holding its circle. A base's works from the start, a point's from when it is first taken; it
+ * stays standing when the circle changes hands and serves the new holder at once. The enemy can destroy it: it is
+ * rebuilt on its own clock, whoever holds the circle, and gives nothing meanwhile.
+ */
+export const STATION = {
+	rebuild: 120, // s from its destruction (any shell that strikes it or bursts beside it) until it stands again
+	radius: 15, // m from it a tank of its side restocks and is repaired (unseen)
+	maxSpeed: 2, // m/s: a tank no faster than this restocks
+	repair: 0.01, // of a tank's full hit points a second…
+	repairCalm: 5, // …once it has stood still this long without taking damage
+	repairSpeed: 0.5, // m/s: «standing still» for the repair
+	offset: { point: 6, base: 24 }, // m from the circle's centre: on a point's pad, at a base beside its formation
+	size: [4.4, 2.2, 3.4] as const, // m: across, high, deep (what shells hit)
 }
 
 /**
@@ -204,10 +225,10 @@ export const BREAKTHROUGH = {
 	roundTime: 240, // s on the clock at the start
 	sectorTime: 180, // s added to the clock for every sector taken (the last one ends the battle)
 	reserves: 150, // points the attackers start with
-	lossCost: 6, // reserves a knocked-out attacker costs
+	lossCost: 6, // reserves a knocked-out attacker of the battle's average rating costs (× its rating / the average)
 	sectorBonus: 40, // reserves the attackers get back for a sector taken
-	// s from a tank's loss to its return: the attack sooner, so a won fight leaves it a window to take the circle
-	respawn: { attack: 9, defence: 16 },
+	// s between a side's waves (see `RETURNS.wave`): the attack's sooner, so a won fight leaves it a window to take the circle
+	wave: { attack: 20, defence: 35 },
 	captureRate: 3.5, // capture points per second per tank of superiority (see `CAPTURE`): alone, 29 s
 	margin: 90, // m of ground the battle's square keeps beyond the farther base of the sector
 	finalPush: 60, // s before the end the bots stop fighting on the way and drive into the circle
@@ -221,14 +242,11 @@ export const BREAKTHROUGH = {
  * takes a circle at `rate`, a heavier one faster, a lighter one slower.
  */
 export const CAPTURE = {
-	radius: 30,
+	radius: 30, // m, a base's circle (a point's is larger, `POINTS.radius`)
 	points: 100,
 	letters: 'ABCDE', // the circles of a battle, from the USSR's base to Germany's
 	rate: 1.25, // points per second per tank of superiority: alone, a base takes 80 s
 	maxTanks: 3, // a superiority above this many average tanks does not speed it up
-	/** Neutral base: flat ground and the base biome around it. */
-	flatRadius: 60,
-	biomeRadius: 36,
 	teamFlag: ['#d02a20', '#2a6fc4'] as const, // flag and ring colour of a circle by its holder: USSR, Germany
 	neutralFlag: '#e8e2cc',
 	poleHeight: 9, // m

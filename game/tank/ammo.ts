@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { AMMO, AMMO_IDS, AMMO_LOAD, RETURNS, type AmmoId, type TankDef } from '../config'
-import { inZone, restocksAt, type CaptureZone } from '../match/capture'
+import { AMMO, AMMO_IDS, AMMO_LOAD, STATION, type AmmoId, type TankDef } from '../config'
+import type { Stations } from '../match/stations'
 import type { Tank } from './tank'
 
 const { clamp } = THREE.MathUtils
@@ -19,7 +19,7 @@ export function ammoLoad(def: TankDef): Record<AmmoId, number> {
 	return { ap: total - apcr - alt, apcr, he: alt }
 }
 
-/** The vehicle's ammunition: the full load of each shell, what is left, and topping up at the base. */
+/** The vehicle's ammunition: the full load of each shell, what is left, and topping up at a station. */
 export class AmmoRack {
 	readonly full: Record<AmmoId, number>
 	count: Record<AmmoId, number>
@@ -41,7 +41,7 @@ export class AmmoRack {
 		return full ? left / full : 0
 	}
 
-	/** How far the next top-up is, 0..1 (0 when not at a base or full). */
+	/** How far the next top-up is, 0..1 (0 when not at a station or full). */
 	get progress() {
 		return this.timer / AMMO_LOAD.resupplyStep
 	}
@@ -57,7 +57,7 @@ export class AmmoRack {
 		return AMMO_IDS.reduce((a, b) => (this.count[b] > this.count[a] ? b : a))
 	}
 
-	/** While `at` the base, every shell type gains a little each `resupplyStep`. Returns true while it adds rounds. */
+	/** While `at` a station, every shell type gains a little each `resupplyStep`. Returns true while it adds rounds. */
 	topUp(dt: number, at: boolean): boolean {
 		if (!at || this.share >= 1) {
 			this.timer = 0
@@ -74,7 +74,7 @@ export class AmmoRack {
 	}
 }
 
-/** Used consumables (repair kit, medkit, extinguisher) come back together after `kitTime` at the base. */
+/** Used consumables (repair kit, medkit, extinguisher) come back together after `kitTime` at a station. */
 function restockKits(t: Tank, dt: number, at: boolean): boolean {
 	const used = !t.repairKit || !t.extinguisher || !t.crew.medkit
 	if (!at || !used) {
@@ -88,43 +88,29 @@ function restockKits(t: Tank, dt: number, at: boolean): boolean {
 	return false
 }
 
-/** Where a tank is taking on shells: at its own base, or on a circle its side holds. */
-export type Resupply = 'base' | 'point' | null
-
-/** A circle `t` stands in that its side holds, with nobody taking it (a point, or the enemy base it took). */
-function onHeldPoint(t: Tank, zones: readonly CaptureZone[]): boolean {
-	return zones.some((z) => restocksAt(z, t.team) && inZone(z, t.pos.x, t.pos.z))
-}
+/** What a tank is getting at a supply station: shells and consumables, and the repair as well; null: nothing. */
+export type Resupply = 'supply' | 'repair' | null
 
 /**
- * Standing (or crawling) inside the own base circle tops up shells and consumables; a circle the side holds does
- * too, at `pointResupply` of the rate. `base` is null for a side with no base of its own (`restockBase`).
- * Returns where it is being topped up, null when it is not.
+ * At a working supply station of its side (`STATION`), a tank no faster than `maxSpeed` tops up shells and
+ * consumables; standing still without taking damage for `repairCalm` s it is also repaired, `repair` of its hit points
+ * a second. Returns what it is getting, null when nothing (no station in reach, or nothing to give).
  */
-export function resupply(
-	t: Tank,
-	dt: number,
-	base: { x: number; z: number } | null,
-	zones: readonly CaptureZone[],
-): Resupply {
-	const slow = t.alive && Math.abs(t.speed) <= AMMO_LOAD.resupplyMaxSpeed
-	const atBase = slow && !!base && Math.hypot(t.pos.x - base.x, t.pos.z - base.z) < AMMO_LOAD.resupplyRadius
-	const atPoint = slow && !atBase && onHeldPoint(t, zones)
-	const shells = t.rack.topUp(dt * (atBase ? 1 : RETURNS.pointResupply), atBase || atPoint)
-	const kits = restockKits(t, dt * (atBase ? 1 : RETURNS.pointResupply), atBase || atPoint)
-	return kits || shells ? (atBase ? 'base' : 'point') : null
+export function resupply(t: Tank, dt: number, stations: Stations | null): Resupply {
+	const at = !!stations && t.alive && Math.abs(t.speed) <= STATION.maxSpeed && !!stations.serving(t)
+	const shells = t.rack.topUp(dt, at)
+	const kits = restockKits(t, dt, at)
+	const fix = at && t.hp < t.def.hp && Math.abs(t.speed) <= STATION.repairSpeed
+	const repair = fix && stations.calmOf(t) >= STATION.repairCalm
+	if (repair) t.hp = Math.min(t.def.hp, t.hp + t.def.hp * STATION.repair * dt)
+	return repair ? 'repair' : shells || kits ? 'supply' : null
 }
 
-/** Every tank at its own base (or on a held circle) takes on shells; returns what the first one (the player) is doing. */
-export function resupplyAll(
-	tanks: Tank[],
-	bases: readonly ({ x: number; z: number } | null)[],
-	zones: readonly CaptureZone[],
-	dt: number,
-): Resupply {
+/** Every tank at a station of its side; returns what the first one (the player) is getting. */
+export function resupplyAll(tanks: Tank[], stations: Stations | null, dt: number): Resupply {
 	let first: Resupply = null
 	for (let i = 0; i < tanks.length; i++) {
-		const at = resupply(tanks[i], dt, bases[tanks[i].team], zones)
+		const at = resupply(tanks[i], dt, stations)
 		if (i === 0) first = at
 	}
 	return first

@@ -206,7 +206,8 @@ export class Avoidance {
 		const z = me.pos.z + dz * len
 		if (Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF - BOT_AI.avoidance.edgeBand) return true
 		if (leavesArena(w.terrain.arena, x, z, me.pos.x, me.pos.z, BOT_AI.avoidance.edgeBand)) return true
-		if (w.terrain.waterDepth(x, z) > 1.0) return true
+		// Deep water anywhere, and a lake's even where it is still shallow: a ford is the only water a bot drives into
+		if (w.terrain.waterDepth(x, z) > 1.0 || w.terrain.inLake(x, z, BOT_AI.avoidance.lakeProbe)) return true
 		// Slope: both the average rise to the probe and the local gradient there (the physics uses the local one).
 		// Off the lanes a bot keeps to what it can climb at a fair speed, not to what it can climb at all
 		const steep = this.climbLimit(w, x, z)

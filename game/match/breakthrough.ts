@@ -2,7 +2,8 @@ import { BREAKTHROUGH, WORLD, WORLD_HALF } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 import type { CaptureZone } from './capture'
-import type { RespawnTicket } from './reserves'
+import { lossOf, type RespawnTicket } from './reserves'
+import { Waves } from './waves'
 
 const B = BREAKTHROUGH
 
@@ -26,8 +27,8 @@ export class Breakthrough {
 	readonly full: [number, number] = [Infinity, Infinity]
 	/** Sectors the attackers have taken. */
 	taken = 0
-	/** Knocked-out tanks and the seconds until each is back in the battle. */
-	private readonly waiting = new Map<Tank, number>()
+	/** Knocked-out tanks, back in waves (`BREAKTHROUGH.wave`: the attack's shorter). */
+	private readonly waves: Waves
 	/** The attackers' first base, the sector points in the order they are taken, the defenders' last base. */
 	private readonly line: Pt[]
 	private readonly ticketOf: RespawnTicket = {
@@ -43,9 +44,18 @@ export class Breakthrough {
 		this.attacker = (1 - terrain.defender) as 0 | 1
 		const points = terrain.neutrals.map((p) => ({ x: p.x, z: p.z }))
 		if (this.attacker === 1) points.reverse()
-		this.line = [{ ...terrain.bases[this.attacker] }, ...points, { ...terrain.bases[terrain.defender] }]
+		// The bases as the map was made: `enter` moves `terrain.bases` with the front
+		this.line = [{ ...terrain.homes[this.attacker] }, ...points, { ...terrain.homes[terrain.defender] }]
 		this.full[this.attacker] = this.reserves[this.attacker] = B.reserves
+		this.waves = new Waves((team) => (team === this.attacker ? B.wave.attack : B.wave.defence))
 		this.enter()
+	}
+
+	/** The start bases by team (the attackers' first, the defenders' last): each has a supply station of its side. */
+	get homes(): [Pt, Pt] {
+		const a = this.line[0]
+		const d = this.line[this.line.length - 1]
+		return this.attacker === 0 ? [a, d] : [d, a]
 	}
 
 	get sectors(): number {
@@ -58,23 +68,14 @@ export class Breakthrough {
 	}
 
 	/**
-	 * Advance the waits (the attackers' shorter, `respawn`); returns the tanks whose wait is over. A lost attacker
-	 * costs its side reserves.
+	 * Advance the waits (the attackers' waves shorter, `wave`); returns the tanks whose wave has come. A lost
+	 * attacker costs its side reserves, by its rating (`lossOf`).
 	 */
 	update(dt: number, tanks: readonly Tank[]): Tank[] {
-		const back: Tank[] = []
-		for (const t of tanks) {
-			if (t.alive) continue
-			const left = this.waiting.get(t)
-			if (left === undefined) {
-				this.waiting.set(t, t.team === this.attacker ? B.respawn.attack : B.respawn.defence)
-				if (t.team === this.attacker) this.reserves[t.team] = Math.max(0, this.reserves[t.team] - B.lossCost)
-			} else if (left - dt <= 0) {
-				this.waiting.set(t, 0)
-				back.push(t)
-			} else this.waiting.set(t, left - dt)
-		}
-		return back
+		return this.waves.update(dt, tanks, (t) => {
+			if (t.team === this.attacker)
+				this.reserves[t.team] = Math.max(0, this.reserves[t.team] - lossOf(t, tanks, B.lossCost))
+		})
 	}
 
 	/**
@@ -104,20 +105,19 @@ export class Breakthrough {
 
 	/** The player's wait for the return (there is no choice of the place); null while the tank is in the battle. */
 	ticket(t: Tank): RespawnTicket | null {
-		const timer = this.waiting.get(t)
-		if (timer === undefined) return null
+		const timer = this.waves.wait(t)
+		if (timer === null) return null
 		this.ticketOf.timer = timer
 		return this.ticketOf
 	}
 
 	/** An online battle: the server's count of `t`'s wait (null: the tank is in the battle). */
 	setWait(t: Tank, left: number | null) {
-		if (left === null) this.waiting.delete(t)
-		else this.waiting.set(t, left)
+		this.waves.setWait(t, left)
 	}
 
 	returned(t: Tank) {
-		this.waiting.delete(t)
+		this.waves.returned(t)
 	}
 
 	/** The bases and the battle's square of the current sector. */

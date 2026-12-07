@@ -188,6 +188,108 @@ export class Particles extends ParticlePool {
 		burst(this, x, y + 1.2, z, 6 * k, 0.16)
 	}
 
+	/**
+	 * A shell into a wall: chips (`r g b`) thrown back off it, and a puff of its dust.
+	 * `k` scales it (the shell's size).
+	 */
+	debris(x: number, y: number, z: number, k: number, r: number, g: number, b: number) {
+		for (let i = 0; i < Math.round(10 + 14 * k); i++) {
+			const a = Math.random() * TAU
+			const s = rnd(2, 7) * (0.7 + k)
+			this.emit({
+				x,
+				y,
+				z,
+				vx: Math.cos(a) * s,
+				vy: rnd(2, 8) * (0.7 + k),
+				vz: Math.sin(a) * s,
+				life: rnd(0.8, 1.6),
+				size: rnd(0.12, 0.3) * (0.8 + k),
+				r: r * rnd(0.7, 1.1),
+				g: g * rnd(0.7, 1.1),
+				b: b * rnd(0.7, 1.1),
+				gravity: 15,
+			})
+		}
+		for (let i = 0; i < Math.round(4 + 6 * k); i++)
+			this.emit({
+				x: x + rnd(-0.8, 0.8),
+				y: y + rnd(-0.4, 0.6),
+				z: z + rnd(-0.8, 0.8),
+				vx: rnd(-1.2, 1.2),
+				vy: rnd(0.3, 1.4),
+				vz: rnd(-1.2, 1.2),
+				life: rnd(1.6, 2.8),
+				size: 1 + k,
+				grow: 1.6 + k,
+				r: 0.55,
+				g: 0.5,
+				b: 0.43,
+				drag: 1.2,
+				alpha: 0.45,
+			})
+	}
+
+	/**
+	 * A building comes down a state: a cloud of dust rolling out over its whole footprint (`hw` × `hd`, `h` high)
+	 * and up it, thick enough to hide the moment its look changes, with chunks and smoke in it. `k`: how hard, 1 for
+	 * a building destroyed.
+	 */
+	collapse(x: number, y: number, z: number, hw: number, hd: number, rot: number, h: number, k: number) {
+		// The building's own axes (as `OBB.toWorld`): a long bridge's dust runs along its deck
+		const c = Math.cos(rot)
+		const sn = Math.sin(rot)
+		const wx = (lx: number, lz: number) => x + lx * c + lz * sn
+		const wz = (lx: number, lz: number) => z - lx * sn + lz * c
+		const reach = Math.max(hw, hd)
+		const n = Math.min(70, Math.round((18 + reach * 2.4) * (0.6 + 0.4 * k)))
+		for (let i = 0; i < n; i++) {
+			const a = Math.random() * TAU
+			const d = Math.sqrt(Math.random())
+			this.emit({
+				x: wx(Math.cos(a) * hw * d, Math.sin(a) * hd * d),
+				y: y + Math.random() * h * 0.9,
+				z: wz(Math.cos(a) * hw * d, Math.sin(a) * hd * d),
+				vx: Math.cos(a) * rnd(1, 4),
+				vy: rnd(0.2, 2.2),
+				vz: Math.sin(a) * rnd(1, 4),
+				life: rnd(3, 5.5),
+				size: rnd(2.2, 3.6) * (0.7 + 0.3 * k),
+				grow: rnd(1.4, 2.6),
+				r: 0.6,
+				g: 0.55,
+				b: 0.47,
+				drag: 0.9,
+				alpha: 0.75,
+			})
+		}
+		for (let i = 0; i < Math.round(12 * k + 6); i++) {
+			const a = Math.random() * TAU
+			const s = rnd(2, 7)
+			const lx = rnd(-hw, hw) * 0.6
+			const lz = rnd(-hd, hd) * 0.6
+			this.emit({
+				x: wx(lx, lz),
+				y: y + h * rnd(0.3, 0.9),
+				z: wz(lx, lz),
+				vx: Math.cos(a) * s,
+				vy: rnd(3, 9),
+				vz: Math.sin(a) * s,
+				life: rnd(1, 1.8),
+				size: rnd(0.3, 0.7),
+				r: 0.32,
+				g: 0.27,
+				b: 0.22,
+				gravity: 15,
+			})
+		}
+		for (let i = 0; i < Math.round(4 * k); i++) {
+			const lx = rnd(-hw, hw) * 0.5
+			const lz = rnd(-hd, hd) * 0.5
+			this.smoke(wx(lx, lz), y + h * 0.5, wz(lx, lz), 2)
+		}
+	}
+
 	fire(x: number, y: number, z: number) {
 		this.emit({
 			x: x + (Math.random() - 0.5) * 1.5,

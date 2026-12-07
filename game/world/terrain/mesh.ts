@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { TERRAIN_GEN, TERRAIN_RES, WORLD_HALF } from '../../config'
+import { FORD, TERRAIN_GEN, TERRAIN_RES, WORLD_HALF } from '../../config'
 import type { Simplex2D } from '../../core/noise'
 import { PALETTE } from './palette'
 import { buildRoadMesh, type RoadGround } from './roadMesh'
@@ -50,7 +50,11 @@ function vertexColor(
 		case 'town':
 			out.copy(col.town).lerp(col.mud, 0.4 * (0.5 + 0.5 * n.noise(x * 0.1, z * 0.1)))
 			break
-		default: // forest, road, water, mud, village, base: flat paint
+		case 'water':
+			// Shallow water shows its light bed: a ford's way across, the edges of a river or a lake
+			out.copy(col.water).lerp(col.sand, FORD.shallowBed * (1 - smoothstep(WATER_LEVEL - h, 0.2, FORD.shallow)))
+			break
+		default: // forest, road, mud, village, base: flat paint
 			out.copy(col[b])
 	}
 	out.multiplyScalar(winter ? 0.96 + 0.04 * n.noise(x * 0.3, z * 0.3) : 0.9 + 0.1 * n.noise(x * 0.3, z * 0.3))

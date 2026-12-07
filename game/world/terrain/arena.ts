@@ -11,3 +11,10 @@ export function leavesArena(a: Arena | null, x: number, z: number, ox: number, o
 	const dz = Math.abs(z - a.z)
 	return (dx > lim && dx > Math.abs(ox - a.x)) || (dz > lim && dz > Math.abs(oz - a.z))
 }
+
+/** (x, z) is inside the battle's square, `margin` m short of its edge. True with no square. */
+export function inArena(a: Arena | null, x: number, z: number, margin = 0): boolean {
+	if (!a) return true
+	const lim = a.half - margin
+	return Math.abs(x - a.x) <= lim && Math.abs(z - a.z) <= lim
+}

@@ -1,9 +1,10 @@
-import { CAPTURE, HUD, WORLD, WORLD_HALF } from '@game/config'
+import { CAPTURE, FORD, HUD, WORLD, WORLD_HALF } from '@game/config'
 import type { CaptureZone } from '@game/match/capture'
 import type { RespawnTicket } from '@game/match/reserves'
 import { Spotting } from '@game/match/spotting'
 import type { Tank } from '@game/tank/tank'
-import { PALETTE, type Arena, type Biome, type Terrain } from '@game/world/terrain'
+import { fordTint } from '@game/world/buildings/landmarks'
+import { PALETTE, type Arena, type Biome, type Crossing, type Terrain } from '@game/world/terrain'
 
 type Rgb = [number, number, number]
 
@@ -60,7 +61,7 @@ function shadeOf(biome: Biome, h: number): number {
 	return 0.85 + 0.15 * Math.min(1, Math.max(0, (h - 2) / 25))
 }
 
-/** Bridges as light bars across the river, fords as pale dots. */
+/** Bridges as light bars across the river, fords as bands of its light shallow water across it (as in the battle). */
 function drawCrossings(ctx: CanvasRenderingContext2D, terrain: Terrain) {
 	for (const cr of terrain.crossings) {
 		if (cr.kind === 'bridge') {
@@ -72,10 +73,15 @@ function drawCrossings(ctx: CanvasRenderingContext2D, terrain: Terrain) {
 			ctx.lineTo(baked(cr.x + cr.nx * cr.half), baked(cr.z + cr.nz * cr.half))
 			ctx.stroke()
 		} else {
-			ctx.fillStyle = 'rgba(170, 215, 240, 0.9)'
+			// A shade lighter than in the battle: the map is small and seen at a glance
+			const reach = terrain.riverWidth / 2 + 6
+			ctx.strokeStyle = `#${fordTint(terrain).offsetHSL(0, 0.05, HUD.minimap.fordLighter).getHexString()}`
+			ctx.lineWidth = baked(FORD.edge * 2) - baked(0)
+			ctx.lineCap = 'butt'
 			ctx.beginPath()
-			ctx.arc(baked(cr.x), baked(cr.z), 2.5, 0, Math.PI * 2)
-			ctx.fill()
+			ctx.moveTo(baked(cr.x - cr.nx * reach), baked(cr.z - cr.nz * reach))
+			ctx.lineTo(baked(cr.x + cr.nx * reach), baked(cr.z + cr.nz * reach))
+			ctx.stroke()
 		}
 	}
 }
@@ -155,17 +161,31 @@ export class Minimap {
 		this.timer = 0
 	}
 
-	update(dt: number, player: Tank, tanks: Tank[], zones: readonly CaptureZone[], time: number) {
+	/** `crossings`: the map's, a bridge brought down is crossed out. */
+	update(
+		dt: number,
+		player: Tank,
+		tanks: Tank[],
+		zones: readonly CaptureZone[],
+		time: number,
+		crossings: readonly Crossing[],
+	) {
 		for (const p of this.pings) p.life -= dt
 		this.pings = this.pings.filter((p) => p.life > 0)
 		this.timer -= dt
 		// The enlarged map carries the mouse pointer: it is redrawn every frame
 		if (this.timer > 0 && !this.pick) return
 		this.timer = HUD.minimap.redrawInterval
-		this.draw(player, tanks, zones, time)
+		this.draw(player, tanks, zones, time, crossings)
 	}
 
-	private draw(player: Tank, tanks: Tank[], zones: readonly CaptureZone[], time: number) {
+	private draw(
+		player: Tank,
+		tanks: Tank[],
+		zones: readonly CaptureZone[],
+		time: number,
+		crossings: readonly Crossing[],
+	) {
 		if (!this.backdrop) return
 		const ctx = this.ctx
 		ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -188,6 +208,7 @@ export class Minimap {
 			n,
 		)
 		ctx.setTransform(RES, 0, 0, RES, 0, 0)
+		for (const c of crossings) if (c.down) this.drawFallen(c)
 		for (const z of zones) this.drawZone(z)
 		for (const t of tanks) {
 			if (t !== player && Spotting.visibleTo(player.team, t, time)) this.drawTank(t)
@@ -206,8 +227,9 @@ export class Minimap {
 		const p = (this.pointer ??= { x: SIZE / 2, y: SIZE / 2 })
 		p.x = Math.max(0, Math.min(SIZE, p.x + dx * k))
 		p.y = Math.max(0, Math.min(SIZE, p.y + dy * k))
-		const reach = CAPTURE.radius * scale() + HUD.minimap.pickReach
-		this.over = pick.options.findIndex((o) => Math.hypot(mx(o.x) - p.x, mz(o.z) - p.y) < reach)
+		const reach = (o: { zone: { radius: number } | null }) =>
+			(o.zone?.radius ?? CAPTURE.radius) * scale() + HUD.minimap.pickReach
+		this.over = pick.options.findIndex((o) => Math.hypot(mx(o.x) - p.x, mz(o.z) - p.y) < reach(o))
 		return this.over
 	}
 
@@ -232,10 +254,10 @@ export class Minimap {
 	 */
 	private drawPick(pick: RespawnTicket, color: string, time: number) {
 		const ctx = this.ctx
-		const r = CAPTURE.radius * scale()
 		ctx.textAlign = 'center'
 		ctx.textBaseline = 'middle'
 		pick.options.forEach((o, i) => {
+			const r = (o.zone?.radius ?? CAPTURE.radius) * scale()
 			const x = mx(o.x)
 			const y = mz(o.z)
 			const chosen = i === pick.chosen
@@ -283,6 +305,23 @@ export class Minimap {
 		}
 		ctx.globalAlpha = 1
 		ctx.lineWidth = 1
+	}
+
+	/** A bridge brought down: a cross over it. */
+	private drawFallen(c: Crossing) {
+		const ctx = this.ctx
+		const x = mx(c.x)
+		const y = mz(c.z)
+		const r = HUD.minimap.fallenBridge
+		ctx.strokeStyle = PAINT.fallenBridge
+		ctx.lineWidth = 1.6
+		ctx.lineCap = 'round'
+		ctx.beginPath()
+		ctx.moveTo(x - r, y - r)
+		ctx.lineTo(x + r, y + r)
+		ctx.moveTo(x + r, y - r)
+		ctx.lineTo(x - r, y + r)
+		ctx.stroke()
 	}
 
 	/**

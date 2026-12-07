@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import {
-	CAPTURE,
 	COAST,
 	NO_RIVER_MODES,
+	POINTS,
 	DRIVE,
 	ROADS,
 	SPOTTING,
@@ -21,6 +21,7 @@ import { MapLayout, type LayoutTarget } from './layout'
 import { buildTerrainMesh, buildWaterMesh } from './mesh'
 import { Railway } from './railway'
 import { axisAngle, placeBases } from './bases'
+import { hillAt, inGroveCircle } from './points'
 import { bakeRelief, cellSize, sampleClamped } from './relief'
 import { crossingPath, deckAt, nearCrossing, onBridgeRamp, River } from './river'
 import { RoadNetwork } from './roadNetwork'
@@ -64,6 +65,7 @@ import {
 
 const { smoothstep } = THREE.MathUtils
 const tmpG = new THREE.Vector2()
+type Blocked = (x: number, z: number) => boolean
 
 /**
  * Heightmap world, laid out afresh for every seed: the base-to-base axis points in a random direction, a river
@@ -82,6 +84,7 @@ export class Terrain implements LayoutTarget {
 	readonly bogs: Patch[] = []
 	readonly settlements: Settlement[] = []
 	readonly bases: Point[] = [] // [0] = USSR, [1] = Germany
+	readonly homes: readonly Point[] // the bases as made (`bases` moves with a breakthrough's front, these never do)
 	readonly crossings: Crossing[] = [] // sorted along the river; empty when there is none
 	readonly lanes: LanePoint[][] = [] // bases[0] → bases[1], one per crossing (or three open lanes)
 	readonly bunkers: Bunker[] = []
@@ -176,7 +179,7 @@ export class Terrain implements LayoutTarget {
 		this.riverWidth = WORLD.riverWidth[0] + r() * (WORLD.riverWidth[1] - WORLD.riverWidth[0])
 		// The river flows roughly perpendicular to the base axis; its "across" direction is tilted off the axis a little
 		this.river = new River(this.hasRiver, this.riverWidth, laneRot + (r() - 0.5) * 0.7, r, this.noise)
-		placeBases(this.bases, this.axis, r, this.mode)
+		this.homes = placeBases(this.bases, this.axis, r, this.mode)
 		// The heights rise on the flank away from any sea
 		const side = this.coastSign ? -this.coastSign : more.side
 		this.relief = bakeRelief(this.relief_, this.noise, this.hills, this.axis, r() * Math.PI, side)
@@ -244,6 +247,11 @@ export class Terrain implements LayoutTarget {
 		return dist / (l.r * (1 + 0.25 * this.noise.noise(x * 0.02 + i * 13, z * 0.02 - i * 7)))
 	}
 
+	/** In a lake's water at least `depth` m deep (not a river's, not a bog's). */
+	inLake(x: number, z: number, depth: number): boolean {
+		return this.waterDepth(x, z) > depth && this.lakes.some((l, i) => this.lakeD(l, i, x, z) < 1.5)
+	}
+
 	/** The ground height at (x, z) from all the map features; baked into the grid once the layout is done. */
 	heightAnalytic(x: number, z: number, withBridges = true): number {
 		let h = 8 + this.reliefAt(x, z)
@@ -251,9 +259,10 @@ export class Terrain implements LayoutTarget {
 		if (this.coastSign) h = this.withCoast(h, x, z)
 		// Flat ground for bases and settlements (out to their outermost buildings), blended out over a wide ring
 		for (const s of this.settlements) h = this.flattened(h, x, z, s.x, s.z, s.r, TERRAIN_GEN.settlementFlat)
-		for (const b of this.bases) h = this.flattened(h, x, z, b.x, b.z, baseLevel(this.baseBank))
-		if (this.baseBank) h += baseBankAt(this.bases, this.axis, this.routeDist(x, z), x, z)
-		for (const n of this.neutrals) h = this.flattened(h, x, z, n.x, n.z, CAPTURE.flatRadius, 0.55, n.lift)
+		for (const b of this.homes) h = this.flattened(h, x, z, b.x, b.z, baseLevel(this.baseBank))
+		if (this.baseBank) h += baseBankAt(this.homes, this.axis, this.routeDist(x, z), x, z)
+		// A point keeps the ground the map has there (a height its hill): only the flag's pad is levelled
+		for (const n of this.neutrals) h = this.flattened(h + hillAt(n, x, z), x, z, n.x, n.z, POINTS.pad, 1, n.lift)
 		if (this.hasRiver) h = this.withRiverValley(h, x, z)
 		this.lakes.forEach((l, i) => (h = this.withLake(h, l, i, x, z)))
 		this.bogs.forEach((l, i) => (h = this.withBog(h, l, i, x, z)))
@@ -392,13 +401,13 @@ export class Terrain implements LayoutTarget {
 		if (onBridgeRamp(this.crossings, x, z)) return 'road'
 		if (Math.abs(this.riverDist(x, z)) < this.riverWidth / 2 + 7) return 'mud'
 		if (this.boggy(x, z)) return 'mud'
-		for (const b of this.bases) if (inYard(b, TERRAIN_GEN.baseBiomeRadius, x, z)) return 'base'
-		for (const n of this.neutrals) if (inYard(n, CAPTURE.biomeRadius, x, z)) return 'base'
+		for (const b of this.homes) if (inYard(b, TERRAIN_GEN.baseBiomeRadius, x, z)) return 'base'
+		for (const n of this.neutrals) if (inYard(n, POINTS.pad, x, z)) return 'base'
 		// Roads before settlements: a road through a village or the town keeps its paint, its speed and its houses off it
 		if (road < 4.5) return 'road'
 		for (const s of this.settlements) if (inPlace(s, x, z)) return s.kind
 		if (this.railway?.onTrack(x, z, this.routeDist(x, z))) return 'rail'
-		for (const f of this.forests) if (inWood(f, x, z)) return 'forest'
+		if (!inGroveCircle(this.neutrals, x, z)) for (const f of this.forests) if (inWood(f, x, z)) return 'forest'
 		const zone = this.noise.fbm(x * 0.006 + 11, z * 0.006 - 5, 2)
 		return zone > this.zoneCut ? 'field' : 'meadow'
 	}
@@ -494,15 +503,15 @@ export class Terrain implements LayoutTarget {
 		return true
 	}
 
-	/** Random open spot near (cx, cz): no water, gentle slope, not on a bridge. Falls back to the centre. */
-	findSpot(cx: number, cz: number, radius: number, avoid: Point[] = [], away = 10): Point {
+	/** Random open spot near (cx, cz): no water, gentle slope, no bridge, nothing `blocked` there. Else the centre. */
+	findSpot(cx: number, cz: number, radius: number, avoid: Point[] = [], away = 10, blocked?: Blocked): Point {
 		for (let t = 0; t < 200; t++) {
 			const a = Math.random() * Math.PI * 2
 			const d = Math.sqrt(Math.random()) * radius
 			const x = cx + Math.cos(a) * d
 			const z = cz + Math.sin(a) * d
 			if (!this.passable(x, z) || this.waterDepth(x, z) > 0 || this.deckAt(x, z)) continue
-			if (avoid.some((p) => Math.hypot(p.x - x, p.z - z) < away)) continue
+			if (avoid.some((p) => Math.hypot(p.x - x, p.z - z) < away) || blocked?.(x, z)) continue
 			return { x, z }
 		}
 		return { x: cx, z: cz }

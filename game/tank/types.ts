@@ -1,6 +1,7 @@
 import type * as THREE from 'three'
 import type { AmmoDef } from '../config'
 import type { CaptureZone } from '../match/capture'
+import type { Stations } from '../match/stations'
 import type { Buildings } from '../world/buildings'
 import type { Props } from '../world/props'
 import type { Terrain } from '../world/terrain'
@@ -14,6 +15,8 @@ export interface WorldRefs {
 	tanks: Tank[]
 	/** Base circles of the battle (empty outside it). */
 	zones: CaptureZone[]
+	/** The supply stations of the battle (null outside it). */
+	stations: Stations | null
 }
 
 /** One projectile leaving the muzzle. */

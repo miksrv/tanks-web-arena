@@ -119,31 +119,39 @@ export class Props {
 	}
 
 	/**
-	 * A shell flies a → b: every standing tree whose trunk it passes close to (`COMBAT.treeTrunk`) below the tree's top
-	 * falls the way the shell flies.
+	 * The first standing tree a shell meets on the segment a → b: it falls along the shell's way and the shell bursts
+	 * on it. Returns the parameter 0..1 of the trunk along the segment, or −1. `fell` false only looks (a bot's line of
+	 * fire).
 	 */
-	shellThrough(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+	shellTree(ax: number, ay: number, az: number, bx: number, by: number, bz: number, fell = true): number {
 		const dx = bx - ax
 		const dz = bz - az
 		const len = Math.hypot(dx, dz)
-		if (this.passive || len < 1e-6) return
+		if (len < 1e-6) return -1
 		// High over the ground at both ends (a howitzer's arc): over every tree top
 		const ground = Math.max(this.terrain.height(ax, az), this.terrain.height(bx, bz))
-		if (Math.min(ay, by) - ground > PROPS.treeTop * PROPS.treeScaleMax) return
+		if (Math.min(ay, by) - ground > PROPS.treeTop * PROPS.treeScaleMax) return -1
 		const ux = dx / len
 		const uz = dz / len
+		let first: Tree | null = null
+		let at = Infinity
 		const n = Math.max(1, Math.ceil(len / 4))
 		for (let i = 0; i <= n; i++) {
 			const s = i / n
 			for (const t of this.treeGrid.near(ax + dx * s, az + dz * s, 4, this.scratch as Tree[])) {
 				if (t.fallen) continue
 				const along = (t.x - ax) * ux + (t.z - az) * uz
-				if (along < 0 || along > len) continue
+				if (along < 0 || along > len || along >= at) continue
 				if (Math.abs((t.x - ax) * uz - (t.z - az) * ux) > COMBAT.treeTrunk * t.s) continue
 				if (ay + (by - ay) * (along / len) - t.h > PROPS.treeTop * t.s) continue
-				this.fell(t, ux, uz)
+				first = t
+				at = along
 			}
 		}
+		if (!first) return -1
+		// An online browser's trees fall when the server says so
+		if (fell && !this.passive) this.fell(first, ux, uz)
+		return at / len
 	}
 
 	/** An online battle: the server says tree `i` was brought down, falling along (dx, dz). */
@@ -240,11 +248,11 @@ export class Props {
 	}
 
 	/**
-	 * Does a solid prop (rock) block the segment? Only below the top of the rock: a shell passing over it flies on.
-	 * Trees and bushes do not stop shells (a tree in the way falls: `shellThrough`).
+	 * Does a solid prop block the segment: a rock (only below its top: a shell passing over it flies on) or a standing
+	 * tree (`shellTree`, without felling it)? Bushes do not stop shells.
 	 */
 	blocksSegment(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
-		return this.rockContact(ax, ay, az, bx, by, bz, true) >= 0
+		return this.rockContact(ax, ay, az, bx, by, bz, true) >= 0 || this.shellTree(ax, ay, az, bx, by, bz, false) >= 0
 	}
 
 	/**

@@ -33,7 +33,8 @@ function meshHeight(h: Float32Array, x: number, z: number): number {
 
 /**
  * The roads as ribbons over the ground: a verge and, a little above it, the roadway, each with an even edge the
- * 3.5 m ground grid cannot draw. All roads are one mesh; where two meet, the roadways overlap in one colour.
+ * 3.5 m ground grid cannot draw. All roads are one mesh; where two meet, the roadways overlap in one colour. Not on a
+ * bridge: its deck carries a roadway of its own, which falls with it.
  */
 export function buildRoadMesh(g: RoadGround): THREE.Mesh {
 	const L = ROAD_LOOK
@@ -49,6 +50,9 @@ export function buildRoadMesh(g: RoadGround): THREE.Mesh {
 		const deck = g.deckAt(x, z)
 		return Math.max(meshHeight(g.heights, x, z), deck ? deck.h : -Infinity)
 	}
+	/** The row's corners k and k + 1 lie on a bridge's deck. */
+	const onDeck = (row: number[], k: number) =>
+		!!g.deckAt(row[k * 3], row[k * 3 + 2]) || !!g.deckAt(row[k * 3 + 3], row[k * 3 + 5])
 	for (const path of g.roads.paths) {
 		const pts = smoothPath(path, L.step)
 		for (const layer of layers) {
@@ -75,6 +79,7 @@ export function buildRoadMesh(g: RoadGround): THREE.Mesh {
 			})
 			for (let i = 0; i + 1 < rows.length; i++) {
 				for (let k = 0; k < across; k++) {
+					if (onDeck(rows[i], k) || onDeck(rows[i + 1], k)) continue
 					const q = (r: number[], kk: number) => r.slice(kk * 3, kk * 3 + 3)
 					const a = q(rows[i], k)
 					const b = q(rows[i], k + 1)

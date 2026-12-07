@@ -25,6 +25,10 @@ export interface FeedbackDeps {
 }
 
 const SHAKE = CAMERA.shake
+/** The size of the burst (`particles.impact`) of a shell on a building, a rock or a tree, at the least. */
+const SOLID_BURST = 0.35
+/** The colour of the chips a shell knocks out of a wall or a bridge: a dusty brown for brick, stone and timber alike. */
+const WALL_CHIPS = [0.5, 0.36, 0.28] as const
 
 /** "ранен наводчик", "контужен командир". */
 function woundedText(r: CrewRole): string {
@@ -187,9 +191,13 @@ export class CombatFeedback {
 		const { particles, audio } = this.d
 		const player = this.d.player()
 		const big = imp.he && imp.splash > 3
-		particles.impact(imp.x, imp.y, imp.z, imp.he ? Math.min(1.5, imp.splash / 4) : 0.2, imp.he)
+		// On a wall, a rock or a tree even an AP shell bursts with a flash, not only a puff of earth
+		const k = imp.he ? Math.min(1.5, imp.splash / 4) : 0.2
+		particles.impact(imp.x, imp.y, imp.z, imp.solid ? Math.max(k, SOLID_BURST) : k, imp.he || imp.solid)
+		// Into a wall or a bridge: bits of it fly off
+		if (imp.wall) particles.debris(imp.x, imp.y, imp.z, Math.max(k, 0.3), ...WALL_CHIPS)
 		if (big) particles.marks.splashRing(imp.x, imp.y, imp.z, imp.splash)
-		audio.impact(imp, big)
+		audio.impact(imp, big || imp.solid)
 		if (imp.shock) {
 			// A rocket mortar round: a fireball and a column of smoke, bigger than a tank going up
 			particles.explosion(imp.x, imp.y, imp.z, 1.25)

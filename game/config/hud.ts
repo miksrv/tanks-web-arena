@@ -49,7 +49,9 @@ export const HUD = {
 		redrawInterval: 1 / 20, // s: nothing on the map moves faster than that
 		pingLife: 3, // s
 		/** Tanks, base circles and captures by side: the USSR red, Germany blue; a circle nobody holds is grey. */
-		colors: { team: ['#ff4136', '#2f8ef5'], neutral: '#454b4d', wreck: '#444' },
+		colors: { team: ['#ff4136', '#2f8ef5'], neutral: '#454b4d', wreck: '#444', fallenBridge: '#1a1c1e' },
+		fallenBridge: 3.5, // drawing units: half the cross over a bridge brought down
+		fordLighter: 0.12, // a ford on the minimap: its shallow water's colour this much lighter
 		pointR: 7.5, // drawing units: a capture circle's disc (a little larger than the circle on the ground)
 		saturation: 1.35, // × the ground's colours on the map, as in the battle's picture
 	},

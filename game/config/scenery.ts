@@ -64,3 +64,14 @@ export const CROWNS = {
 	autumnMix: 0.4, // share of an autumn map's leafy trees coloured from the common reds and golds, not their species' own
 	stretch: 0.14, // ± share: how much taller or squatter than its scale one tree is
 }
+
+/** How a ford is marked (`fords` in src/world/buildings/landmarks.ts). */
+export const FORD = {
+	edge: 10, // m from the ford's middle line along the river: the shallow way is this wide either side…
+	fade: 6, // …its last m fading into the deep water
+	shallowWater: 0.4, // share of the beach's sand colour in the light water over the ford…
+	lighter: 0.08, // …lightened by this much…
+	shallowOpacity: 0.55, // …and how much of it lies over the river's own water, in the middle of the way
+	shallow: 1.1, // m: water shallower than this shows its light bed (`shallowBed`)
+	shallowBed: 0.55, // share of the beach's sand colour in the bed of the shallowest water
+}

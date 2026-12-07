@@ -17,11 +17,11 @@ export function gunOrigin(me: Tank, out: THREE.Vector3): THREE.Vector3 {
 	return out.set(me.pos.x, me.pos.y + me.view.hullTop + me.view.gun.position.y, me.pos.z)
 }
 
-/** Is the segment `from` → `to` clear of terrain, buildings, rocks and wrecks (other than `t` itself)? */
+/** Is the segment `from` → `to` clear of terrain, buildings, rocks, trees and wrecks (other than `t` itself)? */
 function clearTo(w: WorldRefs, t: Tank): boolean {
 	if (!w.terrain.lineOfSight(from.x, from.y, from.z, to.x, to.y, to.z)) return false
 	if (w.buildings.blocksLos(from.x, from.y, from.z, to.x, to.y, to.z)) return false
-	// Rocks, hedgehogs and dragon's teeth stop shells: firing into one is no shot either
+	// Rocks, hedgehogs, dragon's teeth and trees stop shells: firing into one is no shot either
 	if (w.props.blocksSegment(from.x, from.y, from.z, to.x, to.y, to.z)) return false
 	// Wrecks stop shells too: a burnt-out hull between us and the target is not a shot
 	for (const o of w.tanks) {

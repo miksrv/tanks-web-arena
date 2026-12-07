@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { BUILDING_KIT, STRUCTURES } from '../../config'
+import { BUILDING_KIT, STRUCTURES, type Material } from '../../config'
 import { C, footprintClear, groundUnder, type BuildContext } from './builder'
 
 // The village houses and barns. The game has several forms of each (BUILDING_KIT.houseForms / barnForms); a map
@@ -12,6 +12,12 @@ export function boxFrame(x: number, z: number, rot: number) {
 	const c = Math.cos(rot)
 	const s = Math.sin(rot)
 	return (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c]
+}
+
+/** What the map's houses are built of: logs, stone (a mountain pass) or brick and plaster. */
+export function houseMaterial(ctx: BuildContext): Material {
+	const wall = STRUCTURES.houseStyle[ctx.t.archetype][0]
+	return wall === 'log' || wall === 'logDark' ? 'wood' : wall === 'stone' ? 'stone' : 'brick'
 }
 
 /** A roof colour: under snow in winter, else the colour a little lighter or darker by the house. */
@@ -236,32 +242,37 @@ export function annex(ctx: BuildContext, x: number, z: number, w: number, d: num
 
 /** A dwelling in the map's house style, in one of the forms its kit holds. */
 export function dwelling(ctx: BuildContext, x: number, z: number, rot: number) {
-	const { t, b, rnd } = ctx
-	const w = 5 + rnd() * 2.5
-	const d = 6 + rnd() * 3
-	const y = groundUnder(t, x, z, w, d, rot) - 0.3
-	const h = 2.8
-	const forms = t.kit.houseForms
-	const form = forms[Math.floor(ctx.look() * forms.length)]
-	const [wallKey, roofKey] = STRUCTURES.houseStyle[t.archetype]
-	const wall = C[wallKey]
-	const roof = roofColor(ctx, C[roofKey])
-	const logs = wallKey === 'log' || wallKey === 'logDark'
-	const m: Body = { x, z, rot, w, d, y, h, at: boxFrame(x, z, rot), skin: logs ? 0.2 : 0 }
-	footing(ctx, m)
-	walls(ctx, m, wall, logs)
-	// The roof: hipped (form 2), else a gable along the depth with the wall running up into its ends
-	if (form === 2) b.shape(hipRoof(w + 1.1, 2.1, d + 1.1), roof, turned(x, y + h, z, rot))
-	else {
-		b.prism(w + 1, 2.1, d + 0.8, roof, x, y + h - 0.05, z, rot)
-		gables(ctx, m.at, rot, wall, y + h - 0.05, [w + 1, 2.1, d + 0.8])
-	}
-	windows(ctx, m, d > 7.5 ? 3 : 2, 1.7)
-	const [cx, cz] = m.at(w * 0.2, -d * 0.15)
-	chimney(ctx, cx, y + h + 0.6, cz, rot, form === 2 ? 2 : 2.2)
-	ctx.place('house', x, z, w, d, rot, y, h + 2)
-	extras(ctx, m, form, wall, roof)
-	yard(ctx, m)
+	// The yard's shed or woodpile stands apart: not a part of the house, it outlasts it
+	const built: { m?: Body } = {}
+	ctx.structure(houseMaterial(ctx), () => {
+		const { t, b, rnd } = ctx
+		const w = 5 + rnd() * 2.5
+		const d = 6 + rnd() * 3
+		const y = groundUnder(t, x, z, w, d, rot) - 0.3
+		const h = 2.8
+		const forms = t.kit.houseForms
+		const form = forms[Math.floor(ctx.look() * forms.length)]
+		const [wallKey, roofKey] = STRUCTURES.houseStyle[t.archetype]
+		const wall = C[wallKey]
+		const roof = roofColor(ctx, C[roofKey])
+		const logs = wallKey === 'log' || wallKey === 'logDark'
+		const m: Body = { x, z, rot, w, d, y, h, at: boxFrame(x, z, rot), skin: logs ? 0.2 : 0 }
+		footing(ctx, m)
+		walls(ctx, m, wall, logs)
+		// The roof: hipped (form 2), else a gable along the depth with the wall running up into its ends
+		if (form === 2) b.shape(hipRoof(w + 1.1, 2.1, d + 1.1), roof, turned(x, y + h, z, rot))
+		else {
+			b.prism(w + 1, 2.1, d + 0.8, roof, x, y + h - 0.05, z, rot)
+			gables(ctx, m.at, rot, wall, y + h - 0.05, [w + 1, 2.1, d + 0.8])
+		}
+		windows(ctx, m, d > 7.5 ? 3 : 2, 1.7)
+		const [cx, cz] = m.at(w * 0.2, -d * 0.15)
+		chimney(ctx, cx, y + h + 0.6, cz, rot, form === 2 ? 2 : 2.2)
+		ctx.place('house', x, z, w, d, rot, y, h + 2)
+		extras(ctx, m, form, wall, roof)
+		built.m = m
+	})
+	if (built.m) yard(ctx, built.m)
 }
 
 /** What a form adds to the plain house: a porch, a wing, a lean-to or a garret; and the door. */
@@ -316,57 +327,59 @@ function extras(ctx: BuildContext, m: Body, form: number, wall: THREE.Color, roo
 
 /** A barn in the map's house style, in one of the forms its kit holds. */
 export function barn(ctx: BuildContext, x: number, z: number, rot: number) {
-	const { t, b, rnd } = ctx
-	const w = 7 + rnd() * 3
-	const d = 10 + rnd() * 4
-	const y = groundUnder(t, x, z, w, d, rot) - 0.3
-	const forms = t.kit.barnForms
-	const form = forms[Math.floor(ctx.look() * forms.length)]
-	const style = STRUCTURES.houseStyle[t.archetype]
-	const wall = C[style[2]]
-	const roof = roofColor(ctx, C[style[3]])
-	const h = form === 3 ? 2.6 : 3.2
-	const m: Body = { x, z, rot, w, d, y, h, at: boxFrame(x, z, rot), skin: 0 }
-	if (form === 2) {
-		// A hay shed: a roof on posts, the hay stacked under it
-		for (const sx of [-1, 1]) {
-			for (const sz of [-1, 0, 1]) {
-				const [px, pz] = m.at(sx * (w / 2 - 0.2), sz * (d / 2 - 0.2))
-				b.box(0.3, h, 0.3, C.timber, px, y + h / 2, pz, rot)
+	ctx.structure('wood', () => {
+		const { t, b, rnd } = ctx
+		const w = 7 + rnd() * 3
+		const d = 10 + rnd() * 4
+		const y = groundUnder(t, x, z, w, d, rot) - 0.3
+		const forms = t.kit.barnForms
+		const form = forms[Math.floor(ctx.look() * forms.length)]
+		const style = STRUCTURES.houseStyle[t.archetype]
+		const wall = C[style[2]]
+		const roof = roofColor(ctx, C[style[3]])
+		const h = form === 3 ? 2.6 : 3.2
+		const m: Body = { x, z, rot, w, d, y, h, at: boxFrame(x, z, rot), skin: 0 }
+		if (form === 2) {
+			// A hay shed: a roof on posts, the hay stacked under it
+			for (const sx of [-1, 1]) {
+				for (const sz of [-1, 0, 1]) {
+					const [px, pz] = m.at(sx * (w / 2 - 0.2), sz * (d / 2 - 0.2))
+					b.box(0.3, h, 0.3, C.timber, px, y + h / 2, pz, rot)
+				}
 			}
+			b.box(w - 1.4, h * 0.7, d - 1.6, t.season === 'winter' ? C.hayPale : C.hay, x, y + h * 0.35, z, rot)
+			b.prism(w + 1, 2, d + 0.8, roof, x, y + h, z, rot)
+			ctx.place('barn', x, z, w, d, rot, y, h + 2.2)
+			return
 		}
-		b.box(w - 1.4, h * 0.7, d - 1.6, t.season === 'winter' ? C.hayPale : C.hay, x, y + h * 0.35, z, rot)
-		b.prism(w + 1, 2, d + 0.8, roof, x, y + h, z, rot)
+		b.box(w, h, d, wall, x, y + h / 2, z, rot)
+		b.prism(w + 0.8, form === 3 ? 1.7 : 2.2, d + 0.6, roof, x, y + h, z, rot)
+		gables(ctx, m.at, rot, wall, y + h, [w + 0.8, form === 3 ? 1.7 : 2.2, d + 0.6])
 		ctx.place('barn', x, z, w, d, rot, y, h + 2.2)
-		return
-	}
-	b.box(w, h, d, wall, x, y + h / 2, z, rot)
-	b.prism(w + 0.8, form === 3 ? 1.7 : 2.2, d + 0.6, roof, x, y + h, z, rot)
-	gables(ctx, m.at, rot, wall, y + h, [w + 0.8, form === 3 ? 1.7 : 2.2, d + 0.6])
-	ctx.place('barn', x, z, w, d, rot, y, h + 2.2)
-	const end = ctx.look() < 0.5 ? 1 : -1
-	if (form === 3) {
-		// A cowshed: long and low, a row of small windows and vents on the ridge
-		windows(ctx, m, 5, 1.7, 0.6, false)
-		for (const k of [-1, 1]) {
-			const [vx, vz] = m.at(0, k * d * 0.25)
-			b.box(0.7, 0.7, 0.7, C.timber, vx, y + h + 1.75, vz, rot)
+		const end = ctx.look() < 0.5 ? 1 : -1
+		if (form === 3) {
+			// A cowshed: long and low, a row of small windows and vents on the ridge
+			windows(ctx, m, 5, 1.7, 0.6, false)
+			for (const k of [-1, 1]) {
+				const [vx, vz] = m.at(0, k * d * 0.25)
+				b.box(0.7, 0.7, 0.7, C.timber, vx, y + h + 1.75, vz, rot)
+			}
+			door(ctx, m, end, 1.6, 2)
+			return
 		}
-		door(ctx, m, end, 1.6, 2)
-		return
-	}
-	// Wide doors in a gable end, a hatch to the loft over them
-	door(ctx, m, end, 2.8, 2.6)
-	const [lx, lz] = m.at(0, end * (d / 2 + 0.04))
-	b.box(0.9, 0.9, 0.06, C.window, lx, y + h + 0.6, lz, rot)
-	if (form !== 1) return
-	// A cart shed along one side under a single slope
-	const side = ctx.look() < 0.5 ? 1 : -1
-	const lw = 2.8
-	const ld = d * 0.6
-	const [px, pz] = m.at(side * (w / 2 + lw / 2), 0)
-	if (!annex(ctx, px, pz, lw, ld, rot)) return
-	b.box(lw, 2.1, ld, C.plank, px, y + 1.05, pz, rot)
-	b.shape(new THREE.BoxGeometry(lw + 0.5, 0.14, ld + 0.4), roof, tilted(px, y + 2.5, pz, rot, -side * 0.28))
-	ctx.place('barn', px, pz, lw, ld, rot, y, 2.5)
+		// Wide doors in a gable end, a hatch to the loft over them
+		door(ctx, m, end, 2.8, 2.6)
+		const [lx, lz] = m.at(0, end * (d / 2 + 0.04))
+		b.box(0.9, 0.9, 0.06, C.window, lx, y + h + 0.6, lz, rot)
+		if (form !== 1) return
+		// A cart shed along one side under a single slope
+		const side = ctx.look() < 0.5 ? 1 : -1
+		const lw = 2.8
+		const ld = d * 0.6
+		const [px, pz] = m.at(side * (w / 2 + lw / 2), 0)
+		if (!annex(ctx, px, pz, lw, ld, rot)) return
+		b.box(lw, 2.1, ld, C.plank, px, y + 1.05, pz, rot)
+		b.shape(new THREE.BoxGeometry(lw + 0.5, 0.14, ld + 0.4), roof, tilted(px, y + 2.5, pz, rot, -side * 0.28))
+		ctx.place('barn', px, pz, lw, ld, rot, y, 2.5)
+	})
 }

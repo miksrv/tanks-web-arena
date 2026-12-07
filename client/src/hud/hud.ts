@@ -1,7 +1,7 @@
 import type * as THREE from 'three'
 import type { CameraRig, CamMode } from '../camera'
 import { HUD } from '@game/config'
-import { hasBase, type RespawnTicket } from '@game/match/reserves'
+import type { RespawnTicket } from '@game/match/reserves'
 import type { Records } from '../app/records'
 import type { Resupply } from '@game/tank/ammo'
 import type { Tank, WorldRefs } from '@game/tank/tank'
@@ -231,7 +231,7 @@ export class Hud {
 
 	// ---------------------------------------------------------------- per frame
 	update(f: HudFrame) {
-		this.status.update(f.dt, f.player, f.resupplying, restockWhere(f.world, f.player))
+		this.status.update(f.dt, f.player, f.resupplying, restockWhere(f.world, f.player.team))
 		this.top.update(f.tanks, f.roundLeft, f.front, f.world.zones)
 		this.ribbons.update(f.dt, f.player)
 		this.reticle.update(f.dt, f.player, f.rig, f.world, f.locked, f.mode, f.artyBlocked)
@@ -260,7 +260,7 @@ export class Hud {
 		this.signalMarks.update(f.player, f.rig.camera, f.world.terrain)
 		this.notifications.update(f.dt, f.rig.camera)
 		this.minimap.setView(f.world.terrain.arena)
-		this.minimap.update(f.dt, f.player, f.tanks, f.world.zones, f.time)
+		this.minimap.update(f.dt, f.player, f.tanks, f.world.zones, f.time, f.world.terrain.crossings)
 		this.scoreboard.update(f.dt, f.showScores, f.tanks, f.player)
 		this.updateFps(f.stats)
 	}
@@ -298,9 +298,11 @@ export class Hud {
 	}
 }
 
-/** Where `p`'s side takes on shells in this battle, for the low-ammo line: its base, the points it holds, or nowhere. */
-function restockWhere(w: WorldRefs, p: Tank): string {
-	const base = hasBase(w.terrain.mode, p.team, w.terrain.defender)
-	const points = w.zones.some((z) => z.point)
-	return base && points ? 'на своей базе или точке' : base ? 'на своей базе' : points ? 'на своей точке' : ''
+/**
+ * Where the player's side takes on shells now, for the low-ammo line: at its supply stations (one being rebuilt
+ * counts), or nowhere (an Assault's attack, an Encounter before its point is taken).
+ */
+function restockWhere(w: WorldRefs, team: 0 | 1): string {
+	const st = w.stations
+	return st?.list.some((s) => s.up && st.owner(s) === team) ? 'у своей станции снабжения' : ''
 }

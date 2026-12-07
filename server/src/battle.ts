@@ -7,7 +7,6 @@ import { zonesFor } from '@game/match/capture'
 import { battleFacts } from '@game/match/facts'
 import { Match, departDelay } from '@game/match/match'
 import { awardMedals } from '@game/match/medals'
-import { restockBase } from '@game/match/reserves'
 import { Spotting } from '@game/match/spotting'
 import { choiceSpec, type MapChoice } from '@game/world/choice'
 import { buildMap, randomSeed } from '@game/world/map'
@@ -21,7 +20,7 @@ import {
 	type Snapshot,
 	type TankResult,
 } from '@game/protocol'
-import { resupply } from '@game/tank/ammo'
+import { resupply, type Resupply } from '@game/tank/ammo'
 import type { ShotTotals } from '@game/tank/crew'
 import { Tank, type WorldRefs } from '@game/tank/tank'
 import type { Props } from '@game/world/props'
@@ -29,7 +28,21 @@ import type { Terrain } from '@game/world/terrain'
 import type { BattleInfo, PlayerRow, Ticket } from './api'
 import { Room } from './room'
 import { BattleSignals } from './signals'
-import { AIM_LIMIT, ammoId, fallenTrees, finite, isAmmo, ownSnap, treeFell, frontSnap, r2, r3, tankSnap } from './snap'
+import {
+	AIM_LIMIT,
+	ammoId,
+	fallenTrees,
+	finite,
+	isAmmo,
+	ownSnap,
+	ruined,
+	structureState,
+	treeFell,
+	frontSnap,
+	r2,
+	r3,
+	tankSnap,
+} from './snap'
 
 /** A person in the battle: their seat, how to reach them and what they last asked of their vehicle. */
 interface Seat {
@@ -38,16 +51,41 @@ interface Seat {
 	/** Who they are on the hosting (null: a guest, nothing is recorded for them). */
 	player: string | null
 	send: (msg: ServerMsg) => void
-	input: Extract<ClientMsg, { t: 'input' }> | null
-	/** The battle's clock when `input` came. */
+	/** The controls the vehicle is driven on now (the last input acted on). */
+	input: Input | null
+	/** Inputs come in, not yet acted on: one a step, in order. */
+	inputs: Input[]
+	/** The battle's clock when the last input came. */
 	inputAt: number
+	/** `n` of `input` (0: none yet), sent back in the snapshot (`OwnSnap.ack`). */
+	ack: number
 	/** Commands waiting for the next step. */
 	queue: ClientMsg[]
 	/** Taking on shells at the base, as of the last step. */
-	resupply: boolean
+	resupply: Resupply
+}
+
+type Input = Extract<ClientMsg, { t: 'input' }>
+
+/**
+ * The controls a person's vehicle is driven on this step: one input a step, in the order sent (the browser drives
+ * its vehicle on the same ones ahead of us), the last one again while none waits.
+ */
+function nextInput(seat: Seat): Input | null {
+	const next = seat.inputs.shift()
+	if (next) {
+		seat.input = next
+		if (finite(next.n) && next.n > seat.ack) seat.ack = next.n
+	}
+	return seat.input
 }
 
 const unit = (v: unknown) => (finite(v) ? Math.max(-1, Math.min(1, v)) : 0)
+/**
+ * Inputs waiting at most: a browser sends one a step, the network delivers them in bursts. The vehicle is driven on
+ * one a step, so a longer queue would hold its controls back; the oldest beyond it are dropped.
+ */
+const INPUT_BACKLOG = 4
 /** s a person's controls hold without news from them: after that the vehicle stops (a hidden tab, a stalled network). */
 const INPUT_HOLD = 0.5
 
@@ -99,11 +137,12 @@ export class Battle {
 	/** The first player sets the battle up: their vehicle and their garage's season, mode and weather. */
 	constructor(tankId: string, choice: MapChoice) {
 		const seed = randomSeed()
-		const { terrain, props, buildings, half } = buildMap(seed, choiceSpec(choice))
+		const { terrain, props, buildings, half } = buildMap(seed, choiceSpec(choice), false)
 		this.half = half
 		this.terrain = terrain
 		this.props = props
 		props.onFell = (t) => treeFell(this.events, t)
+		buildings.onState = (s) => structureState(this.events, s)
 		const { mode, season, weather, archetype } = terrain
 		this.map = { seed, mode, season, weather, archetype }
 		this.tanks = this.match.compose(TANKS[tankId], terrain)
@@ -117,9 +156,10 @@ export class Battle {
 		first.name = BOT_NAMES[first.def.nation].find((n) => !taken.has(n)) ?? 'Бот'
 		this.callSigns = this.tanks.map((t) => t.name)
 		this.shooting = this.tanks.map(() => ({ shots: 0, hits: 0, pens: 0 }))
-		this.world = { terrain, props: this.props, buildings, tanks: this.tanks, zones: [] }
-		this.match.start(mode, terrain.defender, zonesFor(terrain, mode))
+		this.world = { terrain, props: this.props, buildings, tanks: this.tanks, zones: [], stations: null }
+		this.match.start(terrain, zonesFor(terrain, mode))
 		this.world.zones = this.match.capture.zones
+		this.world.stations = this.match.stations
 		// Every vehicle has a place in its side's plan, so one a person leaves later goes on as a bot of that plan
 		const side = (team: 0 | 1) => this.tanks.filter((t) => t.team === team)
 		this.tactics = ([0, 1] as const).map((team) => new TeamTactics(team, this.world, side(team)))
@@ -176,15 +216,26 @@ export class Battle {
 		const name = who?.name ?? `Игрок ${n}`
 		// Back after leaving: the loss is recorded and stays, this time they play as a guest does
 		const player = who && !this.counted.has(who.player) ? who.player : null
-		const seat: Seat = { tank: i, name, player, send, input: null, inputAt: 0, queue: [], resupply: false }
+		const seat: Seat = {
+			tank: i,
+			name,
+			player,
+			send,
+			input: null,
+			inputs: [],
+			inputAt: 0,
+			ack: 0,
+			queue: [],
+			resupply: null,
+		}
 		this.seats.set(i, seat)
 		this.bots = this.bots.filter((b) => this.tanks.includes(b.tank) && b.tank !== tank)
 		tank.isPlayer = true
 		tank.name = name
 		this.events.push({ e: 'seat', tank: i, name, human: true, def: def.id })
 		try {
-			// The trees down so far come with it: the wood it sees is the one the server's spotting sees
-			const snap = this.snapshot(seat, fallenTrees(this.props))
+			// The trees down and the buildings hit so far come with it: the world it sees is the server's
+			const snap = this.snapshot(seat, [...fallenTrees(this.props), ...ruined(this.world.buildings)])
 			send({ t: 'welcome', you: i, map: this.map, seats: this.seatList(), snap })
 		} catch (err) {
 			// The seat must not outlive a join that failed: nobody would ever free it
@@ -249,7 +300,8 @@ export class Battle {
 		const seat = this.seats.get(seatNo)
 		if (!seat) return
 		if (msg.t === 'input') {
-			seat.input = msg
+			seat.inputs.push(msg)
+			if (seat.inputs.length > INPUT_BACKLOG) seat.inputs.shift()
 			seat.inputAt = this.time
 		} else if (msg.t === 'ready') this.room?.setReady(seatNo)
 		else if (seat.queue.length < 16) seat.queue.push(msg)
@@ -328,6 +380,8 @@ export class Battle {
 				splash: imp.splash,
 				shock: imp.shock,
 				fell: r2(imp.fell),
+				solid: imp.solid,
+				wall: imp.wall,
 			})
 		shells.onSplash = (target, by, hit) => this.events.push({ e: 'splash', target: no(target), by: no(by), ...hit })
 		this.onDead = (t, by) => this.events.push({ e: 'dead', tank: no(t), by: no(by), detonated: t.detonated })
@@ -364,9 +418,9 @@ export class Battle {
 		for (const t of tanks) t.update(dt, world)
 		if (match.phase === 'battle') {
 			tanks.forEach((t, i) => {
-				const at = resupply(t, dt, restockBase(this.terrain, t.team, world.zones), world.zones)
+				const at = resupply(t, dt, world.stations)
 				const seat = this.seats.get(i)
-				if (seat) seat.resupply = at !== null
+				if (seat) seat.resupply = at
 			})
 		}
 		for (const t of tanks) {
@@ -388,7 +442,7 @@ export class Battle {
 
 	/** `t` returns to the battle at its base or on a point of its side; a bot plans its battle anew from there. */
 	private putBack(t: Tank) {
-		if (!this.match.respawn(t, this.tanks, this.terrain)) return
+		if (!this.match.respawn(t, this.tanks, this.world)) return
 		const bot = this.bots.find((b) => b.tank === t)
 		if (bot) this.brief(bot)
 		this.events.push({ e: 'back', tank: this.tanks.indexOf(t) })
@@ -407,7 +461,7 @@ export class Battle {
 	private control(seat: Seat) {
 		const t = this.tanks[seat.tank]
 		const battle = this.match.phase === 'battle'
-		const input = seat.input
+		const input = nextInput(seat)
 		if (input && t.alive) {
 			// Controls are a wish of this moment: with no word from the person the vehicle is not driven on
 			const held = battle && this.time - seat.inputAt <= INPUT_HOLD
@@ -455,6 +509,7 @@ export class Battle {
 				z.capturing ?? -1,
 				z.contested,
 			]),
+			stations: (match.stations?.list ?? []).map((s): Snapshot['stations'][number] => [r2(s.rebuild), s.up]),
 			front: frontSnap(match),
 		}
 	}
@@ -469,6 +524,7 @@ export class Battle {
 				seen: me.alive && Spotting.visibleTo((1 - me.team) as 0 | 1, me, this.time),
 				resupply: seat.resupply,
 				wait: this.match.respawnTicket(me, this.tanks, this.terrain)?.timer ?? -1,
+				ack: seat.ack,
 			}),
 			ev,
 		}

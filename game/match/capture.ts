@@ -1,4 +1,4 @@
-import { BREAKTHROUGH, CAPTURE, ENCOUNTER, FRONTLINE, type BattleMode } from '../config'
+import { BREAKTHROUGH, CAPTURE, ENCOUNTER, FRONTLINE, POINTS, type BattleMode } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 
@@ -21,6 +21,8 @@ export interface CaptureZone {
 	home: 0 | 1 | null
 	/** A point (neither side's base): a frontline's middle ones, the encounter's, a breakthrough's sectors. */
 	point: boolean
+	/** m: a base's circle `CAPTURE.radius`, a point's larger one on natural ground `POINTS.radius`. */
+	radius: number
 	/**
 	 * A base nobody can take («Рубеж», Line): it is also `locked`, has no letter, and is shown on neither the strip at
 	 * the top nor the minimap as a circle to take; it still restocks its side and is closed to it while an enemy is in it.
@@ -50,6 +52,7 @@ export function zonesFor(t: Terrain, mode: BattleMode): CaptureZone[] {
 		rate: CAPTURE.rate,
 		locked: false,
 		...more,
+		radius: more.point ? POINTS.radius : CAPTURE.radius,
 	})
 	return lettered(circles(t, mode, zone))
 }
@@ -95,16 +98,21 @@ function lettered(zones: CaptureZone[]): CaptureZone[] {
 }
 
 /**
- * Does a circle restock `team` in the field: one it holds that nobody is taking, other than its own base (a point,
- * or the enemy base it took; the own base restocks as the base, `restockBase`)?
+ * A circle `team` holds quietly in the field: nobody is taking it, and it is not its own base (a point, or the enemy
+ * base it took; the own base is `heldBase`).
  */
-export const restocksAt = (z: CaptureZone, team: 0 | 1) =>
+export const holdsQuietly = (z: CaptureZone, team: 0 | 1) =>
 	z.owner === team && !z.locked && z.capturing === null && z.home !== team
 
 /** Can `team` take this circle? */
 export const capturableBy = (z: CaptureZone, team: 0 | 1) => !z.locked && (z.owner === -1 || z.owner !== team)
 
-export const inZone = (z: CaptureZone, x: number, zz: number) => Math.hypot(x - z.x, zz - z.z) < CAPTURE.radius
+export const inZone = (z: CaptureZone, x: number, zz: number) => Math.hypot(x - z.x, zz - z.z) < z.radius
+
+/** The rating of an average tank of this battle (both sides): the unit a capture and a loss are weighed in. */
+export function averageRating(tanks: readonly Tank[]): number {
+	return tanks.length ? tanks.reduce((s, t) => s + t.def.rating, 0) / tanks.length : 1
+}
 
 /**
  * Base capture for one battle. Each side's weight in a circle is the sum of its tanks' ratings. The capturers
@@ -131,7 +139,7 @@ export class Capture {
 	update(dt: number, tanks: Tank[]): 0 | 1 | -1 | null {
 		let won: 0 | 1 | -1 | null = null
 		// The weight of an average tank of this battle: the unit of superiority
-		const unit = tanks.length ? tanks.reduce((s, t) => s + t.def.rating, 0) / tanks.length : 1
+		const unit = averageRating(tanks)
 		for (const z of this.zones) {
 			if (z.locked) continue
 			const side = this.updateZone(z, dt, tanks, unit)

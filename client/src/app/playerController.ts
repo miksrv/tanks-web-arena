@@ -17,7 +17,7 @@ const MENU_KEY = 'KeyQ'
 
 /** The player's commands to a vehicle simulated on the server. */
 export interface RemoteControls {
-	fire(): void
+	fire(shells: Shells): void
 	ammo(id: AmmoId): void
 	kit(kit: 'repair' | 'medkit' | 'extinguisher'): void
 }
@@ -317,8 +317,8 @@ export class PlayerController {
 
 	private fire(player: Tank) {
 		if (this.remote) {
-			// The server fires the gun; the shot comes back with its next snapshot
-			if (player.reload <= 0) this.remote.fire()
+			// The server fires the gun; the shot is shown here at once (`OnlineSession.fire`)
+			if (player.reload <= 0) this.remote.fire(this.shells)
 			else this.audio.click()
 			return
 		}

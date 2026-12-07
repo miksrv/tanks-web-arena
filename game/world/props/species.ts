@@ -7,7 +7,7 @@ export function mergePositions(parts: THREE.BufferGeometry[], snowFrom = Infinit
 	const pos: number[] = []
 	const snow: number[] = []
 	parts.forEach((g, i) => {
-		const p = g.toNonIndexed().attributes.position.array as Float32Array
+		const p = (g.index ? g.toNonIndexed() : g).attributes.position.array as Float32Array
 		pos.push(...p)
 		for (let k = 0; k < p.length / 3; k++) snow.push(i >= snowFrom ? 1 : 0)
 	})

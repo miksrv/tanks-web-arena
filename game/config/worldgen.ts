@@ -106,10 +106,17 @@ export const POINTS = {
 	staggerChance: 0.5, // of the maps: the flank points leave the line between the sides, one toward each base
 	stagger: 90, // m along the axis
 	townFlankChance: 0.4, // of the maps: the town stands at a flank point, the middle one is open ground or a height
+	/**
+	 * m, a point's circle: natural ground, not levelled or cleared, with whatever the map has there (slopes, trees,
+	 * rocks, a place's buildings). Only the flag's pad at its centre is level and bare.
+	 */
+	radius: 45,
+	pad: 10, // m, the flag's pad: level and kept clear (blended into the ground around over as much again)
 	lift: 6, // m a height stands above the ground around it
+	hill: 95, // m, a height's hill: from its top at the point down to the ground around
 	railClear: 90, // m: no height closer to a railway (it would run through the hill in a cutting)
 	grove: 58, // m, radius of the wood around a point in a grove
-	ring: [39, 57] as const, // m from the point's centre: where the buildings of a place stand (the circle is 30)
+	ring: [39, 57] as const, // m from the point's centre: where the buildings of a place stand (partly in the circle)
 	houses: [4, 6] as const, // of a hamlet
 	walls: 3, // stone walls of a hamlet or a yard
 	heightRevetments: 2, // revetments each side finds on its approach to a height (elsewhere one or two)

@@ -12,6 +12,7 @@ import { rockAngle } from '@game/tank/hullRock'
 import { Tank, type WorldRefs } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
 import type { Link } from './link'
+import { Predictor } from './predict'
 import {
 	F,
 	INTERP_DELAY,
@@ -43,6 +44,8 @@ export interface SessionDeps {
 }
 
 const now = () => performance.now() / 1000
+/** s beyond the ping a shot fired here waits for the server's: one that never comes was refused (it is forgotten). */
+const SHOT_WAIT = 0.5
 
 /**
  * Snapshots kept unplayed (about a second of battle). A tab nobody looks at draws no frames while the server goes
@@ -66,8 +69,8 @@ export class OnlineSession {
 	result: Result | null = null
 	/** The connection was lost. */
 	lost = false
-	/** The player's vehicle is taking on shells at its base. */
-	resupply = false
+	/** What the player's vehicle is getting at a supply station (`Resupply`). */
+	resupply: OwnSnap['resupply'] = null
 	/** The room before the battle, while people gather in it (null once the battle has begun). */
 	room: RoomSnap | null
 	/** The player's seat. */
@@ -78,7 +81,12 @@ export class OnlineSession {
 	private fresh: Snapshot[] = []
 	/** Browser clock minus the server's battle clock, by the quickest snapshot so far. */
 	private offset = Infinity
-	private sendIn = 0
+	/** Drives the player's own vehicle ahead of the server and sends its controls. */
+	private readonly predictor: Predictor
+	/** When the player's shots fired here at once (`fire`) went off, oldest first, until the server's come back. */
+	private readonly shots: number[] = []
+	/** The ghost shells' numbers: below zero, apart from the server's. */
+	private ghostId = -1
 	/** The enemy sees the player's vehicle (the sixth sense lamp). */
 	private seen = false
 	/** Seat → the server time its vehicle was replaced at: older snapshots show another vehicle elsewhere. */
@@ -93,6 +101,7 @@ export class OnlineSession {
 			(s, i) => new Tank(TANKS[s.def], s.team, s.name, i === welcome.you, terrain.season),
 		)
 		this.player = this.tanks[welcome.you]
+		this.predictor = new Predictor(this.player)
 		this.you = welcome.you
 		this.room = welcome.snap.room
 		this.tanks.forEach((t, i) => {
@@ -133,8 +142,19 @@ export class OnlineSession {
 
 	// ---------------------------------------------------------------- the player's controls
 
-	fire() {
+	/**
+	 * The trigger: the server fires the gun. A gun that fires one shell (not a rocket salvo) goes off here at once
+	 * as well, while the vehicle is driven ahead of the server: the flash, the sound, the reload and a tracer that
+	 * ends at what it meets. What it hit is the server's to say; its shell for this shot comes back quiet and unseen.
+	 */
+	fire(shells: Shells) {
 		this.link.send({ t: 'fire' })
+		const p = this.player
+		if (!this.predictor.active || p.def.gun.salvo) return
+		const shot = p.fire()
+		if (!shot) return
+		shells.fire(p, shot, this.ghostId--, { ghost: true })
+		this.shots.push(now())
 	}
 	/** In the room before the battle: the player is ready. */
 	ready() {
@@ -165,14 +185,13 @@ export class OnlineSession {
 		return { ...t, choose }
 	}
 
-	private sendInput(dt: number) {
-		this.sendIn -= dt
-		if (this.sendIn > 0) return
-		this.sendIn = 1 / TICK_RATE
+	/** The player's controls of step `n` (`Predictor`). */
+	private sendInput(n: number) {
 		const p = this.player
 		const { x, y, z } = p.aimTarget
 		this.link.send({
 			t: 'input',
+			n,
 			th: p.throttle,
 			st: p.steer,
 			aim: [x, y, z],
@@ -193,13 +212,19 @@ export class OnlineSession {
 		}
 		const latest = this.fresh.at(-1)
 		this.fresh = []
-		if (latest) this.state(latest, d.match)
+		if (latest) {
+			this.state(latest, d.match)
+			const mine = latest.tanks[this.you]
+			if (mine) this.predictor.reconcile(mine, latest.me.ack, d.world)
+		}
 		this.blend(time)
+		// The player's own vehicle answers the controls at once, ahead of the server
+		const drive = d.match.phase === 'battle' && !this.room && this.player.alive
+		this.predictor.frame(dt, d.world, drive, (n) => this.sendInput(n))
 		for (const t of this.tanks) {
 			t.puppet(dt, d.world.terrain)
 			if (t.alive && t.view.group.visible) crushUnder(t, d.world)
 		}
-		this.sendInput(dt)
 	}
 
 	/** The server's result onto the vehicles and the match: the result screen and the medals read them. */
@@ -237,6 +262,7 @@ export class OnlineSession {
 			z.capturing = s[2] < 0 ? null : (s[2] as 0 | 1)
 			z.contested = s[3]
 		})
+		match.stations?.sync(snap.stations)
 		this.tanks.forEach((t, i) => {
 			const s = snap.tanks[i]
 			if (!s) return
@@ -276,11 +302,16 @@ export class OnlineSession {
 		const wait = me.wait < 0 ? null : me.wait
 		match.reserves?.setWait(p, wait)
 		match.breakthrough?.setWait(p, wait)
-		p.reload = me.reload
-		p.reloadFull = me.reloadFull
-		p.bloom = me.bloom
+		// A shot fired here the server has not fired yet: the reload, the bloom and the rack stay as it left them
+		const ago = this.shots[0]
+		if (ago !== undefined && now() - ago > SHOT_WAIT + (this.ping ?? 0) / 1000) this.shots.length = 0
+		if (!this.shots.length) {
+			p.reload = me.reload
+			p.reloadFull = me.reloadFull
+			p.bloom = me.bloom
+			Object.assign(p.rack.count, me.count)
+		}
 		p.ammo = me.ammo
-		Object.assign(p.rack.count, me.count)
 		;[p.tracked, p.gunDamaged, p.engineDamaged, p.ringDamaged, p.rackDamaged, p.burning] = me.mods
 		CREW_ROLES.forEach((r, i) => (p.crew.wounded[r] = me.crew[i]))
 		;[p.repairKit, p.crew.medkit, p.extinguisher] = me.kits
@@ -309,6 +340,8 @@ export class OnlineSession {
 			t.lastSeen[team] = visible ? time : -99
 			// The moment drawn is before the vehicle came (or came back): it stands where it was put
 			if (!to || b.snap.time < since) return
+			// The player's own vehicle is driven here ahead of the server (`Predictor`)
+			if (t === this.player && this.predictor.active) return
 			const s = from || to
 			t.pos.x = s[0] + (to[0] - s[0]) * k
 			t.pos.z = s[1] + (to[1] - s[1]) * k
@@ -327,18 +360,8 @@ export class OnlineSession {
 	private play(ev: NetEvent, d: SessionDeps, at: number) {
 		const { shells } = d
 		const tank = (i: number): Tank | null => this.tanks[i] ?? null
-		if (ev.e === 'fire') {
-			const by = tank(ev.by)
-			if (!by) return
-			const origin = new THREE.Vector3(...ev.o)
-			const dir = new THREE.Vector3(...ev.d)
-			if (!ev.rocket) {
-				by.view.recoil()
-				const kick = rockAngle(ev.caliber, by.def.hp) * (ev.shock ? HULL_ROCK.mortarShot : 1)
-				by.shove(-dir.x, -dir.z, kick * Math.hypot(dir.x, dir.z))
-			}
-			shells.fire(by, { ...ev, origin, breech: origin.clone(), dir, ammo: AMMO[ev.ammo] }, ev.id)
-		} else if (ev.e === 'hit') {
+		if (ev.e === 'fire') this.shot(ev, shells)
+		else if (ev.e === 'hit') {
 			const target = tank(ev.target)
 			const by = tank(ev.by)
 			if (!target || !by) return
@@ -346,7 +369,13 @@ export class OnlineSession {
 			const spec = { pen: by.shellPen, dmg: by.shellDmg, caliber: by.def.gun.caliber, ammo: AMMO[ev.ammo] }
 			shells.onTankHit?.(target, by, ev.hit, spec)
 		} else if (ev.e === 'impact' || ev.e === 'trees') this.shellEnd(ev, d)
-		else if (ev.e === 'splash') {
+		else if (ev.e === 'ruin') {
+			const { buildings } = d.world
+			for (const [id, state] of ev.s) {
+				const s = buildings.byId(id)
+				if (s) buildings.setState(s, state, !!ev.quiet)
+			}
+		} else if (ev.e === 'splash') {
 			const target = tank(ev.target)
 			const by = tank(ev.by)
 			if (!target || !by) return
@@ -360,6 +389,26 @@ export class OnlineSession {
 		} else if (ev.e === 'back') this.back(ev.tank, d, at)
 		else if (ev.e === 'signal') d.signal(ev)
 		else this.seat(ev, d, at)
+	}
+
+	/** A gun went off on the server: its shell flies here too (the player's own, shown at the click, unseen). */
+	private shot(ev: Extract<NetEvent, { e: 'fire' }>, shells: Shells) {
+		const by = this.tanks[ev.by] as Tank | undefined
+		if (!by) return
+		const origin = new THREE.Vector3(...ev.o)
+		const dir = new THREE.Vector3(...ev.d)
+		const shot = { ...ev, origin, breech: origin.clone(), dir, ammo: AMMO[ev.ammo] }
+		// The player's shot already shown at the click: the server's shell only waits for its impact
+		if (by === this.player && this.shots.shift() !== undefined) {
+			shells.fire(by, shot, ev.id, { quiet: true, hidden: true })
+			return
+		}
+		if (!ev.rocket) {
+			by.view.recoil()
+			const kick = rockAngle(ev.caliber, by.def.hp) * (ev.shock ? HULL_ROCK.mortarShot : 1)
+			by.shove(-dir.x, -dir.z, kick * Math.hypot(dir.x, dir.z))
+		}
+		shells.fire(by, shot, ev.id)
 	}
 
 	/** A shell burst, or brought trees down on its way: the burst's effects, and what it felled. */

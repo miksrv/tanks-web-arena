@@ -65,11 +65,11 @@ export const HOWITZER = {
 }
 
 /**
- * Rocket mortar (`gun.mortar`, the Sturmtiger): the 350 kg round is hoisted by a crane, so it is loaded at a halt,
- * and its blast is a shock wave (`HE_FRAG.kinds.shock`) that works on what the splash damage alone would spare.
+ * Rocket mortar (`gun.mortar`, the Sturmtiger): the 350 kg round is hoisted by a crane, so it is loaded at a halt
+ * (and so are the rocket launchers' rails, `gun.salvo`: the crew climbs out to load them), and its blast is a shock wave (`HE_FRAG.kinds.shock`) that works on what the splash damage alone would spare.
  */
 export const MORTAR = {
-	standSpeed: 1, // m/s: slower than this the crew loads at full speed
+	standSpeed: 1, // m/s: slower than this the crew loads at full speed (the rocket launchers' rails too)
 	movingReload: 0.4, // × loading speed while the vehicle moves faster
 	fellRadius: 1.3, // × the blast radius: trees, haystacks and fences inside go down
 	trailStep: 0.03, // s between the smoke puffs behind the rocket
@@ -145,18 +145,16 @@ export const ZONES = {
 	screenHe: 0.35, // HE damage × when it bursts on the screen
 }
 
-/** Rounds carried: enough for `fireTime` seconds of steady fire, within limits; topped up at the team's own base. */
+/** Rounds carried: enough for `fireTime` seconds of steady fire, within limits; topped up at a supply station of the side (`STATION`). */
 export const AMMO_LOAD = {
 	fireTime: 240, // s
 	min: 8,
 	max: 250,
 	apcrShare: 0.2, // of the load, at most AMMO.apcr.count (howitzers carry none)
 	altShare: 0.25, // the other common shell (HE for guns, AP for howitzers)
-	resupplyRadius: 35, // m around the base centre
-	resupplyMaxSpeed: 2, // m/s
 	resupplyStep: 0.5, // s between top-ups
 	resupplyShare: 0.05, // of each shell type's full load per top-up
-	kitTime: 5, // s at the base to get used consumables (repair kit, medkit, extinguisher) back
+	kitTime: 5, // s at a supply station to get used consumables (repair kit, medkit, extinguisher) back
 	lowShare: 0.15, // the player is warned (and bots go back) below this share of the whole load
 }
 

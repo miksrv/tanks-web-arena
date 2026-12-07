@@ -105,10 +105,10 @@ export function nearCrossing(crossings: readonly Crossing[], x: number, z: numbe
 	return false
 }
 
-/** The bridge whose deck covers (x, z), if any. */
+/** The standing bridge whose deck covers (x, z), if any. */
 export function deckAt(crossings: readonly Crossing[], x: number, z: number): Crossing | null {
 	for (const c of crossings) {
-		if (c.kind !== 'bridge') continue
+		if (c.kind !== 'bridge' || c.down) continue
 		const dx = x - c.x
 		const dz = z - c.z
 		const reach = c.half + c.hw

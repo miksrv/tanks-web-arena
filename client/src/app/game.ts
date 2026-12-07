@@ -28,13 +28,15 @@ import { CombatFeedback } from './combatFeedback'
 import { Match, departDelay } from '@game/match/match'
 import { BattleReport } from './battleReport'
 import { awardMedals } from '@game/match/medals'
-import { restockBase } from '@game/match/reserves'
 import { COLOR, countdownHtml, joinedHtml, roomCardHtml, resultHtml, scoreParts, sectorText } from './messages'
 import { playEngines } from './engineAudio'
 import { PlayerController } from './playerController'
 import { TankRecords } from './records'
 import { Spotting } from '@game/match/spotting'
 import { TeamSignals, type Squad } from './teamSignals'
+import { StationMarkers } from './stationMarkers'
+import type { Station, Stations } from '@game/match/stations'
+import type { Structure } from '@game/world/buildings'
 import { ZoneMarkers } from './zoneMarkers'
 import { exposeOnWindow, type TestOptions } from './testHooks'
 import { afterPaint, disposeMap, enterMap, generateMap, mapKey, mapRequest } from './world'
@@ -74,6 +76,7 @@ export class Game {
 	private mapPlayed = false
 	private tanks: Tank[] = []
 	private readonly zoneMarkers = new ZoneMarkers(this.worldGroup)
+	private readonly stationMarkers = new StationMarkers(this.worldGroup, this.particles)
 	private readonly border = new ArenaBorder(this.env.scene)
 	private bots: BotBrain[] = []
 	/** Each side's shared tactical picture, and its bots. */
@@ -199,6 +202,7 @@ export class Game {
 		this.precip.setWeather(terrain.weather)
 		this.hud.setMap(this.map.minimap)
 		this.worldGroup.add(terrain.mesh, terrain.water, props.group, buildings.group)
+		buildings.onState = (s, _from, quiet) => this.structureHit(s, quiet)
 		if (old) {
 			// The new map takes the shader programs before the old one lets go of them: the last user gone, they would
 			// be deleted and compiled again in the round's first frame (a long one, on a phone above all)
@@ -223,7 +227,7 @@ export class Game {
 		const { terrain, props, buildings } = this.map
 		this.tanks = tanks
 		this.player = player
-		this.world = { terrain, props, buildings, tanks: this.tanks, zones: [] }
+		this.world = { terrain, props, buildings, tanks: this.tanks, zones: [], stations: null }
 		for (const t of this.tanks) this.env.scene.add(t.view.group)
 		exposeOnWindow('__tanks', this.tanks)
 	}
@@ -258,8 +262,10 @@ export class Game {
 		this.match.enter(this.map.terrain)
 		this.online = new OnlineSession(link, this.map.terrain)
 		this.shells.passive = true
-		// The server fells the trees (its spotting looks through the gaps): here only when it says so
+		// The server fells the trees (its spotting looks through the gaps) and brings the buildings down: here only
+		// when it says so
 		this.map.props.passive = true
+		this.map.buildings.passive = true
 		this.controller.remote = this.online
 		this.adoptTeams(this.online.tanks, this.online.player)
 		this.bots = []
@@ -303,7 +309,7 @@ export class Game {
 		if (room) hud.center(roomCardHtml(match, this.map.terrain, this.player))
 		else if (was === 'countdown' && match.phase === 'battle') hud.center('')
 		else if (match.phase === 'countdown') hud.center(countdownHtml(match, this.map.terrain, this.player))
-		this.resupplying = session.resupply ? 'base' : null
+		this.resupplying = session.resupply
 		this.shells.update(dt, this.world)
 		this.feedback.flushMissMarker()
 		this.signals.watchCapture(this.player, this.world.zones)
@@ -337,6 +343,7 @@ export class Game {
 	/** The last round's vehicles and markers are taken away. */
 	private clearRound() {
 		this.zoneMarkers.clear()
+		this.stationMarkers.clear()
 		// Out of the scene now, freed once the next round's vehicles are in it (`freeStale`)
 		for (const t of this.tanks) this.env.scene.remove(t.view.group)
 		this.stale.push(...this.tanks)
@@ -392,10 +399,20 @@ export class Game {
 	/** The vehicles are on the map: the match, its circles, the camera and the screens of a round's start. */
 	private enterRound() {
 		const { terrain } = this.map
-		this.match.start(terrain.mode, terrain.defender, zonesFor(terrain, terrain.mode))
+		this.match.start(terrain, zonesFor(terrain, terrain.mode))
 		this.world.zones = this.match.capture.zones
+		this.world.stations = this.match.stations
 		this.signals.reset(this.match.capture, this.player, terrain.mode !== 'breakthrough')
-		this.zoneMarkers.show(this.world.zones, terrain)
+		const { buildings, props } = this.world
+		const push = { x: 0, z: 0 }
+		this.zoneMarkers.show(
+			this.world.zones,
+			terrain,
+			(x, z) => buildings.collideCircle(x, z, 0.3, push) || props.rockAt(x, z, 0.3),
+		)
+		this.stationMarkers.show(this.match.stations, terrain)
+		const stations = this.match.stations
+		if (stations) stations.onDestroyed = (s) => this.stationLost(stations, s, terrain.height(s.x, s.z))
 		this.border.show(terrain)
 		this.controller.resetRound()
 		this.resupplying = null
@@ -482,7 +499,7 @@ export class Game {
 
 	/** A mode with returns: `t` comes back (its base, its start or a point); a bot plans its battle anew from there, the player gets the camera back. */
 	private putBack(t: Tank) {
-		if (!this.match.respawn(t, this.tanks, this.map.terrain)) return
+		if (!this.match.respawn(t, this.tanks, this.world)) return
 		const bot = this.bots.find((b) => b.tank === t)
 		if (bot) this.brief(bot)
 		else this.playerBack(t)
@@ -536,16 +553,8 @@ export class Game {
 			this.signals.update(world, this.tactics, this.teamBots, this.time)
 		} else this.signals.age(this.time) // the marks still go on the result screen
 		for (const t of tanks) t.update(dt, world)
-		// Tanks standing at their own base take on shells; the player hears when the rack is full again
-		const topUp =
-			this.match.phase === 'battle'
-				? resupplyAll(
-						tanks,
-						[0, 1].map((team) => restockBase(this.map.terrain, team as 0 | 1, world.zones)),
-						world.zones,
-						dt,
-					)
-				: null
+		// Tanks at a supply station of their side take on shells and are repaired; the player hears when it is done
+		const topUp = this.match.phase === 'battle' ? resupplyAll(tanks, world.stations, dt) : null
 		if (this.resupplying && !topUp && this.player.ammoShare >= 1) this.hud.log('Пополнение завершено', COLOR.good)
 		this.resupplying = topUp
 		for (const t of tanks) {
@@ -559,10 +568,36 @@ export class Game {
 		this.drawStep(dt)
 	}
 
+	/** A supply station is destroyed: a blast where it stood, and a line in the feed for both sides. */
+	private stationLost(stations: Stations, s: Station, y: number) {
+		this.particles.explosion(s.x, y, s.z, 0.9)
+		this.audio.explosion(s)
+		const ours = stations.owner(s) === this.player.team
+		this.hud.log(
+			ours ? 'Наша станция снабжения уничтожена' : 'Станция снабжения противника уничтожена',
+			ours ? COLOR.bad : COLOR.good,
+		)
+	}
+
+	/**
+	 * A building or a bridge went down a state: a cloud of dust over it (the look changes under it), and a line in the
+	 * feed when a bridge falls.
+	 */
+	private structureHit(s: Structure, quiet: boolean) {
+		if (quiet) return
+		const a = s.area
+		const h = Math.min(s.top - s.base, 14)
+		this.particles.collapse(a.x, s.base, a.z, a.hw, a.hd, a.rot, h, s.state === 1 ? 1 : 0.6)
+		this.audio.explosion(a)
+		if (s.bridge && s.state === 1) this.hud.log('Мост разрушен', COLOR.warn)
+	}
+
 	/** The part of a step that is only for the eye: markers, falling trees, who is in sight, smoke and dust. */
 	private drawStep(dt: number) {
 		this.zoneMarkers.update(this.world.zones)
+		this.stationMarkers.update(dt)
 		this.map.props.update(dt)
+		this.map.buildings.update(dt)
 		// Visibility: enemies are drawn only while the team sees them, and so are their dust, exhaust and fire
 		for (const t of this.tanks) t.view.group.visible = Spotting.visibleTo(this.player.team, t, this.time)
 		for (const t of this.tanks) if (t.view.group.visible) emitTankFx(this.particles, t, dt)

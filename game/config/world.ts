@@ -24,7 +24,7 @@ export const WORLD = {
 	// Forest, village, lake, bush and haystack counts and the river chance are per archetype (ARCHETYPES)
 	riverWidth: [14, 26] as const, // m, bed width range of the meandering stream
 	bridges: [3, 4] as const, // bridges on a map with a river — never fewer than three
-	fordsMax: 2, // extra shallow crossings
+	fords: [1, 2] as const, // shallow crossings besides the bridges: always one, so a river can be crossed with every bridge down
 	bridgeWidth: 11, // m, deck width
 	bridgeRamp: [60, 110] as const, // m, embankment from each deck end up to the natural ground: longer for a higher bank
 }

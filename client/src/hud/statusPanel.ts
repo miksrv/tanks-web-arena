@@ -62,7 +62,7 @@ export class StatusPanel {
 		this.schema?.hitAt(zone)
 	}
 
-	/** `restock`: where the player's side can take on shells in this battle («на своей базе», …), '' for nowhere. */
+	/** `restock`: where the player's side can take on shells in this battle («у своей станции снабжения»), '' for nowhere. */
 	update(dt: number, player: Tank, resupplying: Resupply, restock: string) {
 		this.updateVehicle(dt, player)
 		this.updateAmmo(player, resupplying, restock)
@@ -111,9 +111,11 @@ export class StatusPanel {
 		setAttr($('resupplyArc'), 'stroke-dasharray', `${Math.round(Math.min(next, 1) * 100)} 100`)
 		setText(
 			$('resupplyText'),
-			resupplying
-				? 'пополнение: снаряды и расходники'
-				: `боекомплект на исходе${restock ? ` — пополнение ${restock}` : ''}`,
+			resupplying === 'repair'
+				? 'ремонт и пополнение: снаряды и расходники'
+				: resupplying
+					? 'пополнение: снаряды и расходники'
+					: `боекомплект на исходе${restock ? ` — пополнение ${restock}` : ''}`,
 		)
 		// Shown by its class (the ribbons above move up with it)
 		setClass(line, resupplying ? 'on' : low ? 'low' : '')
