@@ -92,7 +92,7 @@ docs/mechanics/   the rules and numbers behind combat, tanks, the world, spottin
 docs/online.md    online battles and statistics: requirements and how the parts fit
 docs/design-system.md  the look of the interface: colours, type, panels, modals, buttons
 scripts/          map-previews.mjs (the shots of the garage's season, weather and mode dialogs), heatmap.mjs (where bot battles happen on the map)
-docs/TODO-*.md    deferred plans: progression, gameplay, the server
+docs/TODO-*.md    deferred plans: progression, gameplay
 ```
 
 ## Development

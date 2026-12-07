@@ -1,147 +1,126 @@
-# Progression and economy (TODO)
+# Career and progression (TODO)
 
-Deferred (discussion of 2026-10-28). Nothing is implemented — these are notes inspired by World of Tanks and a plan for how to do it in our game.
+Deferred: nothing here is in the game yet. Ideas and decisions from the discussion of 2026-12-06; this replaces the earlier World of Tanks style plan (stock modules, repairs and income by tier). To continue.
 
-## How it works in World of Tanks
+## Principles
 
-### Currencies
+1. **Quick play stays the core.** Every player has a choice of vehicles from the first battle; progression is for those who want it.
+2. **Every upgrade is a trade-off, never a pure plus.** A crew skill, a piece of equipment, a consumable loadout: each gives something and takes something. There is always a choice and always a price. One vehicle becomes a sniper, the same vehicle in another build a brawler.
+3. **Unobtrusive.** No streaks that burn, no "today only", no pop-ups on entry. One battle a day is enough to keep up.
+4. **No power for money.** The currency buys looks and convenience; vehicles open with experience.
+5. **Layers.** Each step is a release of its own and the game is whole after any of them.
 
-| Currency                          | How it is earned                                  | What it is spent on                                                              |
-| --------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Battle XP (on a specific vehicle) | per battle: damage, spotting, assistance, victory | researching modules and the next tanks in the tree                               |
-| Free XP (~5% of battle XP)        | automatically                                     | researching anything in any tree                                                 |
-| Credits (silver)                  | per battle                                        | buying tanks and modules, repairs, shells, consumables                           |
-| Gold                              | real money                                        | premium account, premium tanks, converting XP to free XP, slots, crew retraining |
+## One garage, base vehicles open
 
-### Progression
+- One garage for local and network battles; both count (as the statistics do now).
+- About 10 **base vehicles** per side are open to everyone, all classes among them.
+- The rest open by playing: each vehicle earns its own experience, which opens the next vehicle of its line. No stock modules: a new vehicle is ready as it comes.
+- Exclusive vehicles (the KV-1 (r) as a trophy, later ones) for achievements.
+- The matchmaker is untouched: it already picks bots by `rating`, so a vehicle further up its line meets stronger opponents.
 
-- Research trees by tiers I–X. XP on a tank unlocks its modules (gun, turret, engine, suspension, radio), then the next tank in the tree.
-- Stock vs top: a freshly bought tank drives with weak modules — worse gun, speed, view range. The main "time tax".
-- The crew levels up together with the tank: 100% in the primary specialty, then skills (repair, camouflage, sixth sense).
-- Tier economy: the higher the tier, the more expensive repairs and shells are; at VIII–X without premium, battles are often credit-negative, so players farm on mid tiers or premiums.
-- Repairs and ammunition are automatic by default: after the battle, repairs (proportional to lost hit points) and the restocking of spent shells and consumables are deducted from the income.
+Lines from today's roster (a draft: the roster itself may change):
 
-### Premium
+| USSR                                    | Germany                                     |
+| --------------------------------------- | ------------------------------------------- |
+| T-60 → T-70                             | Pz.II F → Luchs                             |
+| **T-34-76** → T-34-85                   | **Pz.III J** → Pz.IV H → Panther            |
+| **KV-1** → KV-2 / IS-2 (a fork)         | **Tiger** → Sturmtiger                      |
+| **SU-85** → SU-100                      | **StuG III** → StuH 42                      |
+| **SU-152** → ISU-152                    | **Marder III** → Nashorn → Ferdinand        |
+| **SU-76M** → SU-122                     | **Wespe** → Hummel                          |
+| SU-57, Sherman, BM-13 (each on its own) | Panzerwerfer (on its own); KV-1 (r): trophy |
 
-- Premium account: +50% XP and credits — pure acceleration.
-- Premium tanks: bought for gold, top configuration right away, more credits, crew training for the tree; many have preferential matchmaking (±1 instead of ±2).
-- "Gold ammo" (high-penetration shells) was at first gold-only; after "pay-to-win" criticism it became available for credits too.
+## Guests and accounts
 
-### Why this (mostly) does not break the balance
+- A guest plays every base vehicle with the default loadout. A guest has no garage settings: no equipment, no consumable choice, no skins.
+- A guest's experience is still counted (in the API, as the statistics are). On registering, everything it earned opens at once ("4 200 XP banked: T-34-85 is open"). An honest reason to register; nothing is lost.
+- The garage may show a lock on a vehicle further up a line: «Зарегистрируйтесь — опыт уже копится» (Register: your experience is already being banked). Quietly, no pop-up.
 
-1. Money buys time, not power: everything that affects the battle is available for credits.
-2. A premium tank is not stronger than a fully researched counterpart, usually slightly weaker; you pay for income and convenience.
-3. Tier-based matchmaker (3/5/7 templates, ±2 tiers).
-4. Stock weakness lasts a couple dozen battles.
+## Currency
 
-It does not always work out: "overpowered" premiums (Progetto, Defender, Chieftain and the like), gold-ammo spam devalues armor, preferential matchmaking gives premiums an advantage.
+- Name: «Снабжение» (Supplies). The supply stations in battle are renamed «Полевой склад» (Field depot) to free it.
+- Earned per battle, spent on what gives no power: skins, inscriptions, emblems, crew retraining, the hangar's decorations. Not on vehicles, not on repairs or shells.
 
-## How to do it in our game
+## Skins (procedural, no files)
 
-Key difference: battles are against bots, and the matchmaker already picks bots by `rating` (`game/config/match.ts`: `ratingSpread`, `ratingTolerance`). Progression does not break the balance the way it does in PvP.
+- Camouflages: winter whitewash, the German three-tone, Soviet green with patches, desert. A palette and a pattern in the shader or the vertex colours.
+- Inscriptions on the turret: «За Родину!», «Беспощадный», tactical numbers, German-style names.
+- Kill rings on the barrel, growing by themselves: prestige without power.
+- Unit emblems, stars and crosses of different patterns.
+- The hangar: flags, posters, lighting.
 
-1. **Tiers from `rating`** (currently 2…7 → 5–6 tiers). USSR and German trees: T-60 → T-70 → T-34-76 → T-34-85 → IS-2, TD and artillery trees, Germans likewise.
-2. **Currencies: XP and credits.** Battle XP per vehicle, free XP ~5%. Awarded from `client/src/app/battleReport.ts`: damage, spotting, assist, blocked damage, victory, medals.
-3. **Stock/top modules** (gun, engine, suspension). The matchmaker uses the actual rating with modules, not the nominal one — a stock tank gets slightly weaker bots.
-4. **Economy through what already exists:** ammunition is already finite → shells spent and post-battle repairs cost credits.
-   **Decided:** a single currency, no gold and no "gold ammo" (premium shells) at all. XP stays, but it is not a currency, it is research points.
-5. **Crew:** XP → skills (repair, camouflage, reloading). Careful: do not take away from a beginner what they have now (e.g. the sixth-sense lamp).
-6. **"Premium" without paying:** premium tanks for achievements (a streak of medals, an Ace Tanker badge on a tank). The German KV-1 (r) is a ready candidate: more credits, not stronger than its counterpart, no progression. A premium account is not needed.
+## Boosts
 
-## Vehicle progression (ideas, 2026-10-28)
+- **First battle of the day**: ×2 experience and currency. A battle, not a win.
+- **Rested bonus**: every missed day banks extra experience, up to a cap (about 3 days). Coming back after a week, the first battles go faster. It rewards returning and never punishes a break.
+- **2–3 light daily tasks**, optional: "1000 damage in a TD", "spot 5 enemies". They also nudge the player to try other classes.
 
-Not moving on to the next tank, but developing the existing one. Technically — adjustments to the `TankDef` fields (`gun`, `speed`, `accel`, `hullTurn`, `turretTurn`, `viewRange`, `camo`).
+## Crew: one slider per member
 
-### 1. Modules: stock → top (for vehicle XP)
+Each level gives a point that moves the member's slider toward one end; the other end's property gets worse. Crew levels up to 30 (`TODO-gameplay.md`, section 1).
 
-Historical variants:
+| Member    | One end                                                 | The other end                                     |
+| --------- | ------------------------------------------------------- | ------------------------------------------------- |
+| Gunner    | aims faster, wider circle when converged (close combat) | aims slower, tighter circle (sniper)              |
+| Loader    | reloads faster, slower to switch the shell type         | reloads slower, switches the shell almost at once |
+| Driver    | higher top speed, worse acceleration and turning        | nimble (acceleration, turning), lower top speed   |
+| Commander | sees further (head out of the hatch), easier to be seen | better camouflage, shorter view range             |
 
-- **Gun:** T-34-76 L-11 → F-34, KV-1 L-11 → ZiS-5, Pz.IV H KwK 40 L/43 → L/48, StuG III L/24 → L/48.
-- **Engine:** speed and acceleration.
-- **Suspension:** hull traverse, less dispersion on the move (`Tank.aimSpread`).
-- **Turret:** only where historical.
+Start with the sliders alone. Later maybe skills at high levels, each with a price (e.g. «Бесшумный ход», Silent drive: less seen on the move, slower acceleration).
 
-### 2. Crew (XP accumulates by itself)
+## Equipment: slots by category
 
-- Training 75% → 100%: reloading, aiming, view range.
-- Skills, at most 2–3: module repair, camouflage, firefighting, smooth ride, "brothers in arms" (+small bonus to everything).
+Opens at some level of the vehicle (registered players only). One item per slot, one slot per category, so the pluses never stack on one property; items combine freely across categories. Three slots or four (a fourth category) is open.
 
-### 3. Equipment (3 slots, bought for supplies, removable)
+**Fire**
 
-- Gun rammer: −10% reload time.
-- Stabilizer: smaller aiming penalty on the move (`Tank.aimSpread`: how wide the dispersion circle opens; `gun.aimTime`: how fast it closes).
-- Optics: +10% `viewRange`.
-- Camouflage net: +`camo` while stationary.
-- Ventilation: +small bonus to everything.
-- Wet ammo rack: lower chance of ammo-rack detonation.
-- Fire extinguishers: lower chance of fire.
+- Gun rammer: reload −10 %, aiming +10 %.
+- Stabiliser: smaller circle on the move, slower turret traverse.
+- Extra ammo rack: +30 % shells, ammo rack detonates more often.
 
-7–8 options for 3 slots — the point is the choice.
+**Protection**
 
-### 4. Prestige without power
+- Track links or sandbags on the front: +10–15 mm front, worse speed and acceleration.
+- Side skirts (Schürzen): sides hold HE better, heavier, worse on soft ground.
+- Spall liner: fewer crew wounds, heavier.
+- Toolbox: modules repaired faster, fewer shells (it takes their place).
 
-- Camouflages and inscriptions — no camouflage bonus.
-- Marks of excellence on the barrel (average damage), the «Мастер» (Ace Tanker) badge (medals).
+**Mobility and view**
 
-### Balance rules
+- Camouflage net: better concealment standing still, needs time to settle, nothing on the move.
+- Coated optics: longer view range, only standing still.
+- Tuned engine: higher top speed, more engine breakdowns and fires.
 
-1. **Progression removes a penalty rather than giving power above the norm.** The current tank stats = top; stock is weaker. The current balance stays untouched.
-2. **Armor and hit points are not upgraded** (except a historical top turret).
-3. **Small percentages and a cap:** a 5–10% bonus each, no more than ~15–20% in total to a single parameter.
-4. **Choice instead of a pure plus:** 3 slots for 8 options; a field modification with a trade-off is possible ("+speed, −armor", "+reload, −aiming").
-5. **The matchmaker sees progression:** effective rating = base − stock penalty + bonus for equipment and crew. Works through the existing `rating` / `ratingTolerance`.
-6. **Bots are progressed the same way:** rookies — stock and a 75% crew, veterans — top and equipment. Can be tied to bot difficulty.
-7. **Progression is visible in battle** (a hint above the tank or in the team list), so that battles in a stock tank do not feel unfair.
+## Consumables: four free slots
 
-## Repairs and ammunition (ideas, 2026-10-28)
+- Four slots, always filled: every vehicle comes with a default loadout (today's repair kit, first aid kit and fire extinguisher, plus a fourth to choose).
+- A registered player fills them freely, any mix, duplicates too (2 repair kits + first aid kit + smoke, no extinguisher). No limit on duplicates: a lopsided loadout is its own price (three first aid kits and a broken track is a dead tank).
+- Two of the same share a cooldown: they cannot be used back to back.
+- The Field depot restocks the loadout taken.
+- Bots take a loadout by class and character.
 
-As in WoT:
+New consumables for the choice:
 
-- **Auto-resupply by default.** After the battle, spent shells and consumables are deducted from the income. Unfired shells stay in the tank.
-- **Repairs are proportional to lost hit points.** Came back intact — free; destroyed — full price. An unrepaired tank does not go into battle; no credits — take another one.
-- **No "gold ammo".** Shells are priced by type (HE, AP); there are no premium shells. Right now there is deliberately no ammo-loadout screen before battle; adding one is a separate decision.
-- **Battle report:** income − repairs − shells − consumables = net profit (can be negative). Extend `battleReport.ts`.
-- **Income by tier:** low tiers are almost always profitable, at the top tiers a bad battle is a loss; premium tanks with increased income — for farming.
+- **Smoke**: a screen for 15–20 s, blocks spotting and the line of sight for both sides.
+- **Spare track links**: repairs a track fast, only a track.
+- **«Шоколад»** (Chocolate): reload faster for 30 s, then 30 s slower (the crew is tired).
 
-### Why this is needed
+## Bots and balance
 
-The economy gives a reason to drive different tanks, not just the strongest one:
+With every upgrade a trade-off, a vehicle's `rating` barely moves with progression and the matchmaker stays as it is. Bots get a build by class and character: an aggressive bot a brawling gunner, an ambusher a sniper's one. The build sets its style too.
 
-- the top tiers are expensive to maintain, their credits are earned on mid-tier vehicles and premiums;
-- each vehicle has its own XP and modules: progressing a tree requires playing that very vehicle;
-- a tank under repair with no credits is a reason to take another one;
-- premium tanks earned for achievements become "credit farmers" rather than mere trophies.
+## Order of releases
 
-Almost everything already exists: finite ammunition, modules, damage, consumables. All that is needed is to count credits after the battle.
-
-### If everything is broken and there is no money
-
-In WoT there is no dead end: tier I tanks are repaired for free or for pennies, you can always sell a tank or a module, and daily missions and the "first victory of the day" (×2 XP) give a boost.
-
-For us — a guarantee that the player never gets stuck:
-
-- **Starter tanks** (rating 2: T-60, Pz.II F and the like) are repaired and resupplied for free — you can always earn on them.
-- **Insurance:** if the money is less than the repair cost of the player's cheapest tank, the repair after the first battle of the day is free (or repair on credit).
-- **Daily:** first victory of the day ×2 XP and credits; 2–3 daily missions ("deal 1000 damage in a TD", "spot 5 enemies") — they also nudge the player to play different classes.
-- **Selling** tanks and modules for part of the price.
-- A softer option (as in mobile games): a broken tank repairs itself for free after N minutes or N battles on other vehicles.
-
-### Currency name
-
-**Decided (for now): «Снабжение» (Supplies).** Other options were: «Кредиты» (Credits), «Серебро» (Silver), «Боны» (Bonds), «Трофеи» (Trophies), «Марки» (Marks). In the text above, "credits" means supplies.
-
-## Storage
-
-Decided 2026-10-28: everything local first, then move it to the server; offline play with progression remains.
-
-- **Rules separate from storage.** Awarding XP and supplies, prices, modules, effective rating — pure functions in shared code (`profile/rules`), with no DOM and no `localStorage`. The server imports the same functions later.
-- **Storage behind an interface** `ProfileStore` (`load`, `applyBattle`, `buy`, `repair`…): now `LocalProfileStore` (`localStorage`), later `RemoteProfileStore` (HTTP/WebSocket to the server).
-- **Profile schema version** with migrations from day one.
-- **The online server is the source of truth:** it computes the rewards itself from the outcome of the battle it simulated; the client only displays them. The offline client computes them on its own (tampering does not matter against bots).
-- **Two profiles:** offline and online kept separate, like single-player and multiplayer. Transferring offline progress to online — do not do it, or do it once with a cap, otherwise a tampered `localStorage` gets into ranked play.
+1. Experience per vehicle, the lines, first battle of the day; a guest banks, an account opens.
+2. Currency and skins; the stations renamed «Полевой склад».
+3. Kill rings, the rested bonus, daily tasks.
+4. Crew sliders.
+5. Equipment and the consumable loadout.
 
 ## Open questions
 
-- Build offline progression now or wait for the server?
-- Keep the "free mode" with all tanks unlocked, or does a beginner start with the T-60 / Pz.II?
-- Formulas for XP and credits, prices of tanks, modules, repairs and shells.
+- Three equipment slots or four, and at which vehicle level they open.
+- The default fourth consumable.
+- Removing equipment: free, or for currency.
+- Experience per battle and how many battles a step of a line takes (10–15?).
+- Which skins come first.
