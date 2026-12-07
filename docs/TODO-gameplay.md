@@ -61,7 +61,7 @@ Also a smoke screen laid by the artillery, asked for with a new signal of the ri
 Collected on 2026-12-01 from Enlisted, Battlefield V and World of Tanks; nothing here is decided yet. In the order they were recommended:
 
 1. **A vehicle from a platoon on the return** (Enlisted, WoT's Frontline). The player takes two or three vehicles into the battle and picks one, along with the place, on the map of the return.
-2. **Returns in waves** (Enlisted, Battlefield V). Knocked-out tanks come back as a platoon every 15–20 s, not one by one, so bots attack a point together.
+2. **Returns in waves**: decided on 2026-12-05 for every mode with returns, see section 8.
 3. **A bonus for each point by its place** (WoT's repair zones, Battlefield V's supply stations). A height is an observation post (shows the enemy around it to the whole side), a yard repairs slowly, a hamlet restocks shells and consumables faster.
 4. **Overtime** (Battlefield). The battle goes on past the clock or the last reserve while a point is being taken, until the capture ends or is knocked down.
 5. **A way back for the losing side**: a shorter wait for the side holding fewer points.
@@ -88,14 +88,27 @@ The sides, in the order they were recommended (1 to 3 belong together: each alon
 The crowd on the point (the prototype's bots all drive into the circle):
 
 - **Bots on positions around the point**: two or three in the circle, the rest in cover 60 to 120 m around it (heavies nearer, mediums on the flanks, tank destroyers behind); one attacking group goes for the circle, another round a flank.
-- **Returns in waves** every 20 to 25 s, so a won fight leaves a window to take the point or to catch breath.
-- **A larger circle** for this mode (45 to 50 m against 30 m), and a capture that goes on with any superiority: a lone defender slows it, not stops it.
+- **A capture that goes on with any superiority**: a lone defender slows it, not stops it.
 - **Smaller teams** (5 against 5 or 6 against 6), if the above is not enough.
 
 The map:
 
 - **A true oblong map** (for example 900 × 1500 m) in place of the larger square one with the bases in its corners. A big rework: the world is square in the height grid, the ground mesh, the mountain rim, roads, bot lanes, scenery and the minimap.
 - **The edge of the battle's square** is only a band on the ground: a translucent wall or a warning on the screen may be needed.
+
+## 8. Left over from 0.8.0
+
+Waves of returns, loss cost by rating, capture circles on natural ground, supply stations, the artillery's opening shots, destructible buildings and bridges, marked fords and the prediction of the player's own vehicle online are in the game (rules in `docs/mechanics/`, `docs/online.md`). The map shots and the heatmap were run before the release (the battle spreads a little wider than in 0.7.0); the buildings' and bridges' hit points were lowered, since bot battles brought down only a few buildings each. Still open:
+
+- To tune by playing: the station's numbers (radius 15 m, repair 1 % a second after 5 s standing still, rebuild 120 s), the bots' thresholds for driving to it and shelling it, the wave lengths, how often the artillery shells a bridge.
+- Online: shots are not predicted (the gun fires a round trip after the click); a muzzle flash and the sound at once would hide that.
+
+Decided not to do (2026-12-06): bots shooting a building down to bare an enemy behind it (artillery brings buildings down by chance), trees falling with a house, rebuilding a fallen bridge.
+
+## 9. Devices and graphics settings
+
+- **No phones.** On a small screen the game does not start: a page asks to open it on a tablet or a computer. Phones are not supported (the destructible buildings alone carry about 2.5 × the vertices). Tablets keep the touch controls (`client/src/touch.ts`); the compact layout for a phone on its side (the `#touch` rules in `client/index.html`) goes. The threshold (the screen's shorter side, in CSS pixels) is to be chosen.
+- **Graphics: standard or light.** A switch in the settings, kept in `localStorage`. Light is two to three times simpler for weak devices: fewer trees and props, less rubble, simpler building states (or only the whole and destroyed ones), shorter view distance, lower shadow resolution or no shadows, fewer particles, a lower pixel ratio. What it changes must stay out of the simulation: the same map, colliders and spotting as on standard, so online battles and the server are not affected. Maybe pick light by default on a weak device (a first-frame timing or the GPU's name).
 
 ## Not decided
 
