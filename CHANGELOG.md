@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.8.0
+
+Supply stations to fight over, destructible buildings and bridges, returns in waves, capture points on natural ground, and a responsive tank online.
+
+### Minor Changes
+
+- Buildings can be destroyed: each takes damage in stages down to its foundation, high explosive and artillery most
+- A destroyed building no longer hides tanks or stops shells; town buildings leave a heap of rubble that still does
+- Bridges can be destroyed too, with any tank on them; a fallen bridge can't be crossed; artillery may shell one
+- Online: your own tank answers the controls at once, even with a high ping
+- Every river now has at least one ford, its shallow water seen in the battle and on the minimap
+- Supply stations by every capture point and base: the only place to restock shells, consumables and repair
+- A station serves the side holding its point; any hit destroys it, it burns and is rebuilt in 2 minutes
+- Stations also repair hit points, slowly, after a few seconds standing still without taking damage
+- Knocked-out tanks come back in waves, each side on its own clock
+- Rocket launchers reload at full speed only standing still, as the Sturmtiger does
+- Assault and Breakthrough: the attack's waves come more often than the defence's
+- A lost heavy tank costs more reserves than a light one; artillery costs as much as an average tank
+- Capture points are larger and on natural ground: hills, groves with a clearing, town squares
+- Artillery opens every battle with bases with a few blind shots at the enemy base
+- Shells now burst on trees (the tree falls), rocks and buildings with a visible explosion
+- Bots: scouts go for free points, fewer defenders crowd one point in Frontline
+- Bots: drive round lakes, go to a station to restock and repair, and shell enemy stations
+- Bots: no shots into trees or through teammates
+
 ## 0.7.0
 
 Touch controls for tablets and phones, a battle score with support points, and capture decided by the weight of the vehicles.
