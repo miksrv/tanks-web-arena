@@ -8,7 +8,7 @@ Code: `game/combat/armor.ts`, `game/combat/shells.ts`, `game/combat/ballistics.t
 - `bloom` is the larger of what the movement gives and what is left from before. Movement gives `aimSpread · (speed / top speed + 0.33 · hull turn rate + 0.14 · (turret traverse rate + gun laying rate))`, rates in rad/s. Firing adds 2.5 (autocannons 0.35). It decays exponentially with the time constant `aimTime / 3` and never exceeds 16.
 - `aimSpread` is the bloom at top speed, by class (`DRIVE.aimSpread`): light 4, medium 9, heavy 10, TD 12, SPG 14; a vehicle may set its own (`TankDef.aimSpread`). So a light tank at full speed has a circle 5 times the aimed one and can fire on the move, a tank destroyer 13 times and has to stop.
 - The two numbers a vehicle converges by, `gun.aimTime` (how fast the circle closes) and `aimSpread` (how wide it opens), are the ones upgrades will change (`Tank.aimSpread` is the place to apply them).
-- Damaged gun: dispersion ×1.5 for 12 s.
+- Damaged gun: dispersion ×1.5 and elevation speed ×0.5 for 12 s.
 - Elevation is solved analytically (`solveElevation`) from the range and the height difference to the aim point: low trajectory for tanks, high for howitzers. The resulting world direction is converted into the turret frame, so hull pitch and roll on a slope are compensated. The shell flies with gravity 9.8.
 
 ## Shells (keys 1/2/3)
@@ -52,7 +52,7 @@ The hitboxes stayed the same (hull and turret) plus a small commander's cupola b
 | Track       | hit on the running gear, 60 %                                                    | 45 s without driving or turning; hull damage ×0.5                                                                      |
 | Fire        | penetration of the engine compartment (rear or rear 30 % of the hull side), 25 % | 25 HP/s for 8 s; fire extinguisher (F), 1 pc.                                                                          |
 | Engine      | the same penetration without fire, 40 %                                          | speed and acceleration ×0.5, 15 s                                                                                      |
-| Gun         | penetration of the turret front, 15 % (through the mantlet 50 %)                 | dispersion ×1.5, 12 s                                                                                                  |
+| Gun         | penetration of the turret front, 15 % (through the mantlet 50 %)                 | dispersion ×1.5, elevation speed ×0.5, 12 s                                                                            |
 | Turret ring | penetration of the lower 30 % of the turret (not casemate), 35 %                 | turret rotation ×0.4, 15 s                                                                                             |
 | Ammo rack   | penetration of the hull side, turret side or rear                                | 4.5 % — detonation: tank destroyed, the turret is torn off and thrown up; another 18 % — damage: reload ×1.35 for 15 s |
 
@@ -111,5 +111,5 @@ Code: `client/src/fx/artyView.ts`, `client/src/fx/groundMarks.ts` (`splashRing`)
 Code: `game/combat/trace.ts` (`traceShot`), `client/src/hud/reticle.ts` (`updateGunCircle`), `artyView.ts` (`gunRing`)
 
 - The reticle at the screen centre is a plain ring as wide as the dispersion circle once fully converged (not under `HUD.reticle.minPx`; it grows with the sniper zoom): where the player points. It is coloured by the armour under it, and the reload ring runs along the same circle.
-- The turret traverses at `turretTurn`, the barrel elevates at 1.5 rad/s, so the gun lags behind the reticle. The shell always leaves along the real barrel (direction from the gun's world matrix in `Tank.fire`).
+- The turret traverses at `turretTurn`, the barrel elevates at its class's speed (light 24°/s … artillery 10°/s, no stabiliser), so the gun lags behind the reticle and behind the hull's pitching on rough ground. The shell always leaves along the real barrel (direction from the gun's world matrix in `Tank.fire`).
 - The dispersion circle shows where the shell would land if fired right now: its centre is a parabola from the muzzle along the current direction with the real velocity and gravity (for howitzers — the `HOWITZER` law), in segments of ≈ 7 m against tanks, houses and terrain; its size is the dispersion now, never smaller than the reticle, so the shell lands inside it and converged the two rings are one. Its colour is the convergence: green once aimed (`bloom` ≤ 0.12), yellow while settling, red wide open (> 0.9). In arcade and sniper view it is drawn on screen (clamped to the edge if the point is off-frame). The artillery view keeps its own picture: the dispersion circle on the ground around the aim point and a ring at the gun's real impact point.
