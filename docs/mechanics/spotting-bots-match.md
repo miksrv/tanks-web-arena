@@ -85,7 +85,7 @@
 
 ## Battle history (`client/src/app/records.ts`, `client/src/hud/statsDialog.ts`)
 
-- Every finished battle (a left one too, as a defeat) is added to the record of the player's vehicle: battles, wins, draws, survived, kills, damage dealt and taken, spotting damage, blocked damage, spotted, shots, hits, penetrations, the best damage and kills of one battle, medals by name and the date of the last battle. «Survived» means never knocked out in the battle (in a Frontline a tank that came back did not survive); damage taken is summed over every life.
+- Every finished battle (a left one too, as a defeat) is added to the record of the player's vehicle: battles, wins, draws, kills, damage dealt and taken, spotting damage, blocked damage, spotted, shots, hits, penetrations, the best damage and kills of one battle, medals by name and the date of the last battle. Damage taken is summed over every life.
 - The records are kept by the API (`docs/online.md`), per player: a guest, or an account the guest registered or signed in to. `?autostart` runs are not recorded.
 - The bar-chart button of the garage opens «Статистика» (Statistics): totals over all vehicles, a table of the vehicles played (most played first) and the full record of the selected one. The profile page shows the same beside the account.
 - A vehicle card shows three numbers over the top left corner of its portrait («боёв», «побед», «подбито»: battles, win rate, kills); a click on them opens the dialog on that vehicle. A vehicle without battles shows nothing and is not listed.

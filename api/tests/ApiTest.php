@@ -88,7 +88,7 @@ final class ApiTest extends CIUnitTestCase
     private function facts(array $over = []): array
     {
         return $over + [
-            'result' => 1, 'outcome' => 'destroyed', 'survived' => true, 'kills' => 3, 'damage' => 1500, 'taken' => 200,
+            'result' => 1, 'outcome' => 'destroyed', 'kills' => 3, 'damage' => 1500, 'taken' => 200,
             'assist' => 100, 'blocked' => 50, 'spots' => 2, 'shots' => 10, 'hits' => 8, 'pens' => 6, 'score' => 2100,
             'support' => 150, 'medals' => ['Воин'],
         ];
