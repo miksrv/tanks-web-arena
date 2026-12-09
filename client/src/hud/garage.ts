@@ -1,47 +1,36 @@
-import {
-	HUD,
-	MODE_LABEL,
-	RENDER,
-	ROLE_LABEL,
-	ROLE_NOTE,
-	TANKS,
-	tanksOf,
-	DEFAULT_TANK,
-	type Nation,
-	type TankDef,
-} from '@game/config'
+import { HUD, RENDER, TANKS, tanksOf, DEFAULT_TANK, type Nation, type TankDef } from '@game/config'
 import type { Records } from '../app/records'
 import type { MapChoice } from '@game/world/choice'
 import type { ServerStatus } from '@game/protocol'
 import { FramePacer } from '../render/framePacer'
+import { cap, lang, LANGS, num, setLang, t } from '../i18n'
+import { modeName, roleName, roleNote, vehicleName } from '../i18n/names'
 import { MAP_ITEMS, MODE_ITEMS, WEATHER_ITEMS } from './battleChoices'
 import { ChoiceDialog } from './choiceDialog'
 import { loadChoice, loadTank, saveChoice, saveTank } from './garageStore'
 import { $, show } from './dom'
-import { Hangar } from './hangar'
 import { Modal } from './modal'
 import { recordBadge } from './statsDialog'
+import { TitleScene } from './titleScene'
 
 /** The selected vehicle's numbers as bars: [label, value, the value of a full bar, the number shown]. */
 function statRows(d: TankDef): [string, number, number, number][] {
 	const max = HUD.garage.statMax
 	const dmg = d.gun.dmg * (d.gun.salvo ?? 1)
 	return [
-		['Прочность', d.hp, max.hp, d.hp],
-		['Скорость', d.speed, max.speed, Math.round(d.speed * 3.6)],
-		['Пробитие', d.gun.pen, max.pen, d.gun.pen],
-		['Урон', dmg, max.dmg, dmg],
-		['Броня', d.armor.front, max.armor, d.armor.front],
+		[t('garage.stats.hp'), d.hp, max.hp, d.hp],
+		[t('garage.stats.speed'), d.speed, max.speed, Math.round(d.speed * 3.6)],
+		[t('garage.stats.pen'), d.gun.pen, max.pen, d.gun.pen],
+		[t('garage.stats.dmg'), dmg, max.dmg, dmg],
+		[t('garage.stats.armor'), d.armor.front, max.armor, d.armor.front],
 	]
 }
 
 /** How long a bar and its number take to reach a newly selected vehicle's value, s (the bar's transition in CSS too). */
 const STAT_TWEEN = 0.35
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-
 /**
- * The main screen: the hangar of the player's nation with the selected vehicle in it, to the right of the middle. The
+ * The main screen: the selected vehicle on a knoll over a battlefield at sunset (`TitleScene`), right of the middle. The
  * left column has the battle choices, the row of vehicles and the selected one's name, numbers and battle record;
  * the "to battle" button is alone at the top right.
  */
@@ -57,7 +46,7 @@ export class Garage {
 	records: Records = {}
 	/** The battle numbers of the vehicle were clicked. */
 	onStats: ((tankId: string) => void) | null = null
-	/** A page (the profile) covers the garage: the hall is not drawn and the keys are not the garage's. */
+	/** A page (the profile) covers the garage: the scene is not drawn and the keys are not the garage's. */
 	covered = false
 	/** The ranked server's last known state (null: none, or out of reach). */
 	private server: ServerStatus | null = null
@@ -65,7 +54,7 @@ export class Garage {
 	private ping: number | null = null
 	/** The garage has just opened and nobody has said yet whether there is a server: the button spins. */
 	private checking = true
-	private readonly hangar = new Hangar($('hangar') as HTMLCanvasElement)
+	private readonly scene = new TitleScene($('garageScene') as HTMLCanvasElement)
 	private readonly picker = new ChoiceDialog()
 	private readonly pacer = new FramePacer()
 	private cards = new Map<string, { el: HTMLElement; canvas: HTMLCanvasElement }>()
@@ -98,6 +87,7 @@ export class Garage {
 		$('copyYear').textContent = String(new Date().getFullYear())
 		$('appVersion').textContent = __APP_VERSION__
 		this.buildChoices()
+		this.buildLang()
 		$('carPrev').onclick = () => this.step(-1)
 		$('carNext').onclick = () => this.step(1)
 		// A vertical wheel scrolls the row sideways
@@ -118,7 +108,7 @@ export class Garage {
 			// Enter on a focused button is that button's click, not «В бой» (To battle)
 			else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) this.onGo?.()
 		})
-		// The hall follows the window at once; the portraits (a render each) are redrawn once the size settles
+		// The scene follows the window at once; the portraits (a render each) are redrawn once the size settles
 		let resizeTimer = 0
 		window.addEventListener('resize', () => {
 			if (!this.isOpen) return
@@ -151,18 +141,31 @@ export class Garage {
 	/** The «Время года» (Season), «Режим» (Mode) and «Погода» (Weather) buttons: each opens a dialog of cards and shows what is picked. */
 	private buildChoices() {
 		$('mapPick').onclick = () =>
-			this.picker.open('Время года', MAP_ITEMS, this.choice.season, (id) =>
+			this.picker.open(t('garage.choices.season.title'), MAP_ITEMS, this.choice.season, (id) =>
 				this.pick({ ...this.choice, season: id as MapChoice['season'] }),
 			)
 		$('modePick').onclick = () =>
-			this.picker.open('Режим боя', MODE_ITEMS, this.choice.mode, (id) =>
+			this.picker.open(t('garage.choices.mode.title'), MODE_ITEMS, this.choice.mode, (id) =>
 				this.pick({ ...this.choice, mode: id as MapChoice['mode'] }),
 			)
 		$('weatherPick').onclick = () =>
-			this.picker.open('Погода', WEATHER_ITEMS, this.choice.weather, (id) =>
+			this.picker.open(t('garage.choices.weather.title'), WEATHER_ITEMS, this.choice.weather, (id) =>
 				this.pick({ ...this.choice, weather: id as MapChoice['weather'] }),
 			)
 		this.pick(this.choice)
+	}
+
+	/**
+	 * The language switch in the top bar: the other language's code; a click reloads the page in it (nothing is lost:
+	 * the garage keeps no state of its own a reload would drop).
+	 */
+	private buildLang() {
+		const other = LANGS.find((l) => l !== lang) ?? lang
+		const btn = $('langBtn')
+		btn.textContent = other.toUpperCase()
+		btn.title = t('garage.lang.title')
+		btn.setAttribute('aria-label', t('garage.lang.title'))
+		btn.onclick = () => setLang(other)
 	}
 
 	private pick(c: MapChoice) {
@@ -205,7 +208,7 @@ export class Garage {
 		// The dot: green, a click starts a battle or joins the gathering; amber, a battle is on (with or without room)
 		btn.classList.toggle('free', !!this.server && (!battle || battle.waiting))
 		btn.classList.toggle('busy', !!battle && !battle.waiting)
-		$('goText').textContent = this.server ? 'Локальная игра с ботами' : ''
+		$('goText').textContent = this.server ? t('garage.server.local') : ''
 		$('netText').textContent = this.serverLine()
 	}
 
@@ -213,14 +216,15 @@ export class Garage {
 	private serverLine(): string {
 		const battle = this.server?.battle
 		const team = this.nation === 'ussr' ? 0 : 1
-		if (!this.server) return 'Сервер недоступен'
-		const ping = this.ping === null ? '' : ` · ${Math.round(this.ping)} мс`
-		if (!battle) return `Сервер свободен${ping}`
-		if (!battle.free[team]) return `Идёт бой · на этой стороне мест нет${ping}`
-		const people = battle.humans[0] + battle.humans[1]
-		if (battle.waiting) return `Сбор игроков · ${cap(MODE_LABEL[battle.mode])} · игроков ${people}${ping}`
+		if (!this.server) return t('garage.server.down')
+		const ping = this.ping === null ? '' : t('garage.server.ping', { ms: num(Math.round(this.ping)) })
+		if (!battle) return t('garage.server.free', { ping })
+		if (!battle.free[team]) return t('garage.server.full', { ping })
+		const people = num(battle.humans[0] + battle.humans[1])
+		const mode = cap(modeName(battle.mode))
+		if (battle.waiting) return t('garage.server.gathering', { mode, people, ping })
 		const left = `${Math.floor(battle.roundLeft / 60)}:${String(battle.roundLeft % 60).padStart(2, '0')}`
-		return `Идёт бой · ${cap(MODE_LABEL[battle.mode])} · игроков ${people} · ${left}${ping}`
+		return t('garage.server.running', { mode, people, left, ping })
 	}
 
 	private nationTabs(): HTMLElement[] {
@@ -243,8 +247,8 @@ export class Garage {
 
 	private render() {
 		for (const n of this.nationTabs()) n.classList.toggle('on', n.dataset.n === this.nation)
-		this.hangar.setNation(this.nation)
-		this.hangar.setTank(TANKS[this.tankId])
+		this.scene.setNation(this.nation)
+		this.scene.setTank(TANKS[this.tankId])
 		if (this.builtFor !== this.nation) this.build()
 		for (const [id, c] of this.cards) c.el.classList.toggle('on', id === this.tankId)
 		this.renderServer() // the side to join follows the nation
@@ -263,9 +267,9 @@ export class Garage {
 
 	/** The selected vehicle's name, class, numbers and battle record. */
 	private describe(def: TankDef) {
-		$('pickName').textContent = def.name
-		$('pickRole').textContent = ROLE_LABEL[def.role]
-		$('pickNote').textContent = ROLE_NOTE[def.role]
+		$('pickName').textContent = vehicleName(def)
+		$('pickRole').textContent = roleName(def.role)
+		$('pickNote').textContent = roleNote(def.role)
 		this.showStats(def)
 		const record = this.records[def.id]
 		show($('pickRec'), !!record, 'flex')
@@ -317,7 +321,10 @@ export class Garage {
 			el.className = 'tank'
 			const canvas = document.createElement('canvas')
 			el.appendChild(canvas)
-			el.insertAdjacentHTML('beforeend', `<b>${TANKS[id].name}</b><small>${ROLE_LABEL[TANKS[id].role]}</small>`)
+			el.insertAdjacentHTML(
+				'beforeend',
+				`<b>${vehicleName(TANKS[id])}</b><small>${roleName(TANKS[id].role)}</small>`,
+			)
 			el.onclick = () => this.select(id)
 			list.appendChild(el)
 			this.cards.set(id, { el, canvas })
@@ -333,19 +340,19 @@ export class Garage {
 		for (const [id, { canvas }] of this.cards) {
 			canvas.width = Math.round(canvas.clientWidth * dpr)
 			canvas.height = Math.round(canvas.clientHeight * dpr)
-			this.hangar.portrait(TANKS[id], canvas)
+			this.scene.portrait(TANKS[id], canvas)
 		}
-		// The portraits were drawn over a corner of the hall
-		this.hangar.render()
+		// The portraits were drawn over a corner of the scene
+		this.scene.render()
 	}
 
-	/** Tell the hangar where the vehicle shows: right of the left column, under the top bar. */
+	/** Tell the scene where the vehicle shows: right of the left column, under the top bar. */
 	private fit() {
 		const left = $('garageLeft').getBoundingClientRect().right
 		const top = $('garageBar').getBoundingClientRect().bottom
 		// A window too narrow for the room beside the column: the vehicle stands behind it, in the middle
 		const wide = window.innerWidth - left > HUD.garage.minGap
-		this.hangar.resize({
+		this.scene.resize({
 			left: wide ? left : 0,
 			width: window.innerWidth - (wide ? left : 0),
 			top,
@@ -360,7 +367,7 @@ export class Garage {
 		}
 		requestAnimationFrame(this.frame)
 		if (this.covered || !this.pacer.shouldRender(now, RENDER.maxFps)) return
-		this.hangar.frame(Math.min(RENDER.maxRawFrame, (now - this.lastFrame) / 1000))
+		this.scene.frame(Math.min(RENDER.maxRawFrame, (now - this.lastFrame) / 1000))
 		this.lastFrame = now
 	}
 }

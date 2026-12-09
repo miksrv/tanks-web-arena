@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { HANGAR, type HangarLook, type Nation } from '@game/config'
 import { MergedGeometryBuilder, placeEuler, placeY } from '@game/core/geometryBuilder'
+import { balkenkreuz } from '@game/tank/model/markings'
 
 const { half, height, bay, dado, pad } = HANGAR
 const BAYS = Math.round((2 * half) / bay)
@@ -125,7 +126,7 @@ function windowAt(p: Parts, glow: Parts, look: HangarLook, k: number, u: number)
 	p.box(w, 0.07, 0.12, onWall(k, u, y, 0.08), look.steel)
 }
 
-/** A banner on the wall with the nation's sign: the star, or the bar cross with its white rim. */
+/** A banner on the wall with the nation's sign: the star, or the Balkenkreuz. */
 function banner(p: Parts, look: HangarLook, nation: Nation, k: number, u: number) {
 	const w = 2.3
 	const h = 3
@@ -136,12 +137,9 @@ function banner(p: Parts, look: HangarLook, nation: Nation, k: number, u: number
 		p.geo(star(0.72), onWall(k, u, y + 0.2, 0.46), look.emblem)
 		return
 	}
-	const arm = (len: number, wide: number, w0: number, color: string) => {
-		p.box(len, wide, 0.02, onWall(k, u, y, w0), color)
-		p.box(wide, len, 0.02, onWall(k, u, y, w0), color)
-	}
-	if (look.emblemRim) arm(1.56, 0.52, 0.46, look.emblemRim)
-	arm(1.38, 0.34, 0.475, look.emblem)
+	balkenkreuz(0.78).forEach((l, i) =>
+		p.geo(l.geometry, onWall(k, u, y, 0.46 + i * 0.008), l.white && look.emblemRim ? look.emblemRim : look.emblem),
+	)
 }
 
 const up = (m: THREE.Matrix4, x: number, y: number, z: number) =>
