@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import type { Tank, WorldRefs } from '@game/tank/tank'
 import { hitBoxes } from '@game/combat/armor'
-import { CAMERA } from '@game/config'
+import { CAMERA, HOWITZER } from '@game/config'
 import { Spring } from '@game/core/spring'
+import { howitzerSolve } from '@game/combat/ballistics'
 
 const S = CAMERA.shake
 const kickSpring = () => new Spring(S.kickFrequency, S.kickDamping)
@@ -32,6 +33,11 @@ export class CameraRig {
 	aimPoint = new THREE.Vector3()
 	aimedTank: Tank | null = null
 	artyPoint = new THREE.Vector3()
+	/** The artillery view straight from above (the `?view=top` overview), not along the shell's way. */
+	artyTop = false
+	/** The artillery view's angle above the horizon (rad), eased toward the shell's angle of fall. */
+	private artyElev = Math.PI / 2
+	private artyEased = false
 	sensitivity = CAMERA.sensitivity
 	/** × every shake and knock: a player's setting (0 = a steady camera). */
 	shakeScale = 1
@@ -53,6 +59,12 @@ export class CameraRig {
 	private wheelAt = 0
 	private burstNotched = false
 	private wheelLockUntil = 0
+	/** The flight before a battle (`CAMERA.intro`): seconds left of it, and its length. */
+	private introLeft = 0
+	private introTotal = 0
+	private readonly introLook = new THREE.Vector3()
+	/** The flight after a battle (`CAMERA.outro`): seconds into it, −1 when it is not on. */
+	private outroAt = -1
 
 	constructor() {
 		this.camera = // Far enough for the clouds in the far corner of their square (`CLOUDS.puffs.span`) from anywhere on the map
@@ -132,12 +144,58 @@ export class CameraRig {
 		}
 	}
 
-	/** Satellite view: the mouse drags the aim point across the ground 1:1 (one pixel = one pixel of ground). */
+	/**
+	 * Artillery view: the mouse drags the aim point across the ground 1:1 at the screen centre (one pixel = one pixel
+	 * of ground there; the view is tilted, so a pixel up covers 1 / sin(elev) as much ground as a pixel across).
+	 */
 	private dragArtyPoint(dx: number, dy: number) {
 		// Screen right is (−cos yaw, sin yaw) for a camera looking along (sin yaw, cos yaw); screen up is forward
-		const k = (2 * this.distance * Math.tan((this.camera.fov * Math.PI) / 360)) / window.innerHeight
-		this.artyPoint.x += (-dx * Math.cos(this.yaw) - dy * Math.sin(this.yaw)) * k
-		this.artyPoint.z += (dx * Math.sin(this.yaw) - dy * Math.cos(this.yaw)) * k
+		const k = (2 * this.artyRange() * Math.tan((this.camera.fov * Math.PI) / 360)) / window.innerHeight
+		const kf = k / Math.max(0.3, Math.sin(this.artyElev))
+		this.artyPoint.x += -dx * Math.cos(this.yaw) * k - dy * Math.sin(this.yaw) * kf
+		this.artyPoint.z += dx * Math.sin(this.yaw) * k - dy * Math.cos(this.yaw) * kf
+	}
+
+	/** How far the artillery view stands from the aim point: the wheel's distance, closer for a flatter view. */
+	private artyRange(): number {
+		const A = CAMERA.artyTilt
+		const share = Math.sin(this.artyElev) / Math.sin((A.fullElev * Math.PI) / 180)
+		return this.distance * THREE.MathUtils.clamp(share, A.nearShare, 1)
+	}
+
+	/**
+	 * Where the artillery view stands: heading from the gun to the aim point and the angle the shell falls at there
+	 * (`howitzerSolve`), easing toward them; past the default distance the angle rises toward the overview's.
+	 */
+	private aimArtyView(dt: number, t: Tank) {
+		const A = CAMERA.artyTilt
+		const deg = Math.PI / 180
+		const p = this.artyPoint
+		const dx = p.x - t.pos.x
+		const dz = p.z - t.pos.z
+		const d = Math.hypot(dx, dz)
+		let yaw = this.yaw
+		let elev = this.artyElev
+		if (this.artyTop) elev = Math.PI / 2 - 0.01
+		else {
+			if (d > A.nearGun) yaw = Math.atan2(dx, dz)
+			const sol = howitzerSolve(d, p.y - (t.pos.y + t.view.hullTop), t.def.gun.elevMax)
+			if (sol) elev = Math.atan2(Math.abs(sol.vy - HOWITZER.gravity * sol.time), sol.vx)
+			const [, far, def] = CAMERA.artyHeight
+			const up = THREE.MathUtils.smoothstep(this.distance, def, far)
+			elev = Math.max(A.minElev * deg, THREE.MathUtils.lerp(elev, A.topElev * deg, up))
+		}
+		if (!this.artyEased) {
+			this.yaw = yaw
+			this.artyElev = elev
+			this.artyEased = true
+			return
+		}
+		const k = 1 - Math.exp(-A.turnRate * dt)
+		let turn = yaw - this.yaw
+		turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2
+		this.yaw += turn * k
+		this.artyElev += (elev - this.artyElev) * k
 	}
 
 	/**
@@ -180,6 +238,7 @@ export class CameraRig {
 		if (m === 'arty' && tank) {
 			this.artyPoint.copy(tank.aimTarget)
 			this.distance = CAMERA.artyHeight[2]
+			this.artyEased = false
 		}
 		if (this.mode === 'arty' && m !== 'arty') this.distance = CAMERA.distance
 		if (m === 'sniper') {
@@ -187,6 +246,8 @@ export class CameraRig {
 			this.pitch = THREE.MathUtils.clamp(this.pitch, -0.3, 0.35)
 		}
 		if (m === 'chase') this.distance = Math.max(this.distance, CAMERA.distance * 0.8)
+		// The gun sight or the satellite view ends the flight before a battle
+		if (m !== 'chase') this.introLeft = 0
 		this.mode = m
 		this.camera.fov = m === 'sniper' ? CAMERA.sniperFov[this.zoomLevel] : m === 'arty' ? CAMERA.artyFov : CAMERA.fov
 		this.camera.updateProjectionMatrix()
@@ -197,8 +258,33 @@ export class CameraRig {
 		this.yaw = yaw
 		this.pitch = pitch
 		this.initialized = false
+		this.introLeft = 0
+		this.outroAt = -1
 		this.shake = 0
 		for (const k of this.kicks) k.reset()
+	}
+
+	/** The camera is on its flight before a battle: the reticle waits. */
+	get flying() {
+		return this.introLeft > 0 && this.mode === 'chase'
+	}
+
+	/** Fly in from high over the field for `seconds` (the count before a battle). */
+	intro(seconds: number) {
+		this.introLeft = this.introTotal = Math.max(0, seconds)
+	}
+
+	/** The battle is over: the camera leaves the tank, up and back over the field (from whatever view it was in). */
+	outro(tank: Tank | null) {
+		if (this.outroAt >= 0) return
+		if (this.mode !== 'chase') this.setMode('chase', tank)
+		this.introLeft = 0
+		this.outroAt = 0
+	}
+
+	/** The camera is on its flight after a battle: the mouse does not turn it. */
+	get leaving() {
+		return this.outroAt >= 0
 	}
 
 	update(dt: number, target: Tank, w: WorldRefs) {
@@ -217,11 +303,16 @@ export class CameraRig {
 		const hullTop = t.pos.y + t.view.hullTop
 		if (this.mode === 'arty') {
 			this.artyPoint.y = w.terrain.height(this.artyPoint.x, this.artyPoint.z)
+			this.aimArtyView(dt, t)
+			// Back along the shell's way in, on the gun's side of the aim point
+			const range = this.artyRange()
+			const back = range * Math.cos(this.artyElev)
 			this.pos.set(
-				this.artyPoint.x - Math.sin(this.yaw) * this.distance * 0.2,
-				this.artyPoint.y + this.distance,
-				this.artyPoint.z - Math.cos(this.yaw) * this.distance * 0.2,
+				this.artyPoint.x - Math.sin(this.yaw) * back,
+				this.artyPoint.y + range * Math.sin(this.artyElev),
+				this.artyPoint.z - Math.cos(this.yaw) * back,
 			)
+			this.pos.y = Math.max(this.pos.y, w.terrain.height(this.pos.x, this.pos.z) + 8)
 			this.look.copy(this.artyPoint)
 			this.camera.position.copy(this.pos)
 			this.camera.lookAt(this.look)
@@ -256,13 +347,60 @@ export class CameraRig {
 			this.smoothPos.lerp(this.pos, Math.min(1, 12 * dt))
 			this.pos.copy(this.smoothPos)
 		}
-		this.camera.position.copy(this.pos)
 		this.look.copy(this.pos).add(this.dir)
+		if (this.introLeft > 0 && this.mode === 'chase') {
+			this.introLeft = Math.max(0, this.introLeft - dt)
+			this.flyIn(t, w)
+		}
+		if (this.outroAt >= 0 && this.mode === 'chase') {
+			this.outroAt += dt
+			this.flyOut(t, w)
+		}
+		this.camera.position.copy(this.pos)
 		this.camera.lookAt(this.look)
 		// The reticle ray is cast from the steady camera: a shake never moves the aim point
 		this.raycastAim(w, t)
 		this.applyShake()
 		this.camera.updateMatrixWorld()
+	}
+
+	/**
+	 * The flight before a battle: `pos` and `look` (the chase camera's, where it ends) are moved to the point of the
+	 * flight. It starts high over the field ahead of the tank, looking the way the tank faces (toward the corner
+	 * farthest from its base, as every tank of the team does at the start: `Match.placeTeams`) and down at the field,
+	 * and flies backwards: over the tank and down to the chase camera's own place, the look rising to the chase
+	 * camera's as it goes. The heading never changes, so the view does not turn round.
+	 */
+	private flyIn(t: Tank, w: WorldRefs) {
+		const I = CAMERA.intro
+		const k = THREE.MathUtils.smoothstep(this.introTotal - this.introLeft, 0, this.introTotal)
+		// The height comes down after the distance: the camera is still over the treetops as it passes the tank
+		const x = THREE.MathUtils.lerp(t.pos.x + Math.sin(t.yaw) * I.ahead, this.pos.x, k)
+		const z = THREE.MathUtils.lerp(t.pos.z + Math.cos(t.yaw) * I.ahead, this.pos.z, k)
+		const y = THREE.MathUtils.lerp(t.pos.y + I.height, this.pos.y, k * k)
+		this.pos.set(x, Math.max(y, w.terrain.height(x, z) + 2), z)
+		const pitch = THREE.MathUtils.lerp(I.pitch, this.pitch, k)
+		const flat = Math.cos(pitch)
+		this.look.set(x + Math.sin(this.yaw) * flat, this.pos.y - Math.sin(pitch), z + Math.cos(this.yaw) * flat)
+	}
+
+	/**
+	 * The flight after a battle: from the chase camera's place up and back along its own heading, the look coming
+	 * down onto the ground ahead of the tank; once risen it drifts on slowly.
+	 */
+	private flyOut(t: Tank, w: WorldRefs) {
+		const O = CAMERA.outro
+		const u = Math.min(1, this.outroAt / O.duration)
+		const k = 1 - (1 - u) ** 3 + (Math.max(0, this.outroAt - O.duration) * O.drift) / O.height
+		const fx = Math.sin(this.yaw)
+		const fz = Math.cos(this.yaw)
+		const ax = t.pos.x + fx * O.lookAhead
+		const az = t.pos.z + fz * O.lookAhead
+		this.introLook.set(ax, w.terrain.height(ax, az), az)
+		this.look.lerp(this.introLook, Math.min(1, k))
+		this.pos.x -= fx * O.back * k
+		this.pos.z -= fz * O.back * k
+		this.pos.y = Math.max(this.pos.y + O.height * k, w.terrain.height(this.pos.x, this.pos.z) + 3)
 	}
 
 	/** Tremble and knock on top of the steady view. */

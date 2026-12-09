@@ -8,8 +8,10 @@ import type { Tank } from '@game/tank/tank'
 import { respawnFoldedHtml } from '../hud/respawnPick'
 import type { RespawnTicket } from '@game/match/reserves'
 import type { Phase } from '@game/match/match'
-import { COLOR, SPECTATE_HTML, respawnHtml, wreckHtml } from './messages'
+import { COLOR, spectateHtml, respawnHtml, wreckHtml } from './messages'
 import { Spotting } from '@game/match/spotting'
+import { t } from '../i18n'
+import { ammoName } from '../i18n/names'
 import type { Signal, SignalAim } from '@game/ai/comms'
 
 /** Held, opens the ring of team signals (`game/ai/comms.ts`); released, sends the one picked. */
@@ -101,16 +103,24 @@ export class PlayerController {
 		}
 		if (!player.alive) {
 			this.queuedShot = false
-			this.spectate(player, tanks, phase === 'battle' && this.pickInput())
+			if (phase === 'result') this.rig.turn(0, 0, 0, null)
+			else this.spectate(player, tanks, phase === 'battle' && this.pickInput())
 			if (phase === 'battle' && this.input.justPressed('Enter')) this.onLeave?.()
 			return
 		}
-		// While the signal menu is open the mouse moves its pointer: the camera and the gun stay put
-		if (menu) this.rig.turn(0, 0, 0, player)
+		// Before the battle (the count, the camera's flight) the mouse moves nothing: the camera comes down behind the
+		// tank and the turret and the gun stay along the hull. While the signal menu is open the mouse moves its pointer
+		// After it (the result, the camera rising over the field) the tank answers to nothing either
+		const count = phase !== 'battle'
+		if (menu || count) this.rig.turn(0, 0, 0, player)
 		else this.rig.turn(this.input.mouseDx, this.input.mouseDy, this.input.wheel, player)
-		this.cameraModeKeys(player)
+		if (!count) this.cameraModeKeys(player)
 		this.drive(player, phase)
-		if (!this.freeLook) player.aimTarget.copy(this.rig.aimPoint)
+		if (phase === 'result') {
+			this.queuedShot = false
+			return
+		}
+		if (!this.freeLook && !count) player.aimTarget.copy(this.rig.aimPoint)
 		// The crew looks along the turret (Tank.viewYaw), not the camera; the gun sight narrows the sector
 		player.lookNarrow = this.rig.mode === 'sniper' ? SPOTTING.sniperSector : 1
 		this.consumables(player)
@@ -184,7 +194,7 @@ export class PlayerController {
 			if (this.wreckView > 0) this.hud.center(respawnHtml(wait, false, blocked))
 			else this.hud.centerSlim(respawnHtml(wait, true, blocked))
 		} else if (this.wreckView > 0) this.hud.center(wreckHtml(this.wreckView))
-		else this.hud.centerSlim(SPECTATE_HTML)
+		else this.hud.centerSlim(spectateHtml())
 	}
 
 	/** Right button held: look around while the gun stays laid where it was. */
@@ -216,7 +226,6 @@ export class PlayerController {
 		const { input, hud } = this
 		if (input.justPressed('KeyH')) hud.toggleHelp()
 		if (input.justPressed('KeyP')) hud.showFps = !hud.showFps
-		if (input.justPressed('KeyM')) hud.announce(this.audio.toggleMute() ? 'Звук выключен' : 'Звук включён')
 	}
 
 	/**
@@ -264,28 +273,31 @@ export class PlayerController {
 		const axis = (plus: string, minus: string) => (this.input.down(plus) ? 1 : 0) - (this.input.down(minus) ? 1 : 0)
 		player.throttle = axis('KeyW', 'KeyS')
 		player.steer = axis('KeyA', 'KeyD')
-		if (phase === 'countdown') player.throttle = player.steer = 0
+		if (phase !== 'battle') player.throttle = player.steer = 0
 	}
 
 	private consumables(player: Tank) {
 		const { input, hud } = this
 		if (input.justPressed('KeyR')) {
 			if (player.useRepairKit()) {
-				hud.log('Модули отремонтированы', COLOR.good)
+				hud.log(t('battle.kit.repaired'), COLOR.good)
+				this.audio.kit('repair')
 				this.remote?.kit('repair')
-			} else if (!player.repairKit) hud.log('Ремкомплект использован', COLOR.warn)
+			} else if (!player.repairKit) hud.log(t('battle.kit.repairUsed'), COLOR.warn)
 		}
 		if (input.justPressed('KeyE')) {
 			if (player.crew.treat()) {
-				hud.log('Экипаж перевязан', COLOR.good)
+				hud.log(t('battle.kit.treated'), COLOR.good)
+				this.audio.kit('medkit')
 				this.remote?.kit('medkit')
-			} else if (!player.crew.medkit) hud.log('Аптечка использована', COLOR.warn)
+			} else if (!player.crew.medkit) hud.log(t('battle.kit.medkitUsed'), COLOR.warn)
 		}
 		if (input.justPressed('KeyF')) {
 			if (player.useExtinguisher()) {
-				hud.log('Пожар потушен', COLOR.good)
+				hud.log(t('battle.kit.extinguished'), COLOR.good)
+				this.audio.kit('extinguisher')
 				this.remote?.kit('extinguisher')
-			} else if (!player.extinguisher) hud.log('Огнетушитель использован', COLOR.warn)
+			} else if (!player.extinguisher) hud.log(t('battle.kit.extinguisherUsed'), COLOR.warn)
 		}
 	}
 
@@ -293,7 +305,7 @@ export class PlayerController {
 		for (const id of AMMO_IDS) {
 			if (!this.input.justPressed(`Digit${AMMO[id].key}`) || !player.setAmmo(id)) continue
 			this.remote?.ammo(id)
-			this.hud.log(`Заряжаем: ${AMMO[id].label}`)
+			this.hud.log(t('battle.ammo.loading', { ammo: ammoName(id) }))
 			this.audio.click()
 			this.queuedShot = false
 		}
@@ -328,8 +340,8 @@ export class PlayerController {
 		else if (empty) {
 			const text =
 				player.ammoShare <= 0
-					? 'Боекомплект израсходован — пополнение на своей базе'
-					: `${AMMO[was].label} закончились — заряжаем ${AMMO[player.ammo].label}`
+					? t('battle.ammo.empty')
+					: t('battle.ammo.out', { was: ammoName(was), next: ammoName(player.ammo) })
 			this.hud.log(text, COLOR.warn)
 			this.audio.click()
 		} else if (player.reload > 0) this.audio.click()
