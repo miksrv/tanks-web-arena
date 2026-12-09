@@ -1,21 +1,33 @@
-import { HUD, NATION_LABEL, SCOREBOARD_HEADER } from '@game/config'
+import { HUD } from '@game/config'
 import { scoreOf } from '@game/match/score'
 import type { Tank } from '@game/tank/tank'
 import { $, show } from './dom'
+import { t as tr } from '../i18n'
+import { nationName, tankName, vehicleName } from '../i18n/names'
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+/** The table's columns, in order. */
+const HEADER = () => [
+	tr('hud.scores.team'),
+	tr('hud.scores.tanker'),
+	tr('hud.scores.vehicle'),
+	tr('hud.scores.score'),
+	tr('hud.scores.kills'),
+	tr('hud.scores.deaths'),
+]
+
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** A person at the controls, not a bot: a head and shoulders before the name. */
-const PERSON =
-	'<svg class="person" viewBox="0 0 12 12" aria-label="Игрок"><circle cx="6" cy="3.6" r="2.6"/>' +
+export const PERSON =
+	`<svg class="person" viewBox="0 0 12 12" aria-label="${tr('hud.scores.person')}"><circle cx="6" cy="3.6" r="2.6"/>` +
 	'<path d="M1 12 C1 8.4 3 7 6 7 S11 8.4 11 12 Z"/></svg>'
 
 function rowHtml(t: Tank, player: Tank, score: number): string {
 	const cls = `${t === player ? 'me' : ''} ${t.alive ? '' : 'dead'}`
 	const cells = [
-		`<td class="${t.def.nation}">${NATION_LABEL[t.def.nation]}</td>`,
-		`<td>${t.human || t.isPlayer ? PERSON : ''}${esc(t.name)}${t.alive ? '' : ' †'}</td>`,
-		`<td>${t.def.name}</td>`,
+		`<td class="${t.def.nation}">${nationName(t.def.nation)}</td>`,
+		`<td>${t.human || t.isPlayer ? PERSON : ''}${esc(tankName(t.name))}${t.alive ? '' : ' †'}</td>`,
+		`<td>${vehicleName(t.def)}</td>`,
 		`<td>${Math.round(score)}</td>`,
 		`<td>${t.kills}</td>`,
 		`<td>${t.deaths}</td>`,
@@ -45,7 +57,9 @@ export class Scoreboard {
 		show(el, true)
 		const rows = tanks.map((t) => ({ t, score: scoreOf(t) }))
 		rows.sort((a, b) => a.t.team - b.t.team || b.score - a.score)
-		const head = `<tr>${SCOREBOARD_HEADER.map((h) => `<th>${h}</th>`).join('')}</tr>`
+		const head = `<tr>${HEADER()
+			.map((h) => `<th>${h}</th>`)
+			.join('')}</tr>`
 		el.innerHTML = `<table>${head}${rows.map((r) => rowHtml(r.t, player, r.score)).join('')}</table>`
 	}
 }

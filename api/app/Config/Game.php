@@ -25,6 +25,14 @@ class Game extends BaseConfig
     /** A battle opened in a browser and reported later than this, s, is not a battle. */
     public int $maxBattle = 7200;
 
+    /**
+     * Battles fought offline and reported in one call later (`POST v1/battles/offline`): at most this many in a call,
+     * and none that began more than `offlineWindow` s before it.
+     */
+    public int $offlineMax = 20;
+
+    public int $offlineWindow = 7 * 24 * 3600;
+
     /** A signed request, and a player's ticket for the ranked server, are good for this long, s. */
     public int $signedWindow = 300;
 
@@ -77,8 +85,28 @@ class Game extends BaseConfig
         'support' => 40000,
     ];
 
-    /** Medals a battle may bring, and the longest name of one. */
+    /** Medals a battle may bring, and the longest id of one. */
     public int $maxMedals = 16;
 
     public int $maxMedalName = 48;
+
+    /**
+     * Medals were kept by their Russian names before the game had languages: the id each one has now. A battle
+     * reported by an older page (or fought offline before it) still names them so.
+     *
+     * @var array<string, string>
+     */
+    public array $legacyMedals = [
+        'Медаль Колобанова' => 'kolobanov',
+        'Воин'              => 'warrior',
+        'Основной калибр'   => 'mainCaliber',
+        'Снайпер'           => 'sniper',
+        'Разведчик'         => 'scout',
+        'Поддержка'         => 'support',
+        'Стальная стена'    => 'steelWall',
+        'Захватчик'         => 'invader',
+        'Защитник'          => 'defender',
+        'Мастер критов'     => 'critMaster',
+        'Несокрушимый'      => 'unbreakable',
+    ];
 }

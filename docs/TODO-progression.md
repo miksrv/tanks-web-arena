@@ -20,15 +20,15 @@ Deferred: nothing here is in the game yet. Ideas and decisions from the discussi
 
 Lines from today's roster (a draft: the roster itself may change):
 
-| USSR                                    | Germany                                     |
-| --------------------------------------- | ------------------------------------------- |
-| T-60 → T-70                             | Pz.II F → Luchs                             |
-| **T-34-76** → T-34-85                   | **Pz.III J** → Pz.IV H → Panther            |
-| **KV-1** → KV-2 / IS-2 (a fork)         | **Tiger** → Sturmtiger                      |
-| **SU-85** → SU-100                      | **StuG III** → StuH 42                      |
-| **SU-152** → ISU-152                    | **Marder III** → Nashorn → Ferdinand        |
-| **SU-76M** → SU-122                     | **Wespe** → Hummel                          |
-| SU-57, Sherman, BM-13 (each on its own) | Panzerwerfer (on its own); KV-1 (r): trophy |
+| USSR                                   | Germany                                     |
+| -------------------------------------- | ------------------------------------------- |
+| T-60 → T-70                            | Pz.II C → Luchs                             |
+| **T-34-76** → T-34-85                  | **Pz.III J** → Pz.IV H → Panther            |
+| **KV-1** → KV-2 / IS-2 (a fork)        | **Tiger** → Sturmtiger                      |
+| **SU-85** → SU-100                     | **StuG III** → StuH 42                      |
+| **SU-152** → ISU-152                   | **Marder III** → Nashorn → Ferdinand        |
+| **SU-76M** → SU-122                    | **Wespe** → Hummel                          |
+| T-48, Sherman, BM-13 (each on its own) | Panzerwerfer (on its own); KV-1 (r): trophy |
 
 ## Guests and accounts
 

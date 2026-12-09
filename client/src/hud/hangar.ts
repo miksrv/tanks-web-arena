@@ -1,12 +1,12 @@
 import * as THREE from 'three'
-import { GRADE, HANGAR, SKY, type Nation, type TankDef } from '@game/config'
+import { GRADE, HANGAR, type Nation, type TankDef } from '@game/config'
 // The graded tone mapping the battle uses is patched into three.js by this module
 import '../render/renderer'
-import { TankView } from '@game/tank/tankView'
+import type { TankView } from '@game/tank/tankView'
+import { PortraitPainter, showcaseModel } from './vehiclePortrait'
 import { buildHangar, HANGAR_LAMPS } from './hangarScene'
 
 const C = HANGAR.camera
-const P = HANGAR.portrait
 
 /** The part of the canvas the vehicle is shown in, CSS pixels (the rest is under the garage's panels). */
 export interface FreeArea {
@@ -22,6 +22,9 @@ export interface FreeArea {
  * previous one is disposed when another is picked. The mouse turns the camera round the vehicle, the wheel moves
  * it closer; while the mouse is idle the turntable turns. The same renderer draws the small portraits of the vehicle
  * row into their 2D canvases.
+ *
+ * Not on screen for now: the main screen shows `TitleScene`. Kept for the garage of a later release, with the same
+ * calls (setNation, setTank, resize, frame, portrait, render).
  */
 export class Hangar {
 	private readonly renderer: THREE.WebGLRenderer
@@ -37,15 +40,10 @@ export class Hangar {
 	/** Vehicles taken off the turntable and drawn portraits, waiting for the next frame to be disposed. */
 	private readonly stale: TankView[] = []
 
-	private readonly portraitScene = new THREE.Scene()
-	private readonly portraitCamera = new THREE.PerspectiveCamera(P.fov, 1, 0.1, 200)
+	private readonly portraits = new PortraitPainter()
 
 	private readonly box = new THREE.Box3()
-	private readonly centre = new THREE.Vector3()
-	private readonly corner = new THREE.Vector3()
-	private readonly dir = new THREE.Vector3()
 	private readonly target = new THREE.Vector3(0, C.targetY, 0)
-	private readonly clear = new THREE.Color()
 	private yaw: number = C.yaw
 	private pitch: number = C.pitch
 	private zoom = 1
@@ -75,13 +73,6 @@ export class Hangar {
 		this.scene.add(this.fill, key, key.target)
 		this.lamps.forEach((l, i) => l.position.copy(HANGAR_LAMPS[i]))
 		this.scene.add(...this.lamps)
-
-		// The portraits are lit like a summer noon in battle
-		const sky = SKY.summer
-		this.portraitScene.add(new THREE.HemisphereLight(sky.sky, sky.ground, sky.hemiI))
-		const sun = new THREE.DirectionalLight(sky.sun, sky.sunI)
-		sun.position.set(6, 10, 8)
-		this.portraitScene.add(sun)
 
 		this.listen()
 	}
@@ -114,7 +105,7 @@ export class Hangar {
 		if (this.view?.def === def) return
 		const heading = this.view?.group.rotation.y ?? 0
 		this.retire()
-		const view = (this.view = this.build(def))
+		const view = (this.view = showcaseModel(def))
 		view.group.rotation.y = heading
 		view.group.position.y = HANGAR.pad.height - this.box.setFromObject(view.group).min.y
 		this.scene.add(view.group)
@@ -145,59 +136,8 @@ export class Hangar {
 	 * the browser shows the page (`frame`, or `render`).
 	 */
 	portrait(def: TankDef, target: HTMLCanvasElement) {
-		const { width: w, height: h } = target
-		const { renderer, canvas } = this
-		const ctx = target.getContext('2d')
-		if (!ctx || !w || !h || w > canvas.width || h > canvas.height) return
-		const view = this.build(def)
-		// Aim at the middle of the vehicle, then move in until its outline fills the picture's width (the aerial may
-		// leave it at the top)
-		const box = this.box.setFromObject(view.group)
-		const centre = box.getCenter(this.centre)
-		const cam = this.portraitCamera
-		cam.aspect = w / h
-		cam.updateProjectionMatrix()
-		const dir = this.dir.set(
-			Math.sin(P.yaw) * Math.cos(P.pitch),
-			Math.sin(P.pitch),
-			Math.cos(P.yaw) * Math.cos(P.pitch),
-		)
-		let dist = box.getSize(this.corner).length() * 2
-		for (let pass = 0; pass < 3; pass++) {
-			cam.position.copy(centre).addScaledVector(dir, dist)
-			cam.lookAt(centre)
-			cam.updateMatrixWorld()
-			let reach = 0
-			for (let i = 0; i < 8; i++) {
-				const c = this.corner.set(
-					i & 1 ? box.max.x : box.min.x,
-					i & 2 ? box.max.y : box.min.y,
-					i & 4 ? box.max.z : box.min.z,
-				)
-				c.project(cam)
-				reach = Math.max(reach, Math.abs(c.x), Math.abs(c.y) * P.tall)
-			}
-			dist *= reach * P.margin
-		}
-		cam.position.copy(centre).addScaledVector(dir, dist)
-		cam.lookAt(centre)
-
-		this.portraitScene.add(view.group)
-		renderer.getClearColor(this.clear)
-		const alpha = renderer.getClearAlpha()
-		renderer.setViewport(0, 0, w, h)
-		renderer.setScissor(0, 0, w, h)
-		renderer.setScissorTest(true)
-		renderer.setClearColor(0x000000, 0)
-		renderer.render(this.portraitScene, cam)
-		// The drawing buffer is still intact within the task that rendered it; its rows run bottom-up
-		ctx.clearRect(0, 0, w, h)
-		ctx.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h)
-		renderer.setScissorTest(false)
-		renderer.setViewport(0, 0, canvas.width, canvas.height)
-		renderer.setClearColor(this.clear, alpha)
-		this.portraitScene.remove(view.group)
-		this.stale.push(view)
+		const view = this.portraits.draw(this.renderer, def, target)
+		if (view) this.stale.push(view)
 	}
 
 	render() {
@@ -231,13 +171,6 @@ export class Hangar {
 		this.stale.length = 0
 	}
 
-	private build(def: TankDef): TankView {
-		const view = new TankView(def, def.nation, 7)
-		view.setTurret(0, 0.05)
-		view.group.updateMatrixWorld(true)
-		return view
-	}
-
 	/** Take the vehicle off the turntable; it is disposed after the next frame (see `render`). */
 	private retire() {
 		if (!this.view) return
@@ -248,11 +181,12 @@ export class Hangar {
 
 	private listen() {
 		const { canvas } = this
+		canvas.style.cursor = 'grab'
 		canvas.addEventListener('pointerdown', (e) => {
 			if (e.button !== 0) return
 			this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
 			canvas.setPointerCapture(e.pointerId)
-			canvas.classList.add('drag')
+			canvas.style.cursor = 'grabbing'
 		})
 		canvas.addEventListener('pointermove', (e) => {
 			const d = this.drag
@@ -270,7 +204,7 @@ export class Hangar {
 			if (this.drag?.id !== e.pointerId) return
 			this.drag = null
 			this.idle = HANGAR.spinPause
-			canvas.classList.remove('drag')
+			canvas.style.cursor = 'grab'
 		}
 		canvas.addEventListener('pointerup', release)
 		canvas.addEventListener('pointercancel', release)

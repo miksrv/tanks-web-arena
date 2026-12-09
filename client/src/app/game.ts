@@ -3,32 +3,37 @@ import { BotBrain } from '@game/ai/bot'
 import { TeamTactics } from '@game/ai/team'
 import { CameraRig } from '../camera'
 import { Shells } from '@game/combat/shells'
-import { BREAKTHROUGH, CAMERA, HUD, MATCH, RENDER, TANKS, WEATHER } from '@game/config'
+import { AMBIENCE, BREAKTHROUGH, CAMERA, GRASS, HUD, MATCH, RENDER, TANKS, WEATHER } from '@game/config'
+import { Ambience } from '../fx/ambience'
 import { ArtyView } from '../fx/artyView'
 import { Audio } from '../fx/audio'
+import { Birds } from '../fx/birds'
 import { Particles } from '../fx/particles'
 import { Precipitation } from '../fx/precipitation'
-import { emitTankFx } from '../fx/tankFx'
+import { emitTankFx, mapDust } from '../fx/tankFx'
 import { Hud } from '../hud'
 import { Input } from '../input'
 import { TouchControls, touchDevice } from '../touch'
 import type { Link } from '../net/link'
+import { ScreenFade } from '../hud/fade'
 import { Lobby } from '../net/lobby'
-import { ONLINE } from '@game/protocol'
+import { ONLINE, type ServerMsg } from '@game/protocol'
 import { OnlineSession } from '../net/session'
 import { AdaptiveResolution } from '../render/adaptiveResolution'
 import { Environment } from '../render/environment'
 import { FpsCounter, FramePacer } from '../render/framePacer'
+import { Foliage } from '../render/foliage'
+import { shadeGroundMaterial, shadeUniforms } from '../render/groundShade'
 import { createRenderer, freezeShadows, onPixelRatioChange } from '../render/renderer'
 import { resupplyAll, type Resupply } from '@game/tank/ammo'
 import { type Tank, type WorldRefs } from '@game/tank/tank'
-import { ArenaBorder } from './arenaBorder'
 import { zonesFor } from '@game/match/capture'
 import { CombatFeedback } from './combatFeedback'
 import { Match, departDelay } from '@game/match/match'
 import { BattleReport } from './battleReport'
 import { awardMedals } from '@game/match/medals'
 import { COLOR, countdownHtml, joinedHtml, roomCardHtml, resultHtml, scoreParts, sectorText } from './messages'
+import { t } from '../i18n'
 import { playEngines } from './engineAudio'
 import { PlayerController } from './playerController'
 import { TankRecords } from './records'
@@ -39,7 +44,7 @@ import type { Station, Stations } from '@game/match/stations'
 import type { Structure } from '@game/world/buildings'
 import { ZoneMarkers } from './zoneMarkers'
 import { exposeOnWindow, type TestOptions } from './testHooks'
-import { afterPaint, disposeMap, enterMap, generateMap, mapKey, mapRequest } from './world'
+import { afterPaint, disposeMap, generateMap, mapKey, mapRequest } from './world'
 import type { GeneratedMap, MapRequest } from './world'
 
 /** Owns the renderer, the systems and the round lifecycle; `start()` runs the frame loop. */
@@ -49,12 +54,24 @@ export class Game {
 	private readonly rig = new CameraRig()
 	private readonly input: Input
 	private readonly audio = new Audio()
+	/** The black between the garage and a battle. */
+	private readonly fade = new ScreenFade()
 	/** A tablet: touch controls over the battle instead of the captured mouse. */
 	private readonly touchOn = touchDevice()
 	private readonly hud = new Hud(this.touchOn)
 	private readonly touch: TouchControls | null
 	private readonly particles = new Particles()
 	private readonly precip = new Precipitation()
+	private readonly birds = new Birds()
+	/** The war beyond the map: far guns, their flashes on the sky, aircraft overhead. */
+	private readonly ambience = new Ambience(this.audio)
+	/** The baked ground shade of the map in play, read by the ground's and the grass's shaders. */
+	private readonly shade = shadeUniforms()
+	/** The grass, and the undergrowth of the woods. */
+	private readonly foliage = [
+		new Foliage(GRASS.layers.grass, 7, this.touchOn, this.shade),
+		new Foliage(GRASS.layers.fern, 11, this.touchOn, this.shade),
+	]
 	private readonly artyView = new ArtyView()
 	private readonly shells = new Shells()
 	private readonly spotting = new Spotting()
@@ -77,7 +94,6 @@ export class Game {
 	private tanks: Tank[] = []
 	private readonly zoneMarkers = new ZoneMarkers(this.worldGroup)
 	private readonly stationMarkers = new StationMarkers(this.worldGroup, this.particles)
-	private readonly border = new ArenaBorder(this.env.scene)
 	private bots: BotBrain[] = []
 	/** Each side's shared tactical picture, and its bots. */
 	private tactics: TeamTactics[] = []
@@ -100,13 +116,16 @@ export class Game {
 	private readonly lobby = new Lobby(this.hud.garage, () => this.match.phase === 'garage')
 	/** The online battle being played: the server simulates it, the session lays it onto `tanks`. */
 	private online: OnlineSession | null = null
+	/** An online round: the flight before the battle waits for the server's count. */
+	private introPending = false
 
 	constructor(private readonly opts: TestOptions) {
 		const maxScale = Math.min(window.devicePixelRatio, RENDER.maxScale)
 		this.renderer = createRenderer(maxScale)
-		this.resolution = new AdaptiveResolution(this.renderer, maxScale, RENDER.minScale, () =>
-			this.env.lowerShadowQuality(this.renderer),
-		)
+		this.resolution = new AdaptiveResolution(this.renderer, maxScale, RENDER.minScale, () => {
+			this.env.lowerShadowQuality(this.renderer)
+			for (const f of this.foliage) f.lower()
+		})
 		this.input = new Input(this.renderer.domElement)
 		this.touch = this.touchOn ? new TouchControls(this.input) : null
 		this.controller = new PlayerController(this.input, this.rig, this.hud, this.audio, this.shells)
@@ -119,8 +138,11 @@ export class Game {
 			report: this.report,
 			player: () => this.player,
 			tanks: () => this.tanks,
+			startle: (x, z) => this.birds.shot(x, z, this.rig.camera.position),
 		})
 		this.controller.onLeave = this.hud.onLeave = this.hud.room.onLeave = () => this.leave()
+		this.hud.onSound = () => this.toggleSound()
+		this.hud.setSound(!this.audio.muted)
 		// The click is the gesture the browser wants for the mouse: the player is in the battle from here on
 		this.hud.room.onReady = () => {
 			this.online?.ready()
@@ -131,9 +153,8 @@ export class Game {
 		this.controller.onSignal = (sig, aim) =>
 			this.online ? this.online.signal(sig, aim) : this.signals.send(sig, aim, this.squad(), this.time)
 		this.signals = new TeamSignals(this.hud, this.audio)
-		// A breakthrough: the front is in the next sector, the bases and the battle's square with it
+		// A breakthrough: the front is in the next sector, the bases with it
 		this.match.onSector = () => {
-			this.border.show(this.map.terrain)
 			this.callSector()
 			for (const tac of this.tactics) tac.extend(BREAKTHROUGH.sectorTime)
 			for (const b of this.bots) if (b.tank.alive) this.brief(b)
@@ -147,8 +168,9 @@ export class Game {
 		}
 		const { scene } = this.env
 		scene.add(this.particles.points, this.particles.marks.rings, this.particles.flash, this.precip.points)
-		scene.add(this.artyView.group, this.shells.lines)
-		scene.add(this.worldGroup)
+		scene.add(this.artyView.group, this.shells.lines, this.birds.mesh, this.ambience.group)
+		this.birds.onRise = (x, z) => this.audio.wings({ x, z })
+		scene.add(this.worldGroup, ...this.foliage.map((f) => f.mesh))
 	}
 
 	start() {
@@ -195,13 +217,19 @@ export class Game {
 	private loadMap() {
 		const old = this.map as GeneratedMap | undefined
 		this.worldGroup.clear()
-		this.map = enterMap(this.nextMap ?? generateMap(this.hud, this.request()))
+		this.map = this.nextMap ?? generateMap(this.hud, this.request())
 		this.nextMap = null
-		const { terrain, props, buildings } = this.map
+		const { terrain, props, buildings, works } = this.map
 		this.env.applyMap(terrain.season, terrain.weather)
+		this.birds.setMap(props, (x, z) => terrain.height(x, z), terrain.season, terrain.weather)
 		this.precip.setWeather(terrain.weather)
+		this.shade.uShadeMap.value = this.map.shade
+		terrain.mesh.traverse((o) => {
+			if ((o as THREE.Mesh).isMesh) shadeGroundMaterial((o as THREE.Mesh).material as THREE.Material, this.shade)
+		})
+		for (const f of this.foliage) f.setMap(terrain)
 		this.hud.setMap(this.map.minimap)
-		this.worldGroup.add(terrain.mesh, terrain.water, props.group, buildings.group)
+		this.worldGroup.add(terrain.mesh, terrain.water, props.group, buildings.group, works.group)
 		buildings.onState = (s, _from, quiet) => this.structureHit(s, quiet)
 		if (old) {
 			// The new map takes the shader programs before the old one lets go of them: the last user gone, they would
@@ -234,19 +262,38 @@ export class Game {
 
 	private go() {
 		// Only from the garage: a stray Enter or the autostart timer must not restart a round
-		if (this.match.phase !== 'garage' || this.lobby.connecting) return
-		this.startRound()
-		this.input.lock()
+		if (this.match.phase !== 'garage' || this.lobby.connecting || this.fade.busy) return
+		this.input.lock() // in the click itself: a lock asked for after the fade may be refused
+		void this.fade.out().then(() => {
+			this.startRound()
+			this.fade.in()
+		})
 	}
 
 	// ---------------------------------------------------------------- the ranked server
 
 	/** «Сетевой бой» (Network battle): start a battle on the server, or come into the one running there. */
 	private async goOnline() {
-		if (this.match.phase !== 'garage') return
+		if (this.match.phase !== 'garage' || this.fade.busy) return
+		// Into black while the server answers; what it says meanwhile waits for the session
+		const black = this.fade.out()
 		const link = await this.lobby.enter()
-		if (!link || this.match.phase !== 'garage') return link?.close()
+		const early: ServerMsg[] = []
+		let lostEarly = false
+		if (link) {
+			link.onMessage = (m) => early.push(m)
+			link.onLost = () => (lostEarly = true)
+		}
+		await black
+		if (!link || this.match.phase !== 'garage') {
+			link?.close()
+			this.fade.in() // back to the garage, where its note says why
+			return
+		}
 		this.startOnline(link)
+		for (const m of early) link.onMessage?.(m)
+		if (lostEarly) link.onLost?.()
+		this.fade.in()
 		// In the room before the battle the mouse stays free for «Готов» (Ready)
 		if (!link.welcome.snap.room) this.input.lock()
 	}
@@ -309,6 +356,12 @@ export class Game {
 		if (room) hud.center(roomCardHtml(match, this.map.terrain, this.player))
 		else if (was === 'countdown' && match.phase === 'battle') hud.center('')
 		else if (match.phase === 'countdown') hud.center(countdownHtml(match, this.map.terrain, this.player))
+		// The flight over the field once the server's count is on (not in the room, not when joining a battle under way)
+		if (this.introPending && !room && match.phase !== 'countdown') this.introPending = match.phase !== 'battle'
+		else if (this.introPending && !room) {
+			this.introPending = false
+			this.rig.intro(match.timer - (MATCH.countdown - CAMERA.intro.duration))
+		}
 		this.resupplying = session.resupply
 		this.shells.update(dt, this.world)
 		this.feedback.flushMissMarker()
@@ -319,7 +372,7 @@ export class Game {
 			this.endOnline()
 			this.showResult(true)
 		} else if (session.lost) {
-			hud.announce('<b>Связь с сервером потеряна</b>')
+			hud.announce(`<b>${t('battle.connectionLost')}</b>`)
 			this.leave()
 		}
 	}
@@ -342,6 +395,7 @@ export class Game {
 
 	/** The last round's vehicles and markers are taken away. */
 	private clearRound() {
+		this.introPending = false
 		this.zoneMarkers.clear()
 		this.stationMarkers.clear()
 		// Out of the scene now, freed once the next round's vehicles are in it (`freeStale`)
@@ -413,16 +467,26 @@ export class Game {
 		this.stationMarkers.show(this.match.stations, terrain)
 		const stations = this.match.stations
 		if (stations) stations.onDestroyed = (s) => this.stationLost(stations, s, terrain.height(s.x, s.z))
-		this.border.show(terrain)
 		this.controller.resetRound()
+		this.ambience.reset(terrain.weather)
 		this.resupplying = null
 		this.report.reset()
 		this.rig.setMode('chase', this.player)
 		this.rig.snap(this.player.yaw, CAMERA.pitch)
+		// A local battle opens with the flight over the field; online it starts when the server's count does
+		if (this.online) this.introPending = true
+		else this.rig.intro(Math.min(CAMERA.intro.duration, this.match.timer))
 		this.hud.showGarage(false)
 		this.hud.showResult('')
 		this.hud.center('')
 		this.input.overlay = false
+	}
+
+	/** The sound switch (M or the garage's speaker): kept in the settings; the battle says so, the garage shows it. */
+	private toggleSound() {
+		const on = !this.audio.toggleMute()
+		this.hud.setSound(on)
+		if (this.match.phase !== 'garage') this.hud.announce(t(on ? 'battle.soundOn' : 'battle.soundOff'))
 	}
 
 	private autostartSoon() {
@@ -433,7 +497,7 @@ export class Game {
 
 	private readonly frame = (now: number) => {
 		requestAnimationFrame(this.frame)
-		// Frame cap: 60 fps in battle on any refresh rate; the garage (sound and HUD only; its hangar has a loop of its own) runs at a low rate
+		// Frame cap: 60 fps in battle on any refresh rate; the garage (sound and HUD only; its scene has a loop of its own) runs at a low rate
 		const targetFps = this.match.phase === 'garage' ? RENDER.garageFps : RENDER.maxFps
 		if (!this.pacer.shouldRender(now, targetFps)) return
 		if (this.opts.debug) this.debugLog(now)
@@ -451,6 +515,7 @@ export class Game {
 		this.audio.setPaused(paused)
 
 		if (!paused && !this.online) this.updatePhase(dt)
+		if (this.input.justPressed('KeyM')) this.toggleSound() // everywhere: the battle, the garage, its dialogs
 		const inBattle = this.match.phase !== 'garage'
 		const ticket = this.match.respawnTicket(this.player, this.tanks, this.map.terrain)
 		this.controller.respawn = ticket && this.online ? this.online.ticket(ticket, this.world.zones) : ticket
@@ -481,6 +546,7 @@ export class Game {
 		if (changed && match.phase === 'garage') this.toGarage()
 		if (changed && match.phase === 'battle') hud.center('')
 		if (this.opts.overviewTop && this.rig.mode !== 'arty' && match.phase !== 'garage') {
+			this.rig.artyTop = true
 			this.rig.setMode('arty', this.player)
 			this.rig.artyPoint.set(0, 0, 0)
 			this.rig.distance = 520
@@ -489,6 +555,7 @@ export class Game {
 	}
 
 	private toGarage() {
+		this.ambience.stop()
 		this.hud.showResult('')
 		this.hud.center('')
 		this.hud.showGarage(true)
@@ -506,10 +573,10 @@ export class Game {
 	}
 
 	/** The player's tank is back in the battle: the camera and the HUD with it. */
-	private playerBack(t: Tank) {
-		this.controller.respawned(t)
-		this.hud.playerBack(t)
-		this.hud.log('Вы снова в бою', COLOR.good)
+	private playerBack(tank: Tank) {
+		this.controller.respawned(tank)
+		this.hud.playerBack(tank)
+		this.hud.log(t('battle.backInBattle'), COLOR.good)
 	}
 
 	/** A bot plans its battle from where it stands (round start, back at the base, the front has moved). */
@@ -525,13 +592,17 @@ export class Game {
 		for (const b of this.bots) b.tank.throttle = b.tank.steer = 0
 		const medals = match.outcome === 'left' ? [] : awardMedals(this.player, this.tanks, match)
 		hud.showResult(resultHtml(match.winner, match.outcome, this.player, medals))
+		this.rig.outro(this.player)
 		// Automated runs (`?autostart`) and changed rules (`?round`, `?speed`) leave the history alone; so does an
 		// online battle: its statistics are the server's to keep (docs/online.md)
 		if (!this.opts.unrecorded && !online) void this.records.finish(this.player, match, medals, this.report.totals())
 		hud.center('')
 		hud.setReport(this.report.html(scoreParts(this.player)))
-		// The next map is built once the result screen is up, not in the frame that shows it
-		afterPaint(() => match.phase === 'result' && (this.nextMap ??= generateMap(hud, this.request())))
+		// The next map is built once the camera has risen over the field: building it stops the picture for a moment
+		setTimeout(
+			() => afterPaint(() => match.phase === 'result' && (this.nextMap ??= generateMap(hud, this.request()))),
+			(CAMERA.outro.duration + 0.5) * 1000,
+		)
 	}
 
 	/** «Завершить бой» (Leave the battle): the player's side loses and the result screen comes up at once. */
@@ -555,7 +626,7 @@ export class Game {
 		for (const t of tanks) t.update(dt, world)
 		// Tanks at a supply station of their side take on shells and are repaired; the player hears when it is done
 		const topUp = this.match.phase === 'battle' ? resupplyAll(tanks, world.stations, dt) : null
-		if (this.resupplying && !topUp && this.player.ammoShare >= 1) this.hud.log('Пополнение завершено', COLOR.good)
+		if (this.resupplying && !topUp && this.player.ammoShare >= 1) this.hud.log(t('battle.resupplied'), COLOR.good)
 		this.resupplying = topUp
 		for (const t of tanks) {
 			const s = t.salvoTick(dt)
@@ -574,7 +645,7 @@ export class Game {
 		this.audio.explosion(s)
 		const ours = stations.owner(s) === this.player.team
 		this.hud.log(
-			ours ? 'Наша станция снабжения уничтожена' : 'Станция снабжения противника уничтожена',
+			t(ours ? 'battle.supplyOursDestroyed' : 'battle.supplyTheirsDestroyed'),
 			ours ? COLOR.bad : COLOR.good,
 		)
 	}
@@ -589,7 +660,7 @@ export class Game {
 		const h = Math.min(s.top - s.base, 14)
 		this.particles.collapse(a.x, s.base, a.z, a.hw, a.hd, a.rot, h, s.state === 1 ? 1 : 0.6)
 		this.audio.explosion(a)
-		if (s.bridge && s.state === 1) this.hud.log('Мост разрушен', COLOR.warn)
+		if (s.bridge && s.state === 1) this.hud.log(t('battle.bridgeDestroyed'), COLOR.warn)
 	}
 
 	/** The part of a step that is only for the eye: markers, falling trees, who is in sight, smoke and dust. */
@@ -598,9 +669,17 @@ export class Game {
 		this.stationMarkers.update(dt)
 		this.map.props.update(dt)
 		this.map.buildings.update(dt)
+		this.map.works.update(this.tanks)
+		this.birds.pass(this.tanks, this.rig.camera.position)
+		this.birds.update(dt)
+		// Heard where the rest of the sound is (`Audio.listen`): at the tank, not at an artillery view's camera
+		const ear = this.controller.cameraTarget(this.player).pos
+		this.ambience.update(dt, ear, this.map.terrain, this.tanks, this.shells.list)
 		// Visibility: enemies are drawn only while the team sees them, and so are their dust, exhaust and fire
 		for (const t of this.tanks) t.view.group.visible = Spotting.visibleTo(this.player.team, t, this.time)
-		for (const t of this.tanks) if (t.view.group.visible) emitTankFx(this.particles, t, dt)
+		const { terrain } = this.map
+		const dust = mapDust(terrain)
+		for (const t of this.tanks) if (t.view.group.visible) emitTankFx(this.particles, t, dt, terrain, dust)
 		this.particles.update(dt)
 	}
 
@@ -622,8 +701,12 @@ export class Game {
 		this.audio.listen(camTarget.pos.x, camTarget.pos.z, rig.yaw)
 		const garage = this.match.phase === 'garage'
 		playEngines(this.audio, garage, player, this.tanks)
-		this.audio.rain(!garage && this.map.terrain.weather === 'rain' ? 0.1 : 0) // the garage is silent
-		// The garage draws its own hangar: the battle scene is neither updated nor drawn behind it
+		const counting = this.match.phase === 'countdown' && !this.online?.room
+		this.audio.music(garage && !this.fade.busy, counting ? this.match.timer : null)
+		const { weather } = this.map.terrain
+		this.audio.rain(!garage && weather === 'rain' ? 0.1 : 0) // the garage is silent
+		this.audio.wind(garage ? 0 : AMBIENCE.wind.level * (AMBIENCE.wind.weather[weather] ?? 0.5))
+		// The garage draws its own scene: the battle scene is neither updated nor drawn behind it
 		if (!garage) this.drawScene(dt, paused, camTarget)
 		const fighting = this.match.phase === 'countdown' || this.match.phase === 'battle'
 		this.touch?.update({ active: fighting && !this.hud.covered, alive: player.alive })
@@ -637,7 +720,7 @@ export class Game {
 			roundLeft: this.match.roundLeft,
 			showScores: this.input.down('Tab'),
 			locked: this.input.locked,
-			armed: this.match.phase !== 'result',
+			armed: this.match.phase !== 'result' && !this.rig.flying,
 			mode: rig.mode,
 			freeLook: player.alive && this.controller.freeLook,
 			artyBlocked: this.artyView.blocked,
@@ -678,6 +761,7 @@ export class Game {
 		this.particles.setScale(bufferHeight, rig.camera.fov)
 		this.precip.setScale(bufferHeight, rig.camera.fov)
 		this.precip.update(dt, rig.camera, rig.mode === 'arty')
+		for (const f of this.foliage) f.update(performance.now() / 1000, rig.camera)
 		// A paused battle stands still: the picture is drawn again only when the view changes (a shake settling, a
 		// resize, another render scale)
 		const view = paused ? this.viewKey() : ''
@@ -718,6 +802,7 @@ export class Game {
 			shells: this.shells,
 			scene: this.env.scene,
 			renderer: this.renderer,
+			foliage: this.foliage,
 			get bots() {
 				return game.bots
 			},

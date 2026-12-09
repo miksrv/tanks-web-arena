@@ -7,6 +7,8 @@ import type { RespawnTicket } from '@game/match/reserves'
 import type { Match } from '@game/match/match'
 import { setNetScore } from '@game/match/score'
 import { COLOR } from '../app/messages'
+import { t } from '../i18n'
+import { tankName, vehicleName } from '../i18n/names'
 import { crushUnder } from '@game/tank/collisions'
 import { rockAngle } from '@game/tank/hullRock'
 import { Tank, type WorldRefs } from '@game/tank/tank'
@@ -435,24 +437,26 @@ export class OnlineSession {
 
 	/** A seat changed hands. */
 	private seat(ev: Extract<NetEvent, { e: 'seat' }>, d: SessionDeps, at: number) {
-		let t = this.tanks.at(ev.tank)
-		if (!t || t === this.player) return
+		let tank = this.tanks.at(ev.tank)
+		if (!tank || tank === this.player) return
 		if (ev.human) {
 			// A person has come on their own vehicle: the bot's is gone, theirs stands at the base
 			const { terrain } = d.world
-			const fresh = new Tank(TANKS[ev.def], t.team, ev.name, false, terrain.season)
-			fresh.viewMult = t.viewMult
-			fresh.spawn(terrain.bases[t.team].x, terrain.bases[t.team].z, 0, terrain)
-			t.alive = false
+			const fresh = new Tank(TANKS[ev.def], tank.team, ev.name, false, terrain.season)
+			fresh.viewMult = tank.viewMult
+			fresh.spawn(terrain.bases[tank.team].x, terrain.bases[tank.team].z, 0, terrain)
+			tank.alive = false
 			this.tanks[ev.tank] = fresh
 			this.replaced.set(ev.tank, at)
-			d.swap(t, fresh)
-			t = fresh
+			d.swap(tank, fresh)
+			tank = fresh
 		}
-		t.name = ev.name
-		t.human = ev.human
+		tank.name = ev.name
+		tank.human = ev.human
 		d.log(
-			ev.human ? `${ev.name} вступает в бой (${t.def.name})` : `Игрок вышел: ${t.def.name} ведёт бот`,
+			ev.human
+				? t('battle.online.joined', { name: tankName(ev.name), vehicle: vehicleName(tank.def) })
+				: t('battle.online.botTookOver', { vehicle: vehicleName(tank.def) }),
 			COLOR.warn,
 		)
 	}

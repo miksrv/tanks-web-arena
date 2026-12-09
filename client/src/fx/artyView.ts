@@ -65,7 +65,7 @@ export class ArtyView {
 		const d = Math.max(5, Math.hypot(dx, dz))
 		const ux = dx / d
 		const uz = dz / d
-		const sol = howitzerSolve(d, aim.y - this.muzzle.y)
+		const sol = howitzerSolve(d, aim.y - this.muzzle.y, player.def.gun.elevMax)
 		const inRange = sol !== null
 		// Reticle: radius = reticle (m at 100 m) scaled to the range
 		const r = (player.reticle / 100) * d
@@ -118,7 +118,13 @@ export class ArtyView {
 		this.arc.mat.opacity = this.blocked ? ARTY_VIEW.arcBlockedOpacity : L.arc.opacity
 		// Gun marker: the real fall of shot for the barrel's current lay (the turret and the gun lag behind the aim point)
 		const atStop = player.pitchWant > player.def.gun.elevMax
-		const speed = howitzerSpeed(atStop, Math.asin(this.muzzleDir.y), aim.y - this.muzzle.y, md)
+		const speed = howitzerSpeed(
+			atStop,
+			Math.asin(this.muzzleDir.y),
+			aim.y - this.muzzle.y,
+			md,
+			player.def.gun.elevMax,
+		)
 		traceShot(w, this.muzzle, this.muzzleDir, speed, HOWITZER.gravity, 12, player, this.land)
 		const gr = Math.max(ARTY_VIEW.gunRing.min, r * ARTY_VIEW.gunRing.share)
 		this.circle(this.gunRing, terrain, this.land.x, this.land.z, gr, 0.5)
@@ -139,7 +145,7 @@ export class ArtyView {
 	 * barrel at its stop below the solution (short range), the flatter one it really flies (see `howitzerSpeed`).
 	 */
 	private plannedArc(player: Tank, range: number, dy: number): HowitzerSolution | null {
-		const plan = howitzerSolve(range, dy)
+		const plan = howitzerSolve(range, dy, player.def.gun.elevMax)
 		if (!plan || player.pitchWant <= player.def.gun.elevMax) return plan
 		const elev = Math.asin(this.muzzleDir.y)
 		const v = speedForRange(elev, dy, range)

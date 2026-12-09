@@ -11,10 +11,35 @@
 		<title>Стальной фронт — танковые бои 7×7 в браузере</title>
 		<meta
 			name="description"
-			content="Браузерные танковые бои 7 на 7: СССР против Германии, 1943 год. 28 машин, процедурные карты и погода, боты с ролями. Играйте прямо в браузере, без установки."
+			content="Танковые бои 7 на 7 в браузере: СССР против Германии, 1943 год. 38 танков и САУ, новая карта и погода в каждом бою, бои с ботами и по сети. Бесплатно и без установки."
 		/>
+		<script>
+			// Before the bundle: a page that will not be Russian (the choice of client/src/i18n/langs.ts) hides the
+			// loading screen's Russian lines until `translatePage` has put them into its language
+			;(() => {
+				let lang = new URLSearchParams(location.search).get('lang')
+				try {
+					lang = lang || JSON.parse(localStorage.getItem('tanks-web-arena.settings') || '{}').lang
+				} catch {}
+				if (!lang) {
+					const near = ['ru', 'be', 'uk', 'kk']
+					const tags = navigator.languages?.length ? navigator.languages : [navigator.language]
+					const base = tags
+						.map((t) => t.toLowerCase().split('-')[0])
+						.find((b) => b === 'en' || near.includes(b))
+					lang = base && near.includes(base) ? 'ru' : 'en'
+				}
+				if (lang !== 'ru') {
+					document.documentElement.lang = lang
+					document.documentElement.classList.add('i18n-wait')
+				}
+			})()
+		</script>
 		<link rel="canonical" href="https://tanks.miksoft.pro/" />
 		<meta name="theme-color" content="#0e1210" />
+		<!-- Installable as an app (PWA): the manifest, and the icon iOS puts on its home screen -->
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<link
 			rel="icon"
 			type="image/svg+xml"
@@ -27,18 +52,21 @@
 		<meta property="og:title" content="Стальной фронт — танковые бои 7×7 в браузере" />
 		<meta
 			property="og:description"
-			content="СССР против Германии, 1943 год. 28 машин, процедурные карты и погода, боты с ролями. Играйте прямо в браузере, без установки."
+			content="СССР против Германии, 1943 год. 38 танков и САУ, новая карта и погода в каждом бою, бои с ботами и по сети. Бесплатно, прямо в браузере."
 		/>
 		<meta property="og:image" content="https://tanks.miksoft.pro/og-image.jpg" />
 		<meta property="og:image:type" content="image/jpeg" />
 		<meta property="og:image:width" content="1200" />
 		<meta property="og:image:height" content="630" />
-		<meta property="og:image:alt" content="Т-34-85 в бою на степной карте" />
+		<meta
+			property="og:image:alt"
+			content="Стальной фронт: Т-34-85 на холме на закате, позади взрыв и летящая башня немецкого танка"
+		/>
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:title" content="Стальной фронт — танковые бои 7×7 в браузере" />
 		<meta
 			name="twitter:description"
-			content="СССР против Германии, 1943 год. 28 машин, процедурные карты и погода. Играйте прямо в браузере."
+			content="СССР против Германии, 1943 год. 38 танков и САУ, новая карта в каждом бою. Бесплатно, прямо в браузере."
 		/>
 		<meta name="twitter:image" content="https://tanks.miksoft.pro/og-image.jpg" />
 		<style>
@@ -76,6 +104,18 @@
 			}
 			canvas {
 				display: block;
+			}
+			/* the black between the garage and a battle (fade.ts): over everything but the loading screen */
+			#fade {
+				position: fixed;
+				inset: 0;
+				z-index: 90;
+				background: #000;
+				opacity: 0;
+				pointer-events: none;
+			}
+			#fade.shut {
+				pointer-events: auto;
 			}
 			/* loading screen: covers the bare HUD until the first frame is drawn */
 			#loader {
@@ -1186,6 +1226,13 @@
 				letter-spacing: 0.02em;
 				text-transform: none;
 			}
+			/* the side's task: its lines come in together over the camera's flight */
+			#center .brief .task {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 6px;
+			}
 			#center .brief small {
 				margin: 0;
 				text-transform: none;
@@ -1803,7 +1850,7 @@
 			#scores .germany {
 				color: #9ccbff;
 			}
-			/* garage: the hangar is drawn behind its panels */
+			/* garage: its scene is drawn behind its panels */
 			#garage {
 				position: absolute;
 				inset: 0;
@@ -1812,23 +1859,19 @@
 				overflow: hidden;
 				background: #0c100d;
 			}
-			#hangar {
+			#garageScene {
 				position: absolute;
 				inset: 0;
 				width: 100%;
 				height: 100%;
-				cursor: grab;
 				touch-action: none;
 			}
-			/* the left of the hall is in shadow, under the panels */
+			/* the left of the scene is in shadow, under the panels */
 			#garage .gshade {
 				position: absolute;
 				inset: 0;
 				pointer-events: none;
 				background: linear-gradient(90deg, rgba(5, 7, 6, 0.86) 0, rgba(5, 7, 6, 0.72) 510px, transparent 880px);
-			}
-			#hangar.drag {
-				cursor: grabbing;
 			}
 			#report .sheet {
 				width: min(1100px, 100%);
@@ -2101,7 +2144,7 @@
 				display: flex;
 				flex-direction: column;
 				align-items: center;
-				padding: 4px 6px 7px;
+				padding: 4px 4px 6px;
 				text-align: center;
 				border: 1px solid transparent;
 				border-radius: var(--hud-radius-s);
@@ -2116,19 +2159,24 @@
 				box-shadow: inset 0 0 0 1px var(--khaki);
 			}
 			#garage .tank canvas {
+				flex: none;
 				width: 100%;
 				height: 64px;
 			}
+			/* the name in one line, the class just under it */
 			#garage .tank b {
-				display: flex;
-				align-items: center;
-				min-height: 2.3em;
-				font-size: 12px;
-				line-height: 1.15;
-				letter-spacing: 0.03em;
+				max-width: 100%;
+				margin-top: 4px;
+				font-size: 11px;
+				line-height: 1.2;
+				letter-spacing: 0.01em;
 				text-transform: uppercase;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
 			}
 			#garage .tank small {
+				line-height: 1.2;
 				font-size: 10px;
 				letter-spacing: 0.1em;
 				text-transform: uppercase;
@@ -2615,6 +2663,21 @@
 			#garage .helpbtn:hover {
 				border-color: var(--khaki);
 			}
+			/* the language switch: the other language's two letters in place of an icon */
+			#garage #langBtn {
+				font-size: 14px;
+			}
+			/* the sound switch: waves while on, a cross while off */
+			#soundBtn .cross,
+			#soundBtn.off .waves {
+				display: none;
+			}
+			#soundBtn.off .cross {
+				display: inline;
+			}
+			#soundBtn.off {
+				color: var(--dim);
+			}
 			@media (max-height: 740px) {
 				#garage .gleft {
 					gap: 8px;
@@ -2653,6 +2716,26 @@
 				line-height: 1;
 				font-weight: 800;
 				letter-spacing: 0.12em;
+			}
+			/* the outcome comes first, over the camera rising from the field; the numbers and the medals after it */
+			#result .outcome {
+				animation: result-title 1.4s ease-out both;
+			}
+			#result small,
+			#result .numbers,
+			#result .medals {
+				animation: result-rest 0.9s ease-out 2s both;
+			}
+			@keyframes result-title {
+				from {
+					opacity: 0;
+					transform: scale(1.25);
+				}
+			}
+			@keyframes result-rest {
+				from {
+					opacity: 0;
+				}
 			}
 			#result .outcome.win {
 				color: var(--khaki);
@@ -2812,6 +2895,13 @@
 				width: 1px;
 				height: 14px;
 				background: var(--khaki-dim);
+			}
+			.label .person {
+				width: 10px;
+				height: 10px;
+				margin: 0 4px -1px 0;
+				fill: var(--khaki);
+				filter: drop-shadow(0 1px 1px #000);
 			}
 			.label .lbar {
 				width: 46px;
@@ -3035,14 +3125,19 @@
 				pointer-events: auto;
 				touch-action: none;
 			}
+			/* The loading screen's lines wait for their language (the script at the top) */
+			.i18n-wait #loader [data-i18n] {
+				visibility: hidden;
+			}
 		</style>
 	</head>
 	<body>
+		<div id="fade"></div>
 		<div id="loader">
-			<h1>Стальной фронт</h1>
-			<div class="sub">Танковые бои 7×7 · СССР против Германии</div>
+			<h1 data-i18n="page.name">Стальной фронт</h1>
+			<div class="sub" data-i18n="page.tagline">Танковые бои 7×7 · СССР против Германии</div>
 			<div class="bar"></div>
-			<div class="msg" id="loaderMsg">Загрузка…</div>
+			<div class="msg" id="loaderMsg" data-i18n="page.loading">Загрузка…</div>
 		</div>
 		<div id="hud">
 			<div id="hit"></div>
@@ -3068,11 +3163,11 @@
 			</svg>
 			<div id="gunCircle"></div>
 			<div id="aimInfo"></div>
-			<div id="freeLook">обзор · наводка удерживается</div>
+			<div id="freeLook" data-i18n="page.hud.freeLook">обзор · наводка удерживается</div>
 			<div id="hitdir"></div>
 			<div id="radial"></div>
 			<div id="status" class="panel">
-				<div id="sixth" title="Вас обнаружили">
+				<div id="sixth" title="Вас обнаружили" data-i18n-title="page.hud.spotted">
 					<svg viewBox="0 0 24 24" aria-hidden="true">
 						<path
 							fill="currentColor"
@@ -3093,13 +3188,18 @@
 					</div>
 					<div id="damage">
 						<div id="modules">
-							<span id="mTrack">гусеница</span><span id="mEngine">двигатель</span
-							><span id="mFire">пожар</span><span id="mGun">орудие</span><span id="mRing">погон</span
-							><span id="mRack">боеукладка</span>
+							<span id="mTrack" data-i18n="page.hud.modules.track">гусеница</span
+							><span id="mEngine" data-i18n="page.hud.modules.engine">двигатель</span
+							><span id="mFire" data-i18n="page.hud.modules.fire">пожар</span
+							><span id="mGun" data-i18n="page.hud.modules.gun">орудие</span
+							><span id="mRing" data-i18n="page.hud.modules.ring">погон</span
+							><span id="mRack" data-i18n="page.hud.modules.rack">боеукладка</span>
 						</div>
 						<div id="crew">
-							<span data-crew="commander">командир</span><span data-crew="gunner">наводчик</span
-							><span data-crew="driver">мехвод</span><span data-crew="loader">заряжающий</span>
+							<span data-crew="commander" data-i18n="game.crew.commander">командир</span
+							><span data-crew="gunner" data-i18n="game.crew.gunner">наводчик</span
+							><span data-crew="driver" data-i18n="game.crew.driver">мехвод</span
+							><span data-crew="loader" data-i18n="game.crew.loader">заряжающий</span>
 						</div>
 					</div>
 					<div id="consum">
@@ -3160,48 +3260,55 @@
 			<div id="dim"></div>
 			<div id="center" class="panel"></div>
 			<div id="hint"></div>
-			<button id="leaveBtn" title="Бой будет засчитан как поражение">Завершить бой</button>
-			<div id="room" class="panel" role="dialog" aria-label="Сбор игроков">
-				<h2>Сбор игроков</h2>
+			<button
+				id="leaveBtn"
+				title="Бой будет засчитан как поражение"
+				data-i18n-title="page.hud.leaveTitle"
+				data-i18n="page.hud.leave"
+			>
+				Завершить бой
+			</button>
+			<div id="room" class="panel" role="dialog" aria-label="Сбор игроков" data-i18n-aria-label="page.room.title">
+				<h2 data-i18n="page.room.title">Сбор игроков</h2>
 				<ul id="roomList"></ul>
 				<p id="roomNote"></p>
 				<div class="row">
-					<button id="roomReady">Готов</button>
-					<button id="roomLeave">Выйти</button>
+					<button id="roomReady" data-i18n="page.room.ready">Готов</button>
+					<button id="roomLeave" data-i18n="page.room.leave">Выйти</button>
 				</div>
 			</div>
 			<div id="help" class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
 				<div class="sheet">
-					<button class="modal-x" aria-label="Закрыть">&times;</button>
-					<h2 id="helpTitle">Управление</h2>
+					<button class="modal-x" aria-label="Закрыть" data-i18n-aria-label="page.close">&times;</button>
+					<h2 id="helpTitle" data-i18n="page.controls">Управление</h2>
 					<div id="helpBody"></div>
 				</div>
 			</div>
 			<div id="stats" class="modal" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
 				<div class="sheet">
-					<button class="modal-x" aria-label="Закрыть">&times;</button>
-					<h2 id="statsTitle">Статистика</h2>
+					<button class="modal-x" aria-label="Закрыть" data-i18n-aria-label="page.close">&times;</button>
+					<h2 id="statsTitle" data-i18n="page.stats">Статистика</h2>
 					<div id="statsBody" class="statsview"></div>
 				</div>
 			</div>
 			<div id="account" class="modal" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
 				<div class="sheet">
-					<button class="modal-x" aria-label="Закрыть">&times;</button>
-					<h2 id="accountTitle">Вход</h2>
+					<button class="modal-x" aria-label="Закрыть" data-i18n-aria-label="page.close">&times;</button>
+					<h2 id="accountTitle" data-i18n="page.signIn">Вход</h2>
 					<div id="signInBody" class="account"></div>
 				</div>
 			</div>
 			<div id="choice" class="modal" role="dialog" aria-modal="true" aria-labelledby="choiceTitle">
 				<div class="sheet">
-					<button class="modal-x" aria-label="Закрыть">&times;</button>
+					<button class="modal-x" aria-label="Закрыть" data-i18n-aria-label="page.close">&times;</button>
 					<h2 id="choiceTitle"></h2>
 					<div id="choiceBody"></div>
 				</div>
 			</div>
 			<div id="report" class="modal" role="dialog" aria-modal="true" aria-labelledby="reportTitle">
 				<div class="sheet">
-					<button class="modal-x" aria-label="Закрыть">&times;</button>
-					<h2 id="reportTitle">Разбор последнего боя</h2>
+					<button class="modal-x" aria-label="Закрыть" data-i18n-aria-label="page.close">&times;</button>
+					<h2 id="reportTitle" data-i18n="page.lastReport">Разбор последнего боя</h2>
 					<div id="reportBody"></div>
 				</div>
 			</div>
@@ -3211,23 +3318,88 @@
 			<div id="ping"></div>
 			<div id="labels"></div>
 			<div id="garage">
-				<canvas id="hangar"></canvas>
+				<canvas id="garageScene"></canvas>
 				<div class="gshade"></div>
 				<div class="gbar" id="garageBar">
-					<h1>Стальной фронт <small>Танковые бои 7×7 · СССР против Германии</small></h1>
+					<h1>
+						<span data-i18n="page.name">Стальной фронт</span>
+						<small data-i18n="page.tagline">Танковые бои 7×7 · СССР против Германии</small>
+					</h1>
 					<div class="tools">
-						<button class="barbtn guest" id="accountBtn" title="Регистрация и вход">
+						<button
+							class="barbtn guest"
+							id="accountBtn"
+							title="Регистрация и вход"
+							data-i18n-title="page.garage.account"
+						>
 							<svg viewBox="0 0 18 18" aria-hidden="true">
 								<path d="M9,1 A4,4 0 1 1 8.99,1 Z M1,17 C1,12 4.6,10 9,10 C13.4,10 17,12 17,17 Z" />
 							</svg>
-							<span id="accountName">Войти</span>
+							<span id="accountName" data-i18n="page.garage.signIn">Войти</span>
 						</button>
-						<button class="helpbtn" id="statsBtn" title="Статистика" aria-label="Статистика">
+						<button
+							class="helpbtn"
+							id="statsBtn"
+							title="Статистика"
+							aria-label="Статистика"
+							data-i18n-title="page.stats"
+							data-i18n-aria-label="page.stats"
+						>
 							<svg viewBox="0 0 18 18" aria-hidden="true">
 								<path d="M1,10 H5 V17 H1 Z M7,1 H11 V17 H7 Z M13,6 H17 V17 H13 Z" />
 							</svg>
 						</button>
-						<button class="helpbtn" id="fullBtn" aria-label="Во весь экран">
+						<button
+							class="helpbtn"
+							id="installBtn"
+							title="Установить игру"
+							aria-label="Установить игру"
+							data-i18n-title="page.garage.install"
+							data-i18n-aria-label="page.garage.install"
+							hidden
+						>
+							<svg viewBox="0 0 18 18" aria-hidden="true">
+								<path
+									d="M9,1.5 V11.5 M4.5,7 L9,11.5 L13.5,7 M1.5,12.5 V16.5 H16.5 V12.5"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+								/>
+							</svg>
+						</button>
+						<button
+							class="helpbtn"
+							id="soundBtn"
+							title="Звук (M)"
+							aria-label="Звук"
+							aria-pressed="true"
+							data-i18n-title="page.garage.soundTitle"
+							data-i18n-aria-label="page.garage.sound"
+						>
+							<svg viewBox="0 0 18 18" aria-hidden="true">
+								<path d="M1.5,6.5 H5 L9.5,2.5 V15.5 L5,11.5 H1.5 Z" />
+								<path
+									class="waves"
+									d="M12,6 Q13.6,9 12,12 M14.2,3.8 Q17.4,9 14.2,14.2"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.8"
+								/>
+								<path
+									class="cross"
+									d="M11.8,6.3 L16.8,11.3 M16.8,6.3 L11.8,11.3"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.8"
+								/>
+							</svg>
+						</button>
+						<button
+							class="helpbtn"
+							id="fullBtn"
+							aria-label="Во весь экран"
+							data-i18n-aria-label="page.garage.fullscreen"
+						>
 							<svg viewBox="0 0 18 18" aria-hidden="true">
 								<path
 									d="M1.5,6.5 V1.5 H6.5 M11.5,1.5 H16.5 V6.5 M16.5,11.5 V16.5 H11.5 M6.5,16.5 H1.5 V11.5"
@@ -3237,7 +3409,15 @@
 								/>
 							</svg>
 						</button>
-						<button class="helpbtn" id="helpBtn" title="Управление" aria-label="Управление">
+						<button class="helpbtn" id="langBtn"></button>
+						<button
+							class="helpbtn"
+							id="helpBtn"
+							title="Управление"
+							aria-label="Управление"
+							data-i18n-title="page.controls"
+							data-i18n-aria-label="page.controls"
+						>
 							<span>?</span>
 						</button>
 					</div>
@@ -3250,51 +3430,81 @@
 									d="M0,-11 L2.59,-3.56 L10.46,-3.4 L4.18,1.36 L6.47,8.9 L0,4.4 L-6.47,8.9 L-4.18,1.36 L-10.46,-3.4 L-2.59,-3.56 Z"
 								/>
 							</svg>
-							<span>СССР</span>
+							<span data-i18n="game.nations.ussr">СССР</span>
 						</button>
 						<button class="nation germany" data-n="germany">
 							<svg class="emblem" viewBox="-12 -12 24 24" aria-hidden="true">
 								<path class="rim" d="M-3,-11 H3 V-3 H11 V3 H3 V11 H-3 V3 H-11 V-3 H-3 Z" />
 								<path d="M-1.6,-9.4 H1.6 V-1.6 H9.4 V1.6 H1.6 V9.4 H-1.6 V1.6 H-9.4 V-1.6 H-1.6 Z" />
 							</svg>
-							<span>Германия</span>
+							<span data-i18n="game.nations.germany">Германия</span>
 						</button>
 					</div>
 					<div class="gpanel">
-						<h2>Бой</h2>
+						<h2 data-i18n="page.garage.battle">Бой</h2>
 						<div class="battleopts">
 							<button class="pick" id="mapPick">
-								<span class="cap">Время года</span><b id="mapPickName"></b>
+								<span class="cap" data-i18n="page.garage.season">Время года</span
+								><b id="mapPickName"></b>
 							</button>
 							<button class="pick" id="modePick">
-								<span class="cap">Режим</span><b id="modePickName"></b>
+								<span class="cap" data-i18n="page.garage.mode">Режим</span><b id="modePickName"></b>
 							</button>
 							<button class="pick" id="weatherPick">
-								<span class="cap">Погода</span><b id="weatherPickName"></b>
+								<span class="cap" data-i18n="page.garage.weather">Погода</span
+								><b id="weatherPickName"></b>
 							</button>
 						</div>
 					</div>
 					<div class="gpanel">
-						<h2>Выберите танк <small id="pickPlace"></small></h2>
+						<h2>
+							<span data-i18n="page.garage.pickTank">Выберите танк</span> <small id="pickPlace"></small>
+						</h2>
 						<div class="carousel">
-							<button class="arrow" id="carPrev" aria-label="Назад">&#8249;</button>
+							<button
+								class="arrow"
+								id="carPrev"
+								aria-label="Назад"
+								data-i18n-aria-label="page.garage.prev"
+							>
+								&#8249;
+							</button>
 							<div class="tanks" id="tankList"></div>
-							<button class="arrow" id="carNext" aria-label="Вперёд">&#8250;</button>
+							<button
+								class="arrow"
+								id="carNext"
+								aria-label="Вперёд"
+								data-i18n-aria-label="page.garage.next"
+							>
+								&#8250;
+							</button>
 						</div>
 					</div>
 					<div class="gpanel">
 						<div class="head"><b id="pickName"></b><span id="pickRole"></span></div>
 						<p id="pickNote"></p>
 						<div id="pickStats"></div>
-						<button id="pickRec" title="Статистика машины"></button>
+						<button
+							id="pickRec"
+							title="Статистика машины"
+							data-i18n-title="page.garage.vehicleStats"
+						></button>
 					</div>
 				</div>
 				<div class="ggo">
-					<button class="go" id="goBtn"><b>В бой!</b><span id="goText"></span></button>
-					<button class="go net checking" id="netBtn">
-						<b>Сетевой бой</b><span><i class="dot"></i><em id="netText">Проверка сервера…</em></span>
+					<button class="go" id="goBtn">
+						<b data-i18n="page.garage.toBattle">В бой!</b><span id="goText"></span>
 					</button>
-					<button class="pick last" id="reportBtn"><b>Разбор последнего боя</b></button>
+					<button class="go net checking" id="netBtn">
+						<b data-i18n="page.garage.online">Сетевой бой</b
+						><span
+							><i class="dot"></i
+							><em id="netText" data-i18n="page.garage.checking">Проверка сервера…</em></span
+						>
+					</button>
+					<button class="pick last" id="reportBtn">
+						<b data-i18n="page.lastReport">Разбор последнего боя</b>
+					</button>
 				</div>
 				<div class="copyright">
 					Copyright &copy;
@@ -3307,14 +3517,17 @@
 							<svg class="chevron" viewBox="0 0 10 16" aria-hidden="true">
 								<path d="M7,0.5 L9.2,2.7 L3.9,8 L9.2,13.3 L7,15.5 L-0.5,8 Z" />
 							</svg>
-							<span>В ангар</span>
+							<span data-i18n="page.garage.toHangar">В ангар</span>
 						</button>
-						<h2>Профиль <small>Аккаунт и статистика боёв</small></h2>
+						<h2>
+							<span data-i18n="page.profile.title">Профиль</span>
+							<small data-i18n="page.profile.note">Аккаунт и статистика боёв</small>
+						</h2>
 					</div>
 					<div class="pcols">
 						<div class="gpanel account" id="accountBody"></div>
 						<div class="gpanel">
-							<h2>Статистика боёв</h2>
+							<h2 data-i18n="page.profile.stats">Статистика боёв</h2>
 							<div id="profileStats" class="statsview"></div>
 						</div>
 					</div>

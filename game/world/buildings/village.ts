@@ -146,9 +146,9 @@ export function woodChurch(ctx: BuildContext, x: number, z: number, rot: number)
 				1.9,
 				1,
 				C[t.kit.trim],
-				wx - side * 0.01 * Math.cos(rot),
+				wx - side * 0.03 * Math.cos(rot),
 				y + 2.8,
-				wz + side * 0.01 * Math.sin(rot),
+				wz + side * 0.03 * Math.sin(rot),
 				rot,
 			)
 		}

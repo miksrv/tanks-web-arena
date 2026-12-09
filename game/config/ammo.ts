@@ -4,7 +4,6 @@ import type { AmmoDef, AmmoId } from './types'
 export const AMMO: Record<AmmoId, AmmoDef> = {
 	ap: {
 		id: 'ap',
-		label: 'ББ',
 		key: '1',
 		penMult: 1,
 		dmgMult: 1,
@@ -16,7 +15,6 @@ export const AMMO: Record<AmmoId, AmmoDef> = {
 	},
 	apcr: {
 		id: 'apcr',
-		label: 'ПК',
 		key: '2',
 		penMult: 1.32,
 		dmgMult: 0.88,
@@ -28,7 +26,6 @@ export const AMMO: Record<AmmoId, AmmoDef> = {
 	},
 	he: {
 		id: 'he',
-		label: 'ОФ',
 		key: '3',
 		penMult: 0.3,
 		dmgMult: 1.45,

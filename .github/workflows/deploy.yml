@@ -98,7 +98,8 @@ jobs:
       # that references them, and only then are the bundles of previous builds deleted: a page
       # loaded at any moment finds every file it asks for. Only assets/ is synced with `--delete`:
       # nothing else on the hosting is touched. Every other file from client/public/ must be listed
-      # here explicitly, or it never reaches the site.
+      # here explicitly, or it never reaches the site. The service worker (sw.js, the installed game's
+      # cache) lists the new bundles, so it goes up beside the new index.html, after them.
       - name: Upload site
         env:
           FTP_HOSTNAME: ${{ secrets.FTP_HOSTNAME }}
@@ -108,10 +109,13 @@ jobs:
           lftp --env-password -u "$FTP_USERNAME" "$FTP_HOSTNAME" <<'EOF'
           set cmd:fail-exit yes
           mirror -R --parallel=10 assets /assets
-          put -O / index.html
-          mirror -R --delete --parallel=10 assets /assets
           put -O / .htaccess
           put -O / og-image.jpg
+          put -O / manifest.webmanifest
+          mirror -R --parallel=10 icons /icons
+          put -O / index.html
+          put -O / sw.js
+          mirror -R --delete --parallel=10 assets /assets
           bye
           EOF
         working-directory: dist

@@ -88,7 +88,7 @@ export function signalEvent(s: Sent, tanks: readonly Tank[], zones: readonly Cap
 		sig: s.sig,
 		kind: s.kind,
 		by: tanks.indexOf(s.by),
-		text: s.text,
+		say: s.say,
 		on: s.on ? tanks.indexOf(s.on) : -1,
 		at: s.at ? [r2(s.at.x), r2(s.at.z)] : null,
 		zone: s.zone ? zones.indexOf(s.zone) : -1,

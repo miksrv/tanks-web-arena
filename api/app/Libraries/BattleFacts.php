@@ -39,7 +39,7 @@ class BattleFacts
 
         foreach ($given as $name) {
             if (is_string($name) && $name !== '' && mb_strlen($name) <= $config->maxMedalName) {
-                $medals[] = $name;
+                $medals[] = $config->legacyMedals[$name] ?? $name;
             }
         }
         $facts['medals'] = json_encode($medals, JSON_UNESCAPED_UNICODE);

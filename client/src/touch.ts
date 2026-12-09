@@ -1,5 +1,6 @@
 import { TOUCH } from '@game/config'
 import { FULLSCREEN_ICON, wireFullscreenButton } from './fullscreen'
+import { t } from './i18n'
 import type { Input } from './input'
 
 /** Touch controls are wanted: the main pointer is a finger (a tablet), or `?touch` asks for them on a desktop. */
@@ -26,18 +27,18 @@ interface Drag {
 
 const STICK_KEYS = ['KeyW', 'KeyS', 'KeyA', 'KeyD'] as const
 
-const MARKUP =
+const markup = () =>
 	'<div class="stick"><div class="knob"></div></div>' +
-	'<button class="tbtn fire" data-act="fire">Огонь</button>' +
-	'<button class="tbtn zoom" data-act="zoom" aria-label="Прицел">' +
+	`<button class="tbtn fire" data-act="fire">${t('garage.touch.fire')}</button>` +
+	`<button class="tbtn zoom" data-act="zoom" aria-label="${t('garage.touch.zoom')}">` +
 	'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12,1 V7 M12,17 V23 M1,12 H7 M17,12 H23" /></svg></button>' +
-	'<button class="tbtn signal" data-act="signal">Команды</button>' +
-	'<button class="tbtn next" data-act="next">Следующий</button>' +
-	'<button class="tbtn leave" data-act="leave">Выйти из боя</button>' +
+	`<button class="tbtn signal" data-act="signal">${t('garage.touch.signals')}</button>` +
+	`<button class="tbtn next" data-act="next">${t('garage.touch.next')}</button>` +
+	`<button class="tbtn leave" data-act="leave">${t('garage.touch.leave')}</button>` +
 	'<div class="corner">' +
-	'<button class="tbtn small" data-act="pause" aria-label="Пауза">' +
+	`<button class="tbtn small" data-act="pause" aria-label="${t('garage.touch.pause')}">` +
 	'<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4,2 H7.5 V16 H4 Z M10.5,2 H14 V16 H10.5 Z" /></svg></button>' +
-	'<button class="tbtn small" data-act="scores" aria-label="Счёт">' +
+	`<button class="tbtn small" data-act="scores" aria-label="${t('garage.touch.scores')}">` +
 	'<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1,2 H17 V5 H1 Z M1,7.5 H17 V10.5 H1 Z M1,13 H17 V16 H1 Z" /></svg></button>' +
 	`<button class="tbtn small" data-full>${FULLSCREEN_ICON}</button>` +
 	'</div>'
@@ -71,7 +72,7 @@ export class TouchControls {
 		const root = (this.root = document.createElement('div'))
 		root.id = 'touch'
 		root.hidden = true
-		root.innerHTML = MARKUP
+		root.innerHTML = markup()
 		hud.prepend(root)
 		this.stick = root.querySelector<HTMLElement>('.stick') ?? root
 		this.knob = root.querySelector<HTMLElement>('.knob') ?? root

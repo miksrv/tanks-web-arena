@@ -10,7 +10,9 @@ import type { Bot, Frame } from './types'
  */
 export function fallBackWhenHurt(bot: Bot, f: Frame) {
 	const me = bot.tank
-	const low = me.hpFrac < BOTS.retreatHp && (!bot.fellBack || f.hurt)
+	// A bold bot stays in the fight at a health that sends a cautious one back
+	const retreatHp = BOTS.retreatHp * (1 - BOTS.temper.hurt * bot.bold)
+	const low = me.hpFrac < retreatHp && (!bot.fellBack || f.hurt)
 	if (low && bot.mode !== 'retreat' && !bot.hunting && !bot.holdingCircle) {
 		const r = planRetreat(f.w, me)
 		bot.setPath(r.path, r.holdSpot)

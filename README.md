@@ -1,70 +1,113 @@
-# Steel Front — browser tank battles
+<div align="center">
+
+<a href="https://tanks.miksoft.pro"><img src="docs/screenshots/cover.jpg" alt="Steel Front: a free 3D browser tank game, 7v7 tank battles, USSR vs Germany, 1943" width="100%"></a>
+
+# Steel Front: free 3D tank battles in your browser
+
+**7 vs 7 WWII tank battles, USSR vs Germany, 1943. No download, no registration, no pay-to-win.**
+
+### [▶ Play now at tanks.miksoft.pro](https://tanks.miksoft.pro)
+
+[![Play now](https://img.shields.io/badge/play-tanks.miksoft.pro-e8d48a?style=for-the-badge)](https://tanks.miksoft.pro)
+[![Release](https://img.shields.io/github/v/release/miksrv/tanks-web-arena?style=for-the-badge)](https://github.com/miksrv/tanks-web-arena/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge)](LICENSE)
 
 [![Checks](https://github.com/miksrv/tanks-web-arena/actions/workflows/checks.yml/badge.svg)](https://github.com/miksrv/tanks-web-arena/actions/workflows/checks.yml)
 [![Deploy](https://github.com/miksrv/tanks-web-arena/actions/workflows/deploy.yml/badge.svg)](https://github.com/miksrv/tanks-web-arena/actions/workflows/deploy.yml)
-[![Release](https://img.shields.io/github/v/release/miksrv/tanks-web-arena)](https://github.com/miksrv/tanks-web-arena/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![Three.js](https://img.shields.io/badge/Three.js-black?logo=threedotjs)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646cff?logo=vite&logoColor=white)
 
-**Steel Front** (Стальной фронт) is a free 3D tank game that runs in the browser: team battles 7 vs 7 in the spirit of World of Tanks, **USSR vs Germany, 1943**. Built with **Three.js, TypeScript and Vite**, no external assets: every map, village, ruined town, tank and sound is generated procedurally. Single player against bots, nothing to install.
+[Features](#features) · [Screenshots](#screenshots) · [Controls](#controls) · [Tech](#how-it-is-made) · [Run it locally](#run-it-locally) · [Changelog](CHANGELOG.md)
 
-**Play now:** [tanks.miksoft.pro](https://tanks.miksoft.pro) (desktop browser, mouse and keyboard; the game UI is in Russian)
+</div>
 
-![Steel Front: a T-34-85 advancing across the steppe](docs/screenshots/battle.jpg)
+---
 
-|                                                                   |                                                                   |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------- |
-| ![Garage with the vehicle roster](docs/screenshots/garage.jpg)    | ![Tiger I in a winter mountain pass](docs/screenshots/winter.jpg) |
-| ![SU-100 near a village in the fog](docs/screenshots/village.jpg) | ![Artillery top-down view](docs/screenshots/artillery.jpg)        |
+**Steel Front** (Стальной фронт) is a free online tank game that runs right in the browser. Pick a T-34, a KV-1, a Tiger or a Ferdinand, roll out with six allies and fight a team of seven on a battlefield of the Eastern Front in 1943. A battle takes a few minutes, a new map is made for every one, and the armour model, spotting and crew work the way fans of World of Tanks expect.
+
+Everything you see and hear is generated in code: the maps, the villages and ruined towns, all 38 vehicles, the explosions and the sound. Only the music is recorded. The game speaks English and Russian, runs on a desktop, a tablet or a phone on its side, and installs as an app to play against bots offline.
 
 ## Features
 
-- **Six game modes**: Skirmish (elimination, no returns, offline only), «Рубеж» (Line: a base on each side that cannot be taken), Encounter (one point in the middle), Assault (one side defends its base), Frontline (five points to hold) and Breakthrough, a prototype (one side takes three sectors one after another, the other holds them). In every mode but Skirmish knocked-out tanks come back and each side's reserves run down; an enemy in a base or point closes it to the other side's returns. Two teams of 7, 6-minute rounds (8 in a Breakthrough), WoT-style capture.
-- **A new map every battle**: 900 × 900 m (1120 × 1120 m in a Breakthrough), six terrain types (central Russia, steppe, swamps, mountain pass, coast, lake country), the player picks only the season (spring, summer, autumn, winter), the weather and the mode; seven kinds of weather and time of day. Rivers with bridges and fords, railways, villages, a ruined town or a factory district, pillboxes, Czech hedgehogs, forests where trees fall under your tank.
-- **32 historical vehicles** in five classes: light, medium and heavy tanks, tank destroyers and SPGs. T-34, KV-1, IS-2, SU-152, Katyusha; Pz. IV, Panther, Tiger I, StuG III, Ferdinand, Sturmtiger, Nebelwerfer and more. Each has its own armour layout, gun, speed, view range and camouflage.
-- **World of Tanks style armour model**: hull and turret plates by projection, impact angle, normalisation, ricochet, the three-calibre rule, weak zones (lower glacis, cupola, mantlet), side skirts against HE. Three shell types: AP, APCR, HE with splash.
-- **Modules and crew**: tracks, engine, turret ring, gun, ammo rack (with detonation), fire; wounded commander, gunner, driver and loader. Repair kit, first aid kit and fire extinguisher. Ramming.
-- **Spotting**: view range vs camouflage, line of sight through terrain and buildings, bushes and forests, shared team vision, sixth sense. Unspotted enemies are not drawn.
-- **Team bots with roles**: scouts sneak round the edge of the map into the enemy rear, strike groups push lanes together, tank destroyers cover from high ground, SPGs fire from the rear at spotted targets. Each side picks a tactic for the battle, from a list of its own for every mode. Bots pick shells by target armour, angle their hull and retreat when low.
-- **Arcade, sniper and artillery views**, a reticle coloured by penetration chance, a reload ring, a dispersion circle on the gun's line of fire that shows where the shell may really land, an artillery trajectory and dispersion ellipse.
-- **Battle feedback**: ribbons, medals, hit log, scoreboard, minimap, hit direction indicator, a post-battle report and per-vehicle battle statistics in the garage, team signals to bots, procedural sound with stereo panning: every engine and gun has its own voice.
+- 🪖 **38 historical vehicles** in five classes: light, medium and heavy tanks, tank destroyers and self-propelled guns. T-34, KV-1, KV-2, IS-2, SU-152, BT-7, T-28, Katyusha; Pz. IV, Panther, Tiger I, StuG III, Ferdinand, Sturmtiger, Nebelwerfer and more, each modelled from drawings with its own armour, gun, speed, view range and camouflage.
+- 🗺️ **A new map every battle**: 900 × 900 m of central Russia, steppe, swamps, a mountain pass, a coast or lake country, in four seasons and seven kinds of weather and light. Rivers with bridges and fords, railways, villages, ruined towns, factory districts, trenches and telegraph poles; trees fall under your tracks and houses collapse under fire.
+- ⚔️ **Six battle modes**: Skirmish, «Рубеж» (Line), Encounter, Assault, Frontline and Breakthrough. Capture points, supply stations, reserves and returns in waves.
+- 🎯 **A real armour model**: plates by projection and impact angle, normalisation, ricochets, the three-calibre rule, weak zones, side skirts. AP, APCR and HE shells.
+- 🔧 **Modules and crew**: tracks, engine, turret ring, gun, ammo rack (it can blow), fire; a wounded commander, gunner, driver or loader. Repair kits, first aid kits and extinguishers. Ramming.
+- 👁️ **Spotting**: view range against camouflage, line of sight through hills, houses, bushes and woods, shared team vision, a sixth sense. You see only what your team sees.
+- 🤖 **Bots that play as a team**: scouts slip round the flanks, strike groups push together, tank destroyers hold high ground, artillery shells what is spotted. Each side picks a battle plan (a rush, an ambush, a flank, a pincer) and every bot has a temperament.
+- 🎥 **Arcade, sniper and artillery views**: a reticle coloured by the chance to penetrate, a dispersion circle where the shell may really land, an artillery view along the shell's path, so a house really hides a tank from it.
+- 🌅 **Atmosphere**: the garage is a battlefield at sunset, the camera flies in over the field before a battle, far-off guns flash on the sky, birds rise from the fields, every engine and gun has its own voice.
+- 🌐 **Online and statistics**: ranked battles on a server, battle history, medals and per-vehicle statistics for guests and registered players.
+- 📱 **Anywhere**: keyboard and mouse or touch controls, English or Russian, installable as an app (PWA) with offline battles against bots.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/battle.jpg" alt="A Panzer IV's ammunition goes up, its turret thrown into the air, in front of a Soviet column at dusk" width="100%">
+</p>
+
+|                                                                                          |                                                                                            |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| ![A Soviet column on the road through a factory district](docs/screenshots/column.jpg)   | ![German tanks crossing an icy river into a winter town](docs/screenshots/winter.jpg)      |
+| ![A line of Soviet tanks fires a volley on a foggy morning](docs/screenshots/volley.jpg) | ![The garage: a T-34-85 on a hill above the valley at sunset](docs/screenshots/sunset.jpg) |
+| ![The garage with the vehicle roster](docs/screenshots/garage.jpg)                       | ![In battle: the reticle on a Panther](docs/screenshots/hud.jpg)                           |
+
+## Battle modes
+
+| Mode           | What you do                                                                                           |
+| -------------- | ----------------------------------------------------------------------------------------------------- |
+| Skirmish       | Destroy the other team. No returns. Offline only.                                                     |
+| «Рубеж» (Line) | Each side has a base that cannot be taken; the battle is won on reserves.                             |
+| Encounter      | One capture point in the middle of the map.                                                           |
+| Assault        | One side defends its base, the other storms it.                                                       |
+| Frontline      | Five points along the front to take and hold.                                                         |
+| Breakthrough   | The attack takes three sectors one after another, from a corner through the centre and along an edge. |
+
+Everywhere but Skirmish knocked-out tanks come back in waves while their side's reserves last, and an enemy in a base or a point closes it to the other side's returns. Two teams of 7, rounds of about 6 minutes.
 
 ## Controls
 
-| Key             | Action                                                                                                                      |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| W / S, A / D    | throttle / reverse, hull turn                                                                                               |
-| Mouse, LMB      | aim (the turret follows the camera), fire                                                                                   |
-| RMB (hold)      | look around without disturbing the aim                                                                                      |
-| Shift / wheel   | sniper mode (SPG: top-down artillery view) / zoom and camera distance                                                       |
-| 1 / 2 / 3       | AP / APCR / HE                                                                                                              |
-| R / E / F       | repair kit / first aid kit / fire extinguisher                                                                              |
-| Q (hold)        | team signal ring: Attack, Artillery here, Need help, Defend the base, Affirmative, Negative; pick with the mouse, release Q |
-| Tab / H / M / P | scoreboard / help / sound / fps                                                                                             |
-| Space / Enter   | after death: next ally / leave the battle (a defeat)                                                                        |
-| Esc             | pause and release the mouse; click to continue, or leave the battle (a defeat)                                              |
+| Key             | Action                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------- |
+| W / S, A / D    | throttle / reverse, turn the hull                                                       |
+| Mouse, LMB      | aim (the turret follows the camera), fire                                               |
+| RMB (hold)      | look around without disturbing the aim                                                  |
+| Shift / wheel   | sniper view (an SPG: artillery view) / zoom and camera distance                         |
+| 1 / 2 / 3       | AP / APCR / HE                                                                          |
+| R / E / F       | repair kit / first aid kit / fire extinguisher                                          |
+| Q (hold)        | team signals: Attack, Artillery here, Need help, Defend the base, Affirmative, Negative |
+| Tab / H / M / P | scoreboard / help / sound / fps                                                         |
+| Space / Enter   | after your tank is lost: next ally / leave the battle (a defeat)                        |
+| Esc             | pause and release the mouse; click to continue, or leave the battle (a defeat)          |
 
-On a tablet or a phone held on its side the battle is played by touch: a stick under the left thumb, a swipe on the right to aim, buttons for fire, the sight and team signals, the shells and consumables tapped on their icons (the help in the game lists them).
+On a tablet or a phone held on its side: a stick under the left thumb, a swipe on the right to aim, buttons for fire, the sight and team signals; shells and consumables are tapped on their icons.
 
-## Tech stack
+## How it is made
 
-- [Three.js](https://threejs.org/) for rendering, [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/)
-- No game engine, no models, textures or audio files: terrain, buildings, vehicles, particles and sound are generated in code
-- The game is a static site (one `index.html` and its bundles) on plain shared hosting; beside it, a small PHP API ([CodeIgniter 4](https://codeigniter.com/)) keeps players' battle history, and a Node server runs online battles
-- ESLint, Prettier and GitHub Actions for checks and deployment
+- [Three.js](https://threejs.org/), [TypeScript](https://www.typescriptlang.org/) and [Vite](https://vite.dev/); no game engine.
+- **No models, textures or sound files**: terrain, buildings, vehicles, particles and sound are generated in code. The only recordings are two pieces of music; the cover above is promotional art, not part of the game.
+- A static site on plain shared hosting, a small PHP API ([CodeIgniter 4](https://codeigniter.com/)) for players and battle history, and a Node server that runs ranked online battles with the same simulation as the browser.
+- [i18next](https://www.i18next.com/) for English and Russian, a service worker of its own for the installed app.
+- ESLint, Prettier, PHPUnit and GitHub Actions for checks and deployment.
 
-## Getting started
+## Run it locally
 
 ```bash
 git clone https://github.com/miksrv/tanks-web-arena.git
 cd tanks-web-arena
 npm install
 npm run dev      # http://localhost:5181
-npm run build    # tsc + vite build → dist/
+npm run build    # typecheck + vite build → dist/
 ```
 
-Useful URL parameters for testing: `?autostart&seed=N&tank=t34_85&map=steppe&mode=encounter&weather=fog&speed=2&debug` (see `client/src/app/testHooks.ts` for the full list).
+Battle history needs the API: PHP 8.3+ and [Composer](https://getcomposer.org/), then `npm run api:install` once; `npm run dev` starts it beside the game (an SQLite file, no settings). Without it the game still plays, with no history.
 
-## Project structure
+URL parameters for testing: `?autostart&seed=N&tank=t34_85&map=steppe&mode=encounter&weather=fog&speed=2&lang=en&debug` (the full list in `client/src/app/testHooks.ts`).
+
+<details>
+<summary><b>Project structure</b></summary>
 
 ```
 game/             the simulation the browser and the ranked server share (no DOM, no Node)
@@ -78,38 +121,45 @@ game/             the simulation the browser and the ranked server share (no DOM
   protocol.ts     what the browser and the ranked server say to each other
 client/           the browser game (Vite)
   index.html      the page and the styles of the HUD and the garage
-  public/         files copied to the site as they are
+  public/         files copied to the site as they are: the app manifest and icons among them
   src/
     main.ts       entry point
     app/          game loop, rounds, player controller, battle report, battle history, map loading
     net/          the ranked server's lobby and session, the API's calls
-    render/       renderer, environment, adaptive resolution
-    hud/          garage and its hangar, reticle, minimap, ribbons, scoreboard
-    fx/           particles, ground marks, precipitation, procedural audio
+    render/       renderer, environment, adaptive resolution, grass, ground shade, field works
+    hud/          garage and its scene (the hangar kept for later), reticle, minimap, ribbons, scoreboard
+    i18n/         the game's text in Russian and English (i18next; one JSON per area and language in locales/)
+    pwa/          the installed game: its service worker (built to /sw.js) and the «Установить» (Install) button
+    fx/           particles, ground marks, precipitation, birds, procedural audio, music, the war beyond the map
 server/           the ranked server (Node): runs whole battles with the simulation and reports their results
 api/              the API (PHP, CodeIgniter 4): players and accounts, battle history, results of the ranked server; see api/README.md
 docs/mechanics/   the rules and numbers behind combat, tanks, the world, spotting and bots
 docs/online.md    online battles and statistics: requirements and how the parts fit
 docs/design-system.md  the look of the interface: colours, type, panels, modals, buttons
-scripts/          map-previews.mjs (the shots of the garage's season, weather and mode dialogs), heatmap.mjs (where bot battles happen on the map)
+scripts/          map-previews.mjs (the garage's dialog shots), screenshots.mjs (the README's pictures), app-icons.mjs (the app icons), i18n-check.mjs (the translations), heatmap.mjs (where bot battles happen on the map)
 docs/TODO-*.md    deferred plans: progression, gameplay
 ```
 
-## Development
+</details>
+
+<details>
+<summary><b>Development</b></summary>
 
 ```bash
-npm run typecheck   # tsc --noEmit
+npm run typecheck   # tsc for game/, client/ and server/
 npm run lint        # ESLint (typescript-eslint, type-aware)
 npm run format      # Prettier
-npm run check       # typecheck + lint + format:check, run before committing
+npm run i18n:check  # the same keys in every language, none unused, no player text left in the code
+npm run check       # all of the above, run before committing
+npm run api:test    # the API's tests (PHPUnit)
 ```
-
-The battle history needs the API: PHP 8.3+ and [Composer](https://getcomposer.org/), then `npm run api:install` once. `npm run dev` starts it beside the game (an SQLite file, no settings). Without it the game still plays, with no history.
 
 Every pull request runs `npm run check`, a build and the API's tests in GitHub Actions. A push to `main` deploys the game and the API to the hosting over FTP (`.github/workflows/deploy.yml`, secrets `FTP_HOSTNAME`, `FTP_USERNAME`, `FTP_PASSWORD`); the API's migrations are run by hand on the hosting (`php spark migrate`).
 
-Releases follow [CHANGELOG.md](CHANGELOG.md): every version bump gets a section there and a `vX.Y.Z` tag with a [GitHub release](https://github.com/miksrv/tanks-web-arena/releases).
+Releases follow [CHANGELOG.md](CHANGELOG.md): every version gets a section there and a `vX.Y.Z` tag with a [GitHub release](https://github.com/miksrv/tanks-web-arena/releases).
+
+</details>
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). Made with love for the tank games of the past, free for good.

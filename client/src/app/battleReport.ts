@@ -3,6 +3,9 @@ import type { SplashHit } from '@game/combat/shells'
 import type { Tank } from '@game/tank/tank'
 import { hitPlace } from './messages'
 import type { ShotTotals } from '@game/tank/crew'
+import { lang, num, t } from '../i18n'
+import { tankName, vehicleName } from '../i18n/names'
+import { esc } from '../hud/scoreboard'
 
 /** The player's exchange with one enemy vehicle, one way. */
 interface Row {
@@ -17,12 +20,13 @@ interface Row {
 	crits: number
 	/** Times it was knocked out (more than once only where tanks come back). */
 	kills: number
-	/** Where the shells landed: "башня", "нижний лист", … with a count. */
+	/** Where the shells landed: «башня», «нижний лист» (turret, lower plate), … with a count. */
 	places: Map<string, number>
 }
 
 const r = Math.round
-const pct = (a: number, b: number) => (b ? `${r((a / b) * 100)} %` : '—')
+const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 })
+const pct = (a: number, b: number) => (b ? percent.format(a / b) : '—')
 
 /** After-battle breakdown: every hit the player made and took, per enemy vehicle, and the shot totals. */
 export class BattleReport {
@@ -89,18 +93,20 @@ export class BattleReport {
 		if (!this.shots && !this.taken.size) return ''
 		const dealt = [...this.dealt.values()]
 		const { hits, pens } = this.totals()
-		const totals = [
-			`выстрелов ${this.shots}`,
-			`попаданий ${hits} (${pct(hits, this.shots)})`,
-			`пробитий ${pens} (${pct(pens, hits)})`,
-			`урон ${r(dealt.reduce((s, x) => s + x.damage, 0))}`,
-			`получено ${r([...this.taken.values()].reduce((s, x) => s + x.damage, 0))}`,
-		].join(' · ')
+		const totals = t('battle.report.totals', {
+			shots: num(this.shots),
+			hits: num(hits),
+			hitShare: pct(hits, this.shots),
+			pens: num(pens),
+			penShare: pct(pens, hits),
+			dealt: num(r(dealt.reduce((s, x) => s + x.damage, 0))),
+			taken: num(r([...this.taken.values()].reduce((s, x) => s + x.damage, 0))),
+		})
 		return (
 			(score ? `<div class="totals">${score}</div>` : '') +
 			`<div class="totals">${totals}</div>` +
-			table('Нанесено', 'Цель', dealt, 'kill') +
-			table('Получено', 'Стрелял', [...this.taken.values()], 'killer')
+			table(t('battle.report.dealt'), t('battle.report.target'), dealt, 'kill') +
+			table(t('battle.report.taken'), t('battle.report.shooter'), [...this.taken.values()], 'killer')
 		)
 	}
 
@@ -124,22 +130,23 @@ export class BattleReport {
 	}
 }
 
+/** The table's columns after the vehicle, each a key of `battle.report.col`. */
+const COLUMNS = ['hits', 'pens', 'ricochets', 'blocked', 'crits', 'damage', 'where'] as const
+
 /** One side of the exchange; the row of a kill gets `killClass` (our kill, or the one who killed us). */
 function table(title: string, who: string, rows: Row[], killClass: string): string {
-	if (!rows.length) return `<h3>${title}</h3><div class="none">ничего</div>`
+	if (!rows.length) return `<h3>${title}</h3><div class="none">${t('battle.report.none')}</div>`
 	rows.sort((a, b) => b.damage - a.damage)
 	const body = rows
 		.map((x) => {
 			const places = [...x.places].map(([p, n]) => (n > 1 ? `${p} ×${n}` : p)).join(', ')
 			return (
-				`<tr${x.kills ? ` class="${killClass}"` : ''}><td>${x.tank.name} <small>${x.tank.def.name}</small></td>` +
+				`<tr${x.kills ? ` class="${killClass}"` : ''}><td>${esc(tankName(x.tank.name))} <small>${vehicleName(x.tank.def)}</small></td>` +
 				`<td>${x.hits}</td><td>${x.pens}</td><td>${x.ricochets}</td><td>${x.blocked}</td><td>${x.crits}</td>` +
 				`<td>${r(x.damage)}</td><td>${places || '—'}</td><td>${x.kills > 1 ? `✕ ×${x.kills}` : x.kills ? '✕' : ''}</td></tr>`
 			)
 		})
 		.join('')
-	return (
-		`<h3>${title}</h3><table><tr><th>${who}</th><th>попад.</th><th>пробит.</th><th>рикош.</th>` +
-		`<th>не пробил</th><th>криты</th><th>урон</th><th>куда</th><th></th></tr>${body}</table>`
-	)
+	const cols = COLUMNS.map((c) => `<th>${t(`battle.report.col.${c}`)}</th>`).join('')
+	return `<h3>${title}</h3><table><tr><th>${who}</th>${cols}<th></th></tr>${body}</table>`
 }

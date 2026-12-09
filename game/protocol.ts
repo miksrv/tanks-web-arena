@@ -3,14 +3,14 @@ import type { HitResult } from './combat/armor'
 import type { SplashHit } from './combat/shells'
 import type { Outcome, Phase } from './match/match'
 import type { MapChoice } from './world/choice'
-import type { Signal, SignalKind } from './ai/comms'
+import type { Signal, SignalKind, SignalNote, SignalSay } from './ai/comms'
 import type { BattleStats } from './tank/crew'
 
 // What the browser and the ranked server say to each other (JSON over one WebSocket), and the server's state for the
 // garage (`GET /status`). Requirements: docs/online.md.
 
 /** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 10
+export const PROTOCOL = 12
 export const DEFAULT_PORT = 3100
 /** Simulation steps per second on the server; a snapshot goes out with every step. */
 export const TICK_RATE = 30
@@ -30,6 +30,13 @@ export const ONLINE = {
 	recordsTries: 3,
 	/** s after an online battle before the player's totals are asked for again (the server reports it to the hosting). */
 	recordsAfter: 2,
+	/**
+	 * Battles fought while the hosting was out of reach wait in the browser to be reported: at most this many (the
+	 * newest), none older than this many days. The API takes no more, nor older (`offlineMax`, `offlineWindow` in
+	 * api/app/Config/Game.php).
+	 */
+	offlineMax: 20,
+	offlineDays: 7,
 	/** s between two pings in a battle (the round trip shown on the HUD), and the share a new one moves the shown value. */
 	pingEvery: 2,
 	pingBlend: 0.5,
@@ -197,7 +204,7 @@ export interface SignalEvent {
 	sig: Signal
 	kind: SignalKind
 	by: number
-	text: string
+	say: SignalSay
 	on: number
 	at: [number, number] | null
 	zone: number
@@ -206,7 +213,7 @@ export interface SignalEvent {
 	re: number
 	reAns: number[]
 	/** For the sender: why nothing will come of it, or ''. */
-	note: string
+	note: SignalNote
 }
 
 /** The room before the battle, while people gather in it. */
@@ -262,10 +269,20 @@ export type ServerMsg =
 	  }
 	| Snapshot
 	| { t: 'result'; winner: 0 | 1 | -1; outcome: Outcome; tanks: TankResult[] }
-	/** The request was turned down; the text is for the player. */
-	| { t: 'refused'; text: string }
+	/** The request was turned down, and why (the client puts it into words: `refused.*`). */
+	| { t: 'refused'; code: RefusalCode }
 	/** The answer to a ping, with its moment sent back. */
 	| { t: 'pong'; at: number }
+
+/** Why the server turned a request down. */
+export type RefusalCode =
+	| 'outdated' // another protocol: the page is older than the server
+	| 'unknownVehicle'
+	| 'battleRunning' // a new battle asked for while one is on
+	| 'battleOver' // a battle to join that has ended
+	| 'alreadyIn' // the player has a seat in it already
+	| 'sideFull' // seven people on that side
+	| 'noVehicles' // no bot of that side left to take the place of
 
 export type ClientMsg =
 	/** `ticket`: the hosting's proof of who the player is ('' for a guest, whose battle is not recorded). */

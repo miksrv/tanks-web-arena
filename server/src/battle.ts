@@ -2,7 +2,17 @@ import { randomUUID } from 'node:crypto'
 import { BotBrain } from '@game/ai/bot'
 import { TeamTactics } from '@game/ai/team'
 import { Shells } from '@game/combat/shells'
-import { BOT_NAMES, BREAKTHROUGH, MATCH, SPOTTING, TANKS, WEATHER, setWorldHalf, type TankDef } from '@game/config'
+import {
+	BOT_NAMES,
+	BREAKTHROUGH,
+	MATCH,
+	NAME_BOT,
+	SPOTTING,
+	TANKS,
+	WEATHER,
+	guestName,
+	type TankDef,
+} from '@game/config'
 import { zonesFor } from '@game/match/capture'
 import { battleFacts } from '@game/match/facts'
 import { Match, departDelay } from '@game/match/match'
@@ -14,6 +24,7 @@ import {
 	type ClientMsg,
 	type MapSeed,
 	type NetEvent,
+	type RefusalCode,
 	type SeatInfo,
 	type ServerMsg,
 	type ServerStatus,
@@ -128,8 +139,6 @@ export class Battle {
 	readonly started = Math.round(Date.now() / 1000)
 	/** Each seat's shooting: shots fired, direct hits on enemies, penetrations. */
 	private readonly shooting: ShotTotals[]
-	/** The map's size (`WORLD_HALF`): the world's while this battle is stepped, whatever was made since. */
-	private readonly half: number
 	private onDead: typeof Tank.onDestroyed = null
 	/** Players whose result of this battle is already theirs (they left it): coming back does not count it again. */
 	private readonly counted = new Set<string>()
@@ -137,8 +146,7 @@ export class Battle {
 	/** The first player sets the battle up: their vehicle and their garage's season, mode and weather. */
 	constructor(tankId: string, choice: MapChoice) {
 		const seed = randomSeed()
-		const { terrain, props, buildings, half } = buildMap(seed, choiceSpec(choice), false)
-		this.half = half
+		const { terrain, props, buildings } = buildMap(seed, choiceSpec(choice), false)
 		this.terrain = terrain
 		this.props = props
 		props.onFell = (t) => treeFell(this.events, t)
@@ -153,7 +161,7 @@ export class Battle {
 		// The first vehicle was composed as "the player": as a bot it needs a call sign nobody on its side has
 		const first = this.tanks[0]
 		const taken = new Set(this.tanks.map((t) => t.name))
-		first.name = BOT_NAMES[first.def.nation].find((n) => !taken.has(n)) ?? 'Бот'
+		first.name = BOT_NAMES[first.def.nation].find((n) => !taken.has(n)) ?? NAME_BOT
 		this.callSigns = this.tanks.map((t) => t.name)
 		this.shooting = this.tanks.map(() => ({ shots: 0, hits: 0, pens: 0 }))
 		this.world = { terrain, props: this.props, buildings, tanks: this.tanks, zones: [], stations: null }
@@ -190,10 +198,10 @@ export class Battle {
 	 * nearest to the base): the bot's vehicle leaves the battle and theirs stands at the base. Returns the seat, or
 	 * the reason there is none.
 	 */
-	join(tankId: string, send: Seat['send'], who: Ticket | null, creator = false): number | string {
+	join(tankId: string, send: Seat['send'], who: Ticket | null, creator = false): number | RefusalCode {
 		this.enter()
 		// One seat a player: a second tab would play both sides, and only one of its results could be kept
-		if (who && [...this.seats.values()].some((s) => s.player === who.player)) return 'Вы уже в этом бою'
+		if (who && [...this.seats.values()].some((s) => s.player === who.player)) return 'alreadyIn'
 		const def = TANKS[tankId]
 		const team = def.nation === 'ussr' ? 0 : 1
 		let i = 0
@@ -202,8 +210,8 @@ export class Battle {
 			// In a mode with returns a bot waiting for its own return will do when none is in the battle
 			const inBattle = bots.filter((t) => t.alive)
 			const free = inBattle.length || !this.match.score ? inBattle : bots
-			if (!bots.length) return 'На этой стороне уже играют семь человек'
-			if (!free.length) return 'На этой стороне не осталось машин'
+			if (!bots.length) return 'sideFull'
+			if (!free.length) return 'noVehicles'
 			const base = this.terrain.bases[team]
 			const rank = (t: Tank) =>
 				(t.def.role === def.role ? 0 : 1e6) + Math.hypot(t.pos.x - base.x, t.pos.z - base.z)
@@ -212,8 +220,8 @@ export class Battle {
 		}
 		const tank = this.tanks[i]
 		let n = 1 // A guest is «Игрок N» (Player N): the lowest number nobody in this battle has now
-		while ([...this.seats.values()].some((s) => s.name === `Игрок ${n}`)) n++
-		const name = who?.name ?? `Игрок ${n}`
+		while ([...this.seats.values()].some((s) => s.name === guestName(n))) n++
+		const name = who?.name ?? guestName(n)
 		// Back after leaving: the loss is recorded and stays, this time they play as a guest does
 		const player = who && !this.counted.has(who.player) ? who.player : null
 		const seat: Seat = {
@@ -386,9 +394,8 @@ export class Battle {
 		this.onDead = (t, by) => this.events.push({ e: 'dead', tank: no(t), by: no(by), detonated: t.detonated })
 	}
 
-	/** The world is this battle's from here on: its map's size, and the vehicles' losses told to it. */
+	/** The world is this battle's from here on: the vehicles' losses told to it. */
 	private enter() {
-		setWorldHalf(this.half)
 		Tank.onDestroyed = this.onDead
 	}
 

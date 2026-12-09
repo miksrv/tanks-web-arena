@@ -1,4 +1,5 @@
 import type { Garage } from '../hud/garage'
+import { t } from '../i18n'
 import { api } from './api'
 import { connect, fetchStatus, serverAddress, type Link } from './link'
 import { ONLINE, PROTOCOL, type ServerStatus } from '@game/protocol'
@@ -78,7 +79,7 @@ export class Lobby {
 		const kind = this.action
 		this.connecting = true
 		const { tankId: tank, choice } = this.garage
-		this.garage.serverNote('Соединение…')
+		this.garage.serverNote(t('garage.server.connecting'))
 		try {
 			// Who the player is, by the hosting's word: the server records the battle for them
 			const ask = { protocol: PROTOCOL, tank, ticket: await api.ticket() }
@@ -88,7 +89,7 @@ export class Lobby {
 			)
 		} catch (err) {
 			this.status = null
-			this.garage.serverNote(err instanceof Error ? err.message : 'Сервер не отвечает')
+			this.garage.serverNote(err instanceof Error ? err.message : t('garage.server.noAnswer'))
 			return null
 		} finally {
 			this.connecting = false

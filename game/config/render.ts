@@ -176,7 +176,21 @@ export const CAMERA = {
 	pitch: 0.14, // rad down at the start of a battle
 	sniperFov: [16, 8, 4], // deg zoom steps
 	fov: 55,
-	artyHeight: [90, 520, 260] as const, // satellite view height above the aim point: min, max, default (wheel zooms)
+	artyHeight: [90, 520, 260] as const, // artillery view: distance from the aim point, min, max, default (wheel zooms)
+	/**
+	 * The artillery view looks down the shell's way in: from the gun's side, at the angle the shell falls at the aim
+	 * point, so what a house hides on screen is what it shields from the shell. Zoomed out past the default distance it
+	 * rises toward `topElev` for the overview.
+	 */
+	artyTilt: {
+		topElev: 75, // deg above the horizon at the farthest distance
+		minElev: 25, // deg: never flatter than this
+		nearGun: 25, // m: an aim point this close to the gun keeps the last heading
+		turnRate: 5, // 1/s: how fast the heading and the angle follow the aim point
+		/** A flatter view comes closer: the distance × sin(angle) / sin(fullElev), never under `nearShare`. */
+		fullElev: 55, // deg: the angle of a full howitzer arc, seen from the whole distance
+		nearShare: 0.5,
+	},
 	artyFov: 45,
 	sensitivity: 0.0022, // rad per mouse pixel
 	sniperSensitivity: [0.35, 0.18, 0.09], // × per sniper zoom step
@@ -185,6 +199,29 @@ export const CAMERA = {
 	wheelNotch: 90, // wheel pixels per notch (a mouse click is ~100; see `Input`)
 	wheelQuietMs: 120, // a burst of small wheel deltas ends after this long without wheel input
 	wheelModeLockMs: 350, // after the wheel switched the camera mode, it does not switch again for this long
+	/**
+	 * The flight before a battle (the count): the camera starts high over the field ahead of the tank, looking the way
+	 * the tanks face (toward the corner farthest from the team's base), and flies backwards and down: the field draws
+	 * away, the team's line comes into the picture from below, and the camera settles in its place behind the tank.
+	 */
+	intro: {
+		duration: 8, // s; the count is `MATCH.countdown` (9): the camera is behind the tank when the count shows 1
+		height: 95, // m above the tank at the start
+		ahead: 170, // m ahead of the tank at the start, the way it faces
+		pitch: 0.36, // rad down at the start: the field below, the far rim at the top of the picture
+	},
+	/**
+	 * The flight after a battle (the result): the camera leaves its place behind the tank, rising and drawing back
+	 * with its look falling onto the field ahead, so the picture shows where the battle stopped; then it drifts on.
+	 */
+	outro: {
+		duration: 5, // s to rise
+		height: 30, // m up
+		back: 28, // m further back
+		lookAhead: 36, // m ahead of the tank the look comes down to
+		drift: 0.7, // m/s up and back after that, while the result is on
+		driftFor: 20, // s the drift lasts at most (a result left on screen must not carry the camera off the map)
+	},
 	/**
 	 * Shake: every event adds "trauma" (0..1, it drains at `decay` per second) and the camera trembles by trauma²;
 	 * events with a direction also knock it along that direction on a spring.
@@ -228,4 +265,107 @@ export const TOUCH = {
 	stickDead: 0.3, // share of the travel before a direction counts as pressed
 	tapTime: 0.25, // s: a touch shorter than this, that barely moved, is a tap
 	tapMove: 12, // px
+}
+
+/**
+ * One layer of foliage around the camera (`GRASS.layers`): tufts of a few leaves, placed and swayed on the GPU. Purely
+ * a look: nothing in the battle (movement, sight, shells) knows about it. Its tint comes from the ground under it.
+ */
+export interface FoliageDef {
+	radius: number // m: tufts grow this far from the camera and shrink away over the last `fade` of it
+	fade: number
+	tufts: number // in the square of side 2 × radius around the camera, before the ground thins them
+	lowTufts: number // weak GPUs and touch devices
+	blades: number // leaves per tuft
+	height: [number, number] // m: a tuft's height, smallest to largest
+	width: number // m: a leaf's width at its root
+	spread: number // m: how far a tuft's leaves stand from its centre
+	lean: [number, number] // m: how far a leaf's tip leans out (× its height share)
+	sink: number // m: the roots start this far under the ground (the ground mesh and the GPU's height differ slightly)
+	wind: number // m: how far a tip sways
+	root: number // a leaf's colour at its root and at its tip, × the ground's colour under it
+	tip: number
+	tipTint: string // the tips lean toward this
+	tipTintK: number
+	vary: number // tufts differ this much in brightness, and lean as much toward yellow or toward blue-green
+	/** How thick it grows per biome (0–1); none: the ground's own grass thickness (`GRASS.biome`, `plots`). */
+	biome?: Record<string, number>
+}
+
+/** The grass and the undergrowth, and how thick the grass grows on each ground. */
+export const GRASS = {
+	maxView: 140, // m: a camera higher than this over the ground (the satellite view) draws none
+	shoreClear: 0.25, // m above the water: none on a wet shore
+	/** Grass thickness per biome (0–1). */
+	biome: {
+		field: 0.8,
+		meadow: 1,
+		forest: 0.7,
+		mountain: 0.45,
+		road: 0,
+		water: 0,
+		mud: 0.1,
+		village: 0.6,
+		town: 0.08,
+		base: 0.55,
+		sand: 0.05,
+		rail: 0,
+	},
+	/** Grass thickness per field plot: tall grain, bare ploughed earth, something green. */
+	plots: { grain: 0.9, ploughed: 0, green: 1 },
+	layers: {
+		grass: {
+			radius: 62,
+			fade: 0.35,
+			tufts: 40000, // ≈ 2.6 per m²
+			lowTufts: 12000,
+			blades: 7,
+			height: [0.3, 0.7],
+			width: 0.12,
+			spread: 0.32,
+			lean: [0.08, 0.2],
+			sink: 0.12,
+			wind: 0.12,
+			root: 0.55,
+			tip: 1.25,
+			tipTint: '#e8f0a0', // sun-bleached
+			tipTintK: 0.18,
+			vary: 0.22,
+		},
+		// Ferns and low shrubs on the forest floor, a few at the edges of the villages
+		fern: {
+			radius: 55,
+			fade: 0.35,
+			tufts: 7000,
+			lowTufts: 2500,
+			blades: 6,
+			height: [0.45, 1.1],
+			width: 0.34,
+			spread: 0.2,
+			lean: [0.35, 0.6],
+			sink: 0.08,
+			wind: 0.06,
+			root: 0.45,
+			tip: 1.05,
+			tipTint: '#a8c860',
+			tipTintK: 0.12,
+			vary: 0.3,
+			biome: { forest: 0.9, village: 0.12, meadow: 0.04, field: 0, mountain: 0.1, base: 0.03 },
+		},
+	} satisfies Record<string, FoliageDef>,
+}
+
+/**
+ * Shade baked onto the ground once per map (the light a lightmap would hold): soft dark patches under the trees,
+ * bushes and rocks and along the foot of the walls. The ground and the grass are multiplied by it.
+ */
+export const GROUND_SHADE = {
+	size: 1024, // px across the map (≈ 0.9 m a pixel on a standard map)
+	tree: { r: 4.2, k: 0.6 }, // m of radius at scale 1, darkness at the trunk (0–1)
+	bush: { r: 1.7, k: 0.5 }, // r × the bush's own radius
+	rock: { r: 1.8, k: 0.55 }, // r × the rock's own radius
+	building: { pad: 4, k: 0.75, rings: 6 }, // m it reaches out from the walls, darkness at the wall, steps of its fade
+	floor: 0.5, // nothing is darker than this
+	macro: 0.16, // the ground (and the grass on it) lighter and darker in patches tens of metres wide, ± half of this
+	micro: 0.1, // and a fine grain a metre or so across (the bare ground only: the grass has its own)
 }

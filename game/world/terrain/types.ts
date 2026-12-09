@@ -163,13 +163,6 @@ export interface NeutralPoint extends Point {
 	lift?: number
 }
 
-/** The square of the map a battle is fought in right now (a breakthrough's sector): centre and half its side, m. */
-export interface Arena {
-	x: number
-	z: number
-	half: number
-}
-
 /** Unit vectors of the layout: `d` from bases[0] toward bases[1], `p` perpendicular to it. */
 export interface LayoutAxis {
 	dx: number

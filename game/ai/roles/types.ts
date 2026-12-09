@@ -11,6 +11,8 @@ export interface Bot {
 	readonly tactics: TeamTactics
 	readonly gunner: BotGunner
 	readonly fighter: Fighter
+	/** Its temperament: −1 cautious, 0 steady, +1 aggressive (`BOTS.temper`). */
+	readonly bold: number
 	mode: BotMode
 	target: Tank | null
 	/** Where to stop at the end of the current path (null = drive through). */
@@ -35,8 +37,8 @@ export interface Bot {
 	goTo(w: WorldRefs, spot: Pt): void
 	/** Go and look for the enemy (mode 'hunt'): around the last sighting, or across its half of the map. */
 	seek(w: WorldRefs, time: number): void
-	/** Drive into the circle `z` and stay in it (to take it, or to keep it). */
-	occupy(w: WorldRefs, z: CaptureZone): void
+	/** Drive into the circle `z` and stay in it (to take it, or to keep it); by way of `via` when given. */
+	occupy(w: WorldRefs, z: CaptureZone, via?: Pt | null): void
 	/** Give up the circle it was taking (the next move is the role's). */
 	dropCapture(): void
 	dist(p: Pt | Tank): number

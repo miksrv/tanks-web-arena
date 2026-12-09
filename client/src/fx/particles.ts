@@ -347,7 +347,9 @@ export class Particles extends ParticlePool {
 			alpha: 0.3 + k * 0.15,
 		})
 	}
-	exhaust(x: number, y: number, z: number) {
+	/** A puff from the exhaust pipes: thin and grey at idle, darker and denser under `load` (0–1). */
+	exhaust(x: number, y: number, z: number, load: number) {
+		const c = 0.32 - 0.16 * load
 		this.emit({
 			x,
 			y,
@@ -355,14 +357,38 @@ export class Particles extends ParticlePool {
 			vx: (Math.random() - 0.5) * 0.5,
 			vy: 1 + Math.random(),
 			vz: (Math.random() - 0.5) * 0.5,
-			life: 1,
-			size: 0.5,
-			grow: 1.2,
-			r: 0.3,
-			g: 0.3,
-			b: 0.3,
+			life: 1 + load * 0.6,
+			size: 0.45 + load * 0.25,
+			grow: 1.2 + load * 0.6,
+			r: c,
+			g: c,
+			b: c,
 			drag: 1,
-			alpha: 0.35,
+			alpha: 0.3 + load * 0.2,
+		})
+	}
+
+	/**
+	 * Black smoke from the pipes (the throttle kicked, a gear shifted up): thrown back along (bx, bz), rising and
+	 * spreading as it goes. `k` (0–1) is how heavily the engine smokes (a diesel most).
+	 */
+	soot(x: number, y: number, z: number, bx: number, bz: number, k: number) {
+		const c = 0.025 + Math.random() * 0.035
+		this.emit({
+			x,
+			y,
+			z,
+			vx: bx * 1.8 + (Math.random() - 0.5) * 0.6,
+			vy: 1.8 + Math.random() * 1.2,
+			vz: bz * 1.8 + (Math.random() - 0.5) * 0.6,
+			life: 1.1 + Math.random() * 0.6,
+			size: 0.4 + 0.2 * k,
+			grow: 0.9 + 0.5 * k,
+			r: c,
+			g: c,
+			b: c,
+			drag: 1.4,
+			alpha: 0.6 + 0.25 * k,
 		})
 	}
 }

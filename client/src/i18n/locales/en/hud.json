@@ -1,0 +1,86 @@
+{
+  "sound": { "off": "Sound off (M)", "on": "Sound on (M)" },
+  "hint": {
+    "pause": "Paused",
+    "resumeMouse": "Click the screen to continue",
+    "resumeTouch": "Tap the screen to continue",
+    "startMouse": "Click the screen to capture the mouse",
+    "startTouch": "Tap the screen to start"
+  },
+  "ping": "Ping {{ms}} ms",
+  "fps": { "scale": "scale {{v}}", "shells": "shells {{n}}", "particles": "particles {{n}}" },
+  "meters": "{{n}} m",
+  "aim": {
+    "mm": "{{n}} mm",
+    "mmAbout": "≈{{n}} mm",
+    "ricochet": "ricochet",
+    "armor": "armour {{mm}}",
+    "outOfRange": "OUT OF RANGE",
+    "obstacle": "OBSTACLE",
+    "flight": "flight {{s}} s",
+    "flightAbout": "flight ≈{{s}} s",
+    "convergence": "aim {{n}}%",
+    "loadAtHalt": "LOADS ONLY AT A HALT"
+  },
+  "status": {
+    "track": "track {{s}}s",
+    "repairing": "repair and restock: shells and consumables",
+    "restocking": "restock: shells and consumables",
+    "ammoLow": "ammo running low",
+    "ammoLowStation": "ammo running low: restock at your supply station"
+  },
+  "radial": { "release": "Release Q", "commands": "Commands", "hint": "move the mouse" },
+  "ribbons": {
+    "kill": "Destroyed",
+    "pen": "Penetration",
+    "crit": "Critical",
+    "fire": "Fire",
+    "track": "Track",
+    "spot": "Spotted",
+    "assist": "Assist",
+    "blocked": "Blocked",
+    "ram": "Ram",
+    "capture": "Capture",
+    "defence": "Defence"
+  },
+  "marks": {
+    "focus": "Fire",
+    "arty": "Arty",
+    "capture": "Capture",
+    "move": "Attack",
+    "help": "Help",
+    "helpComing": "Help · coming: {{n}}",
+    "defend": "Defend",
+    "toBase": "To base",
+    "coming": "On my way",
+    "roger": "Roger",
+    "yes": "Affirmative",
+    "no": "Negative"
+  },
+  "respawn": {
+    "destroyed": "Tank destroyed",
+    "start": "starting position",
+    "base": "base",
+    "baseNamed": "base {{label}}",
+    "enemyBase": "enemy base {{label}}",
+    "point": "point {{label}}",
+    "shortStart": "start",
+    "shortBase": "base",
+    "nowhere": "all points lost: waiting for allies to take one",
+    "blocked": "enemy in the circle: waiting for allies to clear it",
+    "back": "back in {{s}} s",
+    "backAt": "back in {{s}} s: <b>{{place}}</b>",
+    "keys": "Mouse or number: choose · Space: fold the map · Enter: end the battle",
+    "foldedKeys": "Click or 1–{{n}}: the map · Space: next ally",
+    "end": "Enter: end the battle"
+  },
+  "scores": {
+    "person": "Player",
+    "team": "Team",
+    "tanker": "Player",
+    "vehicle": "Vehicle",
+    "score": "Score",
+    "kills": "Kills",
+    "deaths": "Deaths"
+  }
+}

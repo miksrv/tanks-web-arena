@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { CAPTURE } from '@game/config'
 import type { CaptureZone } from '@game/match/capture'
 import type { Terrain } from '@game/world/terrain'
+import { clothGeometry, flagTexture, wavingClothMaterial } from '../render/flagCloth'
 
 /** The base markers of the current battle in the scene: shown at round start, freed at the next. */
 export class ZoneMarkers {
@@ -9,7 +10,7 @@ export class ZoneMarkers {
 	/** Per circle: the owner its flag and ring are painted for, and their materials. */
 	private painted: {
 		owner: CaptureZone['owner']
-		cloth: THREE.MeshStandardMaterial
+		cloth: THREE.MeshLambertMaterial
 		ring: THREE.MeshBasicMaterial
 		/** The flag: it comes down the pole and goes up again in the taker's colour while the circle is being taken. */
 		flag: THREE.Mesh
@@ -20,13 +21,24 @@ export class ZoneMarkers {
 		shownBy: 0 | 1 | -1
 	}[] = []
 
+	/** The cloths' pictures: each team's flag and the neutral one, shared by every circle. */
+	private maps: Record<0 | 1 | -1, THREE.Texture> | null = null
+	/** The wind's clock for the cloths, s. */
+	private readonly wind = { value: 0 }
+
 	constructor(private readonly parent: THREE.Object3D) {}
 
 	/** `blocked`: something stands at (x, z) (a building, a rock): no stake is driven in there. */
 	show(zones: CaptureZone[], t: Terrain, blocked: (x: number, z: number) => boolean = () => false) {
 		this.clear()
 		this.group = new THREE.Group()
-		this.painted = buildZoneMeshes(this.group, zones, t, blocked)
+		const aspect = CAPTURE.flag[0] / CAPTURE.flag[1]
+		const maps = (this.maps = {
+			0: flagTexture('ussr', CAPTURE.teamFlag[0], aspect),
+			1: flagTexture('germany', CAPTURE.teamFlag[1], aspect),
+			[-1]: flagTexture(null, CAPTURE.neutralFlag, aspect),
+		})
+		this.painted = buildZoneMeshes(this.group, zones, t, blocked, maps, this.wind)
 		this.parent.add(this.group)
 	}
 
@@ -36,6 +48,7 @@ export class ZoneMarkers {
 	 * holder can no longer come back there), in the second half the taker's goes up.
 	 */
 	update(zones: readonly CaptureZone[]) {
+		this.wind.value = performance.now() / 1000
 		this.painted.forEach((p, i) => {
 			const z = zones[i]
 			if (!z) return
@@ -48,7 +61,7 @@ export class ZoneMarkers {
 			const by = k >= 0.5 && z.capturing !== null ? z.capturing : -1
 			const down = by === -1 ? k * 2 : 2 - k * 2
 			if (down === p.shown && by === p.shownBy) return
-			if (by !== p.shownBy || p.shown < 0) p.cloth.color.set(by === -1 ? zoneColour(z) : CAPTURE.teamFlag[by])
+			if ((by !== p.shownBy || p.shown < 0) && this.maps) p.cloth.map = this.maps[by === -1 ? z.owner : by]
 			p.shown = down
 			p.shownBy = by
 			p.flag.position.y = p.top - down * (CAPTURE.poleHeight - CAPTURE.flag[1] - FLAG_FOOT)
@@ -59,6 +72,8 @@ export class ZoneMarkers {
 		if (!this.group) return
 		this.parent.remove(this.group)
 		disposeZoneMeshes(this.group)
+		for (const m of Object.values(this.maps ?? {})) m.dispose()
+		this.maps = null
 		this.group = null
 		this.painted = []
 	}
@@ -66,6 +81,8 @@ export class ZoneMarkers {
 
 /** m of pole left bare under a flag at its foot. */
 const FLAG_FOOT = 0.6
+/** Which way the flags fly, rad about the vertical. */
+const FLAG_HEADING = 0.6
 
 const zoneColour = (z: CaptureZone) => (z.owner === -1 ? CAPTURE.neutralFlag : CAPTURE.teamFlag[z.owner])
 
@@ -78,12 +95,14 @@ function buildZoneMeshes(
 	zones: CaptureZone[],
 	t: Terrain,
 	blocked: (x: number, z: number) => boolean,
+	maps: Record<0 | 1 | -1, THREE.Texture>,
+	wind: { value: number },
 ): ZoneMarkers['painted'] {
 	const painted: ZoneMarkers['painted'] = []
 	const pole = new THREE.CylinderGeometry(0.08, 0.1, CAPTURE.poleHeight, 6).translate(0, CAPTURE.poleHeight / 2, 0)
 	// The flag hangs from its top edge: it is moved along the pole
 	const [fw, fh] = CAPTURE.flag
-	const flag = new THREE.PlaneGeometry(fw, fh).translate(fw / 2, -fh / 2, 0)
+	const flag = clothGeometry(fw, fh)
 	const top = CAPTURE.poleHeight - 0.2
 	const stake = new THREE.CylinderGeometry(0.07, 0.07, 1.2, 5).translate(0, 0.6, 0)
 	const wood = new THREE.MeshStandardMaterial({ color: '#5a4a36', roughness: 0.9 })
@@ -93,10 +112,10 @@ function buildZoneMeshes(
 		const p = new THREE.Mesh(pole, wood)
 		p.position.set(z.x, y, z.z)
 		p.castShadow = true
-		const cloth = new THREE.MeshStandardMaterial({ color: colour, side: THREE.DoubleSide, roughness: 0.9 })
+		const cloth = wavingClothMaterial(maps[z.owner], wind)
 		const f = new THREE.Mesh(flag, cloth)
 		f.position.set(z.x, y + top, z.z)
-		f.rotation.y = Math.random() * Math.PI * 2
+		f.rotation.y = FLAG_HEADING // every flag the same way: one wind
 		f.castShadow = true
 		const n = Math.round((CAPTURE.stakes * z.radius) / CAPTURE.radius)
 		const stakes = new THREE.InstancedMesh(stake, wood, n)

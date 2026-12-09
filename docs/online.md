@@ -15,9 +15,9 @@ Requirements for battles on the ranked server and for the player's statistics (d
 1. Every battle counts, local or network: the player progresses the same way against bots and against people.
 2. Statistics live in the API's database, not in the browser. The browser keeps only who the player is.
 3. Each instance of the game has its own database: a local run saves to the local one, `tanks.miksoft.pro` to the hosting's.
-4. With the API out of reach the game still plays; nothing is recorded and no history is shown.
+4. With the API out of reach the game still plays (the installed game with no network too) and no history is shown. Battles fought then wait in the browser and are reported when the API answers again (section 2, «Offline battles»).
 5. A player who leaves a battle before its end gets it as a loss, with the numbers earned so far. This holds for a closed tab too. One exception, in a network battle: a player whose vehicle is knocked out in a mode without returns has nothing left to do, so leaving costs nothing: the battle is counted for them with their side's result when it ends.
-6. Every battle is stored as its own row with its source (`local` or `server`), so later rules (ratings, ranks) can weigh the two differently.
+6. Every battle is stored as its own row with its source (`local`, `offline` or `server`), so later rules (ratings, ranks) can weigh the two differently.
 
 ## 2. Statistics that cannot be forged
 
@@ -39,44 +39,57 @@ A network battle is counted by the server, so its result can be trusted. A local
 15. A battle cannot be reported sooner than it could have been fought (20 s), and its damage is capped by how long it lasted.
 16. One open battle per player: farming is limited to real time. A battle left open is closed as a loss when the next one begins.
 17. Every number is capped by the API.
-18. What this does not stop: a player who edits the game can still report a won battle every few minutes. Anything that must be fair between players (ratings, leaderboards) should be made from `server` rows only, or bot battles should move to the server too (see the open questions).
+
+**Offline battles**
+
+18. A local battle that could not be opened (the API out of reach), or whose report did not get through, waits in the browser: at most 20, the newest, none older than 7 days. They are reported in one call when the API answers again: when the game starts, when the network comes back, before the next battle. One opened on the API keeps the time it was opened there.
+19. Their times are the browser's word, sent as seconds before the report (a device's clock may be set wrong; the time between two of its readings is still right). So they are held to the time that has really passed:
+    - each report claims the time from the player's last one (or from when the player was made) up to now; a battle that began before that is refused, so each moment can be claimed once;
+    - none began more than 7 days ago;
+    - no two battles share time, nor with the player's other finished battles; every battle of the player still open when the report is taken (one it names and could not keep, or one whose opening answer never reached the browser) is closed as left at its start, so its time is never claimed twice;
+    - each lasted at least 20 s and at most two hours, and its numbers are capped by how long it says it lasted, as above;
+    - the claim and the battles kept are stored together or not at all, so a report that fails halfway is sent again whole.
+20. So a player can claim no more battle time offline than has passed, the same limit as online. A battle the API refuses is dropped from the browser; a report it did not answer (or one sent while another was being taken) is sent again later. A new browser's first battles, fought before the API ever answered, are refused: the player did not exist then.
+21. They are stored as `offline`.
+
+22. What this does not stop: a player who edits the game can still report a won battle every few minutes. Nor several guests made to fight (or claim offline battles) side by side and then signed in to one account. Anything that must be fair between players (ratings, leaderboards) should be made from `server` rows only, or bot battles should move to the server too (see the open questions).
 
 ## 3. The garage
 
-19. «В бой!» (To battle) is always there and always starts a local battle.
-20. Under it is its twin of the same size and look: «Сетевой бой» (Network battle). Its second line says what a click will do: «Сервер свободен» (Server free): start a battle there; «Идёт бой · …» (Battle on): join it. While the server is in reach, «В бой!» has a second line too: «Локальная игра с ботами» (Local game with bots). With the server out of reach the network button is disabled («Сервер недоступен», Server unavailable) and «В бой!» has no second line.
-21. The server's address comes from the API, so the game finds it by itself and the server may move.
-22. The first player sets a network battle up: the season, the mode and the weather picked in their garage (a «Случайная» (Random) pick is rolled by the server) and their vehicle. Every mode of the game but Skirmish can be played on the server: a mode without returns would leave a knocked-out player nothing to do (`OFFLINE_MODES`; a Skirmish picked in the garage becomes «Случайная» (Random), which never rolls it).
+23. «В бой!» (To battle) is always there and always starts a local battle.
+24. Under it is its twin of the same size and look: «Сетевой бой» (Network battle). Its second line says what a click will do: «Сервер свободен» (Server free): start a battle there; «Идёт бой · …» (Battle on): join it. While the server is in reach, «В бой!» has a second line too: «Локальная игра с ботами» (Local game with bots). With the server out of reach the network button is disabled («Сервер недоступен», Server unavailable) and «В бой!» has no second line.
+25. The server's address comes from the API, so the game finds it by itself and the server may move.
+26. The first player sets a network battle up: the season, the mode and the weather picked in their garage (a «Случайная» (Random) pick is rolled by the server) and their vehicle. Every mode of the game but Skirmish can be played on the server: a mode without returns would leave a knocked-out player nothing to do (`OFFLINE_MODES`; a Skirmish picked in the garage becomes «Случайная» (Random), which never rolls it).
 
 ## 4. The life of a network battle
 
-23. The server simulates everything: driving, shots, hits, damage, modules, spotting, capture, bots and each vehicle's statistics. The client sends the player's controls and draws what the server sends.
-24. A player who joins takes the map, the season, the weather and the mode from the server and arrives on the vehicle selected in their garage: it stands at their side's base, whole, in place of one of that side's bots (one of the same class if there is one, the nearest to the base), whose vehicle leaves the battle.
-25. A side with no bot left in the battle takes nobody else. Watching as a spectator comes later.
-26. A player who leaves or loses the connection is replaced by a bot at once, in the same vehicle. This holds for the player who started the battle too. A connection that went silent without closing (a lost network, a sleeping machine) is found by the server's check within half a minute; until then the vehicle stands still: controls hold only for half a second without news from the player. A player has one seat in a battle: a second connection of the same player is refused («Вы уже в этом бою», You are already in this battle). Someone who left a battle under way and comes back plays on, but the loss already recorded stays their result of it.
-27. The battle goes on while at least one person is connected, whether their vehicle is still alive or not. When the last one leaves, it is stopped and the server is free again. If somebody who left is owed its result (requirement 5), the bots play it out first, as fast as the machine goes (about a second).
-28. A battle that ends by its rules sends the result to everyone in it; then the server is free.
-29. An enemy nobody on the player's side sees is not sent to that player.
-30. One battle at a time on the server.
+27. The server simulates everything: driving, shots, hits, damage, modules, spotting, capture, bots and each vehicle's statistics. The client sends the player's controls and draws what the server sends.
+28. A player who joins takes the map, the season, the weather and the mode from the server and arrives on the vehicle selected in their garage: it stands at their side's base, whole, in place of one of that side's bots (one of the same class if there is one, the nearest to the base), whose vehicle leaves the battle.
+29. A side with no bot left in the battle takes nobody else. Watching as a spectator comes later.
+30. A player who leaves or loses the connection is replaced by a bot at once, in the same vehicle. This holds for the player who started the battle too. A connection that went silent without closing (a lost network, a sleeping machine) is found by the server's check within half a minute; until then the vehicle stands still: controls hold only for half a second without news from the player. A player has one seat in a battle: a second connection of the same player is refused («Вы уже в этом бою», You are already in this battle). Someone who left a battle under way and comes back plays on, but the loss already recorded stays their result of it.
+31. The battle goes on while at least one person is connected, whether their vehicle is still alive or not. When the last one leaves, it is stopped and the server is free again. If somebody who left is owed its result (requirement 5), the bots play it out first, as fast as the machine goes (about a second).
+32. A battle that ends by its rules sends the result to everyone in it; then the server is free.
+33. An enemy nobody on the player's side sees is not sent to that player.
+34. One battle at a time on the server.
 
 ## 5. The room before the battle
 
-31. A new network battle begins with a room: the map is loaded and everyone stands at their base, with a panel over it listing the people in the battle, their vehicles and who is ready. «Готов» (Ready, also Enter) marks the player ready; «Выйти» (Leave) goes back to the garage at no cost.
-32. The battle's own countdown starts when everyone in the room is ready.
-33. The first «Готов» starts a minute: when it runs out the battle begins whoever is not ready, so nobody can hold the others up. A room lasts five minutes at most even with nobody ready.
-34. While the room is open the garage's network button says «Сбор игроков · …» (Gathering); a player who joins comes into the room. After the start, joining works as before (requirement 24).
+35. A new network battle begins with a room: the map is loaded and everyone stands at their base, with a panel over it listing the people in the battle, their vehicles and who is ready. «Готов» (Ready, also Enter) marks the player ready; «Выйти» (Leave) goes back to the garage at no cost.
+36. The battle's own countdown starts when everyone in the room is ready.
+37. The first «Готов» starts a minute: when it runs out the battle begins whoever is not ready, so nobody can hold the others up. A room lasts five minutes at most even with nobody ready.
+38. While the room is open the garage's network button says «Сбор игроков · …» (Gathering); a player who joins comes into the room. After the start, joining works as before (requirement 28).
 
 ## 6. Accounts
 
 Discussed on 2026-12-04. Today an account keeps the player's progress; later, progression will need one.
 
-35. Playing never needs an account: a guest plays and keeps statistics as before.
-36. The account button in the garage's top bar: for a guest it says «Войти» (Sign in) and opens a dialog to register or sign in; a guest has no profile page, their history is in the statistics dialog. For a registered player it shows their name and opens «Профиль» (Profile), a page with the account first, then the battle history (the same view as the statistics dialog, which stays as it was). Registering or signing in goes on to that page.
-37. Registering: a name (3 to 20 letters, digits, `_` or `-`; unique regardless of case), a password (at least 6 characters) and, if the player wants, an email. The guest's record becomes the account, so every battle played in this browser stays the player's.
-38. Signing in from another browser: its guest's battles move to the account and the guest is deleted, so nothing is lost there either. A battle both had (one network battle in two browsers) is kept once.
-39. A player may be signed in on several browsers at once. Signing out forgets only this browser, which then plays as a new guest.
-40. A registered player sees their name and the date they registered, and may change their email or password (with the password in use). A new password signs every other browser out.
-41. Passwords are stored only as bcrypt hashes; sign-ins are limited to 10 a minute per address.
+39. Playing never needs an account: a guest plays and keeps statistics as before.
+40. The account button in the garage's top bar: for a guest it says «Войти» (Sign in) and opens a dialog to register or sign in; a guest has no profile page, their history is in the statistics dialog. For a registered player it shows their name and opens «Профиль» (Profile), a page with the account first, then the battle history (the same view as the statistics dialog, which stays as it was). Registering or signing in goes on to that page.
+41. Registering: a name (3 to 20 letters, digits, `_` or `-`; unique regardless of case), a password (at least 6 characters) and, if the player wants, an email. The guest's record becomes the account, so every battle played in this browser stays the player's.
+42. Signing in from another browser: its guest's battles move to the account and the guest is deleted, so nothing is lost there either. A battle both had (one network battle in two browsers) is kept once.
+43. A player may be signed in on several browsers at once. Signing out forgets only this browser, which then plays as a new guest.
+44. A registered player sees their name and the date they registered, and may change their email or password (with the password in use). A new password signs every other browser out.
+45. Passwords are stored only as bcrypt hashes; sign-ins are limited to 10 a minute per address.
 
 ## 7. Later, not now
 
@@ -105,7 +118,7 @@ Discussed on 2026-12-04. Today an account keeps the player's progress; later, pr
 | Ranked server | `server/` | Node, one WebSocket port. Runs a battle 30 times a second, sends each player what their side sees, reports results to the API. |
 | API           | `api/`    | PHP (CodeIgniter 4). Players, battles, the ranked server's address. Its calls are listed in [api/README.md](../api/README.md). |
 
-The database changes only through migrations (`api/app/Database/Migrations/`). Today it has `players` (id; for a registered one the name, email, password hash), `sessions` (a token hash per browser the player is in) and `battles` (one row per player and battle, with its source).
+The database changes only through migrations (`api/app/Database/Migrations/`). Today it has `players` (id; for a registered one the name, email, password hash; how far its offline battles have been reported), `sessions` (a token hash per browser the player is in) and `battles` (one row per player and battle, with its source).
 
 Trust between the parts:
 

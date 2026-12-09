@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { $ } from './dom'
 import { Modal } from './modal'
 
@@ -7,56 +8,57 @@ interface HelpRow {
 	text: string
 }
 
-const GROUPS: { title: string; rows: HelpRow[] }[] = [
+/** The keyboard's and the mouse's groups (built on use: the text is the player's language). */
+const groups = (): { title: string; rows: HelpRow[] }[] => [
 	{
-		title: 'Движение и огонь',
+		title: t('garage.help.groups.move'),
 		rows: [
-			{ keys: ['W', 'S'], text: 'Газ и задний ход' },
-			{ keys: ['A', 'D'], text: 'Поворот корпуса' },
-			{ keys: ['Мышь'], text: 'Прицел: башня идёт за камерой' },
-			{ keys: ['ЛКМ'], text: 'Огонь' },
-			{ keys: ['ПКМ'], text: 'Удерживать: осмотреться, не сбивая наводку' },
-			{ keys: ['Shift'], text: 'Снайперский или артиллерийский режим (или колесо до упора)' },
-			{ keys: ['Колесо'], text: 'Зум, в артиллерийском режиме высота' },
+			{ keys: ['W', 'S'], text: t('garage.help.rows.throttle') },
+			{ keys: ['A', 'D'], text: t('garage.help.rows.hull') },
+			{ keys: [t('garage.help.keys.mouse')], text: t('garage.help.rows.aim') },
+			{ keys: [t('garage.help.keys.lmb')], text: t('garage.help.rows.fire') },
+			{ keys: [t('garage.help.keys.rmb')], text: t('garage.help.rows.look') },
+			{ keys: ['Shift'], text: t('garage.help.rows.zoom') },
+			{ keys: [t('garage.help.keys.wheel')], text: t('garage.help.rows.wheel') },
 		],
 	},
 	{
-		title: 'Снаряды и расходники',
+		title: t('garage.help.groups.ammo'),
 		rows: [
-			{ keys: ['1', '2', '3'], text: 'Бронебойный, подкалиберный, фугас' },
-			{ keys: ['R'], text: 'Ремкомплект: гусеница, двигатель, погон, орудие' },
-			{ keys: ['E'], text: 'Аптечка: экипаж' },
-			{ keys: ['F'], text: 'Огнетушитель' },
+			{ keys: ['1', '2', '3'], text: t('garage.help.rows.shells') },
+			{ keys: ['R'], text: t('garage.help.rows.repair') },
+			{ keys: ['E'], text: t('garage.help.rows.medkit') },
+			{ keys: ['F'], text: t('garage.help.rows.extinguisher') },
 		],
 	},
 	{
-		title: 'Интерфейс',
+		title: t('garage.help.groups.ui'),
 		rows: [
-			{ keys: ['Q'], text: 'Удерживать: команды союзникам, выбрать мышью и отпустить' },
-			{ keys: ['Tab'], text: 'Таблица команд' },
-			{ keys: ['H'], text: 'Эта подсказка' },
-			{ keys: ['M'], text: 'Звук' },
-			{ keys: ['P'], text: 'Счётчик кадров' },
-			{ keys: ['Пробел'], text: 'После гибели: следующий союзник' },
-			{ keys: ['1–5', 'ЛКМ'], text: 'Линия фронта, после гибели: где вернуться (Пробел сворачивает карту)' },
-			{ keys: ['Esc'], text: 'Пауза, там же «Завершить бой»' },
+			{ keys: ['Q'], text: t('garage.help.rows.signals') },
+			{ keys: ['Tab'], text: t('garage.help.rows.scores') },
+			{ keys: ['H'], text: t('garage.help.rows.help') },
+			{ keys: ['M'], text: t('garage.help.rows.sound') },
+			{ keys: ['P'], text: t('garage.help.rows.fps') },
+			{ keys: [t('garage.help.keys.space')], text: t('garage.help.rows.next') },
+			{ keys: ['1–5', t('garage.help.keys.lmb')], text: t('garage.help.rows.spawn') },
+			{ keys: ['Esc'], text: t('garage.help.rows.pause', { leave: t('page.hud.leave') }) },
 		],
 	},
 ]
 
 /** A tablet's controls (`client/src/touch.ts`), shown before the keyboard's. */
-const TOUCH_GROUP = {
-	title: 'Планшет',
+const touchGroup = () => ({
+	title: t('garage.help.groups.touch'),
 	rows: [
-		{ keys: ['Слева'], text: 'Джойстик: газ, задний ход, повороты' },
-		{ keys: ['Справа'], text: 'Провести пальцем: прицел, башня идёт за камерой' },
-		{ keys: ['Огонь'], text: 'Выстрел; не отпуская, можно вести прицел' },
-		{ keys: ['Прицел'], text: 'Снайперский или артиллерийский режим' },
-		{ keys: ['Команды'], text: 'Удерживать, провести к команде и отпустить' },
-		{ keys: ['Снаряд', 'Расходник'], text: 'Коснуться его значка внизу экрана' },
-		{ keys: ['Пауза'], text: 'Кнопка в левом верхнем углу, там же счёт и полный экран' },
+		{ keys: [t('garage.help.keys.left')], text: t('garage.help.touchRows.stick') },
+		{ keys: [t('garage.help.keys.right')], text: t('garage.help.touchRows.swipe') },
+		{ keys: [t('garage.touch.fire')], text: t('garage.help.touchRows.fire') },
+		{ keys: [t('garage.touch.zoom')], text: t('garage.help.touchRows.zoom') },
+		{ keys: [t('garage.touch.signals')], text: t('garage.help.touchRows.signals') },
+		{ keys: [t('garage.help.keys.shell'), t('garage.help.keys.consumable')], text: t('garage.help.touchRows.tap') },
+		{ keys: [t('garage.touch.pause')], text: t('garage.help.touchRows.pause') },
 	],
-}
+})
 
 function rowHtml(r: HelpRow): string {
 	const keys = r.keys.map((k) => `<kbd>${k}</kbd>`).join('')
@@ -72,10 +74,10 @@ export class ControlsHelp {
 
 	/** `touch`: a tablet's controls come first. */
 	constructor(touch: boolean) {
-		const groups = (touch ? [TOUCH_GROUP, ...GROUPS] : GROUPS).map(
+		const sections = (touch ? [touchGroup(), ...groups()] : groups()).map(
 			(g) => `<section><h3>${g.title}</h3>${g.rows.map(rowHtml).join('')}</section>`,
 		)
-		$('helpBody').innerHTML = `<div class="groups">${groups.join('')}</div>`
+		$('helpBody').innerHTML = `<div class="groups">${sections.join('')}</div>`
 		$('helpBtn').onclick = () => this.toggle()
 	}
 

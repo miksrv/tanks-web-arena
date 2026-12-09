@@ -142,8 +142,13 @@ export const ZONES = {
 	topNormalY: 0.7, // a struck face whose normal points up more than this is the roof
 	frontDot: 0.6, // |cos| to the hull axis beyond which a vertical face counts as front / rear
 	trackMargin: 0.1, // m above the running gear still counted as a track hit
-	screen: 8, // mm a Schürzen plate adds against AP
+	screen: 4, // mm a Schürzen plate adds against AP: next to nothing, they were hung against rifles and HE
 	screenHe: 0.35, // HE damage × when it bursts on the screen
+	// × the chance of a wounded man or a hit ammo rack behind a screen a shell went through, and of HE fragments
+	// wounding the crew or jamming the ring of a vehicle with Schürzen
+	screenGuard: 0.55,
+	screenTrack: 0.5, // × the chance a hit or HE fragments break the track of a vehicle with Schürzen over it
+	screenSplash: 0.8, // × the blast damage of HE bursting beside a vehicle with Schürzen
 }
 
 /** Rounds carried: enough for `fireTime` seconds of steady fire, within limits; topped up at a supply station of the side (`STATION`). */
@@ -170,12 +175,6 @@ export const CREW = {
 	dispersion: 1.25, // gunner: dispersion and aim time ×
 	speed: 0.85, // driver: top speed, acceleration and hull traverse ×
 	reload: 1.25, // loader: reload ×
-	label: {
-		commander: 'командир',
-		gunner: 'наводчик',
-		driver: 'мехвод',
-		loader: 'заряжающий',
-	} as Record<CrewRole, string>,
 }
 
 // Movement feel

@@ -3,9 +3,11 @@ import type { CameraRig, CamMode } from '../camera'
 import { aimedArmor, estimateArmor, plateClass, reticleClass } from '@game/combat/armor'
 import { HOWITZER, howitzerSolve } from '@game/combat/ballistics'
 import { traceShot } from '@game/combat/trace'
-import { ARMOR_ZONE_LABEL, GRAVITY, HUD } from '@game/config'
+import { GRAVITY, HUD } from '@game/config'
 import type { Tank, WorldRefs } from '@game/tank/tank'
 import { $, ndcToScreen, setAttr, setClass, setStyle, setText, show, viewport } from './dom'
+import { t } from '../i18n'
+import { armorZoneName, vehicleName } from '../i18n/names'
 
 const R = HUD.reticle
 
@@ -58,30 +60,35 @@ export class Reticle {
 	private updateInfo(player: Tank, rig: CameraRig, blocked: boolean) {
 		const dist = Math.hypot(rig.aimPoint.x - player.pos.x, rig.aimPoint.z - player.pos.z)
 		let cls = ''
-		let info = `${Math.round(dist)} м`
+		let info = t('hud.meters', { n: Math.round(dist) })
 		const at = rig.aimedTank
 		if (at?.alive && at.team !== player.team) {
 			// The plate right under the reticle (lower plate, mantlet, cupola…), seen from the muzzle
 			player.view.muzzle(this.tmp)
 			const plate = player.def.gun.howitzer ? null : aimedArmor(player, at, this.tmp, rig.aimPoint)
 			cls = plate ? plateClass(player, plate) : reticleClass(player, at)
-			const mm = plate ? (plate.ricochet ? 'рикошет' : `${Math.round(plate.effective)} мм`) : null
-			const spot = plate?.zone ? ` (${ARMOR_ZONE_LABEL[plate.zone]})` : ''
-			info += ` · ${at.def.name} · броня ${mm ?? `≈${Math.round(estimateArmor(player, at))} мм`}${spot}`
+			const mm = plate
+				? plate.ricochet
+					? t('hud.aim.ricochet')
+					: t('hud.aim.mm', { n: Math.round(plate.effective) })
+				: t('hud.aim.mmAbout', { n: Math.round(estimateArmor(player, at)) })
+			const spot = plate?.zone ? ` (${armorZoneName(plate.zone)})` : ''
+			info += ` · ${vehicleName(at.def)} · ${t('hud.aim.armor', { mm })}${spot}`
 		}
 		if (player.def.gun.howitzer) {
 			// Time of flight on the high arc, or a warning when the point is beyond the gun's reach
 			const muzzleY = player.pos.y + player.view.hullTop + player.view.gun.position.y
-			const sol = howitzerSolve(dist, rig.aimPoint.y - muzzleY)
-			info += !sol ? ' · ВНЕ ДОСЯГАЕМОСТИ' : blocked ? ' · ПРЕПЯТСТВИЕ' : ` · полёт ${sol.time.toFixed(1)} с`
-			info += ` · сведение ${Math.round(100 / (1 + player.bloom))}%`
+			const sol = howitzerSolve(dist, rig.aimPoint.y - muzzleY, player.def.gun.elevMax)
+			info += ` · ${!sol ? t('hud.aim.outOfRange') : blocked ? t('hud.aim.obstacle') : t('hud.aim.flight', { s: sol.time.toFixed(1) })}`
+			info += ` · ${t('hud.aim.convergence', { n: Math.round(100 / (1 + player.bloom)) })}`
 		}
 		if (player.def.gun.mortar) {
 			// A slow rocket: the flight time matters for the lead
-			info += ` · полёт ≈${(dist / (player.def.gun.shellSpeed * player.ammoDef.speedMult)).toFixed(1)} с`
+			const s = (dist / (player.def.gun.shellSpeed * player.ammoDef.speedMult)).toFixed(1)
+			info += ` · ${t('hud.aim.flightAbout', { s })}`
 		}
 		// The rocket mortar and the rocket launchers load only at a halt
-		if (player.loadingStalled) info += ' · ЗАРЯЖАНИЕ ТОЛЬКО НА МЕСТЕ'
+		if (player.loadingStalled) info += ` · ${t('hud.aim.loadAtHalt')}`
 		setClass($('cross'), cls)
 		setClass($('aimInfo'), cls)
 		setText($('aimInfo'), info)
@@ -102,7 +109,7 @@ export class Reticle {
 		player.view.breech(this.gunB)
 		const g = player.def.gun
 		const speed = g.howitzer
-			? (howitzerSolve(player.aimDist, player.aimTarget.y - this.gunO.y)?.speed ?? 100)
+			? (howitzerSolve(player.aimDist, player.aimTarget.y - this.gunO.y, g.elevMax)?.speed ?? 100)
 			: g.shellSpeed * player.ammoDef.speedMult
 		const gravity = g.howitzer ? HOWITZER.gravity : GRAVITY
 		const maxTime = g.howitzer ? R.traceTime.howitzer : g.mortar ? R.traceTime.mortar : R.traceTime.direct

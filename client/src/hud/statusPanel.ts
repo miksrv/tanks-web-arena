@@ -1,8 +1,10 @@
-import { AMMO, AMMO_IDS, AMMO_LOAD, CREW_ROLES, HUD, ROLE_LABEL, type AmmoId } from '@game/config'
+import { AMMO, AMMO_IDS, AMMO_LOAD, CREW_ROLES, HUD, type AmmoId } from '@game/config'
 import type { Resupply } from '@game/tank/ammo'
 import type { Tank } from '@game/tank/tank'
 import { $, createEl, setAttr, setClass, setStyle, setText, show } from './dom'
 import { TankSchema, type HitZone } from './tankSchema'
+import { t } from '../i18n'
+import { ammoName, roleName, vehicleName } from '../i18n/names'
 
 /**
  * A shell lying nose to the right (drawn nose up, then turned): pointed armour-piercing, the slim core of the
@@ -40,7 +42,7 @@ export class StatusPanel {
 		for (const id of AMMO_IDS) {
 			const el = createEl('div', 'chip', $('ammo'))
 			el.dataset.key = `Digit${AMMO[id].key}` // a tap on a tablet loads it (`touch.ts`)
-			el.innerHTML = `<kbd>${AMMO[id].key}</kbd>${SHELL_ART[id]}<span>${AMMO[id].label}</span><b></b>`
+			el.innerHTML = `<kbd>${AMMO[id].key}</kbd>${SHELL_ART[id]}<span>${ammoName(id)}</span><b></b>`
 			this.ammoEls.push(el)
 			this.ammoCounts.push(el.querySelector('b') ?? el)
 		}
@@ -62,8 +64,8 @@ export class StatusPanel {
 		this.schema?.hitAt(zone)
 	}
 
-	/** `restock`: where the player's side can take on shells in this battle («у своей станции снабжения»), '' for nowhere. */
-	update(dt: number, player: Tank, resupplying: Resupply, restock: string) {
+	/** `restock`: the player's side can take on shells in this battle (at its own supply station). */
+	update(dt: number, player: Tank, resupplying: Resupply, restock: boolean) {
 		this.updateVehicle(dt, player)
 		this.updateAmmo(player, resupplying, restock)
 		this.updateHitFlash(dt, player)
@@ -71,14 +73,14 @@ export class StatusPanel {
 
 	private updateVehicle(dt: number, player: Tank) {
 		const d = player.def
-		setText($('tankName'), d.name)
-		setText($('tankRole'), ROLE_LABEL[d.role])
+		setText($('tankName'), vehicleName(d))
+		setText($('tankRole'), roleName(d.role))
 		setText($('hpText'), `${Math.ceil(player.hp)} / ${d.hp}`)
 		setStyle($('hpBar'), 'width', `${(player.hpFrac * 100).toFixed(1)}%`)
 		setStyle($('hpBar'), 'background', hpColor(player.hpFrac))
 		this.schema?.update(dt, player)
 		// Only what is broken or wounded is listed, as tags above the panel (it keeps its size)
-		setText($('mTrack'), `гусеница ${player.tracked.toFixed(0)}с`)
+		setText($('mTrack'), t('hud.status.track', { s: player.tracked.toFixed(0) }))
 		tag($('mTrack'), player.tracked > 0)
 		tag($('mEngine'), player.engineDamaged > 0)
 		tag($('mFire'), player.burning > 0)
@@ -96,7 +98,7 @@ export class StatusPanel {
 	 * One tile per shell type: its key, a drawing of the shell, its name and the rounds left; the loaded type is
 	 * lit. A type the vehicle does not carry is hidden. Under them, the base top-up line.
 	 */
-	private updateAmmo(player: Tank, resupplying: Resupply, restock: string) {
+	private updateAmmo(player: Tank, resupplying: Resupply, restock: boolean) {
 		this.ammoEls.forEach((el, i) => {
 			const id = AMMO_IDS[i]
 			const cnt = player.ammoCount[id]
@@ -112,10 +114,12 @@ export class StatusPanel {
 		setText(
 			$('resupplyText'),
 			resupplying === 'repair'
-				? 'ремонт и пополнение: снаряды и расходники'
+				? t('hud.status.repairing')
 				: resupplying
-					? 'пополнение: снаряды и расходники'
-					: `боекомплект на исходе${restock ? ` — пополнение ${restock}` : ''}`,
+					? t('hud.status.restocking')
+					: restock
+						? t('hud.status.ammoLowStation')
+						: t('hud.status.ammoLow'),
 		)
 		// Shown by its class (the ribbons above move up with it)
 		setClass(line, resupplying ? 'on' : low ? 'low' : '')

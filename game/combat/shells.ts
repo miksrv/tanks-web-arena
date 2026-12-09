@@ -1,13 +1,13 @@
 import * as THREE from 'three'
-import { COMBAT, CREW, GRAVITY, HE_FRAG, MORTAR, type CrewRole, type FragKind } from '../config'
+import { COMBAT, CREW, GRAVITY, HE_FRAG, MORTAR, ZONES, type CrewRole, type FragKind } from '../config'
 import type { Station } from '../match/stations'
 import type { Structure } from '../world/buildings'
 import type { ShotParams, Tank, WorldRefs } from '../tank/tank'
-import { hitBoxes, testShell, type HitResult, type ShellSpec } from './armor'
+import { hitBoxes, skirted, trackGuard, testShell, type HitResult, type ShellSpec } from './armor'
 import { HOWITZER } from './ballistics'
 import { dropFromFallen } from './bridgeFall'
 
-interface Shell {
+export interface Shell {
 	/** Its number in the battle (an online battle names the shell in what it sends about it). */
 	id: number
 	x: number
@@ -433,7 +433,8 @@ export class Shells {
 			if (d > s.splash) continue
 			const k = 1 - Math.max(0, d) / s.splash
 			const raw = s.spec.dmg * COMBAT.splashDamage * k * (1 + (Math.random() - 0.5) * COMBAT.splashRng)
-			const dmg = Math.max(0, raw - t.def.armor.top * COMBAT.heArmorFactor)
+			const screen = skirted(t) ? ZONES.screenSplash : 1
+			const dmg = Math.max(0, raw - t.def.armor.top * COMBAT.heArmorFactor) * screen
 			if (dmg <= 0 && f.roof) continue
 			const fx = rollFragments(t, f, f.edge + (1 - f.edge) * k, 1)
 			if (fx.tracked) t.tracked = COMBAT.trackRepair
@@ -474,12 +475,14 @@ export class Shells {
 
 /**
  * Dice for HE fragments on `t` at `k` (1 at the centre of the blast) of their full chances: a track that is whole, a
- * turret ring not jammed yet, one man and maybe another one beside him (open-topped vehicles take far more).
+ * turret ring not jammed yet, one man and maybe another one beside him (open-topped vehicles take far more, those
+ * with Schürzen less, and their tracks less often too).
  */
 function rollFragments(t: Tank, f: (typeof HE_FRAG.kinds)[FragKind], k: number, trackK: number) {
-	const tracked = t.tracked <= 0 && Math.random() < f.track * k * trackK
-	const ring = t.def.shape.turret && t.ringDamaged <= 0 && Math.random() < f.ring * k
-	const open = t.def.shape.openTop ? CREW.openTopSplash : 1
+	const guard = skirted(t) ? ZONES.screenGuard : 1
+	const tracked = t.tracked <= 0 && Math.random() < f.track * k * trackK * trackGuard(t)
+	const ring = t.def.shape.turret && t.ringDamaged <= 0 && Math.random() < f.ring * k * guard
+	const open = (t.def.shape.openTop ? CREW.openTopSplash : 1) * guard
 	const crew: CrewRole[] = []
 	if (Math.random() < Math.min(HE_FRAG.maxCrew, f.crew * k * open)) {
 		const seats = t.crew.seats

@@ -39,13 +39,38 @@ export interface LanePlan {
 	lanes: 'any' | 'flank' | 'centre' | 'flanks' | 'fork'
 }
 
-/** A tactic of the lane-based modes (skirmish, «Рубеж»). */
-export interface LaneTactic extends Tactic, LanePlan {}
+/**
+ * A tactic of the lane-based modes (skirmish, «Рубеж»): where the strike groups go and, if it says so, how the side
+ * stands (`Stance`; the mode's own otherwise).
+ */
+export interface LaneTactic extends Tactic, LanePlan, Partial<Stance> {}
+
+/**
+ * A tactic of the modes with one circle fought over (`point.ts`).
+ *
+ * `approach`, for the side taking the circle, the way its bots come at it: `front`: all the straight way; `flank`: all
+ * round one flank of it (either, at random); `pincer`: half round each flank; `fork`: half the straight way, half
+ * round a flank.
+ *
+ * `hold`, for the side holding it: `in`: everyone stands in the circle; `ring`: from spots around it
+ * (`BOT_AI.front.guardRing`), and into it once the enemy is in it or its capture has begun; `forward`: the same from
+ * well ahead of it (`forwardRing`), meeting the enemy on its way; `core`: the heavies in the circle, the rest around.
+ *
+ * `rush`, for the side taking it: the light and medium tanks go for the circle at once and do not stop to fight on
+ * the way (they shoot on the move and from the circle); the heavies and tank destroyers fight behind them as ever.
+ */
+export interface PointTactic extends Tactic {
+	approach: 'front' | 'flank' | 'pincer' | 'fork'
+	hold: 'in' | 'ring' | 'forward' | 'core'
+	rush?: boolean
+}
 
 /** How a side stands in the battle: what it waits for and what it goes for. */
 export interface Stance {
 	/** s into the battle after which everyone closes in anyway. */
 	lateTime: number
+	/** × the time a strike group holds a quiet centre before it pushes on (1: `BOT_AI.roles.strike.centreIdle`). */
+	patience: number
 }
 
 /** A bot's job in a mode with a plan: the circle to take, or the circle of ours to stand on. */
@@ -66,6 +91,12 @@ export interface TeamPlan {
 	freePoint(w: WorldRefs, me: Tank, time: number): CaptureZone | null
 	/** The job of `t`, in a plan that gives every bot one (`FrontAi` follows it). */
 	objectiveOf?(w: WorldRefs, t: Tank, time: number): Objective
+	/** The way `t` comes at a circle to take: 0 the straight one, ±1 round that flank of it (no hook: straight). */
+	approachOf?(t: Tank): number
+	/** m around a circle of ours within which `t` holds it from a spot of its own; 0 (or no hook): it stands in it. */
+	ringOf?(t: Tank): number
+	/** `t` goes for a circle to take without stopping to fight on the way (no hook: it fights whoever comes close). */
+	rushOf?(t: Tank): boolean
 }
 
 /** A tactic from `list`, at random by the weights. */

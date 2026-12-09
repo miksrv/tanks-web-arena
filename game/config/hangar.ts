@@ -59,7 +59,7 @@ export const HANGAR = {
 	spinSpeed: 0.14, // rad/s: the turntable while the mouse is idle
 	spinPause: 2.5, // s the turntable waits after a drag
 	/** The small portraits of the vehicle row: lit as in battle, on a clear background. */
-	portrait: { fov: 30, yaw: 0.75, pitch: 0.3, margin: 1.04, tall: 0.6 },
+	portrait: { fov: 30, yaw: 0.75, pitch: 0.3, margin: 1.04, tall: 0.95 }, // tall: how much of the height counts in the fit
 	looks: {
 		ussr: {
 			seed: 43,

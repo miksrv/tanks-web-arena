@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { BREAKTHROUGH, FRONTLINE, POINTS } from '../../config'
 import { shuffled } from '../../core/math'
+import { breakthroughCorner } from './bases'
 import type { LayoutTarget } from './layout'
 import type { NeutralPoint, Point, PointPlace } from './types'
 
@@ -67,24 +68,36 @@ export function layFrontline(t: LayoutTarget, onLine: (v: number) => Point): Poi
 }
 
 /**
- * A breakthrough's sector points: evenly spaced on the line from bases[0] to bases[1], as the map's neutral circles.
- * The town stands at the middle one (the middle lane runs through it); every other is a place of its own kind.
- * Returns the point the town stands at.
+ * A breakthrough's sector points, as the map's neutral circles in the order from bases[0]: the bases stand in opposite
+ * corners, the points in one of the other two corners, the middle of the map and the last corner, so the front runs
+ * in an N (along an edge, across the middle, along the next edge). Which of the free corners comes first is rolled:
+ * with the corner the attackers start from, that makes eight ways round. The town stands at the middle one; each
+ * corner point is a place of its own kind. The three lanes run through the three points. Returns the town's point.
  */
 export function layBreakthrough(t: LayoutTarget): Point {
 	const [W, E] = t.bases
-	const n = BREAKTHROUGH.sectors
-	const kinds = shuffled([...FLANK_PLACES], t.flankRnd)
-	const mid = (n - 1) >> 1
-	for (let k = 0; k < n; k++) {
-		const f = (k + 1) / (n + 1)
-		const p: Point & { place?: PointPlace; lift?: number } = { x: W.x + (E.x - W.x) * f, z: W.z + (E.z - W.z) * f }
-		const kind = k === mid ? -1 : kinds.findIndex((it) => !t.railway || it !== 'height')
-		p.place = k === mid ? 'town' : kind < 0 ? 'open' : kinds.splice(kind, 1)[0]
+	const r = t.flankRnd
+	const kinds = shuffled([...FLANK_PLACES], r)
+	// The free corners: W's x with E's z, and E's x with W's z
+	const first = r() < 0.5
+	const sx = Math.sign(first ? W.x : E.x)
+	const sz = Math.sign(first ? E.z : W.z)
+	const shift = BREAKTHROUGH.middleShift
+	const sites: Point[] = [
+		breakthroughCorner(sx, sz, r),
+		{ x: (r() - 0.5) * shift, z: (r() - 0.5) * shift },
+		breakthroughCorner(-sx, -sz, r),
+	]
+	sites.forEach((site, k) => {
+		const p: Point & { place?: PointPlace; lift?: number } = site
+		const kind = k === 1 ? -1 : kinds.findIndex((it) => !t.railway || it !== 'height')
+		p.place = k === 1 ? 'town' : kind < 0 ? 'open' : kinds.splice(kind, 1)[0]
 		if (p.place === 'grove') t.forests.push({ x: p.x, z: p.z, r: POINTS.grove })
 		if (p.place === 'height') p.lift = POINTS.lift
 		t.neutrals[k] = p
-	}
-	t.anchors[1] = { ...t.neutrals[mid], fixed: true }
-	return t.neutrals[mid]
+		// The lane anchors lie across the axis in order (the first on its negative side)
+		const across = p.x * t.axis.px + p.z * t.axis.pz
+		t.anchors[k === 1 ? 1 : across < 0 ? 0 : 2] = { x: p.x, z: p.z, fixed: true }
+	})
+	return t.neutrals[1]
 }

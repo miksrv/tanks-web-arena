@@ -1,16 +1,18 @@
 import { rocketMortar } from '../../guns'
 import type { TankDef } from '../../types'
+import { TIGER_CHASSIS } from './tigerChassis'
 
 /**
- * Sturmtiger (1944): Tiger I chassis under a tall box casemate with a steeply sloped 150 mm front, a stubby 380 mm
- * RW 61 rocket mortar in a ball mount (centred here, off to the right on the real one). Ten rounds, loaded by crane.
+ * Sturmtiger (1944): the Tiger I chassis (eight interleaved road wheels a side, the drive sprocket at the front); the
+ * casemate over the front half, its steep front plate running on down to the short glacis, its sides carrying on the
+ * hull's; the stubby 380 mm RW 61 rocket mortar in a big ball mount right of the centre, as on the real one. Ten
+ * rounds, loaded by crane.
  */
 export const sturmtiger: TankDef = {
 	id: 'sturmtiger',
 	nation: 'germany',
 	role: 'td',
 	engine: 'hl230',
-	name: 'Sturmtiger',
 	hp: 1300,
 	rating: 7,
 	speed: 9,
@@ -23,53 +25,48 @@ export const sturmtiger: TankDef = {
 	viewRange: 330,
 	camo: 0.04,
 	shape: {
-		hullL: 6.3,
-		hullW: 3.5,
-		hullH: 0.8,
-		trackH: 1.0,
+		...TIGER_CHASSIS,
+		hullH: 1.03,
 		turret: false,
-		tW: 3.3,
-		tL: 3.7,
-		tH: 1.2,
-		tZ: 0.75,
-		gunLen: 1.9,
+		tW: 3.31,
+		tL: 3.18,
+		tH: 1.08,
+		tZ: 0.43,
+		gunLen: 1.1,
 		gunR: 0.25,
 		openTop: false,
 		hullLook: {
+			// The nose plate, a short glacis, then the casemate's front plate carried on down to it
 			outline: [
-				[0.01, 0],
-				[0.97, 0],
-				[1, 0.45],
-				[0.95, 1],
-				[0.01, 1],
-				[0, 0.55],
+				[0.004, 0],
+				[1, 0],
+				[1, 0.18],
+				[0.887, 0.57],
+				[0.84, 1],
+				[0.004, 1],
 			],
+			baseW: 0.93,
+			roofW: 0.93,
+			exhaustPipes: 'covered',
 		},
 		turretLook: {
 			kind: 'welded',
+			// The steep front plate, the flat roof, the upright rear plate
 			outline: [
 				[0, 0],
 				[1, 0],
-				[0.66, 1],
-				[0.05, 1],
-				[0, 0.6],
+				[0.731, 1],
+				[0, 1],
 			],
-			roofW: 0.84,
-			mountY: 0.48,
+			roofW: 0.83,
+			mountY: 0.35,
+			x: -0.3,
 		},
 		gunLook: {
 			mantlet: 'ball',
 			ballR: 0.52,
 			brake: 'none',
 			bore: true,
-		},
-		running: {
-			kind: 'tracks',
-			wheels: 8,
-			wheelR: 0.4,
-			span: 0.78,
-			layout: 'interleaved',
-			sprocket: 'front',
 		},
 	},
 }

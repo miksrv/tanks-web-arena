@@ -38,7 +38,7 @@ export function launch(me: Tank): ShotParams {
 		const range = Math.max(5, Math.hypot(me.aimTarget.x - origin.x, me.aimTarget.z - origin.z))
 		const s = scatter(sigma * range)
 		dir.applyAxisAngle(AXIS_Y, s.across / range)
-		speed = howitzerSpeed(me.pitchWant > g.elevMax, Math.asin(dir.y), dy, range, range + s.along)
+		speed = howitzerSpeed(me.pitchWant > g.elevMax, Math.asin(dir.y), dy, range, g.elevMax, range + s.along)
 	} else disperse(dir, sigma)
 	me.bloom += g.bloomShot ?? DRIVE.bloomShot
 	return {
@@ -92,7 +92,7 @@ function elevationInTurretFrame(me: Tank): number {
 	const muzzleY = me.pos.y + me.view.hullTop + me.view.gun.position.y
 	const dy = me.aimTarget.y - muzzleY
 	const solved = def.gun.howitzer
-		? howitzerSolve(me.aimDist, dy)?.elev
+		? howitzerSolve(me.aimDist, dy, def.gun.elevMax)?.elev
 		: solveElevation(Math.max(5, me.aimDist), dy, def.gun.shellSpeed * me.ammoDef.speedMult)
 	const elev = solved ?? Math.atan2(dy, me.aimDist)
 	const ty = me.worldTurretYaw

@@ -16,8 +16,8 @@ export const OFFLINE_MODES: readonly BattleMode[] = ['skirmish']
 export const MATCH = {
 	teamSize: 7,
 	roundTime: 360, // s
-	countdown: 4, // s before tanks may move
-	resultTime: 11, // s showing the result before the next round
+	countdown: 9, // s before tanks may move (the camera flies in over the field meanwhile: `CAMERA.intro`)
+	resultTime: 14, // s showing the result before the next round
 	wreckView: 4, // s the camera stays on the player's own wreck before it goes to a teammate
 	composition: { light: 1, medium: 2, heavy: 2, td: 1, spg: 1 } as Record<Role, number>,
 	ratingSpread: 1.5, // bots' vehicles are rated within this of the player's (the nearest when none is)
@@ -28,7 +28,7 @@ export const MATCH = {
 		BattleMode,
 		number
 	>,
-	/** Spawn formation at a base: rows of `cols` tanks facing the enemy, artillery in the back row. */
+	/** Spawn formation at a base: rows of `cols` tanks facing the map's corner farthest from the base, artillery in the back row. */
 	spawn: { cols: 4, colGap: 11, rowGap: 12 }, // m
 	departRow: 3.5, // s each row waits for the one ahead before leaving the base…
 	departJitter: 2, // …plus up to this much, at random
@@ -37,7 +37,15 @@ export const MATCH = {
 	debugLogMs: 5000, // ms between two lines of the `?debug` log
 }
 
-/** Bot names per nation (the roster is shuffled every round). */
+/**
+ * Names the client puts into words (an account's name never has a '#'): the player of an offline battle, an online
+ * guest by number, a bot with no call sign left.
+ */
+export const NAME_YOU = '#you'
+export const NAME_BOT = '#bot'
+export const guestName = (n: number) => `#${n}`
+
+/** Bot names per nation (the roster is shuffled every round): their own, not translated. */
 export const BOT_NAMES: Record<Nation, string[]> = {
 	ussr: [
 		'Лавриненко',
@@ -98,14 +106,15 @@ export const SIGNALS = {
 	},
 }
 
-export const MODE_LABEL: Record<BattleMode, string> = {
-	skirmish: 'схватка',
-	standard: 'рубеж',
-	encounter: 'встречный бой',
-	assault: 'штурм',
-	frontline: 'линия фронта',
-	breakthrough: 'прорыв',
-}
+/** The battle modes, in the order of the garage's cards. */
+export const BATTLE_MODES: readonly BattleMode[] = [
+	'skirmish',
+	'standard',
+	'encounter',
+	'assault',
+	'frontline',
+	'breakthrough',
+]
 
 /** The modes with reserves of their own (a breakthrough has its own count, `BREAKTHROUGH`; a skirmish has none). */
 export type ReservesMode = 'standard' | 'encounter' | 'assault' | 'frontline'
@@ -124,6 +133,7 @@ export const RESERVES: Record<
 		lossCost: number
 		bleed: number
 		wave?: { attack: number; defence: number }
+		camp?: number
 	}
 > = {
 	// No circle changes hands: only the losses count, so there are fewer
@@ -131,8 +141,9 @@ export const RESERVES: Record<
 	// The one point in the middle: holding it bleeds the enemy
 	encounter: { reserves: 150, lossCost: 6, bleed: 0.4 },
 	// The attack has more and no base; the defence has its base, fewer reserves and the clock. The attack's waves
-	// come sooner (s between them, in place of `RETURNS.wave`), so a won fight leaves it a window at the base
-	assault: { reserves: 160, defence: 100, lossCost: 6, bleed: 0, wave: { attack: 25, defence: 40 } },
+	// come sooner (s between them, in place of `RETURNS.wave`), so a won fight leaves it a window at the base. The
+	// attack starts at its end of the map and comes back at its camp: `camp` of the way from there to the base
+	assault: { reserves: 160, defence: 100, lossCost: 6, bleed: 0, wave: { attack: 15, defence: 60 }, camp: 0.45 },
 	frontline: { reserves: 300, lossCost: 6, bleed: 0.3 },
 }
 
@@ -220,29 +231,30 @@ export const ENCOUNTER = {
 }
 
 /**
- * «Прорыв» (Breakthrough), a prototype: the sectors lie one behind another between the bases, each with a point in
- * its middle. The attackers take the point of the active sector; the front then moves on: the point becomes their
- * base, the defenders fall back to the next one, and the battle's square (the ground tanks may drive on, and what
- * the minimap shows) moves with it. Knocked-out tanks of both sides come back at their side's base of the sector;
- * every one the attackers lose costs them reserves. The attackers win by taking the last sector, the defenders when
- * the attackers' reserves or the time run out.
+ * «Прорыв» (Breakthrough), a prototype: the attackers' start in a corner of the map, and the three sector points: the
+ * middle, a corner next to the start and the corner opposite it. The front runs into the middle, out to the corner
+ * and along an edge of the map (the fourth corner is a place of the map with no circle). The attackers take the point of the active
+ * sector; the front then moves on: the point becomes their base, and the defenders come back at the point behind the
+ * next one (on the last one itself in the last sector). Knocked-out tanks of both sides come back at their side's
+ * base of the sector while no enemy stands in its circle; every one the attackers lose costs them reserves. The
+ * attackers win by taking the last sector, the defenders when the attackers' reserves or the time run out; a side
+ * with no tank in the battle and its base closed has lost.
  */
 export const BREAKTHROUGH = {
-	sectors: 3, // points between the bases, evenly spaced on the line from one to the other
-	worldHalf: 560, // m, half the side of the map: larger than in the other modes (1120 × 1120 m)
-	cornerInset: 150, // m from the map's edges to a base (the bases stand in opposite corners)
-	baseShift: 80, // m a base may lie off the diagonal, at most half of it to either side
-	roundTime: 240, // s on the clock at the start
+	corner: 260, // m from the map's centre to a corner's base or point, along each axis
+	cornerShift: 50, // m a base or a corner point may lie off its corner, at most half of it along each axis
+	middleShift: 40, // m the middle point may lie off the map's centre, at most half of it along each axis
+	noArchetypes: ['coast', 'pass'] as readonly string[], // a sea or a ridge would take a corner or the middle
+	sectors: 3, // sector points to take: the middle, a corner next to the start, the defenders' corner
+	roundTime: 300, // s on the clock at the start
 	sectorTime: 180, // s added to the clock for every sector taken (the last one ends the battle)
-	reserves: 150, // points the attackers start with
+	reserves: 220, // points the attackers start with
 	lossCost: 6, // reserves a knocked-out attacker of the battle's average rating costs (× its rating / the average)
 	sectorBonus: 40, // reserves the attackers get back for a sector taken
 	// s between a side's waves (see `RETURNS.wave`): the attack's sooner, so a won fight leaves it a window to take the circle
-	wave: { attack: 20, defence: 35 },
-	captureRate: 3.5, // capture points per second per tank of superiority (see `CAPTURE`): alone, 29 s
-	margin: 90, // m of ground the battle's square keeps beyond the farther base of the sector
+	wave: { attack: 15, defence: 70 },
+	captureRate: 5, // capture points per second per tank of superiority (see `CAPTURE`): alone, 20 s
 	finalPush: 60, // s before the end the bots stop fighting on the way and drive into the circle
-	border: { color: '#e8d48a', opacity: 0.5, width: 1.2, step: 5, lift: 0.2 }, // the square's edge on the ground, m
 }
 
 /**
@@ -260,6 +272,6 @@ export const CAPTURE = {
 	teamFlag: ['#d02a20', '#2a6fc4'] as const, // flag and ring colour of a circle by its holder: USSR, Germany
 	neutralFlag: '#e8e2cc',
 	poleHeight: 9, // m
-	flag: [2.6, 1.6] as const, // m: width, height; the taker's colour rises up it with the capture
+	flag: [2.6, 1.6] as const, // m: width, height; the taker's flag rises up the pole with the capture
 	stakes: 28, // stakes around a base circle
 }

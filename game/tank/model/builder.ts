@@ -17,6 +17,7 @@ export const C = {
 	wood: new THREE.Color('#6b5a3c'),
 	interior: new THREE.Color('#3b3a30'),
 	grille: new THREE.Color('#15140f'),
+	canvas: new THREE.Color('#6d6648'),
 }
 
 /** A side outline in metres: [z, y] pairs. */
@@ -37,6 +38,34 @@ export function outlineEdgeAt(o: Outline, y: number, dir: 1 | -1): number {
 		best = Math.max(best, dir * (za + ((y - ya) / (yb - ya)) * (zb - za)))
 	}
 	return best === -Infinity ? 0 : dir * best
+}
+
+/** Height of an outline's top edge at z (the roof, or a sloped deck). */
+export function outlineTopAt(o: Outline, z: number): number {
+	let best = -Infinity
+	for (let i = 0; i < o.length; i++) {
+		const [za, ya] = o[i]
+		const [zb, yb] = o[(i + 1) % o.length]
+		if ((z < za && z < zb) || (z > za && z > zb) || za === zb) continue
+		best = Math.max(best, ya + ((z - za) / (zb - za)) * (yb - ya))
+	}
+	return best
+}
+
+/**
+ * Rear end of the deck: from the back of the flat roof along the top edge while it falls gently (a deck sloping down
+ * to the tail, as on the Sherman); the flat roof's rear end when the rear plate follows at once.
+ */
+export function deckRear(o: Outline): number {
+	const top = Math.max(...o.map(([, y]) => y))
+	let i = o.findIndex(([z, y]) => y > top - 1e-3 && z === roofRun(o)[0])
+	for (const _ of o) {
+		const [z, y] = o[i]
+		const next = [o[(i + 1) % o.length], o[(i + o.length - 1) % o.length]].find(([nz]) => nz < z)
+		if (!next || y - next[1] > (z - next[0]) * 0.3) return z
+		i = o.indexOf(next)
+	}
+	return o[i][0]
 }
 
 /** Front-most (dir 1) or rear-most (dir −1) plate of an outline at height y: where it is and how it leans. */
@@ -118,8 +147,12 @@ export class TankBuilder extends MergedGeometryBuilder {
 
 	/**
 	 * Side outline (z, y) extruded across x around `x0`: `wBot` wide at its lowest point, narrowing linearly to `wTop`
-	 * at its highest (sloped side plates). `inner` makes an open-topped compartment: no roof or floor, and the inside
-	 * faces in that colour. `painted` runs the camouflage painter.
+	 * at its highest (sloped side plates). `inner` makes an open-topped compartment: no roof (nor a gently falling top
+	 * edge) or floor, and the inside
+	 * faces in that colour. `painted` runs the camouflage painter. `taper` narrows it in plan: the sides run straight
+	 * back of z = `taper.z` and close in toward the front-most point, where the width is `taper.k` of the full (a
+	 * convex outline); with `kRear` they close in behind it too, to that share at the rear-most point. `openBehind`
+	 * leaves out the plates whose both ends lie behind that z (an open compartment running on into another one).
 	 */
 	prism(
 		outline: Outline,
@@ -129,8 +162,10 @@ export class TankBuilder extends MergedGeometryBuilder {
 		x0 = 0,
 		inner?: THREE.Color,
 		painted = true,
+		taper?: { z: number; k: number; kRear?: number },
+		openBehind?: number,
 	) {
-		const pts = THREE.ShapeUtils.isClockWise(outline.map(([z, y]) => new THREE.Vector2(z, y)))
+		let pts = THREE.ShapeUtils.isClockWise(outline.map(([z, y]) => new THREE.Vector2(z, y)))
 			? [...outline].reverse()
 			: outline
 		let yMin = Infinity
@@ -139,23 +174,50 @@ export class TankBuilder extends MergedGeometryBuilder {
 			yMin = Math.min(yMin, y)
 			yMax = Math.max(yMax, y)
 		}
-		const half = (y: number) => (wBot + (wTop - wBot) * ((y - yMin) / (yMax - yMin || 1))) / 2
+		const zFront = Math.max(...pts.map(([z]) => z))
+		const zRear = Math.min(...pts.map(([z]) => z))
+		// A tapered prism gets corners where the outline crosses the break, and its caps are laid in two parts
+		let caps = [pts]
+		if (taper) {
+			const zt = taper.z
+			pts = pts.flatMap(([za, ya], i): Outline => {
+				const [zb, yb] = pts[(i + 1) % pts.length]
+				const cross = (za - zt) * (zb - zt) < 0
+				return cross
+					? [
+							[za, ya],
+							[zt, ya + ((zt - za) / (zb - za)) * (yb - ya)],
+						]
+					: [[za, ya]]
+			})
+			caps = [pts.filter(([z]) => z <= zt + 1e-6), pts.filter(([z]) => z >= zt - 1e-6)]
+		}
+		const narrow = (z: number) => {
+			if (!taper) return 1
+			if (z > taper.z) return 1 + ((taper.k - 1) * (z - taper.z)) / (zFront - taper.z || 1)
+			return 1 + (((taper.kRear ?? 1) - 1) * (taper.z - z)) / (taper.z - zRear || 1)
+		}
+		const half = (y: number, z: number) =>
+			((wBot + (wTop - wBot) * ((y - yMin) / (yMax - yMin || 1))) / 2) * narrow(z)
 		const pos: number[] = []
 		const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) =>
 			pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
-		const v = (side: number, i: number) => {
-			const [z, y] = pts[i % pts.length]
-			return new THREE.Vector3(x0 + side * half(y), y, z)
-		}
+		const at = (side: number, [z, y]: [number, number]) => new THREE.Vector3(x0 + side * half(y, z), y, z)
+		const v = (side: number, i: number) => at(side, pts[i % pts.length])
 		// Side caps: a triangle counter-clockwise in (z, y) faces −x, so the left (+x) cap takes the other winding.
-		for (const t of THREE.ShapeUtils.triangulateShape(
-			pts.map(([z, y]) => new THREE.Vector2(z, y)),
-			[],
-		)) {
-			const [[za, ya], [zb, yb], [zc, yc]] = t.map((i) => pts[i])
-			const [a, b, c] = (zb - za) * (yc - ya) - (yb - ya) * (zc - za) > 0 ? t : [t[0], t[2], t[1]]
-			tri(v(1, a), v(1, c), v(1, b))
-			tri(v(-1, a), v(-1, b), v(-1, c))
+		for (const cap of caps) {
+			for (const t of THREE.ShapeUtils.triangulateShape(
+				cap.map(([z, y]) => new THREE.Vector2(z, y)),
+				[],
+			)) {
+				const [pa, pb, pc] = t.map((i) => cap[i])
+				const [a, b, c] =
+					(pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]) > 0
+						? [pa, pb, pc]
+						: [pa, pc, pb]
+				tri(at(1, a), at(1, c), at(1, b))
+				tri(at(-1, a), at(-1, b), at(-1, c))
+			}
 		}
 		// Edge bands; an open compartment drops the roof and floor runs.
 		const eps = 1e-3
@@ -163,6 +225,11 @@ export class TankBuilder extends MergedGeometryBuilder {
 			const ya = pts[i][1]
 			const yb = pts[(i + 1) % pts.length][1]
 			if (inner && ((ya > yMax - eps && yb > yMax - eps) || (ya < yMin + eps && yb < yMin + eps))) continue
+			// Nor the top edge of side plates falling toward the rear (Nashorn, Wespe): a run flatter than 45° in the upper half
+			const dz = Math.abs(pts[(i + 1) % pts.length][0] - pts[i][0])
+			if (inner && Math.abs(yb - ya) < dz && (ya + yb) / 2 > (yMin + yMax) / 2) continue
+			if (openBehind !== undefined && pts[i][0] < openBehind && pts[(i + 1) % pts.length][0] < openBehind)
+				continue
 			tri(v(1, i), v(1, i + 1), v(-1, i + 1))
 			tri(v(1, i), v(-1, i + 1), v(-1, i))
 		}
@@ -208,10 +275,10 @@ export function hullDims(s: ShapeDef): HullDims {
 	// The roof stands hullH over the hull floor (a little below the track top; the hit box spans floor to roof); the
 	// upper hull is drawn from the fender line so the top run of the track and its return rollers stay in view.
 	const top = s.trackH * 0.72 + s.hullH
-	const y0 = Math.min(top - 0.3, Math.max(s.trackH * 0.97, s.running.wheelR * 2 + 0.06))
+	const y0 = Math.min(top - 0.3, Math.max((s.running.bandH ?? s.trackH) * 0.97, s.running.wheelR * 2 + 0.06))
 	return {
 		shape: s,
-		trackW: s.running.kind === 'truck' ? 0.3 : 0.55,
+		trackW: s.running.kind === 'truck' ? 0.3 : (s.running.trackW ?? 0.55),
 		y0,
 		top,
 		sideH: top - y0,

@@ -15,7 +15,9 @@ class PlayerModel extends Model
     protected $primaryKey       = 'id';
     protected $useAutoIncrement = false;
     protected $returnType       = 'array';
-    protected $allowedFields    = ['id', 'created_at', 'name', 'name_key', 'email', 'password_hash', 'registered_at'];
+    protected $allowedFields    = [
+        'id', 'created_at', 'name', 'name_key', 'email', 'password_hash', 'registered_at', 'offline_until',
+    ];
 
     /**
      * A new guest.
@@ -28,6 +30,30 @@ class PlayerModel extends Model
         $this->insert(['id' => $id, 'created_at' => $now]);
 
         return ['id' => $id, 'token' => model(SessionModel::class)->issue($id, $now)];
+    }
+
+    /**
+     * Claim the time from where the player's last offline report stopped up to `$now` for a new one: the earliest
+     * moment its battles may have begun (never before the player was made), or null when another report took that
+     * time first (two sent at once).
+     */
+    public function claimOffline(string $id, int $now): ?int
+    {
+        $player = $this->select('created_at, offline_until')->find($id);
+
+        if ($player === null) {
+            return null;
+        }
+
+        $from = max((int) $player['created_at'], (int) $player['offline_until']);
+
+        if ((int) $player['offline_until'] >= $now) {
+            return $from; // claimed this second already: nothing is left to claim (MySQL would count no row changed)
+        }
+        // Only if no one has moved it since it was read
+        $this->where(['id' => $id, 'offline_until' => $player['offline_until']])->set('offline_until', $now)->update();
+
+        return $this->db->affectedRows() === 1 ? $from : null;
     }
 
     /** How names are compared: case does not make a name another. */

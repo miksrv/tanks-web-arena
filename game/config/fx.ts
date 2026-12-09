@@ -7,9 +7,34 @@ import type { SeasonId } from './world'
 export const AUDIO_FX = {
 	panWidth: 0.8, // a sound straight to the side is not fully in one ear
 	panNear: 12, // m: closer sounds are pulled toward the centre (they come from all around the hull)
+	// The battle's own sounds past `from` m fall further, to `to` × at `full` m and beyond: the fight far off is a
+	// background, and the war beyond the map, the birds and the wind are heard over it (they are not dimmed)
+	far: { from: 150, full: 420, to: 0.4 },
 	airFar: 0.08, // air absorption: lowpass at the edge of a sound's reach, as a fraction of the near cutoff
 	silent: 0.0001, // floor for exponential envelopes (they cannot reach zero)
+	floor: 38, // Hz: everything below is cut from the mix (unheard, it only takes headroom)
+	// Thick armour is no bell (the user's ear, 2026-12-08: hits rang like targets on a range): every ring of steel
+	// is this much quieter and shorter than it was written, and the blow itself is a thud and a burst of noise
+	ring: { level: 0.4, length: 0.45 },
 	plate: [1, 2.32, 4.25, 6.63], // inharmonic partials of a struck steel plate: armour clangs, breech, debris
+	/**
+	 * Every sound of the world goes through one soft clipper: a quiet (far) sound passes clean, a loud (near) one is
+	 * squeezed and gains overtones, which is what makes a blast dense and lets its bass be heard on small speakers.
+	 */
+	drive: { pre: 0.5, amount: 1.5, post: 1.15 }, // input scale (sums up to 1 / pre fit), curvature, level after it
+	/** A big sound of the player's own (the gun, a blast right beside) pushes the engines and the weather down. */
+	duck: { to: 0.4, hold: 0.14, back: 0.22 }, // level, s held, s time constant of the way back
+	/**
+	 * A gun's report coming back off the woods and the hills: a few later, darker copies from other sides. Each is a
+	 * sound of its own at `dist` m in some direction, heard after the way there and back.
+	 */
+	echo: { count: 3, dist: [70, 260] as const, reach: 620, gain: 0.5, from: 0.6 }, // `from`: only sounds nearer than this share of their reach
+	/**
+	 * Bursts close together (a rocket salvo landing): of those within `window` s, only the first `echoes` get their
+	 * echoes, and past `max` a burst is not heard at all (it would be lost in the others, and cost a phone's sound
+	 * hundreds of nodes).
+	 */
+	bursts: { window: 0.35, echoes: 2, max: 6 },
 }
 
 /** CPU-simulated point particles. */
@@ -106,6 +131,13 @@ export const ARTY_VIEW = {
 /** The tank model: hit flash, wreck, thrown turret, wheels and gun recoil. */
 export const TANK_VIEW = {
 	hitFlash: 0.12, // s
+	/** How far a hull machine-gun turret (T-28) turns from straight ahead, rad: out to its own side, and across the nose. */
+	mgArc: { out: 2.6, across: 0.5 },
+	/**
+	 * The `triples` layout (Valentine): the big end wheel × the radius of the small ones, and the small wheels' centres
+	 * from it, in their radii.
+	 */
+	tripleBogie: { big: 1.3, gaps: [2.7, 5] as const },
 	wreckColor: '#2e2a26',
 	blownUp: [9, 13] as const, // m/s: launch speed of a turret thrown by its ammunition
 	blownOut: [1.5, 4] as const, // m/s sideways
@@ -114,10 +146,22 @@ export const TANK_VIEW = {
 	recoilPerMm: 1 / 260,
 	recoilLimits: [0.12, 0.5] as const,
 	recoilTime: 0.45,
+	endClear: 0.9, // × (road wheel + sprocket radius): how far apart the end road wheels and the sprocket or idler stand
+	wheelGap: 0.22, // share of a road wheel's width: the gap between its two tyres (the guide horns run in it)
 	wheelOutset: 0.03, // m: wheels stand proud of the track side so their faces show
 	trackPitch: 0.15, // m: length of one track link
+	trackThickness: 0.07, // m: how thick the band is (its outer face is only this edge: the wheels show inside the loop)
 	trackArc: 5, // segments of the track band round the sprocket and the idler
+	/** The star or cross on a side plate: its radius (the arm of a cross) as a share of the plate's height, within limits, m. */
+	marking: { share: 0.3, min: 0.12, max: 0.24 },
 }
+
+/**
+ * The Balkenkreuz as on a wing's upper side: three plus-shaped crosses laid one on another, every one with the same
+ * square-ended arms, a thin black edge, a white band, a black core. Each one's half-width as a share of an arm (from
+ * the centre); the arms reach the same length, so the ends show all three stripes.
+ */
+export const BALKENKREUZ = { edge: 0.417, rim: 0.35, core: 0.25 }
 
 /** A camouflage colour sprayed over the base coat. */
 export interface PaintSpots {
@@ -210,4 +254,110 @@ export const HULL_ROCK = {
 	maxLean: 0.03, // rad
 	max: 0.13, // rad: the most the springs give either way
 	rest: 2e-4, // rad: below this the hull is still and costs nothing
+}
+
+/** What a running tank throws up: dust from under its tracks and smoke from its exhaust (`client/src/fx/tankFx.ts`). */
+export const TANK_FX = {
+	dust: {
+		minSpeed: 2, // m/s: slower raises none
+		rate: 1.2, // puffs per second per m/s of speed, × the ground's dust below
+		/** How dusty the ground under the tank is (0–1): dry earth and roads, hardly any on grass, none on water. */
+		biome: {
+			field: 1,
+			road: 0.9,
+			sand: 1,
+			rail: 0.6,
+			town: 0.7,
+			village: 0.45,
+			mountain: 0.5,
+			mud: 0.25,
+			base: 0.15,
+			meadow: 0.08,
+			forest: 0.05,
+			water: 0,
+		} as Record<string, number>,
+		/** × by season: the ground is damp in spring, under snow in winter. */
+		season: { spring: 0.6, summer: 1, autumn: 0.85, winter: 0 } as Record<string, number>,
+		/** × by weather: wet in the rain, damp in the fog. */
+		weather: { clear: 1, overcast: 0.9, dawn: 0.8, dusk: 0.9, fog: 0.5, rain: 0, snow: 0 } as Record<
+			string,
+			number
+		>,
+	},
+	exhaust: {
+		idleRate: 1.5, // thin grey puffs per second from the pipes at idle…
+		loadRate: 7, // …and more, darker, under load (throttle while far from top speed)
+		/**
+		 * A cloud of black smoke from the pipes: the driver puts his foot down from a standstill or low speed, or the
+		 * gearbox shifts up (the revs climb through `ENGINES[…].gears` on the way to top speed, as the engine's sound
+		 * does). Its length in s, and its puffs per second.
+		 */
+		soot: { kick: 0.9, shift: 0.55, rate: 26 },
+		/** × the soot of a diesel (by `ENGINES[…].diesel`, 0–1): a petrol engine smokes less. */
+		petrol: 0.45,
+	},
+}
+
+/**
+ * Birds: a flock rises from a wood or a bush when a gun goes off near it or a vehicle drives close by. A look and a
+ * sound of the browser's own: nothing in the battle knows of them (online each player sees flocks of their own).
+ */
+export const BIRDS = {
+	max: 64, // birds in the air at once (one mesh)
+	flock: [2, 16] as const, // birds in a flock: small ones far more often than big ones (the roll is squared)
+	flocks: 4, // flocks in the air at once
+	shotReach: 45, // m from a gun going off: a wood or a bush this near loses its birds
+	passReach: 13, // m from a moving vehicle
+	passSpeed: 2.5, // m/s: slower vehicles disturb nobody
+	shotChance: 0.7, // of a flock when a gun goes off near cover
+	passChance: 0.25, // of a flock at each look of a vehicle that passes cover (the rest of the cover is empty)
+	look: 0.6, // s between the looks around one vehicle
+	seen: 320, // m from the camera: nothing rises farther off
+	quiet: 75, // s a place has no birds after a flock left it…
+	quietCell: 60, // …the place being a square this wide, m
+	life: [9, 13] as const, // s a bird is in the air before it is gone into the sky
+	climb: [3.5, 6.5] as const, // m/s up at the start, easing off
+	speed: [9, 14] as const, // m/s across
+	spread: 0.9, // rad: how far apart the birds of a flock head
+	flap: [9, 13] as const, // wing beats a second
+	span: 0.55, // m, half a wing span
+	weather: { rain: 0.4, snow: 0.4, fog: 0.6 } as Partial<Record<string, number>>, // × the chances
+	winter: 0.5, // × the flock in winter
+	color: '#17171a',
+}
+
+/**
+ * Field works: trenches for the infantry with a parapet, sandbags, barbed wire, an abandoned gun, crates. Scenery
+ * only: a vehicle drives through all of it (bags, wire, guns and crates are flattened under the hull), a shell flies
+ * through, nothing hides behind it. Laid out from the map's seed in the browser.
+ */
+export const FIELDWORKS = {
+	baseSites: 3, // sites in front of each base…
+	baseReach: [70, 130] as const, // …this far from it, m
+	baseFan: 0.75, // rad to either side of the way to the enemy
+	laneSites: 2, // sites beside each lane
+	laneSide: [22, 46] as const, // m off the lane
+	tries: 6, // places tried for a site
+	apart: 60, // m between sites
+	slope: 2.2, // m of height difference across a site: steeper ground gets none
+	roadClear: 14, // m from a road
+	ground: ['meadow', 'field'] as readonly string[],
+	trench: {
+		legs: [4, 7] as const, // straight pieces of a trench
+		leg: [6.5, 9] as const, // m each
+		zig: 2.3, // m each corner is off the trench's line
+		width: 1.5, // m
+		part: 2.2, // m: a leg is drawn in pieces this long, each on the ground under it
+		lift: 0.1, // m the floor lies over the ground
+		parapet: [1.5, 0.5] as const, // the bank in front: width and height, m
+		back: [1.0, 0.28] as const, // the lower bank behind
+		floor: '#221a12',
+		earth: '#5d4b35',
+		snow: '#c9cbc8', // the banks in winter
+	},
+	bags: { color: '#a3946c', winter: '#b9b3a2', flat: 0.22 },
+	wire: { ahead: 13, pieces: [5, 9] as const, piece: 3, color: '#3b3632', flat: 0.1 },
+	gun: { share: 0.4, color: '#4b5140', flat: 0.3 }, // the share of the sites with an abandoned gun
+	crates: { share: 0.6, color: '#6d5a3a', flat: 0.2 },
+	crush: 0.4, // m: how far past its outline a hull flattens things
 }

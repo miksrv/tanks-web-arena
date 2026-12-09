@@ -1,10 +1,29 @@
+import { ENGINES, TANK_FX, type EngineVoice } from '@game/config'
 import type { Tank } from '@game/tank/tank'
+import type { Terrain } from '@game/world/terrain'
 import type { Particles } from './particles'
 
+const { dust: DUST, exhaust: EX } = TANK_FX
 const jitter = (k: number) => (Math.random() - 0.5) * k
 
-/** Per-frame particles of one tank: wreck smoke, engine fire, track dust and exhaust. */
-export function emitTankFx(particles: Particles, t: Tank, dt: number) {
+/** What the effects remember of a tank between frames: its gear, its throttle and the black smoke still to come. */
+interface FxState {
+	gear: number
+	throttle: number
+	soot: number
+}
+const states = new WeakMap<Tank, FxState>()
+
+/** How dusty the map is under any tank (its season and weather): 0 on snow and in the rain. */
+export function mapDust(terrain: Terrain): number {
+	return (DUST.season[terrain.season] ?? 1) * (DUST.weather[terrain.weather] ?? 1)
+}
+
+/**
+ * Per-frame particles of one tank: wreck smoke, engine fire, track dust and exhaust. `dust` is the map's
+ * (`mapDust`): the ground under the tank scales it further.
+ */
+export function emitTankFx(particles: Particles, t: Tank, dt: number, terrain: Terrain, dust: number) {
 	if (!t.alive) {
 		if (Math.random() < 2.5 * dt) {
 			particles.smoke(t.pos.x + jitter(2), t.pos.y + t.view.hullTop + 0.5, t.pos.z + jitter(2), 1.5)
@@ -15,20 +34,52 @@ export function emitTankFx(particles: Particles, t: Tank, dt: number) {
 		particles.fire(t.pos.x - t.fx * 1.5, t.pos.y + t.view.hullTop, t.pos.z - t.fz * 1.5)
 	}
 	const sp = Math.abs(t.speed)
-	if (sp > 2 && Math.random() < sp * 1.2 * dt) {
-		const side = Math.random() < 0.5 ? 1 : -1
-		const w = t.def.shape.hullW / 2
-		particles.dust(
-			t.pos.x - t.fx * 2 + t.fz * side * w,
-			t.pos.y,
-			t.pos.z - t.fz * 2 - t.fx * side * w,
-			-t.fx * t.speed,
-			-t.fz * t.speed,
-			Math.min(1, sp / 12),
-		)
+	if (dust > 0 && sp > DUST.minSpeed) {
+		const ground = dust * (DUST.biome[terrain.biome(t.pos.x, t.pos.z)] ?? 0)
+		if (Math.random() < sp * DUST.rate * ground * dt) {
+			const side = Math.random() < 0.5 ? 1 : -1
+			const w = t.def.shape.hullW / 2
+			particles.dust(
+				t.pos.x - t.fx * 2 + t.fz * side * w,
+				t.pos.y,
+				t.pos.z - t.fz * 2 - t.fx * side * w,
+				-t.fx * t.speed,
+				-t.fz * t.speed,
+				Math.min(1, sp / 12),
+			)
+		}
 	}
-	if (Math.random() < (1 + Math.abs(t.throttle) * 6) * dt) {
-		const back = t.def.shape.hullL * 0.5
-		particles.exhaust(t.pos.x - t.fx * back, t.pos.y + t.view.hullTop - 0.3, t.pos.z - t.fz * back)
+	exhaust(particles, t, dt, sp)
+}
+
+/** The pipes: thin smoke at idle, more under load, a black cloud on a kick of the throttle and on a shift up. */
+function exhaust(particles: Particles, t: Tank, dt: number, sp: number) {
+	const e: EngineVoice = ENGINES[t.def.engine]
+	let s = states.get(t)
+	if (!s) states.set(t, (s = { gear: 0, throttle: 0, soot: 0 }))
+	const move = Math.min(1, sp / Math.max(0.1, t.def.speed * t.engine))
+	// The gear the revs are in: climbing past the top of one shifts up (a petrol-electric drive has no gears)
+	const pos = move * e.gears
+	if (pos > s.gear + 1) {
+		s.gear = Math.min(e.gears - 1, Math.floor(pos))
+		if (!e.electric) s.soot = Math.max(s.soot, EX.soot.shift)
+	} else if (pos < s.gear - 0.25) s.gear = Math.max(0, Math.floor(pos))
+	// The foot down from a standstill or low speed
+	const throttle = Math.abs(t.throttle)
+	if (throttle > 0.5 && s.throttle <= 0.5 && move < 0.5) s.soot = Math.max(s.soot, EX.soot.kick)
+	s.throttle = throttle
+	const load = throttle * (1 - move)
+	const diesel = EX.petrol + (1 - EX.petrol) * e.diesel
+	const back = t.def.shape.hullL * 0.5
+	const y = t.pos.y + t.view.hullTop * 0.62
+	// The pipes either side of the rear plate (a German muffler: its two outlets nearer the middle)
+	const side = (Math.random() < 0.5 ? 1 : -1) * t.def.shape.hullW * (t.def.nation === 'germany' ? 0.13 : 0.22)
+	const x = t.pos.x - t.fx * back + t.fz * side
+	const z = t.pos.z - t.fz * back - t.fx * side
+	if (s.soot > 0) {
+		s.soot -= dt
+		if (Math.random() < EX.soot.rate * diesel * dt) particles.soot(x, y, z, -t.fx, -t.fz, diesel)
+	} else if (Math.random() < (EX.idleRate + load * EX.loadRate) * dt) {
+		particles.exhaust(x, y, z, load * diesel)
 	}
 }

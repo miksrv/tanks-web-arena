@@ -8,13 +8,15 @@ use Config\Game;
 
 /**
  * Battles: one row for each battle of each player. `source` says who counted it: `local` (the player's browser,
- * which can be made to say anything) or `server` (the ranked server). A row with no `ended_at` is a battle opened
- * in a browser and not reported yet.
+ * which can be made to say anything), `offline` (the browser too, a battle fought with no network and reported
+ * later: its times are the browser's word as well) or `server` (the ranked server). A row with no `ended_at` is a
+ * battle opened in a browser and not reported yet.
  */
 class BattleModel extends Model
 {
-    public const LOCAL  = 'local';
-    public const SERVER = 'server';
+    public const LOCAL   = 'local';
+    public const SERVER  = 'server';
+    public const OFFLINE = 'offline';
 
     protected $table         = 'battles';
     protected $returnType    = 'array';
@@ -68,6 +70,38 @@ class BattleModel extends Model
     public function close(string $player, string $battle, int $now, array $facts): void
     {
         $this->where(['player_id' => $player, 'battle_id' => $battle])->set($facts + ['ended_at' => $now])->update();
+    }
+
+    /**
+     * The time the player's finished battles take up between `$from` and `$now`: [began, ended] of each, Unix s.
+     *
+     * @return list<array{0: int, 1: int}>
+     */
+    public function spans(string $player, int $from, int $now): array
+    {
+        $rows = $this->select('started_at, ended_at')
+            ->where('player_id', $player)
+            ->where('started_at <', $now)
+            ->where('ended_at >', $from)
+            ->findAll();
+
+        return array_map(static fn (array $row): array => [(int) $row['started_at'], (int) $row['ended_at']], $rows);
+    }
+
+    /**
+     * Close every battle of the player still open as left at its start: it takes up no time and counts as a loss by
+     * leaving (its numbers are `BattleFacts::none`), so it can no longer be reported.
+     */
+    public function abandon(string $player): void
+    {
+        $this->where(['player_id' => $player, 'source' => self::LOCAL, 'ended_at' => null])
+            ->set('ended_at', 'started_at', false)
+            ->update();
+    }
+
+    public function has(string $player, string $battle): bool
+    {
+        return $this->where(['player_id' => $player, 'battle_id' => $battle])->countAllResults() > 0;
     }
 
     public function forget(string $player, string $battle): void

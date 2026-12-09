@@ -1,12 +1,12 @@
 import * as THREE from 'three'
-import { CROWNS, ROCKS, TWIGS, WORLD_HALF } from '../../config'
+import { CROWNS, PROPS, ROCKS, TWIGS, WORLD_HALF } from '../../config'
 import { AXIS_Y } from '../../core/math'
 import { mulberry32 } from '../../core/noise'
 import { WATER_LEVEL, type Terrain } from '../terrain'
 import { crownColor, crownGeometry, limb, mergePositions, shedsLeaves, SPECIES } from './species'
 import { bySector, sealBounds } from '../sectors'
 import { rockGeometry } from './rocks'
-import type { Fence, Hay, PropSet, Rock, Tree } from './types'
+import type { Fence, Hay, PropSet, Rock, Tree, Wire } from './types'
 
 /** Bush: three blobs merged (90 triangles: there are hundreds of bushes on a map). */
 function bushGeometry(): THREE.BufferGeometry {
@@ -53,6 +53,19 @@ function fenceGeometry(): THREE.BufferGeometry {
 	return mergePositions([...posts, ...rails])
 }
 
+/** Telegraph pole: the post, a crossarm near the top (across x) and an insulator at each end of it. */
+function poleGeometry(): THREE.BufferGeometry {
+	const P = PROPS.poles
+	const arm = P.height - 0.7
+	return mergePositions([
+		new THREE.CylinderGeometry(0.1, 0.15, P.height, 5).translate(0, P.height / 2, 0),
+		new THREE.BoxGeometry(P.arm, 0.12, 0.1).translate(0, arm, 0),
+		...[-1, 1].map((side) =>
+			new THREE.CylinderGeometry(0.05, 0.06, 0.2, 4).translate((side * P.arm) / 2, arm + 0.16, 0),
+		),
+	])
+}
+
 const mat = (params: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(params)
 
 /** An instance: its mesh and its slot in it. */
@@ -69,6 +82,11 @@ export class PropMeshes {
 	private readonly crownOf = new Map<Tree, Slot>()
 	/** Tree meshes changed this frame (falling trees), to upload. */
 	private readonly dirty = new Set<THREE.InstancedMesh>()
+	/** The telegraph poles, each one's slot in their mesh, and the wires: every span's place in the line buffer. */
+	private poleMesh: THREE.InstancedMesh | null = null
+	private readonly poleOf = new Map<Tree, number>()
+	private wires: THREE.LineSegments | null = null
+	private readonly spans: { wire: Wire; at: number }[] = []
 	private hayMesh!: THREE.InstancedMesh
 	private fenceMesh!: THREE.InstancedMesh
 	private readonly tmp = new THREE.Matrix4()
@@ -83,6 +101,7 @@ export class PropMeshes {
 		private readonly set: PropSet,
 	) {
 		this.buildTrees()
+		this.buildPoles()
 		this.buildBushes()
 		this.buildRocks()
 		this.buildHay()
@@ -114,7 +133,7 @@ export class PropMeshes {
 		const trunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 5, 6, 1, true).translate(0, 2.5, 0) // no caps: crown above, ground below
 		const crownGeo = new Map<string, THREE.BufferGeometry>()
 		const col = new THREE.Color()
-		for (const trees of bySector(this.set.trees)) {
+		for (const trees of bySector(this.set.trees.filter((t) => t.pole === undefined))) {
 			const trunks = this.instanced(trunkGeo, bark, trees.length)
 			const species = [...new Set(trees.map((t) => t.species))]
 			for (const sp of species) {
@@ -144,6 +163,68 @@ export class PropMeshes {
 			this.group.add(trunks)
 		}
 		this.sealAll()
+	}
+
+	/**
+	 * Telegraph poles (one mesh) and the wires between them (one set of lines): a span hangs from the ends of the
+	 * two crossarms, drawn in a few straight pieces.
+	 */
+	private buildPoles() {
+		const P = PROPS.poles
+		const poles = this.set.trees.filter((t) => t.pole !== undefined)
+		if (!poles.length) return
+		const mesh = (this.poleMesh = this.instanced(
+			poleGeometry(),
+			mat({ color: P.post, roughness: 0.95 }),
+			poles.length,
+		))
+		poles.forEach((t, i) => {
+			this.poleOf.set(t, i)
+			this.writeTree(t)
+		})
+		sealBounds(mesh)
+		this.group.add(mesh)
+		const n = P.spanParts
+		const pos = new Float32Array(this.set.wires.length * 2 * n * 6)
+		let at = 0
+		for (const wire of this.set.wires) {
+			const a = this.set.trees[wire[0]]
+			const b = this.set.trees[wire[1]]
+			this.spans.push({ wire, at })
+			for (const side of [-1, 1]) {
+				// The end of each pole's crossarm on this side of the line
+				const end = (t: Tree) => {
+					const yaw = t.pole ?? 0
+					const off = (side * P.arm) / 2
+					return [t.x + Math.cos(yaw) * off, t.h + P.height - 0.5, t.z - Math.sin(yaw) * off]
+				}
+				const [ax, ay, az] = end(a)
+				const [bx, by, bz] = end(b)
+				for (let k = 0; k < n; k++) {
+					for (const f of [k / n, (k + 1) / n]) {
+						pos[at++] = ax + (bx - ax) * f
+						pos[at++] = ay + (by - ay) * f - P.sag * 4 * f * (1 - f)
+						pos[at++] = az + (bz - az) * f
+					}
+				}
+			}
+		}
+		const geo = new THREE.BufferGeometry()
+		geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+		this.wires = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: P.wire }))
+		this.group.add(this.wires)
+	}
+
+	/** A pole is coming down: the spans of wire on both sides of it are gone. */
+	cutWires(t: Tree) {
+		if (!this.wires) return
+		const pos = this.wires.geometry.attributes.position as THREE.BufferAttribute
+		const len = PROPS.poles.spanParts * 12
+		for (const s of this.spans) {
+			if (s.wire[0] !== t.i && s.wire[1] !== t.i) continue
+			;(pos.array as Float32Array).fill(0, s.at, s.at + len)
+			pos.needsUpdate = true
+		}
 	}
 
 	/** Every mesh so far gets its sector's bounds (the instances are in place). */
@@ -294,8 +375,19 @@ export class PropMeshes {
 		const ang = t.fallT * t.fallT * 1.48
 		const axis = this.v.set(-t.dirZ, 0, t.dirX).normalize()
 		this.q.setFromAxisAngle(axis, -ang)
-		this.q.multiply(this.q2.setFromAxisAngle(AXIS_Y, (t.x * 13.1 + t.z * 7.7) % 6.28))
+		const pole = this.poleOf.get(t)
+		// A tree is turned by its own place; a pole's crossarm lies across its line, whatever way it falls
+		const turn = pole === undefined ? (t.x * 13.1 + t.z * 7.7) % 6.28 : (t.pole ?? 0)
+		this.q.multiply(this.q2.setFromAxisAngle(AXIS_Y, turn))
 		this.v.set(t.x, t.h - 0.2, t.z)
+		if (pole !== undefined && this.poleMesh) {
+			this.poleMesh.setMatrixAt(pole, this.tmp.compose(this.v, this.q, this.sc.setScalar(1)))
+			if (partial) {
+				this.poleMesh.instanceMatrix.addUpdateRange(pole * 16, 16)
+				this.dirty.add(this.poleMesh)
+			}
+			return
+		}
 		// Taller or squatter by the tree's own place; the trunk grows with the crown
 		const tall = 1 + ((Math.abs(t.x * 7.3 + t.z * 3.1) % 1) - 0.5) * 2 * CROWNS.stretch
 		this.tmp.compose(this.v, this.q, this.sc.set(t.s, t.s * tall, t.s))
@@ -343,7 +435,7 @@ export class PropMeshes {
 		// Sector meshes share geometries and materials: dispose each once (a second call is harmless anyway)
 		this.group.traverse((o) => {
 			const m = o as THREE.Mesh
-			if (!m.isMesh) return
+			if (!m.isMesh && !(o as THREE.LineSegments).isLine) return // the meshes and the telegraph wires
 			m.geometry.dispose()
 			;(m.material as THREE.Material).dispose()
 			if (m instanceof THREE.InstancedMesh) m.dispose() // the instance buffers

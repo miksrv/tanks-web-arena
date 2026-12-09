@@ -56,6 +56,16 @@ export const TERRAIN_GEN = {
 	baseBiomeRadius: 45, // m of the base biome around each base
 	floodplain: 2.5, // m above the water level: the land beside the river, just above the water
 	riverBank: 22, // m: from the water's edge up to the floodplain
+	/**
+	 * The last pass over a finished map. A road gets a level bed: the ground within `roadBed[0]` m of its centre
+	 * line is brought to the height of the line there, blending out by `roadBed[1]`. Then no slope steeper than
+	 * `featureSlope` is left anywhere a vehicle goes (lake and bog basins, the river's valley and the banks of a base
+	 * are laid over the relief after its own erosion, and could be walls): the mountains, the bridges with their
+	 * ramps, the railway's bank, the bunkers' pads and the road beds keep their shape.
+	 */
+	roadBed: [4.5, 11] as const,
+	featureSlope: 0.33, // rise per metre (≈ 18°): a vehicle climbs it slowly, and a bot takes it for a way out
+	featurePasses: 30,
 	maxPassableGradient: 0.5, // rise/run: steeper ground is not a place to stand or to route through (a wall is 0.6)
 	outsideHeight: 120, // m: the ground "outside the world" is a wall
 	townRadius: 95, // m, the central town
@@ -253,6 +263,26 @@ export const PROPS = {
 	crownClear: 2.5, // m per unit of tree scale: a crown's reach, kept clear of the buildings
 	// Where no vegetation stands: water, mud, roads, bases, the town, the mountains, a beach or a railway
 	bareGround: ['water', 'mud', 'road', 'base', 'town', 'mountain', 'sand', 'rail'] as readonly string[],
+	/**
+	 * Telegraph poles along the map's longest roads, wires hanging between them. A pole is a tree to the battle: a
+	 * hull drives it down and loses speed, a shell or a heavy blast fells it (the server tells an online browser so);
+	 * it hides nothing. The wires are a look only: the two spans at a fallen pole are gone.
+	 */
+	poles: {
+		roads: 2, // the longest roads of a map carry a line…
+		minRoad: 260, // …if they are this long, m
+		step: 42, // m between poles
+		side: 8.5, // m from the road's centre line
+		scale: 0.75, // as a tree's scale: what speed knocks it down (`DRIVE.tree.knock`)
+		kept: 0.7, // of its speed a hull keeps after driving one down, whatever its mass (a tree takes far more)
+		height: 7.6, // m
+		trunk: 0.3, // m: a shell passing this close to the post brings it down
+		arm: 1.7, // m, the crossarm's length: a wire at each end
+		sag: 1.1, // m a span hangs in the middle
+		spanParts: 6, // straight pieces a hanging span is drawn in
+		post: '#4f4032',
+		wire: '#1c1c1e',
+	},
 }
 
 export interface TreeLook {

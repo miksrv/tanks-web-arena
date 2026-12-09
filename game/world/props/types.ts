@@ -17,7 +17,14 @@ export interface Tree {
 	dirZ: number
 	/** The `blocksSight` call that last weighed it (each tree counts once per line). */
 	seen: number
+	/**
+	 * A telegraph pole, not a tree: the heading of its line (rad), across which its crossarm lies. It has no crown
+	 * (its `species` is never looked at) and hides nothing; everything else is a tree's (`PROPS.poles`).
+	 */
+	pole?: number
 }
+/** A span of telegraph wire between two poles, named by their places in the map's trees. */
+export type Wire = [from: number, to: number]
 export interface Bush {
 	x: number
 	z: number
@@ -50,4 +57,5 @@ export interface PropSet {
 	rocks: Rock[]
 	hay: Hay[]
 	fences: Fence[]
+	wires: Wire[]
 }

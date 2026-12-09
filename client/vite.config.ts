@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import pkg from '../package.json' with { type: 'json' }
@@ -46,9 +47,36 @@ function phpApi(): Plugin {
 	}
 }
 
+/**
+ * The service worker of the installed game (`src/pwa/sw.ts`), built to `/sw.js`: a name of its own, outside `assets/`,
+ * since the browser checks that address for a new worker. The list of what it keeps (every file of the build, the
+ * manifest and the icons from `public/`, '/' for the page) is written into it in place of `__PRECACHE__`, with a
+ * version made from that list: a new build is a new worker, which drops the previous build's files.
+ */
+function serviceWorker(): Plugin {
+	const SW = 'sw.js'
+	const PUBLIC = resolve(import.meta.dirname, 'public')
+	return {
+		name: 'service-worker',
+		apply: 'build',
+		buildStart() {
+			this.emitFile({ type: 'chunk', id: resolve(import.meta.dirname, 'src/pwa/sw.ts'), fileName: SW })
+		},
+		generateBundle(_options, bundle) {
+			const built = Object.keys(bundle).filter((f) => f !== SW && f !== 'index.html')
+			const icons = readdirSync(resolve(PUBLIC, 'icons')).map((f) => `icons/${f}`)
+			const files = ['/', '/manifest.webmanifest', ...[...built, ...icons].sort().map((f) => `/${f}`)]
+			const version = `${pkg.version}-${createHash('sha256').update(files.join()).digest('hex').slice(0, 10)}`
+			const sw = bundle[SW]
+			if (sw?.type !== 'chunk' || !sw.code.includes('__PRECACHE__')) this.error('sw.js: no __PRECACHE__ to fill')
+			sw.code = sw.code.replace('__PRECACHE__', JSON.stringify({ version, files }))
+		},
+	}
+}
+
 export default defineConfig({
 	root: import.meta.dirname,
-	plugins: [phpApi()],
+	plugins: [phpApi(), serviceWorker()],
 	// The simulation shared with the ranked server
 	resolve: { alias: { '@game': resolve(import.meta.dirname, '../game') } },
 	server: {

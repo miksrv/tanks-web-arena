@@ -1,0 +1,110 @@
+// The service worker of the installed game (built to /sw.js by the `pwa` plugin in vite.config.ts, which writes the
+// list of the build's files in place of `__PRECACHE__`). It keeps the whole game in the browser, so it starts at once
+// and a battle against bots can be played offline:
+// - the page is asked for on the network first, so a new release is picked up by the next launch; the copy kept here
+//   answers only when the network does not (offline, or no answer in `PAGE_TIMEOUT` ms);
+// - the bundles in /assets/ are named by their content: once kept, never asked for again;
+// - the API (/api/) and other sites (the visit counters) are never touched: they always go to the network.
+// A new build's worker takes over at once and drops the previous build's files, without reloading an open page.
+
+/** What the build writes in: the version of the game and the files of the build, '/' for the page. */
+declare const __PRECACHE__: { version: string; files: string[] }
+
+/** The few types of a service worker's scope the page's DOM library lacks. */
+interface ExtendableEvent extends Event {
+	waitUntil(promise: Promise<unknown>): void
+}
+interface FetchEvent extends ExtendableEvent {
+	readonly request: Request
+	respondWith(response: Promise<Response>): void
+}
+interface WorkerScope {
+	addEventListener(type: 'install' | 'activate', listener: (e: ExtendableEvent) => void): void
+	addEventListener(type: 'fetch', listener: (e: FetchEvent) => void): void
+	skipWaiting(): Promise<void>
+	readonly clients: { claim(): Promise<void> }
+	readonly location: Location
+}
+
+const scope = self as unknown as WorkerScope
+const PRECACHE = __PRECACHE__
+const CACHE = `steel-front-${PRECACHE.version}`
+const PAGE = '/'
+/** How long the page waits for the network before the kept copy is shown (ms). */
+const PAGE_TIMEOUT = 4000
+
+scope.addEventListener('install', (e) => {
+	e.waitUntil(
+		caches
+			.open(CACHE)
+			// `reload`: past the browser's own HTTP cache, which could hold a previous build's page
+			.then((cache) => cache.addAll(PRECACHE.files.map((url) => new Request(url, { cache: 'reload' }))))
+			.then(() => scope.skipWaiting()),
+	)
+})
+
+scope.addEventListener('activate', (e) => {
+	e.waitUntil(
+		caches
+			.keys()
+			.then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+			.then(() => scope.clients.claim()),
+	)
+})
+
+scope.addEventListener('fetch', (e) => {
+	const req = e.request
+	if (req.method !== 'GET') return
+	const url = new URL(req.url)
+	if (url.origin !== scope.location.origin || url.pathname.startsWith('/api/')) return
+	// A part of a file (the music's media element asks so): the network's, as a kept whole file would not do for
+	// Safari, nor can a part be kept
+	if (req.headers.has('range')) return
+	if (req.mode === 'navigate') {
+		// Only the game's page is kept as the page: a picture or an icon opened by its address is not it
+		if (url.pathname === '/' || url.pathname === '/index.html') e.respondWith(page(req))
+		return
+	}
+	if (url.pathname.startsWith('/assets/')) e.respondWith(kept(req))
+	else e.respondWith(fresh(req))
+})
+
+/** The page: from the network (and kept for later), the kept copy when the network fails or is too slow. */
+async function page(req: Request): Promise<Response> {
+	const cache = await caches.open(CACHE)
+	const network = fetch(req).then((res) => {
+		if (res.status === 200 && res.headers.get('content-type')?.includes('text/html'))
+			void cache.put(PAGE, res.clone()).catch(() => undefined)
+		return res
+	})
+	network.catch(() => undefined) // a failure is answered below; one after the timeout is no one's concern
+	const timeout = new Promise<undefined>((resolve) => setTimeout(resolve, PAGE_TIMEOUT))
+	try {
+		const res = await Promise.race([network, timeout])
+		if (res) return res
+	} catch {
+		// offline: the kept copy below
+	}
+	return (await cache.match(PAGE)) ?? network
+}
+
+/** A bundle named by its content: the kept copy, or the network's (kept from then on). */
+async function kept(req: Request): Promise<Response> {
+	const cache = await caches.open(CACHE)
+	const hit = await cache.match(req)
+	if (hit) return hit
+	const res = await fetch(req)
+	if (res.status === 200) void cache.put(req, res.clone()).catch(() => undefined)
+	return res
+}
+
+/** Anything else of the site (the manifest, the icons): the network's, the kept copy offline. */
+async function fresh(req: Request): Promise<Response> {
+	try {
+		return await fetch(req)
+	} catch (err) {
+		const hit = await caches.match(req, { ignoreSearch: true })
+		if (hit) return hit
+		throw err
+	}
+}

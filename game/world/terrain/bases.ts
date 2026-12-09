@@ -2,8 +2,8 @@ import { BREAKTHROUGH, STATION, WORLD_HALF, type BattleMode } from '../../config
 import type { LayoutAxis, Point, Rnd } from './types'
 
 /**
- * The direction from the USSR's base to Germany's, rad, from a roll 0…1: any in most modes. A breakthrough runs from
- * one corner of the map to the opposite one: the longest line there is, for its sectors to lie far apart.
+ * The direction from the USSR's base to Germany's, rad, from a roll 0…1: any in most modes. A breakthrough's bases
+ * stand in opposite corners of the map (its sector points in the other two and the middle, `layBreakthrough`).
  */
 export function axisAngle(roll: number, mode: BattleMode): number {
 	if (mode !== 'breakthrough') return roll * Math.PI * 2
@@ -15,15 +15,23 @@ export function axisAngle(roll: number, mode: BattleMode): number {
  * a copy of them that nothing moves (a breakthrough's front moves `bases`).
  */
 export function placeBases(bases: Point[], axis: LayoutAxis, rnd: Rnd, mode: BattleMode): Point[] {
-	const corner = mode === 'breakthrough'
-	// Along a diagonal the corner is √2 farther than the edge
-	const span = corner ? (WORLD_HALF - BREAKTHROUGH.cornerInset) * Math.SQRT2 : WORLD_HALF - 130
 	const { dx, dz, px, pz } = axis
 	for (const s of [-1, 1]) {
-		const v = (rnd() - 0.5) * (corner ? BREAKTHROUGH.baseShift : 160)
+		if (mode === 'breakthrough') {
+			bases.push(breakthroughCorner(Math.sign(s * dx), Math.sign(s * dz), rnd))
+			continue
+		}
+		const span = WORLD_HALF - 130
+		const v = (rnd() - 0.5) * 160
 		bases.push({ x: s * span * dx + v * px, z: s * span * dz + v * pz })
 	}
 	return bases.map((b) => ({ ...b }))
+}
+
+/** A breakthrough's base or corner point: by the corner (sx, sz) of the map, shifted a little (`cornerShift`). */
+export function breakthroughCorner(sx: number, sz: number, rnd: Rnd): Point {
+	const { corner, cornerShift } = BREAKTHROUGH
+	return { x: sx * corner + (rnd() - 0.5) * cornerShift, z: sz * corner + (rnd() - 0.5) * cornerShift }
 }
 
 /** A place a supply station stands (`depotSites`). */

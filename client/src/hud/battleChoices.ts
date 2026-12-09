@@ -1,13 +1,6 @@
-import {
-	MODE_LABEL,
-	MODE_NOTE,
-	SEASON_LABEL,
-	WEATHER,
-	WEATHER_CHOICES,
-	type BattleMode,
-	type SeasonId,
-	type WeatherChoice,
-} from '@game/config'
+import { BATTLE_MODES, SEASONS, WEATHER, WEATHER_CHOICES, type BattleMode, type WeatherChoice } from '@game/config'
+import { cap, num, t } from '../i18n'
+import { modeName, modeNote, seasonName, weatherChoiceName, weatherChoiceNote } from '../i18n/names'
 import type { ChoiceItem } from './choiceDialog'
 
 // The cards of the garage's «Время года» (Season), «Режим боя» (Battle mode) and «Погода» (Weather) dialogs. Their
@@ -22,14 +15,10 @@ const img = (path: string) => `<img src="${SHOTS[`../assets/${path}.webp`] ?? ''
 /** Several shots side by side as vertical strips: the picture of a random pick, or of rain and snow together. */
 const strips = (paths: string[]) => `<div class="strips">${paths.map(img).join('')}</div>`
 
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-
-const SEASONS = Object.keys(SEASON_LABEL) as SeasonId[]
-
 /** The seasons: an aerial shot and a name each; a random one shows a strip of every season. */
 export const MAP_ITEMS: ChoiceItem[] = [
-	{ id: 'random', name: 'Случайная', art: strips(SEASONS.map((s) => `maps/${s}`)) },
-	...SEASONS.map((s) => ({ id: s, name: cap(SEASON_LABEL[s]), art: img(`maps/${s}`) })),
+	{ id: 'random', name: t('garage.choices.season.random'), art: strips(SEASONS.map((s) => `maps/${s}`)) },
+	...SEASONS.map((s) => ({ id: s, name: cap(seasonName(s)), art: img(`maps/${s}`) })),
 ]
 
 /** A weather's shot: the same map in that weather; «Осадки» (Precipitation) is rain and snowfall side by side. */
@@ -44,19 +33,21 @@ const WEATHER_ART: Record<WeatherChoice, string> = {
 
 /** The weather a card stands for, for its numbers (rain and snowfall share them). */
 const weatherOf = (c: WeatherChoice) => WEATHER[c === 'precip' ? 'rain' : c]
-const WEATHERS = Object.keys(WEATHER_CHOICES) as WeatherChoice[]
 
 export const WEATHER_ITEMS: ChoiceItem[] = [
 	{
 		id: 'random',
-		name: 'Случайная',
-		note: 'Погода и время суток выпадают перед боем: чаще ясно, реже туман или осадки.',
+		name: t('garage.choices.weather.random'),
+		note: t('garage.choices.weather.randomNote'),
 		art: strips(['clear', 'overcast', 'dawn', 'dusk', 'fog', 'rain'].map((w) => `weather/${w}`)),
 	},
-	...WEATHERS.map((w) => ({
+	...WEATHER_CHOICES.map((w) => ({
 		id: w,
-		name: WEATHER_CHOICES[w].name,
-		note: `${WEATHER_CHOICES[w].note} Обзор ${Math.round(weatherOf(w).view * 100)} %.`,
+		name: weatherChoiceName(w),
+		note: t('garage.choices.weather.note', {
+			note: weatherChoiceNote(w),
+			view: num(Math.round(weatherOf(w).view * 100)),
+		}),
 		art: WEATHER_ART[w],
 	})),
 ]
@@ -94,14 +85,12 @@ const MODE_ART: Record<BattleMode, string> = {
 			[34, 56, 78].map((x) => arrow(x - 16, 37, x - 11, 37, 'a')).join(''),
 	),
 }
-const MODES = Object.keys(MODE_LABEL) as BattleMode[]
-
 export const MODE_ITEMS: ChoiceItem[] = [
 	{
 		id: 'random',
-		name: 'Случайный',
-		note: 'Режим выпадает перед боем: рубеж, встречный, штурм или линия фронта.',
+		name: t('garage.choices.mode.random'),
+		note: t('garage.choices.mode.randomNote'),
 		art: plan('<text x="50" y="50" text-anchor="middle" class="q">?</text>'),
 	},
-	...MODES.map((m) => ({ id: m, name: cap(MODE_LABEL[m]), note: MODE_NOTE[m], art: MODE_ART[m] })),
+	...BATTLE_MODES.map((m) => ({ id: m, name: cap(modeName(m)), note: modeNote(m), art: MODE_ART[m] })),
 ]

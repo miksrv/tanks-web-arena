@@ -102,7 +102,7 @@ export class Tank {
 	lastSeen: [number, number] = [-99, -99]
 	/** The map's weather multiplier on the view range. */
 	viewMult = 1
-	human = false // online: a person drives it (the score table marks it, and the browser's own player)
+	human = false // online: a person drives it (the score table and the name over the tank mark it, and the browser's own player)
 	kills = 0
 	damageDealt = 0
 	/** Damage taken in the battle, over every life. */
@@ -124,6 +124,8 @@ export class Tank {
 	readonly turretBox: OBB
 	/** The commander's cupola on the roof (a weak spot), if the vehicle has one. */
 	readonly cupolaBox: OBB | null
+	/** The low open bay behind a casemate (Marder III), if the vehicle has one. */
+	readonly bayBox: OBB | null
 	private salvoTimer = 0
 	/** s spent at the base restocking used consumables. */
 	kitTimer = 0
@@ -152,10 +154,11 @@ export class Tank {
 		this.ammo = this.stockAmmo
 		this.rack = new AmmoRack(def)
 		this.view = new TankView(def, def.nation, Math.random() * 100, season)
-		const boxes = createBoxes(def, this.view.hullTop)
+		const boxes = createBoxes(def, this.view)
 		this.hullBox = boxes.hull
 		this.turretBox = boxes.turret
 		this.cupolaBox = boxes.cupola
+		this.bayBox = boxes.bay
 	}
 
 	// ---------------------------------------------------------------- derived values

@@ -1,17 +1,7 @@
 // World size and map generation. Units: metres.
 
-const STANDARD_HALF = 450
-/**
- * Half the side of the map, m: the playable area is [-WORLD_HALF, WORLD_HALF] on X and Z (900 × 900 m; a breakthrough
- * has a larger one, `BREAKTHROUGH.worldHalf`). It is the size of the map being generated or played right now: set by
- * `setWorldHalf` around a map's generation and when a map is loaded, never read into a module-level constant.
- */
-export let WORLD_HALF = STANDARD_HALF
-export function setWorldHalf(half = STANDARD_HALF) {
-	WORLD_HALF = half
-}
-/** Area of the current map against the standard one: what the counts of woods, villages and the like are scaled by. */
-export const worldArea = () => (WORLD_HALF / STANDARD_HALF) ** 2
+/** Half the side of the map, m: the playable area is [-WORLD_HALF, WORLD_HALF] on X and Z (900 × 900 m, every mode). */
+export const WORLD_HALF = 450
 export const TERRAIN_RES = 256 // heightmap resolution (≈ 3.5 m per cell on a standard map)
 export const GRAVITY = 9.8
 
@@ -31,12 +21,12 @@ export const WORLD = {
 
 /** The time of year of a battle: the player picks one in the garage or leaves it to chance. */
 export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter'
+export const SEASONS: readonly SeasonId[] = ['spring', 'summer', 'autumn', 'winter']
 
 /** What kind of country a map is: each archetype sets its own layout numbers, relief and seasons. */
 export type Archetype = 'classic' | 'steppe' | 'swamp' | 'pass' | 'coast' | 'lakes'
 
 export interface ArchetypeDef {
-	label: string
 	weight: number // share of random maps
 	seasons: Record<SeasonId, number>
 	riverChance: number
@@ -55,7 +45,6 @@ export interface ArchetypeDef {
 
 export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 	classic: {
-		label: 'средняя полоса',
 		weight: 0.34,
 		seasons: { spring: 0.2, summer: 0.35, autumn: 0.22, winter: 0.23 },
 		riverChance: 0.5,
@@ -71,7 +60,6 @@ export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 		fields: null,
 	},
 	steppe: {
-		label: 'степь',
 		weight: 0.16,
 		seasons: { spring: 0.2, summer: 0.45, autumn: 0.23, winter: 0.12 },
 		riverChance: 0.3,
@@ -87,7 +75,6 @@ export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 		fields: -0.35,
 	},
 	swamp: {
-		label: 'болота',
 		weight: 0.14,
 		seasons: { spring: 0.2, summer: 0.3, autumn: 0.38, winter: 0.12 },
 		riverChance: 0.45,
@@ -103,7 +90,6 @@ export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 		fields: 0.2,
 	},
 	pass: {
-		label: 'перевал',
 		weight: 0.12,
 		seasons: { spring: 0.15, summer: 0.3, autumn: 0.2, winter: 0.35 },
 		riverChance: 0,
@@ -119,7 +105,6 @@ export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 		fields: null,
 	},
 	coast: {
-		label: 'побережье',
 		weight: 0.14,
 		seasons: { spring: 0.2, summer: 0.45, autumn: 0.23, winter: 0.12 },
 		riverChance: 0.5,
@@ -135,7 +120,6 @@ export const ARCHETYPES: Record<Archetype, ArchetypeDef> = {
 		fields: null,
 	},
 	lakes: {
-		label: 'озёрный край',
 		weight: 0.1,
 		seasons: { spring: 0.2, summer: 0.38, autumn: 0.22, winter: 0.2 },
 		riverChance: 0.25,

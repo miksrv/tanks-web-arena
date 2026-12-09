@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CAMERA, CREW, HULL_ROCK, MORTAR, type CrewRole } from '@game/config'
+import { CAMERA, GUN_SOUND, HULL_ROCK, MORTAR, TERRAIN_GEN, type CrewRole } from '@game/config'
 import type { CameraRig } from '../camera'
 import type { HitResult } from '@game/combat/armor'
 import type { Impact, Shells, SplashHit } from '@game/combat/shells'
@@ -10,6 +10,8 @@ import { rockAngle } from '@game/tank/hullRock'
 import { Tank, type ShotParams } from '@game/tank/tank'
 import type { BattleReport } from './battleReport'
 import { COLOR, hitTakenText, killHtml, playerHitText } from './messages'
+import { cap, t } from '../i18n'
+import { vehicleName } from '../i18n/names'
 
 export interface FeedbackDeps {
 	hud: Hud
@@ -22,6 +24,8 @@ export interface FeedbackDeps {
 	player: () => Tank
 	/** Every vehicle of the round. */
 	tanks: () => readonly Tank[]
+	/** A gun went off at (x, z): the birds of the cover around it rise. */
+	startle: (x: number, z: number) => void
 }
 
 const SHAKE = CAMERA.shake
@@ -30,20 +34,16 @@ const SOLID_BURST = 0.35
 /** The colour of the chips a shell knocks out of a wall or a bridge: a dusty brown for brick, stone and timber alike. */
 const WALL_CHIPS = [0.5, 0.36, 0.28] as const
 
-/** "ранен наводчик", "контужен командир". */
-function woundedText(r: CrewRole): string {
-	return `${r === 'commander' ? 'контужен' : 'ранен'} ${CREW.label[r]}`
-}
-
-/** The men a hit wounded, by the seat each one holds in `t`'s crew: "ранен наводчик, контужен командир". */
-function woundsText(t: Tank, roles: readonly (CrewRole | null)[]): string {
+/**
+ * The men a hit wounded, by the seat each one holds in `tank`'s crew: «ранен наводчик, контужен командир» (gunner
+ * wounded, commander stunned).
+ */
+function woundsText(tank: Tank, roles: readonly (CrewRole | null)[]): string {
 	return roles
 		.filter((r): r is CrewRole => r !== null)
-		.map((r) => woundedText(t.crew.seatOf(r)))
+		.map((r) => t(`battle.wound.${tank.crew.seatOf(r)}`))
 		.join(', ')
 }
-
-const capital = (s: string) => `${s[0].toUpperCase()}${s.slice(1)}`
 
 interface PendingImpact {
 	x: number
@@ -71,11 +71,12 @@ export class CombatFeedback {
 		Tank.onDestroyed = (t, by) => this.onDestroyed(t, by)
 	}
 
-	/** Call after the shells have moved: shows "Мимо" for a player howitzer round that hurt nobody. */
+	/** Call after the shells have moved: shows «Мимо» (Miss) for a player howitzer round that hurt nobody. */
 	flushMissMarker() {
 		const imp = this.playerImpact
 		if (!imp) return
-		if (imp.damage <= 0) this.d.hud.popup('Мимо', new THREE.Vector3(imp.x, imp.y + 2, imp.z), COLOR.warn)
+		if (imp.damage <= 0)
+			this.d.hud.popup(t('battle.hit.miss'), new THREE.Vector3(imp.x, imp.y + 2, imp.z), COLOR.warn)
 		this.playerImpact = null
 	}
 
@@ -85,6 +86,7 @@ export class CombatFeedback {
 		const at = owner === player ? null : p.origin
 		if (owner === player) this.d.report.shot()
 		particles.muzzle(p.origin, p.dir, p.rocket ? p.caliber * 0.6 : p.caliber)
+		this.d.startle(p.origin.x, p.origin.z)
 		if (p.rocket || p.shock) audio.rocket(at)
 		if (!p.rocket) {
 			const { gun, shape } = owner.def
@@ -109,16 +111,16 @@ export class CombatFeedback {
 	 */
 	private blast(x: number, y: number, z: number, power: number, radius: number, except: Tank | null = null) {
 		this.d.rig.blast(x, y, z, power)
-		for (const t of this.d.tanks()) {
-			if (t === except || !t.view.group.visible) continue
-			const dx = t.pos.x - x
-			const dz = t.pos.z - z
+		for (const v of this.d.tanks()) {
+			if (v === except || !v.view.group.visible) continue
+			const dx = v.pos.x - x
+			const dz = v.pos.z - z
 			const d = Math.hypot(dx, dz)
 			if (d >= radius) continue
-			const k = power * (1 - d / radius) * Math.sqrt(HULL_ROCK.refHp / t.def.hp)
+			const k = power * (1 - d / radius) * Math.sqrt(HULL_ROCK.refHp / v.def.hp)
 			// Right on top of it there is no "away": any way will do
-			if (d < 0.5) t.shove(Math.random() - 0.5, Math.random() - 0.5, HULL_ROCK.blast * k)
-			else t.shove(dx, dz, HULL_ROCK.blast * k)
+			if (d < 0.5) v.shove(Math.random() - 0.5, Math.random() - 0.5, HULL_ROCK.blast * k)
+			else v.shove(dx, dz, HULL_ROCK.blast * k)
 		}
 	}
 
@@ -137,13 +139,15 @@ export class CombatFeedback {
 			this.pendingDirect += hit.damage
 			const msg = playerHitText(hit)
 			hud.log(msg.text, msg.color)
-			if (hit.tracked) hud.log('Гусеница сбита', COLOR.damage)
-			if (hit.fire) hud.log('Противник горит!', COLOR.fire)
-			if (hit.crew) hud.log(`Крит: ${woundsText(target, [hit.crew, hit.crew2])}`, COLOR.damage)
-			if (hit.ammoRack === 'damaged') hud.log('Крит: боеукладка повреждена', COLOR.damage)
-			if (hit.engine) hud.log('Крит: двигатель повреждён', COLOR.damage)
-			if (hit.ring) hud.log('Крит: заклинило погон башни', COLOR.damage)
-			if (hit.gunHit) hud.log('Крит: орудие повреждено', COLOR.damage)
+			if (hit.tracked) hud.log(t('battle.crit.tracked'), COLOR.damage)
+			if (hit.fire) hud.log(t('battle.crit.fire'), COLOR.fire)
+			if (hit.crew) {
+				hud.log(t('battle.crit.crew', { wounds: woundsText(target, [hit.crew, hit.crew2]) }), COLOR.damage)
+			}
+			if (hit.ammoRack === 'damaged') hud.log(t('battle.crit.ammoRack'), COLOR.damage)
+			if (hit.engine) hud.log(t('battle.crit.engine'), COLOR.damage)
+			if (hit.ring) hud.log(t('battle.crit.ring'), COLOR.damage)
+			if (hit.gunHit) hud.log(t('battle.crit.gun'), COLOR.damage)
 			if (hit.damage > 0) {
 				hud.popup(`−${Math.round(hit.damage)}`, new THREE.Vector3(hit.x, hit.y + 1.5, hit.z), COLOR.damage)
 			}
@@ -155,16 +159,19 @@ export class CombatFeedback {
 			rig.knock(wayX, wayZ, k)
 			const msg = hitTakenText(hit, by)
 			hud.log(msg.text, msg.color)
-			if (hit.tracked) hud.log('Вам сбили гусеницу — R для ремонта', COLOR.damage)
+			if (hit.tracked) hud.log(t('battle.hurt.tracked'), COLOR.damage)
 			if (hit.fire) {
-				hud.log('ПОЖАР — F огнетушитель', COLOR.fire)
+				hud.log(t('battle.hurt.fire'), COLOR.fire)
 				audio.alarm()
 			}
-			if (hit.crew) hud.log(`${capital(woundsText(target, [hit.crew, hit.crew2]))} — E аптечка`, COLOR.damage)
-			if (hit.ammoRack === 'damaged') hud.log('Боеукладка повреждена: перезарядка дольше', COLOR.damage)
-			if (hit.engine) hud.log('Двигатель повреждён: ход вдвое медленнее — R ремкомплект', COLOR.damage)
-			if (hit.ring) hud.log('Заклинило погон: башня поворачивается медленно — R ремкомплект', COLOR.damage)
-			if (hit.gunHit) hud.log('Орудие повреждено: разброс больше — R ремкомплект', COLOR.damage)
+			if (hit.crew) {
+				const wounds = cap(woundsText(target, [hit.crew, hit.crew2]))
+				hud.log(t('battle.hurt.crew', { wounds }), COLOR.damage)
+			}
+			if (hit.ammoRack === 'damaged') hud.log(t('battle.hurt.ammoRack'), COLOR.damage)
+			if (hit.engine) hud.log(t('battle.hurt.engine'), COLOR.damage)
+			if (hit.ring) hud.log(t('battle.hurt.ring'), COLOR.damage)
+			if (hit.gunHit) hud.log(t('battle.hurt.gun'), COLOR.damage)
 			const a = Math.atan2(by.pos.x - player.pos.x, by.pos.z - player.pos.z)
 			hud.hitFrom(-(a - rig.yaw))
 			hud.hitSide(a - player.yaw)
@@ -197,7 +204,7 @@ export class CombatFeedback {
 		// Into a wall or a bridge: bits of it fly off
 		if (imp.wall) particles.debris(imp.x, imp.y, imp.z, Math.max(k, 0.3), ...WALL_CHIPS)
 		if (big) particles.marks.splashRing(imp.x, imp.y, imp.z, imp.splash)
-		audio.impact(imp, big || imp.solid)
+		audio.impact(imp, big || imp.solid, !imp.solid && imp.y < TERRAIN_GEN.waterLevel + 0.4, by.def.gun.caliber)
 		if (imp.shock) {
 			// A rocket mortar round: a fireball and a column of smoke, bigger than a tank going up
 			particles.explosion(imp.x, imp.y, imp.z, 1.25)
@@ -221,44 +228,54 @@ export class CombatFeedback {
 		const { dmg } = hit
 		this.d.report.splash(target, by, player, hit)
 		if (by === player) {
+			const vehicle = vehicleName(target.def)
 			if (dmg > 0) {
-				hud.log(`Осколки: −${Math.round(dmg)} (${target.def.name})`, COLOR.damage)
+				hud.log(t('battle.splash.damage', { damage: Math.round(dmg), vehicle }), COLOR.damage)
 				hud.popup(`−${Math.round(dmg)}`, target.pos.clone().add(new THREE.Vector3(0, 3, 0)), COLOR.damage)
 			}
-			if (hit.tracked) hud.log(`Осколки: гусеница сбита (${target.def.name})`, COLOR.damage)
-			if (hit.crew.length) hud.log(`Осколки: ${woundsText(target, hit.crew)} (${target.def.name})`, COLOR.damage)
-			if (hit.ring) hud.log(`Осколки: заклинило погон башни (${target.def.name})`, COLOR.damage)
+			if (hit.tracked) hud.log(t('battle.splash.tracked', { vehicle }), COLOR.damage)
+			if (hit.crew.length) {
+				hud.log(t('battle.splash.crew', { wounds: woundsText(target, hit.crew), vehicle }), COLOR.damage)
+			}
+			if (hit.ring) hud.log(t('battle.splash.ring', { vehicle }), COLOR.damage)
 			// Something came of the round: no "Мимо" for it
 			if (this.playerImpact) this.playerImpact.damage += Math.max(dmg, 1)
 		}
 		if (target === player) {
-			if (dmg > 0) hud.log(`Осколки: −${Math.round(dmg)} (${by.def.name})`, COLOR.bad)
-			if (hit.tracked) hud.log('Осколками сбита гусеница — R для ремонта', COLOR.damage)
-			if (hit.crew.length) hud.log(`Осколки: ${woundsText(target, hit.crew)} — E аптечка`, COLOR.damage)
-			if (hit.ring)
-				hud.log('Осколками заклинило погон: башня поворачивается медленно — R ремкомплект', COLOR.damage)
+			if (dmg > 0) {
+				hud.log(t('battle.splash.damage', { damage: Math.round(dmg), vehicle: vehicleName(by.def) }), COLOR.bad)
+			}
+			if (hit.tracked) hud.log(t('battle.splash.hurtTracked'), COLOR.damage)
+			if (hit.crew.length)
+				hud.log(t('battle.splash.hurtCrew', { wounds: woundsText(target, hit.crew) }), COLOR.damage)
+			if (hit.ring) hud.log(t('battle.splash.hurtRing'), COLOR.damage)
 			rig.addShake(SHAKE.splash)
 		}
 	}
 
-	private onDestroyed(t: Tank, by: Tank | null) {
+	private onDestroyed(dead: Tank, by: Tank | null) {
 		const { particles, audio, hud } = this.d
 		const player = this.d.player()
-		this.d.report.destroyed(t, by, player)
-		particles.explosion(t.pos.x, t.pos.y, t.pos.z, t.detonated ? 1.15 : 1)
-		audio.explosion(t.pos)
-		if (t.detonated) {
+		this.d.report.destroyed(dead, by, player)
+		particles.explosion(dead.pos.x, dead.pos.y, dead.pos.z, dead.detonated ? 1.15 : 1)
+		// A heavy vehicle goes up lower and louder than a light one
+		const size = Math.min(1.6, Math.max(0.6, dead.def.hp / GUN_SOUND.blastHp))
+		audio.explosion(dead.pos, size)
+		if (dead.detonated) {
 			// The rack going up: a second, taller blast where the turret was
-			particles.explosion(t.pos.x, t.pos.y + 2.5, t.pos.z, 1.3)
-			audio.explosion(t.pos)
+			particles.explosion(dead.pos.x, dead.pos.y + 2.5, dead.pos.z, 1.3)
+			audio.explosion(dead.pos, size * 1.2)
 		}
 		// The wreck lurches, its neighbours rock away and the camera feels it by the distance
-		t.shove(Math.random() - 0.5, Math.random() - 0.5, HULL_ROCK.death * (t.detonated ? 1.6 : 1))
-		this.blast(t.pos.x, t.pos.y + 1, t.pos.z, t.detonated ? 1.2 : 0.85, HULL_ROCK.wreckReach, t)
-		hud.announce(killHtml(t, by))
-		if (t === player) hud.log('Ваш танк уничтожен', COLOR.bad)
-		if (by === player) hud.log(`Уничтожен ${t.def.name}!${t.detonated ? ' Боеукладка!' : ''}`, COLOR.good)
-		if (t === player && t.detonated) hud.log('Детонация боеукладки', COLOR.bad)
-		t.spottedBy = [true, true]
+		dead.shove(Math.random() - 0.5, Math.random() - 0.5, HULL_ROCK.death * (dead.detonated ? 1.6 : 1))
+		this.blast(dead.pos.x, dead.pos.y + 1, dead.pos.z, dead.detonated ? 1.2 : 0.85, HULL_ROCK.wreckReach, dead)
+		hud.announce(killHtml(dead, by))
+		if (dead === player) hud.log(t('battle.hurt.destroyed'), COLOR.bad)
+		if (by === player) {
+			const vehicle = vehicleName(dead.def)
+			hud.log(t(dead.detonated ? 'battle.killedRack' : 'battle.killed', { vehicle }), COLOR.good)
+		}
+		if (dead === player && dead.detonated) hud.log(t('battle.hurt.detonated'), COLOR.bad)
+		dead.spottedBy = [true, true]
 	}
 }

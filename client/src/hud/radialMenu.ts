@@ -2,6 +2,7 @@ import { HUD } from '@game/config'
 import { SIGNAL_ORDER, type Signal } from '@game/ai/comms'
 import { $, createEl, setAttr, setClass, setStyle, setText, show } from './dom'
 import { SIGNAL_ICON } from './signalMarks'
+import { t } from '../i18n'
 
 /**
  * The menu's choices, clockwise from the top (`SIGNAL_ORDER`): each gets an equal sector of the ring, so a new signal
@@ -135,9 +136,9 @@ export class RadialMenu {
 		})
 		// The sector already names the command: the hub only says how to send it
 		const on = this.picked !== null
-		setText(this.caption, on ? 'Отпустите Q' : 'Команды')
+		setText(this.caption, on ? t('hud.radial.release') : t('hud.radial.commands'))
 		setClass(this.caption, on ? 'go' : '')
-		setText(this.hint, on ? '' : 'ведите мышью')
+		setText(this.hint, on ? '' : t('hud.radial.hint'))
 		setStyle(this.pointer, 'transform', `translate(${Math.round(this.x)}px, ${Math.round(this.y)}px)`)
 	}
 }

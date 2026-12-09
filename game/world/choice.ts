@@ -1,11 +1,4 @@
-import {
-	MODE_LABEL,
-	SEASON_LABEL,
-	WEATHER_CHOICES,
-	type BattleMode,
-	type SeasonId,
-	type WeatherChoice,
-} from '../config'
+import { BATTLE_MODES, SEASONS, WEATHER_CHOICES, type BattleMode, type SeasonId, type WeatherChoice } from '../config'
 import type { MapSpec } from './terrain'
 
 /**
@@ -18,14 +11,18 @@ export interface MapChoice {
 	weather: WeatherChoice | 'random'
 }
 
-const KNOWN: { [K in keyof MapChoice]: object } = { season: SEASON_LABEL, mode: MODE_LABEL, weather: WEATHER_CHOICES }
+const KNOWN: { [K in keyof MapChoice]: readonly string[] } = {
+	season: SEASONS,
+	mode: BATTLE_MODES,
+	weather: WEATHER_CHOICES,
+}
 
 /** A choice out of anything (a browser's storage, a message from a browser): whatever is not a known value is 'random'. */
 export function readChoice(from: unknown): MapChoice {
 	const raw = (typeof from === 'object' && from ? from : {}) as Record<string, unknown>
 	const pick = (key: keyof MapChoice) => {
 		const v = raw[key]
-		return typeof v === 'string' && Object.hasOwn(KNOWN[key], v) ? v : 'random'
+		return typeof v === 'string' && KNOWN[key].includes(v) ? v : 'random'
 	}
 	return { season: pick('season'), mode: pick('mode'), weather: pick('weather') } as MapChoice
 }

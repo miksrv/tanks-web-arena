@@ -53,8 +53,15 @@ export function speedForRange(elev: number, dy: number, range: number): number |
  * the barrel held at its stop below a steeper solution (`atStop`, short range) the speed is worked out for the
  * elevation it really has, or the shell would carry long. The artillery view draws its marks with the same speed.
  */
-export function howitzerSpeed(atStop: boolean, elev: number, dy: number, range: number, to = range): number {
-	const solved = (howitzerSolve(range, dy)?.speed ?? 100) * rangeSpeedScale(elev, dy, range, to)
+export function howitzerSpeed(
+	atStop: boolean,
+	elev: number,
+	dy: number,
+	range: number,
+	elevMax: number,
+	to = range,
+): number {
+	const solved = (howitzerSolve(range, dy, elevMax)?.speed ?? 100) * rangeSpeedScale(elev, dy, range, to)
 	return atStop ? (speedForRange(elev, dy, to) ?? solved) : solved
 }
 
@@ -65,11 +72,22 @@ export interface HowitzerSolution {
 	vx: number
 	vy: number
 }
-export function howitzerSolve(dist: number, dy: number): HowitzerSolution | null {
+/**
+ * The arc a howitzer shell flies to a point `dist` m away and `dy` above the muzzle: the time of flight by the law of
+ * the distance (`HOWITZER`); when that arc is steeper than the gun can rise (`elevMax`), the flatter arc of a shell
+ * fired at its stop. Null beyond reach.
+ */
+export function howitzerSolve(dist: number, dy: number, elevMax = Infinity): HowitzerSolution | null {
 	if (dist > HOWITZER.maxRange) return null
 	const d = Math.max(5, dist)
 	const T = HOWITZER.minTime + d * HOWITZER.timePerMetre
 	const vx = d / T
 	const vy = (dy + 0.5 * HOWITZER.gravity * T * T) / T
-	return { elev: Math.atan2(vy, vx), speed: Math.hypot(vx, vy), time: T, vx, vy }
+	const elev = Math.atan2(vy, vx)
+	const v = elev > elevMax ? speedForRange(elevMax, dy, d) : null
+	if (v) {
+		const fx = v * Math.cos(elevMax)
+		return { elev: elevMax, speed: v, time: d / fx, vx: fx, vy: v * Math.sin(elevMax) }
+	}
+	return { elev, speed: Math.hypot(vx, vy), time: T, vx, vy }
 }

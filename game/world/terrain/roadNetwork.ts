@@ -49,6 +49,27 @@ export class RoadNetwork {
 		return list ? this.nearest(x, z, list) : REACH
 	}
 
+	/**
+	 * The point of the nearest centre-line within the grid's reach of (x, z), written into `out`; returns its
+	 * distance, or the reach when no road is that near (`out` is then left alone).
+	 */
+	closest(x: number, z: number, out: Point): number {
+		const key = Math.floor((x + this.half) / CELL) * 1024 + Math.floor((z + this.half) / CELL)
+		let best = REACH
+		for (const idx of this.grid.get(key) ?? []) {
+			const [ax, az, bx, bz] = this.segments[idx]
+			const dx = bx - ax
+			const dz = bz - az
+			const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))
+			const d = Math.hypot(x - (ax + dx * t), z - (az + dz * t))
+			if (d >= best) continue
+			best = d
+			out.x = ax + dx * t
+			out.z = az + dz * t
+		}
+		return best
+	}
+
 	private nearest(x: number, z: number, indices: Iterable<number>): number {
 		let best = Infinity
 		for (const idx of indices) {

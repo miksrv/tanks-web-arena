@@ -8,7 +8,9 @@ import type { Tank, WorldRefs } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
 import { ControlsHelp } from './controlsHelp'
 import { wireFullscreenButton } from '../fullscreen'
+import { wireInstallButton } from '../pwa/install'
 import { $, setClass, setHtml, setText, show } from './dom'
+import { t } from '../i18n'
 import { Garage } from './garage'
 import { RoomPanel } from './room'
 import { Minimap, bakeMinimap } from './minimap'
@@ -46,7 +48,7 @@ export interface HudFrame {
 	roundLeft: number
 	showScores: boolean
 	locked: boolean
-	/** The gun can still fire: the reticle and the gun's circle are drawn (not once the battle is over). */
+	/** The gun can still fire: the reticle and the gun's circle are drawn (not once the battle is over, nor while the camera flies in). */
 	armed: boolean
 	mode: CamMode
 	/** The gun is held while the player looks around. */
@@ -100,6 +102,7 @@ export class Hud {
 	constructor(private readonly touch = false) {
 		this.help = new ControlsHelp(touch)
 		wireFullscreenButton($('fullBtn'))
+		wireInstallButton($('installBtn'))
 		$('leaveBtn').addEventListener('click', () => this.onLeave?.())
 		$('statsBtn').onclick = () => this.stats.open(this.garage.tankId)
 		this.garage.onStats = (id) => this.stats.open(id)
@@ -110,6 +113,18 @@ export class Hud {
 			$('garage').classList.toggle('paged', on)
 		}
 		$('reportBtn').onclick = () => this.report.open()
+		$('soundBtn').onclick = () => this.onSound?.()
+	}
+
+	/** The garage's speaker was clicked (the same switch as M). */
+	onSound: (() => void) | null = null
+
+	/** The garage's speaker shows the sound switch. */
+	setSound(on: boolean) {
+		const b = $('soundBtn')
+		b.classList.toggle('off', !on)
+		b.setAttribute('aria-pressed', String(on))
+		b.title = on ? t('hud.sound.off') : t('hud.sound.on')
 	}
 
 	// ---------------------------------------------------------------- overlays
@@ -251,17 +266,16 @@ export class Hud {
 			setHtml(
 				$('hint'),
 				f.paused
-					? `<b>Пауза</b>${this.touch ? 'Коснитесь' : 'Кликните по'} экрану, чтобы продолжить`
+					? `<b>${t('hud.hint.pause')}</b>${this.touch ? t('hud.hint.resumeTouch') : t('hud.hint.resumeMouse')}`
 					: this.touch
-						? 'Коснитесь экрана, чтобы начать'
-						: 'Кликните по экрану, чтобы захватить мышь',
+						? t('hud.hint.startTouch')
+						: t('hud.hint.startMouse'),
 			)
 		show($('dim'), askForLock && f.paused)
 		show($('leaveBtn'), askForLock && f.canLeave)
 		this.labels.update(f.player, f.tanks, f.rig.camera, f.time)
 		this.signalMarks.update(f.player, f.rig.camera, f.world.terrain)
 		this.notifications.update(f.dt, f.rig.camera)
-		this.minimap.setView(f.world.terrain.arena)
 		this.minimap.update(f.dt, f.player, f.tanks, f.world.zones, f.time, f.world.terrain.crossings)
 		this.scoreboard.update(f.dt, f.showScores, f.tanks, f.player)
 		this.updateFps(f.stats)
@@ -272,7 +286,7 @@ export class Hud {
 		const el = $('ping')
 		show(el, ms !== null)
 		if (ms === null) return
-		setText(el, `Пинг ${Math.round(ms)} мс`)
+		setText(el, t('hud.ping', { ms: Math.round(ms) }))
 		setClass(el, ms > HUD.ping.poor ? 'poor' : ms > HUD.ping.fair ? 'fair' : '')
 	}
 
@@ -280,8 +294,11 @@ export class Hud {
 		const el = $('fps')
 		show(el, this.showFps)
 		if (!this.showFps) return
-		const parts = [`${s.fps} fps`, `${s.calls} draw`, `масштаб ${s.scale.toFixed(3)}`]
-		setText(el, [...parts, `снарядов ${s.shells}`, `частиц ${s.particles}`].join(' · '))
+		const parts = [`${s.fps} fps`, `${s.calls} draw`, t('hud.fps.scale', { v: s.scale.toFixed(3) })]
+		setText(
+			el,
+			[...parts, t('hud.fps.shells', { n: s.shells }), t('hud.fps.particles', { n: s.particles })].join(' · '),
+		)
 	}
 
 	/** A mode with returns: the player's tank is back, whole: the panel forgets the old damage. */
@@ -304,7 +321,7 @@ export class Hud {
  * Where the player's side takes on shells now, for the low-ammo line: at its supply stations (one being rebuilt
  * counts), or nowhere (an Assault's attack, an Encounter before its point is taken).
  */
-function restockWhere(w: WorldRefs, team: 0 | 1): string {
+function restockWhere(w: WorldRefs, team: 0 | 1): boolean {
 	const st = w.stations
-	return st?.list.some((s) => s.up && st.owner(s) === team) ? 'у своей станции снабжения' : ''
+	return !!st?.list.some((s) => s.up && st.owner(s) === team)
 }

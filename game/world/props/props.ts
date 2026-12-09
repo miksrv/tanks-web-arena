@@ -21,6 +21,10 @@ function gridOf<T extends { x: number; z: number }>(items: T[]): SpatialGrid<T> 
 	return g
 }
 
+/** How close to its trunk a shell brings a tree (or a pole) down, and how high over its foot it stands, m. */
+const trunkOf = (t: Tree) => (t.pole === undefined ? COMBAT.treeTrunk * t.s : PROPS.poles.trunk)
+const topOf = (t: Tree) => (t.pole === undefined ? PROPS.treeTop * t.s : PROPS.poles.height)
+
 /** Height of a rock's top above the ground (by its stone kind; hedgehogs and teeth stand ~1.5 m). */
 const rockTop = (rk: Rock) => (rk.kind === 'rock' ? rk.r * rockTopOf(rk.variant) : 1.5)
 
@@ -95,14 +99,15 @@ export class Props {
 			if (t.fallen) continue
 			const d = Math.hypot(t.x - x, t.z - z)
 			if (d > r + 0.4) continue
-			if (heft < 0 || speed < T.knock * t.s) {
+			const pole = t.pole !== undefined
+			if ((heft < 0 && !pole) || speed < T.knock * t.s) {
 				const push = (r + 0.4 - d) / (d || 1)
 				out.x += (x - t.x) * push
 				out.z += (z - t.z) * push
 				continue
 			}
 			this.fell(t, vx / speed, vz / speed)
-			slow = Math.min(slow, T.kept[0] + (T.kept[1] - T.kept[0]) * heft)
+			slow = Math.min(slow, pole ? PROPS.poles.kept : T.kept[0] + (T.kept[1] - T.kept[0]) * heft)
 		}
 		return slow
 	}
@@ -142,8 +147,8 @@ export class Props {
 				if (t.fallen) continue
 				const along = (t.x - ax) * ux + (t.z - az) * uz
 				if (along < 0 || along > len || along >= at) continue
-				if (Math.abs((t.x - ax) * uz - (t.z - az) * ux) > COMBAT.treeTrunk * t.s) continue
-				if (ay + (by - ay) * (along / len) - t.h > PROPS.treeTop * t.s) continue
+				if (Math.abs((t.x - ax) * uz - (t.z - az) * ux) > trunkOf(t)) continue
+				if (ay + (by - ay) * (along / len) - t.h > topOf(t)) continue
 				first = t
 				at = along
 			}
@@ -187,7 +192,7 @@ export class Props {
 		for (let i = 0; i <= n; i++) {
 			const s = i / n
 			for (const t of this.treeGrid.near(ax + dx * s, az + dz * s, reach, this.scratch as Tree[])) {
-				if (t.fallen || t.seen === call) continue
+				if (t.fallen || t.seen === call || t.pole !== undefined) continue
 				t.seen = call
 				const along = (t.x - ax) * ux + (t.z - az) * uz
 				if (along < S.treeClear || along > len - S.treeClear) continue
@@ -207,6 +212,7 @@ export class Props {
 		t.fallT = 0
 		t.dirX = dirX
 		t.dirZ = dirZ
+		if (t.pole !== undefined) this.meshes.cutWires(t)
 		this.falling.push(t)
 		this.onFell?.(t)
 	}

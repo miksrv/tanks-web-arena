@@ -1,16 +1,18 @@
 import * as THREE from 'three'
 import { GRAVITY, TANK_PAINT, TANK_VIEW, type Nation, type PaintSeason, type TankDef } from '../config'
 import { AXIS_X, AXIS_Y } from '../core/math'
-import { C, TankBuilder, hullDims, weatherPainter } from './model/builder'
+import { C, TankBuilder, hullDims, outlineTopAt, weatherPainter } from './model/builder'
 import { buildGun } from './model/gun'
 import { buildHull } from './model/hull'
 import { addMarkings } from './model/markings'
 import { maskPaint, paintTexture, scrollTracks, surfaceTexture, trackTexture } from './model/textures'
 import { buildTracks } from './model/tracks'
 import { buildCasemate, buildTurret, turretLook } from './model/turret'
+import { hullSilhouette, silhouetteTop, type HullSilhouette } from './model/silhouette'
+import { buildMgTurret, railAntenna } from './model/subTurrets'
 import { wheelGeometry, wheelLayout, type Wheel } from './model/wheels'
 
-const { wreckColor, blownUp, blownOut, recoilPerMm, recoilLimits, recoilTime } = TANK_VIEW
+const { wreckColor, blownUp, blownOut, recoilPerMm, recoilLimits, recoilTime, mgArc: MG_ARC } = TANK_VIEW
 const ONE = new THREE.Vector3(1, 1, 1)
 
 /** Road wheel geometry by disc colour: one per nation and season, shared by every tank and never disposed. */
@@ -36,6 +38,8 @@ export class TankView {
 	readonly muzzleLocal: THREE.Vector3
 	readonly hullTop: number
 	readonly turretY: number
+	/** The hull's hit box along the hull and its top line (`hullSilhouette`). */
+	readonly silhouette: HullSilhouette
 	private readonly material: THREE.MeshStandardMaterial
 	/**
 	 * The same paint for the road wheels: an InstancedMesh needs its own shader program, and sharing one material
@@ -68,6 +72,8 @@ export class TankView {
 	private spun = false
 	/** Where the turret sits on the hull. */
 	private readonly turretHome = new THREE.Vector3()
+	/** Machine-gun turrets on the hull (T-28), each with the side it stands on (+1 left). */
+	private readonly mgTurrets: { group: THREE.Group; side: number }[] = []
 	/** A turret in the air after the ammunition went up (velocity and spin in the hull frame). */
 	private flight: { v: THREE.Vector3; w: THREE.Vector3 } | null = null
 
@@ -83,6 +89,7 @@ export class TankView {
 		const layout = wheelLayout(dims)
 		this.hullTop = dims.top
 		this.turretY = dims.top
+		this.silhouette = hullSilhouette(dims, layout.track)
 		const relief = surfaceTexture()
 		this.material = new THREE.MeshStandardMaterial({
 			vertexColors: true,
@@ -109,10 +116,12 @@ export class TankView {
 			const mount = buildTurret(turret, s, base)
 			this.turret.position.set(s.turret ? (turretLook(s).x ?? 0) : 0, dims.top, s.tZ)
 			this.gun.position.set(0, mount.y, mount.z)
+			if (turretLook(s).railAntenna) railAntenna(turret, s)
 			this.turret.add(this.mesh(turret))
 		} else {
 			const mount = buildCasemate(body, s, dims.top, base)
-			this.turret.position.set(0, dims.top, mount.z)
+			// The gun mount may stand off the centre line (ISU-152: to the right)
+			this.turret.position.set(turretLook(s).x ?? 0, dims.top, mount.z)
 			this.gun.position.set(0, mount.y - dims.top, 0)
 		}
 		this.turretHome.copy(this.turret.position)
@@ -121,6 +130,7 @@ export class TankView {
 		this.gun.add(this.barrel)
 		this.recoilLength = THREE.MathUtils.clamp(def.gun.caliber * recoilPerMm, ...recoilLimits)
 		this.group.add(this.mesh(body, true), this.turret)
+		this.buildMgTurrets(dims, base, season, seed)
 
 		if (layout.track) this.group.add(this.buildTracks(layout.track, s.hullW / 2 - dims.trackW / 2, dims.trackW))
 		this.wheelList = layout.wheels
@@ -129,6 +139,22 @@ export class TankView {
 		this.wheels = new THREE.InstancedMesh(wheel, this.wheelMaterial, this.wheelList.length)
 		this.group.add(this.wheels)
 		this.spin(0)
+	}
+
+	/** The machine-gun turrets of `HullLook.mgTurrets`, each in its own frame on the deck so that it can turn. */
+	private buildMgTurrets(dims: ReturnType<typeof hullDims>, base: THREE.Color, season: PaintSeason, seed: number) {
+		const mg = dims.shape.hullLook.mgTurrets
+		if (!mg) return
+		const y = outlineTopAt(dims.outline, mg.z)
+		for (const side of [1, -1]) {
+			const tb = new TankBuilder(weatherPainter(season, seed + 7 + side, y))
+			buildMgTurret(tb, mg.r, mg.h, base)
+			const group = new THREE.Group()
+			group.position.set(side * mg.x, y, mg.z)
+			group.add(this.mesh(tb))
+			this.group.add(group)
+			this.mgTurrets.push({ group, side })
+		}
 	}
 
 	/** Both track bands: one mesh whose link texture is shifted per side as the tracks run. */
@@ -180,9 +206,21 @@ export class TankView {
 		this.wheels.instanceMatrix.needsUpdate = true
 	}
 
+	/** How high the hull stands over its own ground at z m along it from the origin: the roof, or less over a low nose. */
+	hullTopAt(z: number): number {
+		return silhouetteTop(this.silhouette, this.hullTop, z)
+	}
+
 	setTurret(yaw: number, pitch: number) {
 		this.turret.rotation.y = yaw
 		this.gun.rotation.x = -pitch
+		// The machine-gun turrets follow it round as far as the hull lets each turn: out to its own side and a little
+		// across the nose
+		const a = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+		for (const m of this.mgTurrets) {
+			const [lo, hi] = m.side > 0 ? [-MG_ARC.across, MG_ARC.out] : [-MG_ARC.out, MG_ARC.across]
+			m.group.rotation.y = THREE.MathUtils.clamp(a, lo, hi)
+		}
 	}
 
 	/**

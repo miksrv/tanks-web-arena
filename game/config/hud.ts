@@ -6,11 +6,22 @@ export const HUD = {
 	 */
 	font: "'Roboto Variable', Roboto, Arial, sans-serif",
 	fontStyle: 'bold semi-condensed',
+	/** From the garage into a battle through black (`fade.ts`); the garage's music is gone by the black. */
+	transition: {
+		out: 0.6, // s into black
+		in: 0.8, // s out of it
+	},
 	/** Centre messages and the sixth-sense lamp (`hud.ts`). */
 	messages: {
 		sixthSenseTime: 4, // s the lamp stays lit
 		centerBigTime: 3.5, // s a centre message stays big before it shrinks to its slim line
 		joinedTime: 6, // s the card of an online battle stays on joining it under way
+		/** The card of the count comes in a line at a time over the camera's flight: the map, the mode, the task. */
+		brief: {
+			lines: [0.6, 2.2, 3.8] as const, // s into the count each line starts to show
+			fade: 0.9, // s a line takes to come in
+			count: 3, // the count itself is shown from this many seconds down
+		},
 	},
 	/** The clock, the two bars and the capture circles at the top (`topBar.ts`). */
 	top: {

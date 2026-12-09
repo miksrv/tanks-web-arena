@@ -1,5 +1,7 @@
 import type { Tank } from '@game/tank/tank'
 import type { RoomSnap } from '@game/protocol'
+import { t } from '../i18n'
+import { tankName, vehicleName } from '../i18n/names'
 import { $, setHtml, setText, show } from './dom'
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -26,25 +28,24 @@ export class RoomPanel {
 		show($('room'), this.isOpen, 'flex')
 		if (!room) return
 		const rows = room.people.map((seat) => {
-			const t = tanks.at(seat)
-			if (!t) return ''
+			const tank = tanks.at(seat)
+			if (!tank) return ''
 			const ready = room.ready.includes(seat)
-			const side = t.team === 0 ? 'ussr' : 'germany'
+			const side = tank.team === 0 ? 'ussr' : 'germany'
 			return (
 				`<li class="${ready ? 'ready' : ''}${seat === me ? ' me' : ''}"><i class="${side}"></i>` +
-				`<b>${esc(t.name)}</b><span>${esc(t.def.name)}</span><em>${ready ? 'Готов' : 'Не готов'}</em></li>`
+				`<b>${esc(tankName(tank.name))}</b><span>${esc(vehicleName(tank.def))}</span>` +
+				`<em>${ready ? t('garage.room.ready') : t('garage.room.notReady')}</em></li>`
 			)
 		})
 		setHtml($('roomList'), rows.join(''))
 		const mine = room.ready.includes(me)
 		setText(
 			$('roomNote'),
-			room.counting
-				? `Бой начнётся через ${clock(room.left)} или когда все будут готовы`
-				: 'Бой начнётся, когда все будут готовы. Первый готовый запускает отсчёт: 1 минута',
+			room.counting ? t('garage.room.startsIn', { time: clock(room.left) }) : t('garage.room.startsWhenReady'),
 		)
 		const btn = $('roomReady') as HTMLButtonElement
 		btn.disabled = mine
-		setText(btn, mine ? 'Ждём остальных' : 'Готов (Enter)')
+		setText(btn, mine ? t('garage.room.waiting') : t('garage.room.readyKey'))
 	}
 }
