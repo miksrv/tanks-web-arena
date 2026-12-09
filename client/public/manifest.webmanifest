@@ -1,0 +1,30 @@
+{
+	"id": "/",
+	"name": "Стальной фронт",
+	"short_name": "Стальной фронт",
+	"description": "Танковые бои 7 на 7: СССР против Германии, 1943 год. 38 танков и САУ, новая карта и погода в каждом бою, сетевые бои и бои с ботами, даже без интернета.",
+	"lang": "ru",
+	"dir": "ltr",
+	"start_url": "/",
+	"scope": "/",
+	"display": "fullscreen",
+	"display_override": ["fullscreen", "standalone"],
+	"orientation": "landscape",
+	"background_color": "#0e1210",
+	"theme_color": "#0e1210",
+	"categories": ["games"],
+	"icons": [
+		{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	],
+	"screenshots": [
+		{
+			"src": "/og-image.jpg",
+			"sizes": "1200x630",
+			"type": "image/jpeg",
+			"form_factor": "wide",
+			"label": "Стальной фронт: Т-34-85 на холме на закате, позади взрыв и летящая башня немецкого танка"
+		}
+	]
+}

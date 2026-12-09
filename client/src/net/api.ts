@@ -31,6 +31,12 @@ interface Answer<T> {
 
 const NO_ANSWER = { status: 0, data: null, error: '' }
 
+/** No answer came, or a fault of the hosting's: the request may be made again later. */
+const unanswered = (answer: Answer<unknown>) => answer.status === 0 || answer.status >= 500
+
+/** What a call answers when the hosting is out of reach. */
+export const OFFLINE = 'offline'
+
 async function request<T>(method: Method, path: string, body?: object, who?: Identity): Promise<Answer<T>> {
 	try {
 		const res = await fetch(BASE + path, {
@@ -123,20 +129,33 @@ export const api = {
 		return typeof address === 'string' ? address : null
 	},
 	records: async () => (await asPlayer<{ records: Records }>('GET', 'records')).data?.records ?? null,
-	/** A battle in the browser begins; the id it must be reported with. */
-	start: async (vehicle: string, mode: string) =>
-		(await asPlayer<{ battle: string }>('POST', 'battles', { vehicle, mode })).data?.battle ?? null,
+	/** A battle in the browser begins: the id it must be reported with; null when refused, OFFLINE with no answer. */
+	start: async (vehicle: string, mode: string) => {
+		const answer = await asPlayer<{ battle: string }>('POST', 'battles', { vehicle, mode })
+		return unanswered(answer) ? OFFLINE : (answer.data?.battle ?? null)
+	},
 	/**
 	 * Report the battle; the player's records with it added. A hosting that does not answer is asked again: the
-	 * battle is fought, and one lost request would lose it. A refusal is final.
+	 * battle is fought, and one lost request would lose it. A refusal is final (null); OFFLINE: no answer at all,
+	 * the battle waits to be reported with the next offline report.
 	 */
 	end: async (battle: string, facts: BattleFacts) => {
 		for (let i = 1; ; i++) {
 			const answer = await asPlayer<{ records: Records }>('PUT', `battles/${battle}`, facts)
-			const refused = answer.status >= 400 && answer.status < 500
-			if (answer.data || refused || i >= END_TRIES) return answer.data?.records ?? null
+			if (!unanswered(answer) || i >= END_TRIES)
+				return unanswered(answer) ? OFFLINE : (answer.data?.records ?? null)
 			await new Promise((done) => setTimeout(done, END_RETRY * 1000))
 		}
+	},
+	/**
+	 * Report battles fought while the hosting was out of reach (`client/src/app/offlineBattles.ts`): the player's
+	 * records with those it kept; null when it refused the report (it is not sent again), OFFLINE when it did not
+	 * answer or is taking another report of the player's (it is sent later).
+	 */
+	offline: async (battles: object[]) => {
+		const answer = await asPlayer<{ records: Records }>('POST', 'battles/offline', { battles })
+		if (unanswered(answer) || answer.status === 409) return OFFLINE
+		return answer.data?.records ?? null
 	},
 	/** Proof of who the player is, for the ranked server ('' when the hosting gives none). */
 	ticket: async () => (await asPlayer<{ ticket: string }>('POST', 'tickets')).data?.ticket ?? '',
