@@ -78,7 +78,79 @@ function hullForward(t: Tank) {
 	return fwdTmp
 }
 
-const PARTS: readonly BoxHit['part'][] = ['hull', 'turret', 'cupola']
+const PARTS = ['hull', 'turret', 'cupola', 'bay'] as const
+const BOX_OF = { hull: 'hullBox', turret: 'turretBox', cupola: 'cupolaBox', bay: 'bayBox' } as const
+
+/** m between the samples of a shell's path through the air inside the hull box, and how far past the segment it is followed. */
+const CLIP_STEP = 0.06
+const CLIP_PAST = 4
+/** Slope of the hull's top line (m per m, falling toward the nose) from which it is a front plate, not a deck… */
+const FRONT_SLOPE = 0.12
+/** …and rising toward the nose from which it is the rear plate, not a deck sloping down to the tail. */
+const REAR_SLOPE = 0.6
+
+/**
+ * The hull box is as high as the hull roof from end to end, but the hull is not: a low nose, a glacis, a stepped front
+ * deck leave air inside it. A shell entering the box at `t` over the hull's top line (`TankView.hullTopAt`) flies on
+ * through that air: to the plate it then meets (its parameter returned, the plate's normal in `n`: a glacis or a
+ * superstructure's front plate counts as the front, a deck as the roof), or out of the box (−1). Armour is given
+ * against a vertical plate, so a sloped front plate keeps the box's level normal. The path is followed a little past
+ * the segment's end: the next segment would start inside the box and miss it.
+ */
+function clipHull(
+	tank: Tank,
+	ax: number,
+	ay: number,
+	az: number,
+	bx: number,
+	by: number,
+	bz: number,
+	t: number,
+	n: { x: number; y: number; z: number },
+): number {
+	const view = tank.view
+	if (!view.silhouette.tops) return t
+	const box = tank.hullBox
+	const p = tank.pos
+	const dx = bx - ax
+	const dy = by - ay
+	const dz = bz - az
+	const len = Math.hypot(dx, dy, dz) || 1
+	// Height of the path over the hull's top line at parameter s (negative: inside the hull), or NaN out of the box
+	const over = (s: number) => {
+		const x = ax + dx * s
+		const z = az + dz * s
+		const y = ay + dy * s
+		if (y < box.y0 - 0.01 || !box.contains(x, z, 0.01)) return NaN
+		return y - p.y - view.hullTopAt((x - p.x) * tank.fx + (z - p.z) * tank.fz)
+	}
+	if (!(over(t) > 0.01)) return t
+	const step = CLIP_STEP / len
+	let lo = t
+	for (let s = t + step; s <= 1 + CLIP_PAST / len; s += step) {
+		const o = over(s)
+		if (Number.isNaN(o)) return -1
+		if (o > 0) {
+			lo = s
+			continue
+		}
+		let hi = s
+		for (let i = 0; i < 4; i++) {
+			const m = (lo + hi) / 2
+			if (over(m) > 0) lo = m
+			else hi = m
+		}
+		// Which plate: by the slope of the top line there, unless the shell comes down on it from above
+		const z = (ax + dx * hi - p.x) * tank.fx + (az + dz * hi - p.z) * tank.fz
+		const slope = (view.hullTopAt(z + 0.08) - view.hullTopAt(z - 0.08)) / 0.16
+		const dir = dy / len > -0.7 ? (slope < -FRONT_SLOPE ? 1 : slope > REAR_SLOPE ? -1 : 0) : 0
+		n.x = dir * tank.fx
+		n.y = dir ? 0 : 1
+		n.z = dir * tank.fz
+		return hi
+	}
+	return -1
+}
 
 const la = new THREE.Vector3()
 const lb = new THREE.Vector3()
@@ -135,11 +207,13 @@ function hitLevel(tank: Tank, ax: number, ay: number, az: number, bx: number, by
 	let ny = 0
 	let nz = 0
 	for (const p of PARTS) {
-		const box = p === 'hull' ? tank.hullBox : p === 'turret' ? tank.turretBox : tank.cupolaBox
-		const t = box ? box.raySegment(ax, ay, az, bx, by, bz, n) : -1
+		const box = tank[BOX_OF[p]]
+		let t = box ? box.raySegment(ax, ay, az, bx, by, bz, n) : -1
+		if (t >= 0 && p === 'hull') t = clipHull(tank, ax, ay, az, bx, by, bz, t, n)
 		if (t < 0 || (best >= 0 && t >= best)) continue
 		best = t
-		part = p
+		// The bay behind a casemate is part of it
+		part = p === 'bay' ? 'turret' : p
 		;({ x: nx, y: ny, z: nz } = n)
 	}
 	if (best < 0) return null
@@ -200,6 +274,12 @@ export function plateAt(tank: Tank, h: BoxHit): Plate {
 	return h.part === 'turret' ? turretPlate(tank, h, face) : hullPlate(tank, h, face)
 }
 
+/** A vehicle with Schürzen on its hull or turret: HE and its fragments do less to it. */
+export const skirted = (t: Tank) => !!t.def.shape.hullLook.skirts || !!t.def.shape.turretLook?.skirts
+
+/** × the chance to break a track: Schürzen over the upper run keep shells and fragments off much of it. */
+export const trackGuard = (t: Tank) => (t.def.shape.hullLook.skirts ? ZONES.screenTrack : 1)
+
 /** Turret (or casemate): the mantlet in the middle of the front, Schürzen around it, the ring low down. */
 function turretPlate(tank: Tank, h: BoxHit, face: Face): Plate {
 	const a = tank.def.armor
@@ -207,11 +287,13 @@ function turretPlate(tank: Tank, h: BoxHit, face: Face): Plate {
 	const p = localPoint(tank.turretBox, h.lx, h.ly, h.lz)
 	const look = s.gunLook
 	const mountY = s.tH * (s.turretLook?.mountY ?? (s.turret ? 0.5 : 0.55)) // as the model mounts the gun
+	// A casemate's gun may stand off the centre line (`TurretLook.x`: ISU-152, StuG III); a turret's box moves with it
+	const gunX = s.turret ? 0 : (s.turretLook?.x ?? 0)
 	const mantlet =
 		face === 'front' &&
 		!!look &&
 		look.mantlet !== 'none' &&
-		Math.abs(p.across) < (s.tW * (look.mantletW ?? ZONES.mantletW)) / 2 &&
+		Math.abs(p.across - gunX) < (s.tW * (look.mantletW ?? ZONES.mantletW)) / 2 &&
 		Math.abs(p.up - mountY) < s.tH * ZONES.mantletBand
 	const screen = !!s.turretLook?.skirts && (face === 'side' || face === 'rear')
 	const zone: Zone = mantlet ? 'mantlet' : screen ? 'screen' : null
@@ -232,7 +314,10 @@ function hullPlate(tank: Tank, h: BoxHit, face: Face): Plate {
 	const screen = !!s.hullLook.skirts && face === 'side'
 	const zone: Zone = lower ? 'lower' : screen ? 'screen' : null
 	const nominal = lower ? (a.lowerFront ?? a.front * ZONES.lowerFront) : plateArmor(a, 'hull', face)
-	const engine = face === 'rear' || (face === 'side' && p.along < s.hullL * (COMBAT.engineShare - 0.5))
+	// `along` is from the box's middle, which may lie off the hull's origin
+	const sil = tank.view.silhouette
+	const along = p.along + (sil.z0 + sil.z1) / 2
+	const engine = face === 'rear' || (face === 'side' && along < s.hullL * (COMBAT.engineShare - 0.5))
 	return { part: tracks ? 'tracks' : 'hull', face, zone, nominal, engine, ring: false }
 }
 
@@ -275,12 +360,18 @@ function crewBehind(part: Part, face: Face, zone: Zone): readonly CrewRole[] {
 	return ['driver', 'loader']
 }
 
+/** Chance a penetration wounds a man behind the plate: most behind the cupola, less behind a screen. */
+function woundChance(zone: Zone) {
+	return zone === 'cupola' ? ZONES.cupolaWound : CREW.hitChance * (zone === 'screen' ? ZONES.screenGuard : 1)
+}
+
 /** The rack sits low along the hull sides and in the turret bustle. */
 function rackRoll(part: Part, face: Face, zone: Zone): HitResult['ammoRack'] {
 	const turret = part === 'turret' && zone !== 'cupola' && (face === 'side' || face === 'rear')
 	const exposed = (part === 'hull' && face === 'side') || turret
 	if (!exposed) return null
-	const r = Math.random()
+	// Behind Schürzen the shell has lost some of its punch and the splinters are fewer
+	const r = Math.random() / (zone === 'screen' ? ZONES.screenGuard : 1)
 	return r < COMBAT.ammoRackChance ? 'boom' : r < COMBAT.ammoRackChance + COMBAT.rackDamageChance ? 'damaged' : null
 }
 
@@ -310,7 +401,7 @@ export function testShell(
 	let tracked = false
 	if (part === 'tracks') {
 		damage *= COMBAT.trackAbsorb
-		tracked = Math.random() < COMBAT.trackHitChance
+		tracked = Math.random() < COMBAT.trackHitChance * trackGuard(tank)
 	}
 	const engineHit = penetrated && plate.engine
 	const fire = engineHit && Math.random() < COMBAT.engineFireChance
@@ -320,8 +411,7 @@ export function testShell(
 	const gunChance = GUN_CHANCE[String(zone)] ?? COMBAT.gunDamageChance
 	const gunHit = penetrated && part === 'turret' && face === 'front' && Math.random() < gunChance
 	const seats = penetrated ? crewBehind(part, face, zone) : []
-	const crewChance = zone === 'cupola' ? ZONES.cupolaWound : CREW.hitChance
-	const crew = seats.length && Math.random() < crewChance ? pick(seats) : null
+	const crew = seats.length && Math.random() < woundChance(zone) ? pick(seats) : null
 	const ammoRack = penetrated ? rackRoll(part, face, zone) : null
 	return {
 		t: h.t,
