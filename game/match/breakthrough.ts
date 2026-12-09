@@ -1,8 +1,8 @@
-import { BREAKTHROUGH, WORLD, WORLD_HALF } from '../config'
+import { BREAKTHROUGH } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 import type { CaptureZone } from './capture'
-import { lossOf, type RespawnTicket } from './reserves'
+import { closedTo, lossOf, type RespawnTicket } from './reserves'
 import { Waves } from './waves'
 
 const B = BREAKTHROUGH
@@ -13,10 +13,27 @@ interface Pt {
 }
 
 /**
+ * A breakthrough's places in the order of the attack: the attackers' start, then the sector points
+ * (`BREAKTHROUGH.sectors` of them): the middle of the map, the corner next to the start the map rolled first, the
+ * defenders' base as made (the corner opposite the start), and then the last corner. The front runs into the middle,
+ * out to a corner and along the edges of the map. `rear`: the place after the last sector point, where the defenders
+ * of the last sector come back (no circle of the battle); null when every place is a sector.
+ */
+export function frontLine(t: Terrain): { start: Pt; sectors: Pt[]; rear: Pt | null } {
+	const a = (1 - t.defender) as 0 | 1
+	const [n0, mid, n2] = t.neutrals
+	const [first, last] = a === 0 ? [n0, n2] : [n2, n0]
+	const pt = (p: Pt) => ({ x: p.x, z: p.z })
+	const all = [mid, first, t.homes[t.defender], last].map(pt)
+	return { start: pt(t.homes[a]), sectors: all.slice(0, B.sectors), rear: all[B.sectors] ?? null }
+}
+
+/**
  * A breakthrough's front: which sector is fought over, the attackers' reserves, and the tanks waiting to come back.
  * Entering a sector moves both sides' bases (`terrain.bases`: the attackers' to the point they took last, the
- * defenders' to the point behind the one fought over) and the battle's square (`terrain.arena`) with them. A map is
- * played once, so its bases are not put back.
+ * defenders' to the point behind the one fought over, or onto it in the last sector). A side comes back at its base
+ * only while no enemy stands in its circle (and the enemy's capture of it is not past half). A map is played once,
+ * so its bases are not put back. The battle's zones lie in the order of `frontLine`: zone k is sector k.
  */
 export class Breakthrough {
 	readonly attacker: 0 | 1
@@ -27,10 +44,14 @@ export class Breakthrough {
 	readonly full: [number, number] = [Infinity, Infinity]
 	/** Sectors the attackers have taken. */
 	taken = 0
+	/** The attackers' start (no circle of the battle): it has a supply station of their side. */
+	readonly start: Pt
 	/** Knocked-out tanks, back in waves (`BREAKTHROUGH.wave`: the attack's shorter). */
 	private readonly waves: Waves
-	/** The attackers' first base, the sector points in the order they are taken, the defenders' last base. */
-	private readonly line: Pt[]
+	/** The sector points in the order they are taken. */
+	private readonly points: Pt[]
+	/** Where the last sector's defenders come back (`frontLine`); null: on the sector's own circle. */
+	private readonly rear: Pt | null
 	private readonly ticketOf: RespawnTicket = {
 		timer: 0,
 		options: [],
@@ -42,29 +63,34 @@ export class Breakthrough {
 
 	constructor(private readonly terrain: Terrain) {
 		this.attacker = (1 - terrain.defender) as 0 | 1
-		const points = terrain.neutrals.map((p) => ({ x: p.x, z: p.z }))
-		if (this.attacker === 1) points.reverse()
-		// The bases as the map was made: `enter` moves `terrain.bases` with the front
-		this.line = [{ ...terrain.homes[this.attacker] }, ...points, { ...terrain.homes[terrain.defender] }]
+		const line = frontLine(terrain)
+		this.start = line.start
+		this.points = line.sectors
+		this.rear = line.rear
 		this.full[this.attacker] = this.reserves[this.attacker] = B.reserves
 		this.waves = new Waves((team) => (team === this.attacker ? B.wave.attack : B.wave.defence))
 		this.enter()
 	}
 
-	/** The start bases by team (the attackers' first, the defenders' last): each has a supply station of its side. */
-	get homes(): [Pt, Pt] {
-		const a = this.line[0]
-		const d = this.line[this.line.length - 1]
-		return this.attacker === 0 ? [a, d] : [d, a]
-	}
-
 	get sectors(): number {
-		return this.line.length - 2
+		return this.points.length
 	}
 
-	/** The circle of the sector fought over (the zones lie in the map's order, from the USSR's side). */
+	/** The circle of the sector fought over. */
 	zone(zones: readonly CaptureZone[]): CaptureZone | undefined {
-		return zones[this.attacker === 0 ? this.sector : this.sectors - 1 - this.sector]
+		return zones[this.sector]
+	}
+
+	/** The circle `team` comes back at in this sector: the defenders' one behind the sector's, the attackers' taken last; null at a place with no circle (the attackers' start, the last sector's `rear`). */
+	spawnZone(team: 0 | 1, zones: readonly CaptureZone[]): CaptureZone | null {
+		if (team === this.attacker) return this.sector > 0 ? zones[this.sector - 1] : null
+		const last = this.sector + 1 >= this.sectors
+		return last ? (this.rear ? null : zones[this.sector]) : zones[this.sector + 1]
+	}
+
+	/** `team` cannot come back now: an enemy stands at its base of the sector, or has taken its circle past half. */
+	closed(team: 0 | 1, zones: readonly CaptureZone[], tanks: readonly Tank[]): boolean {
+		return closedTo(team, this.terrain.bases[team], this.spawnZone(team, zones), tanks)
 	}
 
 	/**
@@ -98,9 +124,7 @@ export class Breakthrough {
 
 	/** The circle of the sector taken last (none before the first is taken). */
 	lastTaken(zones: readonly CaptureZone[]): CaptureZone | undefined {
-		if (this.taken <= 0) return undefined
-		const i = this.taken - 1
-		return zones[this.attacker === 0 ? i : this.sectors - 1 - i]
+		return this.taken > 0 ? zones[this.taken - 1] : undefined
 	}
 
 	/** The player's wait for the return (there is no choice of the place); null while the tank is in the battle. */
@@ -120,17 +144,11 @@ export class Breakthrough {
 		this.waves.returned(t)
 	}
 
-	/** The bases and the battle's square of the current sector. */
+	/** The bases of the current sector. */
 	private enter() {
-		const [own, goal, rear] = this.line.slice(this.sector, this.sector + 3)
 		const { bases } = this.terrain
-		Object.assign(bases[this.attacker], own)
-		Object.assign(bases[1 - this.attacker], rear)
-		// The square holds both bases with `margin` to spare, and is kept on the battlefield (short of the mountains)
-		const reach = Math.max(...[own, rear].map((p) => Math.max(Math.abs(p.x - goal.x), Math.abs(p.z - goal.z))))
-		const half = reach + B.margin
-		const room = Math.max(0, WORLD_HALF - WORLD.mountainBand - half)
-		const within = (v: number) => Math.max(-room, Math.min(room, v))
-		this.terrain.arena = { x: within(goal.x), z: within(goal.z), half }
+		const k = this.sector
+		Object.assign(bases[this.attacker], k > 0 ? this.points[k - 1] : this.start)
+		Object.assign(bases[1 - this.attacker], this.points[k + 1] ?? this.rear ?? this.points[k])
 	}
 }

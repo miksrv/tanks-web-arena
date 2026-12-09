@@ -1,6 +1,7 @@
 import { BREAKTHROUGH, CAPTURE, ENCOUNTER, FRONTLINE, POINTS, type BattleMode } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
+import { frontLine } from './breakthrough'
 
 /**
  * A base circle. `owner` is the side whose base it is (−1: neutral, either side may take it). The capture points
@@ -70,10 +71,9 @@ function circles(
 		]
 	}
 	if (mode === 'breakthrough') {
-		// The sector points, the defenders' at the start; only the one nearest the attackers is fought over
-		const first = t.defender === 1 ? 0 : t.neutrals.length - 1
+		// The sector points in the order of the attack, the defenders' at the start; only the first is fought over
 		const rate = BREAKTHROUGH.captureRate
-		return t.neutrals.map((p, i) => zone(p.x, p.z, t.defender, { point: true, rate, locked: i !== first }))
+		return frontLine(t).sectors.map((p, i) => zone(p.x, p.z, t.defender, { point: true, rate, locked: i > 0 }))
 	}
 	const n = t.neutrals[0]
 	if (mode === 'encounter' && n) return [zone(n.x, n.z, -1, { point: true, rate: ENCOUNTER.captureRate })]
@@ -87,7 +87,8 @@ function circles(
 
 /**
  * Letters the circles from the USSR's side to Germany's: its base (if it is a circle of this battle), the neutral
- * ones in their order, the other base. The list keeps its order.
+ * ones in their order, the other base (a breakthrough's, all points, in the order of the attack). The list keeps its
+ * order.
  */
 function lettered(zones: CaptureZone[]): CaptureZone[] {
 	const side = (z: CaptureZone) => (z.home ?? z.owner) as number
@@ -106,6 +107,16 @@ export const holdsQuietly = (z: CaptureZone, team: 0 | 1) =>
 
 /** Can `team` take this circle? */
 export const capturableBy = (z: CaptureZone, team: 0 | 1) => !z.locked && (z.owner === -1 || z.owner !== team)
+
+/**
+ * The circles the minimap shows: all of them, but in a breakthrough (some circles `locked` and not `fixed`, the list
+ * in the order of the attack) only the sector fought over and the next one.
+ */
+export function mapZones(zones: readonly CaptureZone[]): readonly CaptureZone[] {
+	if (!zones.some((z) => z.locked && !z.fixed)) return zones
+	const k = zones.findIndex((z) => !z.locked)
+	return k < 0 ? [] : zones.slice(k, k + 2)
+}
 
 export const inZone = (z: CaptureZone, x: number, zz: number) => Math.hypot(x - z.x, zz - z.z) < z.radius
 

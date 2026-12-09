@@ -1,15 +1,14 @@
 import {
 	ARCHETYPES,
 	BASE_BANK,
+	BREAKTHROUGH,
 	BUILDING_KIT,
 	FLORA,
 	MATCH,
 	RELIEF,
 	ROCKS,
 	WEATHER_ODDS,
-	worldArea,
 	type Archetype,
-	type ArchetypeDef,
 	type BattleMode,
 	type Weather,
 } from '../../config'
@@ -57,6 +56,20 @@ export const ARCHETYPE_ODDS = Object.fromEntries(Object.entries(ARCHETYPES).map(
 	Archetype,
 	number
 >
+
+/**
+ * A map's archetype from a roll 0…1: a breakthrough's is never one of `BREAKTHROUGH.noArchetypes` (a sea or a ridge
+ * would take its corners or its middle), the others keep their odds; one asked for is kept unless it is ruled out.
+ */
+export function rollArchetype(roll: number, mode: BattleMode, asked?: Archetype): Archetype {
+	if (mode !== 'breakthrough') return asked ?? weighted(roll, ARCHETYPE_ODDS, 'classic')
+	if (asked) return BREAKTHROUGH.noArchetypes.includes(asked) ? 'classic' : asked
+	const odds = Object.fromEntries(
+		Object.entries(ARCHETYPE_ODDS).filter(([k]) => !BREAKTHROUGH.noArchetypes.includes(k)),
+	) as Partial<Record<Archetype, number>>
+	const sum = Object.values(odds).reduce((a, b) => a + b, 0)
+	return weighted(roll * sum, odds, 'classic')
+}
 
 /** The relief an archetype is built on (classic and coast maps keep the rolled one). */
 export function archetypeRelief(a: Archetype, rolled: Relief): Relief {
@@ -155,28 +168,5 @@ export function rollKit(seed: number): BuildingKit {
 		hallRoof: Math.floor(r() * BUILDING_KIT.hallRoofs),
 		well: Math.floor(r() * BUILDING_KIT.wells),
 		woodChurch: r() < BUILDING_KIT.woodChurch,
-	}
-}
-
-/**
- * An archetype's numbers for the map being made: on a larger map (a breakthrough's) there is as much more of
- * everything counted per map as there is ground, so the country is no emptier.
- */
-export function archetypeParams(id: Archetype): ArchetypeDef {
-	const a = ARCHETYPES[id]
-	const k = worldArea()
-	if (k === 1) return a
-	const n = (v: number) => Math.round(v * k)
-	const range = ([lo, hi]: readonly [number, number]) => [n(lo), n(hi)] as const
-	return {
-		...a,
-		forests: range(a.forests),
-		villages: range(a.villages),
-		lakes: range(a.lakes),
-		lakesDry: range(a.lakesDry),
-		bogs: range(a.bogs),
-		haystacks: n(a.haystacks),
-		bushClusters: n(a.bushClusters),
-		rocks: n(a.rocks),
 	}
 }

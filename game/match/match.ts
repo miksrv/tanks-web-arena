@@ -1,10 +1,12 @@
 import {
 	BOT_NAMES,
+	NAME_YOU,
 	BREAKTHROUGH,
 	MATCH,
 	RETURNS,
 	TANKS,
 	tanksOf,
+	WORLD_HALF,
 	type BattleMode,
 	type Nation,
 	type Role,
@@ -16,7 +18,7 @@ import type { Terrain } from '../world/terrain'
 
 import { Capture, type CaptureZone } from './capture'
 import { Breakthrough } from './breakthrough'
-import { closedTo, Reserves } from './reserves'
+import { assaultCamp, Reserves } from './reserves'
 import { Stations } from './stations'
 
 export type Phase = 'garage' | 'countdown' | 'battle' | 'result'
@@ -121,8 +123,10 @@ export class Match {
 	stations: Stations | null = null
 	/** The breakthrough's front (sector, reserves, returning tanks); null in the other modes. */
 	breakthrough: Breakthrough | null = null
-	/** A breakthrough's front has moved to the next sector (the bases and the battle's square with it). */
+	/** A breakthrough's front has moved to the next sector (the bases and the battle's rectangle with it). */
 	onSector?: () => void
+	/** An assault: where the attack comes back (`assaultCamp`), its start being only where it is placed first. */
+	private camp: { x: number; z: number } | null = null
 	/** A mode with returns: the tanks whose wait ended in the last `update` (the game puts them back). */
 	returning: Tank[] = []
 	/** Per person's vehicle: most enemies alive while it was the last of its team (the Kolobanov medal). */
@@ -137,7 +141,8 @@ export class Match {
 		for (const team of [0, 1] as const) {
 			const names = shuffled(BOT_NAMES[nationOfTeam[team]])
 			rosters[team].forEach((id, i) => {
-				if (team === playerTeam && i === 0) tanks.unshift(new Tank(playerDef, team, 'Вы', true, terrain.season))
+				if (team === playerTeam && i === 0)
+					tanks.unshift(new Tank(playerDef, team, NAME_YOU, true, terrain.season))
 				else tanks.push(new Tank(TANKS[id], team, names[i % names.length], false, terrain.season))
 			})
 		}
@@ -153,12 +158,16 @@ export class Match {
 		this.breakthrough = terrain.mode === 'breakthrough' ? new Breakthrough(terrain) : null
 	}
 
-	/** Spawn in two rows at each base, facing the enemy base. */
+	/**
+	 * Spawn in two rows at each base, facing the map's corner farthest from it: the way the camera looks on its flight
+	 * before the battle (`CAMERA.intro`), so it comes down behind the tank with no turn.
+	 */
 	private placeTeams(tanks: Tank[], terrain: Terrain) {
 		for (const team of [0, 1] as const) {
 			const base = terrain.bases[team]
-			const enemy = terrain.bases[1 - team]
-			const yaw = Math.atan2(enemy.x - base.x, enemy.z - base.z)
+			const cx = base.x > 0 ? -WORLD_HALF : WORLD_HALF
+			const cz = base.z > 0 ? -WORLD_HALF : WORLD_HALF
+			const yaw = Math.atan2(cx - base.x, cz - base.z)
 			const rx = Math.cos(yaw)
 			const rz = -Math.sin(yaw) // right of the facing direction
 			// Places in the formation are dealt at random each battle (the player's too), artillery in the back row
@@ -190,9 +199,10 @@ export class Match {
 		this.defender = defender
 		this.capture = new Capture(zones, mode === 'frontline' || mode === 'breakthrough' || mode === 'encounter')
 		this.reserves = mode === 'skirmish' || mode === 'breakthrough' ? null : new Reserves(mode, defender)
-		this.stations = new Stations(terrain, zones, this.breakthrough?.homes ?? null)
+		this.stations = new Stations(terrain, zones, this.breakthrough)
 		this.returning = []
 		this.lastStands.clear()
+		this.camp = mode === 'assault' ? assaultCamp(terrain) : null
 		this.round++
 	}
 
@@ -249,13 +259,13 @@ export class Match {
 	 */
 	respawn(t: Tank, tanks: readonly Tank[], w: WorldRefs): boolean {
 		const terrain = w.terrain
-		const base = terrain.bases[t.team]
+		const base = this.returnBase(terrain, t.team)
 		const enemy = terrain.bases[1 - t.team]
 		const taken = tanks.filter((o) => o !== t && o.alive).map((o) => ({ x: o.pos.x, z: o.pos.z }))
 		let zone: ReturnType<Reserves['spawnZone']> = null
 		if (this.reserves) zone = this.reserves.spawnZone(t, base, this.capture.zones, tanks)
 		// A breakthrough comes back at the sector's base only, and not while an enemy stands in it
-		else if (closedTo(t.team, base, null, tanks)) zone = undefined
+		else if (this.breakthrough?.closed(t.team, this.capture.zones, tanks)) zone = undefined
 		if (zone === undefined) return false
 		this.reserves?.returned(t)
 		this.breakthrough?.returned(t)
@@ -270,13 +280,19 @@ export class Match {
 		return true
 	}
 
+	/** Where `team` comes back when it comes back at its base: the base, or an assault's attack's camp. */
+	private returnBase(terrain: Terrain, team: 0 | 1) {
+		return this.camp && team !== this.defender ? this.camp : terrain.bases[team]
+	}
+
 	/** The player's wait for the return (null while the tank is in the battle, and in a skirmish). */
 	respawnTicket(player: Tank, tanks: readonly Tank[], terrain: Terrain) {
-		const base = terrain.bases[player.team]
+		const base = this.returnBase(terrain, player.team)
 		const own = this.reserves?.ticket(player, base, this.capture.zones, tanks)
 		if (own !== undefined) return own
 		const ticket = this.breakthrough?.ticket(player) ?? null
-		if (ticket) ticket.nowhere = ticket.blocked = closedTo(player.team, base, null, tanks)
+		if (ticket)
+			ticket.nowhere = ticket.blocked = this.breakthrough?.closed(player.team, this.capture.zones, tanks) ?? false
 		return ticket
 	}
 
@@ -287,13 +303,19 @@ export class Match {
 
 	/**
 	 * A breakthrough's battle: the sector's circle taken moves the front on and adds `sectorTime` to the clock (the
-	 * last one ends the battle); the attackers out of reserves or out of time have lost.
+	 * last one ends the battle); the attackers out of reserves or out of time have lost; a side with no tank in the
+	 * battle and its base of the sector closed (an enemy in its circle) has lost.
 	 */
 	private updateBreakthrough(dt: number, tanks: Tank[], front: Breakthrough) {
 		this.capture.update(dt, tanks)
 		this.returning = front.update(dt, tanks)
 		const defender = (1 - front.attacker) as 0 | 1
-		if (front.zone(this.capture.zones)?.owner === front.attacker) {
+		const zones = this.capture.zones
+		const out = ([0, 1] as const).map(
+			(team) => !tanks.some((t) => t.team === team && t.alive) && front.closed(team, zones, tanks),
+		)
+		if (out[0] || out[1]) this.finish(out[0] && out[1] ? -1 : out[0] ? 1 : 0, 'destroyed')
+		else if (front.zone(zones)?.owner === front.attacker) {
 			if (front.advance(this.capture.zones)) {
 				// The next sector comes with time of its own (an online client takes the clock from the server)
 				this.roundLeft += BREAKTHROUGH.sectorTime

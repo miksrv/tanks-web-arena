@@ -1,7 +1,6 @@
 import { STATION } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
-import { inArena } from '../world/terrain/arena'
 import { depotSites, type Depot } from '../world/terrain/bases'
 import type { CaptureZone } from './capture'
 
@@ -14,7 +13,7 @@ interface Pt {
 export interface Station {
 	x: number
 	z: number
-	/** The circle it stands by; null for a breakthrough's start base, which is always `team`'s. */
+	/** The circle it stands by; null for a breakthrough's attackers' start, which is always `team`'s. */
 	zone: CaptureZone | null
 	team: 0 | 1 | -1
 	/** s until it stands again (0: it stands). */
@@ -37,14 +36,14 @@ export class Stations {
 	onDestroyed?: (s: Station) => void
 
 	/**
-	 * `homes`: a breakthrough's start bases by team (they are no circles of the battle), else null. Each station stands
-	 * on its circle's place, fixed with the map (`depotSites`, from the bases as made and the points, which nothing
-	 * moves); a place holds one station at most, whatever asks.
+	 * `front`: a breakthrough's attackers' start (no circle of the battle; the defenders' base as made is one of its
+	 * sector points), else null. Each station stands on its circle's place, fixed with the map (`depotSites`, from the
+	 * bases as made and the points, which nothing moves); a place holds one station at most, whatever asks.
 	 */
 	constructor(
-		private readonly terrain: Terrain,
+		terrain: Terrain,
 		zones: readonly CaptureZone[],
-		homes: readonly [Pt, Pt] | null,
+		front: { readonly start: Pt; readonly attacker: 0 | 1 } | null,
 	) {
 		const sites = depotSites(terrain.homes, terrain.neutrals, terrain.axis, terrain.mode)
 		const used = new Set<Depot>()
@@ -55,7 +54,7 @@ export class Stations {
 			this.list.push({ x: d.x, z: d.z, zone, team, rebuild: 0, up: zone ? zone.owner !== -1 : true })
 		}
 		for (const z of zones) put(z, z, z.home ?? -1)
-		if (homes) homes.forEach((h, team) => put(h, null, team as 0 | 1))
+		if (front) put(front.start, null, front.attacker)
 	}
 
 	/** The side a station works for now (−1: nobody's yet). */
@@ -100,14 +99,13 @@ export class Stations {
 	}
 
 	/**
-	 * The working station of `team` nearest to `at` that a tank can reach (inside a breakthrough's square: one left
-	 * behind the front is out of it), or null.
+	 * The working station of `team` nearest to `at`, or null.
 	 */
 	nearest(team: 0 | 1, at: Pt): Station | null {
 		let best: Station | null = null
 		let bd = Infinity
 		for (const s of this.list) {
-			if (!this.working(s) || this.owner(s) !== team || !inArena(this.terrain.arena, s.x, s.z)) continue
+			if (!this.working(s) || this.owner(s) !== team) continue
 			const d = Math.hypot(at.x - s.x, at.z - s.z)
 			if (d < bd) {
 				bd = d

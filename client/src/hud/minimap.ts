@@ -1,10 +1,10 @@
 import { CAPTURE, FORD, HUD, WORLD, WORLD_HALF } from '@game/config'
-import type { CaptureZone } from '@game/match/capture'
+import { mapZones, type CaptureZone } from '@game/match/capture'
 import type { RespawnTicket } from '@game/match/reserves'
 import { Spotting } from '@game/match/spotting'
 import type { Tank } from '@game/tank/tank'
 import { fordTint } from '@game/world/buildings/landmarks'
-import { PALETTE, type Arena, type Biome, type Crossing, type Terrain } from '@game/world/terrain'
+import { PALETTE, type Biome, type Crossing, type Terrain } from '@game/world/terrain'
 
 type Rgb = [number, number, number]
 
@@ -15,7 +15,7 @@ const SAT = HUD.minimap.saturation
 const OUTLINE = 'rgba(10, 12, 14, 0.85)'
 /** Half the side of the mapped square, m: the battlefield up to the foot of the mountains, not the ridge around it. */
 const mapHalf = () => WORLD_HALF - WORLD.mountainBand + HUD.minimap.rim
-/** The square the live map shows: the whole battlefield, or the battle's own square (a breakthrough's sector). */
+/** The square the live map shows: the whole battlefield. */
 const view = { x: 0, z: 0, half: mapHalf() }
 // A point beyond the shown square is drawn on its edge
 const onMap = (v: number, half: number) => Math.max(0, Math.min(SIZE, ((v + half) * SIZE) / (half * 2)))
@@ -153,14 +153,6 @@ export class Minimap {
 		this.timer = 0
 	}
 
-	/** `arena`: the battle's square to show instead of the whole map (a breakthrough's sector), or null. */
-	setView(arena: Arena | null) {
-		const { x, z, half } = arena ?? { x: 0, z: 0, half: mapHalf() }
-		if (view.x === x && view.z === z && view.half === half) return
-		Object.assign(view, { x, z, half })
-		this.timer = 0
-	}
-
 	/** `crossings`: the map's, a bridge brought down is crossed out. */
 	update(
 		dt: number,
@@ -209,7 +201,7 @@ export class Minimap {
 		)
 		ctx.setTransform(RES, 0, 0, RES, 0, 0)
 		for (const c of crossings) if (c.down) this.drawFallen(c)
-		for (const z of zones) this.drawZone(z)
+		for (const z of mapZones(zones)) this.drawZone(z)
 		for (const t of tanks) {
 			if (t !== player && Spotting.visibleTo(player.team, t, time)) this.drawTank(t)
 		}
@@ -333,7 +325,7 @@ export class Minimap {
 		const r = HUD.minimap.pointR
 		const x = mx(z.x)
 		const y = mz(z.z)
-		// A breakthrough's sector that is not fought over now is drawn faint; a base nobody can take has no letter
+		// A breakthrough's next sector (the only other one shown, `mapZones`) is drawn faint; a base nobody can take has no letter
 		ctx.globalAlpha = z.locked && !z.fixed ? 0.5 : 1
 		ctx.beginPath()
 		ctx.arc(x, y, r, 0, Math.PI * 2)

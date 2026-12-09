@@ -61,6 +61,23 @@ export function hasBase(mode: BattleMode, team: 0 | 1, defender: 0 | 1): boolean
 }
 
 /**
+ * An assault's attack comes back at its camp, not at its start: `RESERVES.assault.camp` of the way from the start to
+ * the defenders' base, or the first open ground back toward the start from there. The same on every machine of an
+ * online battle (no roll in it).
+ */
+export function assaultCamp(terrain: Terrain): Pt {
+	const from = terrain.homes[1 - terrain.defender]
+	const to = terrain.homes[terrain.defender]
+	const share = RESERVES.assault.camp ?? 0
+	for (let k = share; k > 0; k -= 0.04) {
+		const x = from.x + (to.x - from.x) * k
+		const z = from.z + (to.z - from.z) * k
+		if (terrain.passable(x, z) && terrain.waterDepth(x, z) <= 0 && !terrain.deckAt(x, z)) return { x, z }
+	}
+	return { x: from.x, z: from.z }
+}
+
+/**
  * `team`'s base, if it has one in this mode and still holds it; null otherwise (a skirmish, an encounter, an
  * assault's attack, a frontline's lost base).
  */
