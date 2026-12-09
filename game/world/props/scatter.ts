@@ -32,7 +32,7 @@ function nearWater(t: Terrain, x: number, z: number): boolean {
 }
 
 class Scatter {
-	readonly set: PropSet = { trees: [], bushes: [], rocks: [], hay: [], fences: [] }
+	readonly set: PropSet = { trees: [], bushes: [], rocks: [], hay: [], fences: [], wires: [] }
 	private readonly outcrops: Rock[] = []
 
 	constructor(
@@ -147,10 +147,66 @@ class Scatter {
 		}
 	}
 
+	/**
+	 * Telegraph poles along the longest roads (`PROPS.poles`), a wire from each to the next. Nothing here is rolled:
+	 * the line follows the road, so the map's other props stay where they were. A pole that cannot stand (water, a
+	 * house, a base) is left out and the wire ends on either side of the gap.
+	 */
+	poles() {
+		const { t } = this
+		const P = PROPS.poles
+		const length = (path: { x: number; z: number }[]) =>
+			path.reduce((sum, p, i) => sum + (i ? Math.hypot(p.x - path[i - 1].x, p.z - path[i - 1].z) : 0), 0)
+		const roads = t.roads.paths
+			.map((path) => ({ path, len: length(path) }))
+			.filter((r) => r.len >= P.minRoad)
+			.sort((a, b) => b.len - a.len)
+			.slice(0, P.roads)
+		for (const { path } of roads) {
+			let last = -1
+			let left = P.step / 2
+			for (let i = 0; i + 1 < path.length; i++) {
+				const a = path[i]
+				const b = path[i + 1]
+				const dx = b.x - a.x
+				const dz = b.z - a.z
+				const l = Math.hypot(dx, dz)
+				if (l < 1e-6) continue
+				for (; left <= l; left += P.step) {
+					const x = a.x + (dx / l) * left - (dz / l) * P.side
+					const z = a.z + (dz / l) * left + (dx / l) * P.side
+					const clear = t.routeDist(x, z) > PROPS.roadClear && !this.blocked(x, z, 1)
+					if (!okGround(t, x, z) || !clear || this.set.trees.some((o) => Math.hypot(o.x - x, o.z - z) < 2)) {
+						last = -1
+						continue
+					}
+					const at = this.set.trees.length
+					this.set.trees.push({
+						i: at,
+						x,
+						z,
+						h: t.height(x, z),
+						s: P.scale,
+						species: t.flora.conifer,
+						fallen: false,
+						fallT: 0,
+						dirX: 1,
+						dirZ: 0,
+						seen: 0,
+						pole: Math.atan2(dx, dz),
+					})
+					if (last >= 0) this.set.wires.push([last, at])
+					last = at
+				}
+				left -= l
+			}
+		}
+	}
+
 	/** A handful of willows is not worth a mesh of its own: they become the map's leafy species. */
 	fewWillows() {
 		const { flora } = this.t
-		const willows = this.set.trees.filter((tr) => tr.species === flora.waterside)
+		const willows = this.set.trees.filter((tr) => tr.species === flora.waterside && tr.pole === undefined)
 		if (willows.length < PROPS.minWillows) for (const tr of willows) tr.species = flora.leafy
 	}
 
@@ -304,6 +360,7 @@ export function scatterProps(terrain: Terrain, blocked: Blocked): PropSet {
 	s.alleys()
 	s.orchards()
 	s.fewWillows()
+	s.poles()
 	s.obstacles()
 	s.bushes()
 	s.rocks()
