@@ -43,8 +43,8 @@ Open questions: the number of slots by tier, whether equipment can be removed fo
 
 Makes battles differ from one another: the player should not know in advance how the enemy will answer.
 
-- **Characters**: besides skill, every bot gets a temperament, for example cautious, aggressive, ambusher. It shifts what the bot already does: how far it pushes, when it falls back, how long it holds a position, whether it shoots first or waits.
-- **Team plan per battle**: each side rolls a plan for the whole battle, not only the lanes of its strike groups as now. Draft plans: rush one flank, hold and counter-attack, go for the base, hunt the scouts first.
+- **Characters**: a first step is in (`BOTS.temper`: cautious, steady, aggressive; it shifts when a bot falls back, its fighting distance, how long it holds the centre and how far it runs ahead). Left: an ambusher, whether it shoots first or waits, and showing a bot's character to the player.
+- **Team plan per battle**: a first step is in. The lane modes roll `rush` and `ambush` beside the lanes of the strike groups; Encounter, Assault and Breakthrough roll the way to the circle (straight, a flank, a pincer, a fork) and the way it is held (in it, around it, ahead of it, the heavies in it). Left: go for the base, hunt the scouts first, a plan that changes in the middle of a battle.
 
 Open questions: whether the player's own team shows its plan before the battle (a line in the countdown), and how plans depend on the map and the mode.
 
@@ -75,6 +75,8 @@ Collected on 2026-12-01 from Enlisted, Battlefield V and World of Tanks; nothing
 
 Collected on 2026-12-02 after the first battles of the prototype; nothing here is decided yet. The prototype is nearly symmetric: the defenders have the clock and endless returns, the attackers only the reserves they get back for a sector. Battlefield V makes the attack stronger in the open (vehicles, the initiative) and the defence stronger on the point (cover, a short way back).
 
+Measured on 2026-12-08 with bot-only battles (100 a variant): with four sectors the attack never won and took 1.15 sectors a battle. Now three sectors, the defenders of the last one coming back at the fourth corner, waves 15 s against 70 s, capture at 5 points/s, 220 reserves and 5 minutes at the start: the attack wins about 40 % of bot battles. The ideas below are still open.
+
 The sides, in the order they were recommended (1 to 3 belong together: each alone tips the balance):
 
 1. **The defenders start on the point and come back nearer to it** than the attackers (about 150 m against 290 m).
@@ -85,14 +87,13 @@ The sides, in the order they were recommended (1 to 3 belong together: each alon
 
 The crowd on the point (the prototype's bots all drive into the circle):
 
-- **Bots on positions around the point**: two or three in the circle, the rest in cover 60 to 120 m around it (heavies nearer, mediums on the flanks, tank destroyers behind); one attacking group goes for the circle, another round a flank.
+- **Bots on positions around the point**: in as tactics of the battle (a defence may hold the circle from cover around it, or with only its heavies in it; an attack may come round a flank or both). Left: a fixed two or three in the circle, classes on places of their own (mediums on the flanks, tank destroyers behind).
 - **A capture that goes on with any superiority**: a lone defender slows it, not stops it.
 - **Smaller teams** (5 against 5 or 6 against 6), if the above is not enough.
 
 The map:
 
-- **A true oblong map** (for example 900 × 1500 m) in place of the larger square one with the bases in its corners. A big rework: the world is square in the height grid, the ground mesh, the mountain rim, roads, bot lanes, scenery and the minimap.
-- **The edge of the battle's square** is only a band on the ground: a translucent wall or a warning on the screen may be needed.
+- **A true oblong map** (for example 900 × 1500 m) in place of the square one with the points in its corners. A big rework: the world is square in the height grid, the ground mesh, the mountain rim, roads, bot lanes, scenery and the minimap.
 
 ## 8. To tune by playing
 
@@ -105,6 +106,25 @@ Decided not to do (2026-12-06): bots shooting a building down to bare an enemy b
 
 - **No phones.** On a small screen the game does not start: a page asks to open it on a tablet or a computer. Phones are not supported (the destructible buildings alone carry about 2.5 × the vertices). Tablets keep the touch controls (`client/src/touch.ts`); the compact layout for a phone on its side (the `#touch` rules in `client/index.html`) goes. The threshold (the screen's shorter side, in CSS pixels) is to be chosen.
 - **Graphics: standard or light.** A switch in the settings, kept in `localStorage`. Light is two to three times simpler for weak devices: fewer trees and props, less rubble, simpler building states (or only the whole and destroyed ones), shorter view distance, lower shadow resolution or no shadows, fewer particles, a lower pixel ratio. What it changes must stay out of the simulation: the same map, colliders and spotting as on standard, so online battles and the server are not affected. Maybe pick light by default on a weak device (a first-frame timing or the GPU's name).
+
+## 10. Atmosphere
+
+Collected on 2026-12-08; nothing here is decided yet. The aim: quick play already works, what is missing is the feeling of a war that goes on without the player (what Battlefield 1942 and Battlefield V are remembered for). The game stays tanks only: infantry, aircraft and guns appear as scenery and sound, never as mechanics. The game is free for good and is to carry a dedication to the author's grandfather (where and how it is worded is open).
+
+- **The sound**: reworked on 2026-12-08, then set against recordings of engines, guns, blasts, far guns, reloads and wind (measured beside ours: the spectrum, the envelope, the beat); the user's ear confirmed the engines. Left: the user's judgement of the guns and blasts; added without a recording to set them against (the river, the radio, the kits) or set by measurement only (the fire, the lurch and the brakes): all await the user's ear; `client/src/fx/audio.ts` has grown past the lint's file length and wants splitting.
+- **Music** (made with Suno on 2026-12-08): the garage's loop and the piece over the count before a battle are in (`client/src/fx/music.ts`). Still open: short cues for victory and defeat; no music in the battle itself. The one exception to "sound is procedural". Orchestral, slow and solemn, no vocals; the victory and defeat cues made from the main theme so they share its melody. Loaded after the first click, never in the first bundle (AAC: Safari does not decode Opus in `.m4a`); maybe its own switch beside the sound switch (now the sound switch silences it too). Open: Suno's licence terms for a free game, one theme or an arrangement per nation.
+- **The war beyond the map's edge**: in (2026-12-08): far guns with their flashes on the sky behind the rim, far machine guns, the wind, a flight of aircraft overhead (docs/mechanics/tanks.md, Sound). Left: columns of smoke over the rim, flares at dawn and dusk, a coast's open horizon.
+- **Into the battle and out of it**: in (2026-12-08): the 8 s flight backwards over the field with the card coming in a line at a time, and the camera rising over the field at the end (docs/mechanics/spotting-bots-match.md). Left: the column leaving the base during the flight, the last shot slowed down.
+- **A field that remembers the battle**: houses and trees already fall. Decided on 2026-12-08: no craters in the terrain (a changing height field would load the server and the client). Open: a scorch mark as a flat decal where a shell or a wreck burned (the client only), wrecks smoking to the end of the round.
+- **Radio**: short lines of the crew and the allies as text with the crackle of the air and the click of the switch (voices cannot be made procedurally).
+- **Telegraph poles, birds, trenches, sandbags, wire, abandoned guns, crates**: in (2026-12-08; docs/mechanics/world.md). The poles are trees to the battle (a hull slows on one, the server tells of a fall). Left: the grass still grows through a trench's floor; wrecks of earlier battles; a dug-in position that hides a hull is not wanted (the user, 2026-12-08).
+- **The evening ritual**: a battle of the day (one for everyone by the date: season, weather, mode and map), a front line in the garage that each battle moves a little, a diary with a line for each evening.
+
+## 11. Calling a bomber
+
+The user's idea of 2026-12-08, for later. A player saves up points in the battle (as the squad reinforcements of Battlefield V), then marks a spot; 10 to 15 s later a bomber flies over and drops its bombs there. The circle of the strike is shown only to the caller's own side, which keeps out of it; the enemy gets no mark, only the seconds until the aircraft arrives to drive away. Close to the ranks and personal reserves of section 5 (item 5) and to the scenery aircraft of section 10, which can share the model and the sound.
+
+Open questions: what the points are earned for and the price, whether the enemy hears or sees the aircraft coming, whether bots call it and run from it, the modes it is allowed in.
 
 ## Not decided
 
