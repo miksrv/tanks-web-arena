@@ -1,6 +1,7 @@
-import { ENGINES, TANKS, type EngineId, type TankDef } from '@game/config'
+import { AMBIENCE, ENGINES, TANKS, type EngineId, type TankDef } from '@game/config'
 import { Audio, type GunVoice, type SoundAt } from '../fx/audio'
 import type { EngineState } from '../fx/engineSound'
+import { vehicleName } from '../i18n/names'
 
 // The sound board (`/sounds.html` on the dev server): every sound of the game on a button, played by the game's own
 // `Audio`, with a note beside it. The notes are kept in the browser and copied out as one list.
@@ -177,6 +178,7 @@ function build() {
 	buildGuns()
 	buildHits()
 	buildCues()
+	buildAmbience()
 	buildEngines()
 
 	const out = el('textarea', '', board)
@@ -203,8 +205,8 @@ function buildGuns() {
 		const shot = gun.salvo === undefined
 		const key = [voice.caliber, voice.velocity, voice.brake, voice.howitzer, rocket, shot].join('|')
 		const known = guns.get(key)
-		if (known) known.names.push(def.name)
-		else guns.set(key, { voice, rocket, shot, names: [def.name] })
+		if (known) known.names.push(vehicleName(def))
+		else guns.set(key, { voice, rocket, shot, names: [vehicleName(def)] })
 	}
 	const sorted = [...guns.entries()].sort(([, a], [, b]) => a.voice.caliber - b.voice.caliber)
 	for (const [key, g] of sorted) {
@@ -255,6 +257,61 @@ function buildCues() {
 	})
 }
 
+function buildAmbience() {
+	heading('Атмосфера', 'Война за краем карты и мелочи. Направление случайное, как в бою.')
+	const one = (key: string, title: string, sub: string, play: () => void) =>
+		button('Играть', row(`amb:${key}`, title, sub), play)
+	const far = () => {
+		const a = Math.random() * Math.PI * 2
+		return { x: Math.sin(a) * 1200, z: Math.cos(a) * 1200 }
+	}
+	one('gun', 'Далёкое орудие', 'одиночный выстрел за горами', () => audio.farGun(far(), 0.16, 0))
+	one('battery', 'Далёкая батарея', 'четыре орудия одно за другим', () => {
+		const at = far()
+		for (let i = 0; i < 4; i++) audio.farGun(at, 0.12 + Math.random() * 0.08, i * (0.25 + Math.random() * 0.3))
+	})
+	const guns = ['тяжёлый', 'средний', 'скорострельный']
+	AMBIENCE.bursts.guns.forEach((gun, i) =>
+		one(`burst${i}`, `Далёкий пулемёт: ${guns[i]}`, 'очередь за горами', () => audio.farBurst(far(), 0.04, gun)),
+	)
+	one('whistle', 'Свист снаряда', 'гаубичный снаряд падает в 30 м', () => {
+		audio.whistle({ x: 18, z: 24 }, 1.4)
+		setTimeout(() => audio.impact({ x: 18, z: 24 }, true, false, 150), 1400)
+	})
+	one('splash', 'Снаряд в воду', 'фугас в 40 м', () => audio.impact({ x: 20, z: 35 }, true, true))
+	one('radio', 'Рация', 'щелчок и шум перед командой', () => audio.radio())
+	one('repair', 'Ремкомплект', 'молоток и трещотка', () => audio.kit('repair'))
+	one('medkit', 'Аптечка', 'жестянка и бинт', () => audio.kit('medkit'))
+	one('ext', 'Огнетушитель', 'долгое шипение', () => audio.kit('extinguisher'))
+	button('Вкл / выкл', row('amb:fire', 'Горящий танк', 'огонь в 15 м'), (b) => {
+		audio.fire(b.classList.toggle('on') ? { x: 9, z: 12 } : null)
+	})
+	button('Вкл / выкл', row('amb:river', 'Река', 'вода в 20 м'), (b) => {
+		audio.river(b.classList.toggle('on') ? { x: -12, z: 16 } : null)
+	})
+	one('wings', 'Птицы', 'стая взлетает из кустов в 20 м', () => audio.wings({ x: 12, z: 16 }))
+	button('Вкл / выкл', row('amb:wind', 'Ветер', 'шум ветра над полем'), (b) => {
+		audio.wind(b.classList.toggle('on') ? 0.05 : 0)
+	})
+	let flight = 0
+	button('Пролёт', row('amb:flight', 'Самолёты', 'звено проходит над полем за 25 секунд'), () => {
+		if (flight) return
+		const since = performance.now()
+		let last = 0
+		flight = window.setInterval(() => {
+			const t = (performance.now() - since) / 1000
+			const x = -1400 + 110 * t
+			const range = Math.hypot(x, 300, 450)
+			audio.drone({ x, z: 300, height: 450, closing: last ? (last - range) / 0.05 : 0 })
+			last = range
+			if (t < 25) return
+			clearInterval(flight)
+			flight = 0
+			audio.drone(null)
+		}, 50)
+	})
+}
+
 function buildEngines() {
 	heading(
 		'Двигатели и ходовая',
@@ -264,7 +321,7 @@ function buildEngines() {
 		const users = Object.values(TANKS).filter((t) => t.engine === id)
 		if (!users.length) continue
 		const e = ENGINES[id]
-		const sub = `${e.cylinders} цил. · ${users.map((t) => t.name).join(', ')}`
+		const sub = `${e.cylinders} цил. · ${users.map((t) => vehicleName(t)).join(', ')}`
 		const buttons = row(`engine:${id}`, id, sub)
 		for (const [label, drive] of DRIVES) {
 			button(label, buttons, (b) => {

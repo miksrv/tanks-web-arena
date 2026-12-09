@@ -44,6 +44,9 @@ export class EngineMix {
 		if (this.mine?.id !== id) {
 			this.mine?.stop(this.ctx)
 			this.mine = new EngineSound(this.ctx, this.out, this.noise, id)
+			this.mine.update(this.ctx.currentTime, state)
+			if (state.alive) this.mine.startUp(this.ctx.currentTime)
+			return
 		}
 		this.mine.update(this.ctx.currentTime, state)
 	}
