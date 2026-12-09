@@ -8,13 +8,15 @@ use Config\Game;
 
 /**
  * Battles: one row for each battle of each player. `source` says who counted it: `local` (the player's browser,
- * which can be made to say anything) or `server` (the ranked server). A row with no `ended_at` is a battle opened
- * in a browser and not reported yet.
+ * which can be made to say anything), `offline` (the browser too, a battle fought with no network and reported
+ * later: its times are the browser's word as well) or `server` (the ranked server). A row with no `ended_at` is a
+ * battle opened in a browser and not reported yet.
  */
 class BattleModel extends Model
 {
-    public const LOCAL  = 'local';
-    public const SERVER = 'server';
+    public const LOCAL   = 'local';
+    public const SERVER  = 'server';
+    public const OFFLINE = 'offline';
 
     protected $table         = 'battles';
     protected $returnType    = 'array';
@@ -68,6 +70,36 @@ class BattleModel extends Model
     public function close(string $player, string $battle, int $now, array $facts): void
     {
         $this->where(['player_id' => $player, 'battle_id' => $battle])->set($facts + ['ended_at' => $now])->update();
+    }
+
+    /**
+     * The time the player's battles take up between `$from` and `$now`: [began, ended] of each, Unix s; a battle
+     * still open takes up all the time since it began. The battles `$except` (ids) are left out.
+     *
+     * @param list<string> $except
+     *
+     * @return list<array{0: int, 1: int}>
+     */
+    public function spans(string $player, int $from, int $now, array $except = []): array
+    {
+        $query = $this->select('battle_id, started_at, ended_at')
+            ->where('player_id', $player)
+            ->where('started_at <', $now)
+            ->groupStart()->where('ended_at >', $from)->orWhere('ended_at', null)->groupEnd();
+        $spans = [];
+
+        foreach ($query->findAll() as $row) {
+            if (! in_array($row['battle_id'], $except, true)) {
+                $spans[] = [(int) $row['started_at'], $row['ended_at'] === null ? $now : (int) $row['ended_at']];
+            }
+        }
+
+        return $spans;
+    }
+
+    public function has(string $player, string $battle): bool
+    {
+        return $this->where(['player_id' => $player, 'battle_id' => $battle])->countAllResults() > 0;
     }
 
     public function forget(string $player, string $battle): void

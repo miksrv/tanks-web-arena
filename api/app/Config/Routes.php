@@ -21,6 +21,7 @@ $routes->group('v1', static function (RouteCollection $routes): void {
     $routes->group('', ['filter' => 'player'], static function (RouteCollection $routes): void {
         $routes->get('records', 'Records::index');
         $routes->post('battles', 'Battles::open');
+        $routes->post('battles/offline', 'Battles::offline');
         $routes->put('battles/(:segment)', 'Battles::report/$1');
         $routes->post('tickets', 'Tickets::create');
         $routes->get('account', 'Account::show');

@@ -127,7 +127,7 @@ final class ApiTest extends CIUnitTestCase
         $this->assertSame(2100, $record['score']);
         $this->assertSame(150, $record['support']);
         $this->assertSame(2100, $record['bestScore']);
-        $this->assertSame(['Воин' => 1], $record['medals']);
+        $this->assertSame(['warrior' => 1], $record['medals']);
         $this->seeInDatabase('battles', ['battle_id' => $battle, 'source' => 'local', 'kills' => 3]);
 
         // Once: the battle is no longer open
@@ -369,5 +369,163 @@ final class ApiTest extends CIUnitTestCase
         $this->signIn('nobody', 'secret-7')->assertStatus(403);
         $this->signIn('nobody', 'secret-7')->assertStatus(403);
         $this->signIn('nobody', 'secret-7')->assertStatus(429);
+    }
+
+    /**
+     * A battle fought offline as the browser reports it: began `$began` s and ended `$ended` s before the report.
+     *
+     * @return array<string, mixed>
+     */
+    private function offlineBattle(string $id, int $began, int $ended, array $over = []): array
+    {
+        return $this->facts($over + ['id' => $id, 'vehicle' => 't34_85', 'mode' => 'standard', 'startedAgo' => $began, 'endedAgo' => $ended]);
+    }
+
+    /** @param list<mixed> $battles */
+    private function reportOffline(array $player, array $battles): TestResponse
+    {
+        return $this->as($player)->withBodyFormat('json')->post('v1/battles/offline', ['battles' => $battles]);
+    }
+
+    public function testBattlesFoughtOfflineAreKeptWhenTheyFitTheTimeThatPassed(): void
+    {
+        $player = $this->signUp();
+        $this->later(3600);
+
+        $answer = $this->reportOffline($player, [
+            $this->offlineBattle('a1', 3000, 2700),
+            $this->offlineBattle('a2', 2000, 1600, ['result' => -1]),
+        ]);
+        $answer->assertStatus(200);
+        $this->assertSame(2, $this->json($answer)['kept']);
+        $record = $this->json($answer)['records']['t34_85'];
+        $this->assertSame(2, $record['battles']);
+        $this->assertSame(1, $record['wins']);
+
+        $now = Time::now()->getTimestamp();
+        $this->seeInDatabase('battles', ['battle_id' => 'a1', 'source' => 'offline', 'started_at' => $now - 3000, 'ended_at' => $now - 2700]);
+    }
+
+    public function testOfflineBattlesCannotClaimTimeBeforeThePlayerOrTwice(): void
+    {
+        $player = $this->signUp();
+        $this->later(600);
+
+        // One began before the player was made
+        $answer = $this->reportOffline($player, [$this->offlineBattle('b1', 900, 700), $this->offlineBattle('b2', 500, 300)]);
+        $this->assertSame(1, $this->json($answer)['kept']);
+        $this->dontSeeInDatabase('battles', ['battle_id' => 'b1']);
+
+        // Up to the last report the time is claimed: nothing in it again, only in what has passed since
+        $this->later(700);
+        $answer = $this->reportOffline($player, [$this->offlineBattle('b3', 300, 200), $this->offlineBattle('b4', 90, 30)]);
+        $this->assertSame(1, $this->json($answer)['kept']);
+        $this->seeInDatabase('battles', ['battle_id' => 'b4']);
+        // A report claims all the time up to it, the battles it keeps or not: one sent at once finds none left
+        $this->assertSame(0, $this->json($this->reportOffline($player, [$this->offlineBattle('b5', 20, 0)]))['kept']);
+    }
+
+    public function testOfflineBattlesCannotShareTime(): void
+    {
+        $player = $this->signUp();
+        $this->later(3600);
+
+        // Three at once: only the first fits
+        $answer = $this->reportOffline($player, [
+            $this->offlineBattle('c1', 1000, 700),
+            $this->offlineBattle('c2', 900, 600),
+            $this->offlineBattle('c3', 800, 500),
+            $this->offlineBattle('c4', 700, 400),
+        ]);
+        $this->assertSame(2, $this->json($answer)['kept']);
+        $this->seeInDatabase('battles', ['battle_id' => 'c4']);
+        $this->dontSeeInDatabase('battles', ['battle_id' => 'c2']);
+
+        // Nor with a battle fought online
+        $battle = $this->json($this->as($player)->withBodyFormat('json')->post('v1/battles', ['vehicle' => 'tiger']))['battle'];
+        $this->later(3900);
+        $this->as($player)->withBodyFormat('json')->put("v1/battles/{$battle}", $this->facts())->assertStatus(200);
+        $this->assertSame(0, $this->json($this->reportOffline($player, [$this->offlineBattle('c5', 250, 100)]))['kept']);
+    }
+
+    public function testAnOfflineBattleMustBeABattle(): void
+    {
+        $player = $this->signUp();
+        $this->later(7200);
+
+        $answer = $this->reportOffline($player, [
+            $this->offlineBattle('d1', 6000, 5990), // too short
+            $this->offlineBattle('d2', 5000, 4990, ['outcome' => 'left']), // too short, even left
+            $this->offlineBattle('d3', 4000, 4100), // ends before it begins
+            $this->offlineBattle('d4', 100, -10), // ends in the future
+            $this->offlineBattle('', 3000, 2900), // no id
+            $this->offlineBattle('d6', 2800, 2700, ['vehicle' => '']), // no vehicle
+            ['startedAgo' => '2600', 'endedAgo' => 2500, 'id' => 'd7', 'vehicle' => 'tiger'], // not a number
+            'junk',
+        ]);
+        $this->assertSame(0, $this->json($answer)['kept']);
+
+        $this->reportOffline($player, ['not' => 'a list'])->assertStatus(400);
+        $this->as($player)->withBodyFormat('json')->post('v1/battles/offline', ['battles' => 'many'])->assertStatus(400);
+        $many = array_map(fn (int $i) => $this->offlineBattle("e{$i}", 100, 50), range(1, 21));
+        $this->reportOffline($player, $many)->assertStatus(400);
+    }
+
+    public function testAnOfflineBattleIsCappedByTheTimeItClaims(): void
+    {
+        $player = $this->signUp();
+        $this->later(3600);
+
+        $claim  = $this->offlineBattle('f1', 1030, 1000, ['damage' => 999999, 'support' => 99999, 'score' => 99999]);
+        $record = $this->json($this->reportOffline($player, [$claim]))['records']['t34_85'];
+        // 30 s of battle: 500 + 30 × 100 of damage, 2000 + 30 × 50 of support
+        $this->assertSame(3500, $record['damage']);
+        $this->assertSame(3500, $record['support']);
+    }
+
+    public function testOfflineBattlesAreOnlyFromTheLastWeek(): void
+    {
+        $player = $this->signUp();
+        $this->later(10 * 24 * 3600);
+
+        $answer = $this->reportOffline($player, [
+            $this->offlineBattle('g1', 8 * 24 * 3600, 8 * 24 * 3600 - 300),
+            $this->offlineBattle('g2', 6 * 24 * 3600, 6 * 24 * 3600 - 300),
+        ]);
+        $this->assertSame(1, $this->json($answer)['kept']);
+        $this->seeInDatabase('battles', ['battle_id' => 'g2']);
+    }
+
+    public function testABattleOpenedOnlineIsReportedOfflineFromWhenItWasOpened(): void
+    {
+        $player = $this->signUp();
+        $battle = $this->json($this->as($player)->withBodyFormat('json')->post('v1/battles', ['vehicle' => 'tiger']))['battle'];
+        $opened = Time::now()->getTimestamp();
+
+        // The network went at once; the battle ended 5 minutes later, and another was fought offline after it
+        $this->later(1800);
+        $answer = $this->reportOffline($player, [
+            $this->facts(['battle' => $battle, 'endedAgo' => 1500, 'startedAgo' => 99999]),
+            $this->offlineBattle('h1', 1400, 1000),
+        ]);
+        $this->assertSame(2, $this->json($answer)['kept']);
+        $this->seeInDatabase('battles', ['battle_id' => $battle, 'source' => 'local', 'started_at' => $opened, 'ended_at' => $opened + 300]);
+
+        // Once
+        $this->later(3600);
+        $this->assertSame(0, $this->json($this->reportOffline($player, [$this->facts(['battle' => $battle, 'endedAgo' => 10])]))['kept']);
+    }
+
+    public function testAnOfflineReportSentAgainKeepsNothingTwice(): void
+    {
+        $player = $this->signUp();
+        $this->later(3600);
+        $battles = [$this->offlineBattle('k1', 1000, 700)];
+
+        $this->assertSame(1, $this->json($this->reportOffline($player, $battles))['kept']);
+        // Its answer was lost: the browser sends it again
+        $this->later(3610);
+        $this->assertSame(0, $this->json($this->reportOffline($player, [$this->offlineBattle('k1', 1010, 710)]))['kept']);
+        $this->assertSame(1, $this->json($this->as($player)->get('v1/records'))['records']['t34_85']['battles']);
     }
 }
