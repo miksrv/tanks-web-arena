@@ -1,4 +1,4 @@
-import { BOT_AI } from '../config'
+import { BOT_AI, BOTS } from '../config'
 import * as THREE from 'three'
 import { wrapAngle } from '../core/math'
 import type { Tank, WorldRefs } from '../tank/tank'
@@ -6,6 +6,7 @@ import type { BotGunner } from './gunner'
 import { coverFrom, vantage } from './positions'
 import { driveToSpot, faceToward, friendSpots, reverseTo, steerTo } from './steering'
 import type { DriveCommand, Pt } from './types'
+import { seenWeightNear } from './weight'
 
 const { clamp } = THREE.MathUtils
 
@@ -30,6 +31,8 @@ export class Fighter {
 	constructor(
 		private readonly me: Tank,
 		private readonly gunner: BotGunner,
+		/** The bot's temperament (`BOTS.temper`): a bold one fights from nearer. */
+		private readonly bold = 0,
 	) {}
 
 	reset() {
@@ -55,13 +58,14 @@ export class Fighter {
 
 	/**
 	 * Fight `t`; `holdBack`: the team needs us to come no further forward; `closeIn`: late in the battle, fight from
-	 * nearer so the round does not drag on.
+	 * nearer so the round does not drag on; `pack`: a teammate has its gun on `t` too, so each new firing spot is one
+	 * further round its side (`pickFlankPos`).
 	 */
-	engage(w: WorldRefs, cmd: DriveCommand, t: Tank, time: number, holdBack: boolean, closeIn: boolean) {
+	engage(w: WorldRefs, cmd: DriveCommand, t: Tank, time: number, holdBack: boolean, closeIn: boolean, pack = false) {
 		const me = this.me
 		if (this.duck(w, cmd, t, time)) return
 		const d = this.dist(t.pos)
-		const ideal = BOT_AI.fight.idealRange[me.def.role] * (closeIn ? BOT_AI.fight.closeIn : 1)
+		const ideal = this.idealRange(closeIn)
 		if (me.def.role === 'light') {
 			// Lights keep moving: straight in to range, then circle
 			if (d > ideal + 40 || (this.gunner.noLosTimer > 1.5 && d > 70)) steerTo(me, cmd, t.pos, 0.9)
@@ -80,43 +84,67 @@ export class Fighter {
 				return
 			}
 		} else {
-			const there = !this.firePos || this.dist(this.firePos) < 8
-			const moveUp = there && !holdBack && d > ideal + 40
-			if (there && this.gunner.hopelessTimer > BOT_AI.fight.flankAfter && this.flankedFor !== this.gunner.shots) {
-				this.pickFlankPos(w, t, d)
-			} else if (
-				!this.firePos ||
-				this.firePosTimer <= 0 ||
-				(there && this.blind > BOT_AI.fight.firePosBlind) ||
-				moveUp
-			) {
-				this.pickFirePos(w, t, d, ideal, holdBack)
-			}
+			this.chooseSpot(w, t, d, ideal, holdBack, pack ? time : undefined)
 			if (driveToSpot(w, me, cmd, this.firePos, 5, 0.85)) return
 		}
 		this.fight(cmd, t, d, ideal)
 	}
 
 	/**
-	 * Our shells cannot get through the plate it shows us: a firing spot round the target, away from its front, at
-	 * the same range, for a shot at its side. Once per shot fired (a miss, or the move, may not be enough).
+	 * The firing spot, kept or picked anew: round the target's flank when our shells cannot get through the plate it
+	 * shows, or (`packTime`: the time, for a medium whose target is busy with a teammate) at each new spot; else the
+	 * usual one, when there is none yet, the old one has had its time or went blind, or the target is out of range.
 	 */
-	private pickFlankPos(w: WorldRefs, t: Tank, d: number) {
+	private chooseSpot(w: WorldRefs, t: Tank, d: number, ideal: number, holdBack: boolean, packTime?: number) {
+		const there = !this.firePos || this.dist(this.firePos) < 8
+		const due = this.firePosTimer <= 0
+		const hopeless = this.gunner.hopelessTimer > BOT_AI.fight.flankAfter && this.flankedFor !== this.gunner.shots
+		if (there && hopeless) {
+			this.pickFlankPos(w, t, d)
+			return
+		}
+		if (there && due && packTime !== undefined && this.pickFlankPos(w, t, d, packTime)) return
+		const blind = there && this.blind > BOT_AI.fight.firePosBlind
+		const moveUp = there && !holdBack && d > ideal + 40
+		if (!this.firePos || due || blind || moveUp) this.pickFirePos(w, t, d, ideal, holdBack)
+	}
+
+	/** The distance it likes to fight from: its class's, nearer late in the battle and for a bold bot. */
+	private idealRange(closeIn: boolean): number {
+		const late = closeIn ? BOT_AI.fight.closeIn : 1
+		return BOT_AI.fight.idealRange[this.me.def.role] * late * (1 - BOTS.temper.range * this.bold)
+	}
+
+	/**
+	 * Our shells cannot get through the plate it shows us: a firing spot round the target, away from its front, at
+	 * the same range, for a shot at its side. Once per shot fired (a miss, or the move, may not be enough). With
+	 * `time` (a medium working round a target that is busy with a teammate): only where the enemy has nobody else
+	 * seen near the spot (`packClear`); false when it has.
+	 */
+	private pickFlankPos(w: WorldRefs, t: Tank, d: number, time?: number): boolean {
 		const me = this.me
 		const bx = me.pos.x - t.pos.x
 		const bz = me.pos.z - t.pos.z
+		// Working round a busy target ends at its side: from there the firing spot is the usual one
+		if (time !== undefined && (bx * t.fx + bz * t.fz) / (Math.hypot(bx, bz) || 1) < 0.5) return false
 		// Turn our bearing from it the way that takes us off its nose: toward the side we already see more of
 		const cross = t.fx * bz - t.fz * bx
 		const a = BOT_AI.fight.flankTurn * (cross >= 0 ? -1 : 1) // (x, z) below turns by −a
 		const c = Math.cos(a)
 		const s = Math.sin(a)
 		const around = { x: t.pos.x + bx * c + bz * s, z: t.pos.z - bx * s + bz * c }
+		if (time !== undefined) {
+			const seen = seenWeightNear(w, me.team, around, BOT_AI.fight.packClear, time)
+			const own = Math.hypot(t.pos.x - around.x, t.pos.z - around.z) < BOT_AI.fight.packClear ? t.def.rating : 0
+			if (seen > own) return false
+		}
 		this.firePos = vantage(w, around, Math.min(30, d * 0.2), {
 			watch: { x: t.pos.x, y: t.pos.y + t.view.hullTop * 0.7, z: t.pos.z },
 			avoid: friendSpots(w, me),
 		})
 		this.firePosTimer = BOT_AI.fight.firePosInterval
 		this.flankedFor = this.gunner.shots
+		return true
 	}
 
 	/** A firing spot straight back from the target, far enough to be at about the preferred range again. */

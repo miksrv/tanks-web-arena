@@ -4,7 +4,7 @@ import { inZone } from '../../../match/capture'
 import { holdSpot, vantage } from '../../positions'
 import { IdleClock } from '../../roles/common'
 import type { Bot, Frame, RoleAi, RoundPlan } from '../../roles/types'
-import { watchPoint } from '../../routes'
+import { flankVia, watchPoint } from '../../routes'
 import { friendSpots } from '../../steering'
 import type { Pt } from '../../types'
 import { underFire } from '../../weight'
@@ -20,9 +20,11 @@ const cfg = BOT_AI.front
  * `coverBack` short of it, and drives in itself only when nobody else does. Nobody falls back hurt: a lost tank is
  * back in a moment, a point given up is not.
  *
- * `guard` (an encounter, an assault's defence): a circle we hold is not sat on but held from around it, from spots
- * ahead of it and off its flanks, behind buildings where there are any (`holdSpot`); once the enemy is in the circle
- * or its capture has begun, everyone drives back in.
+ * In a mode with one circle the side's tactic adds two things (`../point.ts`). A bot may be told to hold a circle of
+ * ours from around it (`ringOf`) rather than sit on it: from a spot ahead of it or off its flanks, behind a building
+ * where there is one (`holdSpot`); once the enemy is in the circle or its capture has begun, everyone drives back in.
+ * And it may be told to come at a circle to take round its flank (`approachOf`, `flankVia`) rather than straight, or
+ * to go for it at once without stopping to fight on the way (`rushOf`), as everyone does in the final push.
  *
  * `scout` (a light tank of a mode with one circle): it drives into a circle to take only while nobody of the enemy
  * is in it or seen within shot of it (`underFire`); otherwise it watches the point from off its flank, past it toward
@@ -41,10 +43,9 @@ export class FrontAi implements RoleAi {
 	/** The side of the point it watches from (+1 / −1 across the way to it). */
 	private readonly flankSide = Math.random() < 0.5 ? 1 : -1
 
-	/** `cover`: a tank destroyer's way, from a firing spot short of the point; `guard`, `scout`: see above. */
+	/** `cover`: a tank destroyer's way, from a firing spot short of the point; `scout`: see above. */
 	constructor(
 		private readonly cover: boolean,
-		private readonly guard = false,
 		private readonly scout = false,
 	) {}
 
@@ -75,8 +76,10 @@ export class FrontAi implements RoleAi {
 		// The final push: nobody stops to fight on the way or sits back, everyone drives into the circles
 		const late = bot.tactics.late
 		if (late && job.kind === 'take') this.covering = false
-		if (this.fighting(bot, changed || late) || this.guardTurn(bot, f.w, job)) return
-		if (this.scout && this.scoutTurn(bot, f, job, changed)) return
+		// A side that rushes its circle: its lights and mediums do the same from the start
+		const rush = job.kind === 'take' && !!front.rushOf?.(bot.tank)
+		if (this.fighting(bot, changed || late || rush) || this.guardTurn(bot, f.w, job)) return
+		if (this.scout && !rush && this.scoutTurn(bot, f, job, changed)) return
 		// The fight (or a blocked spot) took it off its point: back to it
 		if (changed || (!this.covering && !bot.capturing)) this.go(bot, f.w, job)
 		else if (this.covering) this.holdCover(bot, f, job, idle)
@@ -99,7 +102,7 @@ export class FrontAi implements RoleAi {
 	 * True when that decided the frame.
 	 */
 	private guardTurn(bot: Bot, w: WorldRefs, job: Objective): boolean {
-		if (!this.guarding(job)) return false
+		if (!this.guarding(bot, job)) return false
 		const pressed = this.pressed(w, bot, job)
 		if (this.covering && pressed) {
 			this.covering = false
@@ -145,7 +148,7 @@ export class FrontAi implements RoleAi {
 		return true
 	}
 
-	/** Off the point's flank, a little past it toward the enemy, with the circle in view; inside a breakthrough's square. */
+	/** Off the point's flank, a little past it toward the enemy, with the circle in view. */
 	private flankSpot(bot: Bot, w: WorldRefs, job: Objective): Pt {
 		const me = bot.tank
 		const z = job.zone
@@ -153,21 +156,30 @@ export class FrontAi implements RoleAi {
 		const l = Math.hypot(z.x - own.x, z.z - own.z) || 1
 		const fx = (z.x - own.x) / l
 		const fz = (z.z - own.z) / l
-		let p = {
+		const p = {
 			x: z.x + fx * cfg.scoutAhead - fz * cfg.scoutFlank * this.flankSide,
 			z: z.z + fz * cfg.scoutAhead + fx * cfg.scoutFlank * this.flankSide,
-		}
-		const a = w.terrain.arena
-		if (a) {
-			const r = a.half - 40
-			p = { x: Math.max(a.x - r, Math.min(a.x + r, p.x)), z: Math.max(a.z - r, Math.min(a.z + r, p.z)) }
 		}
 		return vantage(w, p, 45, { bushes: true, watch: watchPoint(w.terrain, z), avoid: friendSpots(w, me) })
 	}
 
 	/** Holding a circle from around it rather than sitting on it. */
-	private guarding(job: Objective): boolean {
-		return this.guard && job.kind === 'hold'
+	private guarding(bot: Bot, job: Objective): boolean {
+		return job.kind === 'hold' && this.ring(bot) > 0
+	}
+
+	/** m around a circle of ours this bot holds it from, by the side's tactic (0: it stands in it). */
+	private ring(bot: Bot): number {
+		return bot.tactics.plan?.ringOf?.(bot.tank) ?? 0
+	}
+
+	/** The way into a circle to take: round its flank when the side's tactic says so and it is still far off. */
+	private via(bot: Bot, w: WorldRefs, job: Objective): Pt | null {
+		const me = bot.tank
+		const side = bot.tactics.plan?.approachOf?.(me) ?? 0
+		// A circle the enemy holds is come at round its flank; one nobody holds yet is a race, the straight way
+		if (job.kind !== 'take' || job.zone.owner !== 1 - me.team || bot.tactics.late || !side) return null
+		return flankVia(w.terrain, { x: me.pos.x, z: me.pos.z }, w.terrain.bases[me.team], job.zone, side)
 	}
 
 	/** The enemy is in the circle, or its capture has begun. */
@@ -180,9 +192,11 @@ export class FrontAi implements RoleAi {
 
 	private go(bot: Bot, w: WorldRefs, job: Objective) {
 		this.idle.reset()
-		if (this.guarding(job) && !this.pressed(w, bot, job)) this.guardSpot(bot, w, job)
+		// A spot around the circle or short of it is its business only while it is sent to one below
+		this.covering = false
+		if (this.guarding(bot, job) && !this.pressed(w, bot, job)) this.guardSpot(bot, w, job)
 		else if (this.cover && !(bot.tactics.late && job.kind === 'take')) this.takeCover(bot, w, job)
-		else bot.occupy(w, job.zone)
+		else bot.occupy(w, job.zone, this.via(bot, w, job))
 	}
 
 	/** A spot around the circle we hold, facing the enemy's side of the map (`holdSpot`). */
@@ -190,7 +204,7 @@ export class FrontAi implements RoleAi {
 		const me = bot.tank
 		const from = w.terrain.bases[1 - me.team]
 		const avoid = [...friendSpots(w, me), { x: me.pos.x, z: me.pos.z }]
-		bot.goTo(w, holdSpot(w, me, job.zone, from, cfg.guardRing, avoid))
+		bot.goTo(w, holdSpot(w, me, job.zone, from, this.ring(bot), avoid))
 		this.covering = true
 	}
 
@@ -222,7 +236,7 @@ export class FrontAi implements RoleAi {
 		if (bot.mode !== 'hold') return
 		if (f.hurt && this.relocateTimer <= 0) {
 			this.relocateTimer = cfg.relocateCooldown
-			if (this.guarding(job)) this.guardSpot(bot, f.w, job)
+			if (this.guarding(bot, job)) this.guardSpot(bot, f.w, job)
 			else this.takeCover(bot, f.w, job)
 		} else if (job.kind === 'take' && idle > cfg.coverIdle) {
 			this.covering = false

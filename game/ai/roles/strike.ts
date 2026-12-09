@@ -1,4 +1,4 @@
-import { BOT_AI } from '../../config'
+import { BOT_AI, BOTS } from '../../config'
 import type { WorldRefs } from '../../tank/tank'
 import type { LanePoint } from '../../world/terrain'
 import { vantage } from '../positions'
@@ -88,7 +88,7 @@ export abstract class StrikeAi implements RoleAi {
 	drive(bot: Bot, w: WorldRefs, cmd: DriveCommand): boolean {
 		if (bot.mode !== 'regroup') return false
 		if (!driveToSpot(w, bot.tank, cmd, this.regroupSpot, 5, 0.7)) {
-			faceToward(bot.tank, cmd, bot.target ? bot.target.pos : w.terrain.bases[1 - bot.tank.team])
+			faceToward(bot.tank, cmd, bot.target?.pos ?? bot.gunner.lost.spot ?? w.terrain.bases[1 - bot.tank.team])
 		}
 		return true
 	}
@@ -121,7 +121,9 @@ export abstract class StrikeAi implements RoleAi {
 		if (bot.defending || bot.capturing) return
 		const patience = bot.tactics.late ? BOT_AI.roles.common.lateIdle : 1
 		if (this.push) {
-			if (idle <= cfg.centreIdle * patience) return
+			// How long the centre is held quiet: by the side's tactic, and less for a bold bot
+			const hold = bot.tactics.stance.patience * (1 - BOTS.temper.patience * bot.bold)
+			if (idle <= cfg.centreIdle * patience * hold) return
 			bot.setPath(this.push, null)
 			bot.mode = 'advance'
 			this.push = null

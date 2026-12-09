@@ -47,6 +47,15 @@ export function facingArmor(me: Tank, t: Tank, turret = false): number {
 	return nominal / Math.max(0.35, Math.cos(angle))
 }
 
+/** Which side of `t` faces `me` (+1 right, −1 left), or 0 when we see its front or rear. */
+export function trackSide(me: Tank, t: Tank): number {
+	const dx = me.pos.x - t.pos.x
+	const dz = me.pos.z - t.pos.z
+	const l = Math.hypot(dx, dz) || 1
+	if (Math.abs((dx * t.fx + dz * t.fz) / l) > BOT_AI.gunner.sideOn) return 0
+	return dx * t.fz - dz * t.fx > 0 ? 1 : -1
+}
+
 /** The nearest enemy the team can see, or null. */
 export function nearestEnemy(w: WorldRefs, me: Tank, time: number): Tank | null {
 	let best: Tank | null = null
@@ -105,7 +114,7 @@ function crowdAround(w: WorldRefs, me: Tank, o: Tank, r: number): number {
 const capturing = (w: WorldRefs, o: Tank) => w.zones.some((z) => z.capturing === o.team && inZone(z, o.pos.x, o.pos.z))
 
 /** Lower is better: distance weighted by how much the target matters and how hurtable it is. */
-function targetScore(w: WorldRefs, me: Tank, o: Tank, current: Tank | null, d: number): number {
+function targetScore(w: WorldRefs, me: Tank, o: Tank, current: Tank | null, d: number, mates: number): number {
 	const howitzer = !!me.def.gun.howitzer
 	let score = d
 	score *= 0.6 + 0.4 * o.hpFrac // finish the wounded
@@ -120,6 +129,7 @@ function targetScore(w: WorldRefs, me: Tank, o: Tank, current: Tank | null, d: n
 	if (o.tracked > 0) score *= 0.8 // a sitting duck
 	if (o.def.role === 'spg' && d < 220) score *= 0.7 // artillery within reach: kill it
 	if (capturing(w, o)) score *= 0.45 // a hit knocks its capture points off
+	score *= 1 - BOT_AI.team.focusFire * Math.min(2, mates) // fire is concentrated: one enemy down before the next
 	if (!howitzer && !gunHasLos(w, me, o)) score *= 2.2 // prefer what we can actually shoot
 	if (me.def.role === 'light') {
 		const light = BOT_AI.roles.light
@@ -131,13 +141,17 @@ function targetScore(w: WorldRefs, me: Tank, o: Tank, current: Tank | null, d: n
 	return score
 }
 
-/** The best visible enemy within reach, or null; `focus` (the target the team was called onto) counts double. */
+/**
+ * The best visible enemy within reach, or null; `focus` (the target the team was called onto) counts double;
+ * `mates`: how many teammates have their gun on an enemy already (`TeamTactics.aimedAt`).
+ */
 export function pickTarget(
 	w: WorldRefs,
 	me: Tank,
 	current: Tank | null,
 	time: number,
 	focus: Tank | null = null,
+	mates: (o: Tank) => number = () => 0,
 ): Tank | null {
 	let best: Tank | null = null
 	let bs = Infinity
@@ -145,7 +159,7 @@ export function pickTarget(
 		if (o.team === me.team || !o.alive || !Spotting.visibleTo(me.team, o, time)) continue
 		const d = distXZ(me, o)
 		if (!inReach(me, d)) continue
-		const score = targetScore(w, me, o, current, d) * (o === focus ? 0.45 : 1)
+		const score = targetScore(w, me, o, current, d, mates(o)) * (o === focus ? 0.45 : 1)
 		if (score < bs) {
 			bs = score
 			best = o

@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { BOT_AI, DRIVE, WORLD_HALF } from '../config'
-import { leavesArena } from '../world/terrain/arena'
 import { wrapAngle } from '../core/math'
 import type { Tank, WorldRefs } from '../tank/tank'
+import { inWoods } from './positions'
 import { routeAcross } from './routes'
 import type { Pt } from './types'
 
@@ -38,6 +38,9 @@ export class Avoidance {
 	private unstickSteer = 0
 	private pivot = false
 	private lastPos = { x: 0, z: 0 }
+	/** Where the bot was when it last got anywhere, and s it has wanted to drive since without leaving that place. */
+	private readonly millAt = { x: NaN, z: NaN }
+	private millTimer = 0
 	private side = Math.random() < 0.5 ? 1 : -1
 	private sideTimer = 0
 	private yieldTimer = 0
@@ -51,7 +54,8 @@ export class Avoidance {
 		this.sideTimer = this.yieldTimer = this.yieldCooldown = 0
 		this.throttleCap = null
 		this.pivot = false
-		this.stuckAt.x = this.stuckAt.z = NaN
+		this.stuckAt.x = this.stuckAt.z = this.millAt.x = this.millAt.z = NaN
+		this.millTimer = 0
 		this.lastPos.x = this.me.pos.x
 		this.lastPos.z = this.me.pos.z
 	}
@@ -205,7 +209,6 @@ export class Avoidance {
 		const x = me.pos.x + dx * len
 		const z = me.pos.z + dz * len
 		if (Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF - BOT_AI.avoidance.edgeBand) return true
-		if (leavesArena(w.terrain.arena, x, z, me.pos.x, me.pos.z, BOT_AI.avoidance.edgeBand)) return true
 		// Deep water anywhere, and a lake's even where it is still shallow: a ford is the only water a bot drives into
 		if (w.terrain.waterDepth(x, z) > 1.0 || w.terrain.inLake(x, z, BOT_AI.avoidance.lakeProbe)) return true
 		// Slope: both the average rise to the probe and the local gradient there (the physics uses the local one).
@@ -218,7 +221,16 @@ export class Avoidance {
 		if (tmpGrad.x * dx + tmpGrad.y * dz > steep) return true
 		const probeR = me.def.shape.hullW * 0.6
 		if (w.buildings.collideCircle(x, z, probeR, tmpPush)) return true
-		return w.props.rockAt(x, z, probeR) || w.props.treeAt(x, z, probeR)
+		if (w.props.rockAt(x, z, probeR)) return true
+		// Trees are steered round, except by a hull that fells them and is in a wood already: there is a trunk whichever
+		// way it turns, so it keeps its heading and rams through
+		return w.props.treeAt(x, z, probeR) && !this.ramsTrees(w)
+	}
+
+	/** In a wood (off its roads) with a hull heavy enough to bring its trees down. */
+	private ramsTrees(w: WorldRefs): boolean {
+		const me = this.me
+		return me.mass >= DRIVE.tree.minMass && inWoods(w.terrain, me.pos.x, me.pos.z)
 	}
 
 	/** The steepest rise per metre the bot drives up at (x, z): its own limit, or the physics' on a lane. */
@@ -240,6 +252,29 @@ export class Avoidance {
 		return false
 	}
 
+	/**
+	 * Wanting to drive for `millTime` s without getting `millDistance` m from where it was: the swerve round an
+	 * obstacle and the turn back to the waypoint behind it cancel out, and the hull only mills about. True once, then
+	 * the count starts again.
+	 */
+	private milling(dt: number): boolean {
+		const me = this.me
+		const { millTime, millDistance } = BOT_AI.avoidance
+		const moved = Math.hypot(me.pos.x - this.millAt.x, me.pos.z - this.millAt.z)
+		if (!(moved < millDistance)) {
+			this.millAt.x = me.pos.x
+			this.millAt.z = me.pos.z
+			this.millTimer = 0
+			return false
+		}
+		// Standing on purpose (holding, halted for a shot, giving way) or on a broken track is not milling about
+		if (me.tracked > 0 || Math.abs(me.throttle) < 0.25) return false
+		this.millTimer += dt
+		if (this.millTimer < millTime) return false
+		this.millTimer = 0
+		return true
+	}
+
 	/** Stuck detection: wanted to move but did not. */
 	private checkStuck(w: WorldRefs, dt: number, path: Pt[], wp: number): Pt[] | null {
 		const me = this.me
@@ -254,7 +289,8 @@ export class Avoidance {
 		if (this.reverseTimer <= 0 && away > BOT_AI.avoidance.stuckClearDistance) this.stuckEvents = 0
 		this.lastPos.x = me.pos.x
 		this.lastPos.z = me.pos.z
-		if (this.stuckTimer <= BOT_AI.avoidance.stuckTime || this.reverseTimer > 0) return null
+		const milling = this.milling(dt)
+		if ((this.stuckTimer <= BOT_AI.avoidance.stuckTime && !milling) || this.reverseTimer > 0) return null
 		this.reverseTimer = BOT_AI.avoidance.reverseTime
 		this.stuckTimer = 0
 		this.stuckAt.x = me.pos.x

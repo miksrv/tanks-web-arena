@@ -1,4 +1,4 @@
-import { BOT_AI } from '../../config'
+import { BOT_AI, BOTS } from '../../config'
 import { fallBackWhenHurt } from './common'
 import { StrikeAi } from './strike'
 import type { Bot, Frame } from './types'
@@ -13,7 +13,7 @@ const cfg = BOT_AI.roles.medium
 export class MediumAi extends StrikeAi {
 	protected limit(bot: Bot): number | null {
 		const g = bot.tactics.groupFrontWithout(bot.tank)
-		return g === null ? null : g + cfg.leadMax
+		return g === null ? null : g + cfg.leadMax * (1 + BOTS.temper.lead * bot.bold)
 	}
 
 	protected survive(bot: Bot, f: Frame) {

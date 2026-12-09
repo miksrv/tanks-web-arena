@@ -1,4 +1,4 @@
-import { BOT_AI, RETURNS, WORLD_HALF } from '../config'
+import { BOT_AI, COAST, RETURNS, WORLD, WORLD_HALF } from '../config'
 import { holdsQuietly } from '../match/capture'
 import { heldBase } from '../match/reserves'
 import type { Tank, WorldRefs } from '../tank/tank'
@@ -85,6 +85,35 @@ export function roundWoods(t: Terrain, from: Pt, path: Pt[]): Pt[] {
 		a = b
 	}
 	return out
+}
+
+/**
+ * A spot to come at the circle `z` from round its flank, for a tank at `from` whose side's base is `own`: `flankWide`
+ * off the circle's `side` (±1 across the way from the base to it), a little short of it. The other flank when that
+ * one is off the map, out to sea, on the wrong bank or a long way round; null when neither will do or the circle is
+ * near already (then the straight way is the only one).
+ */
+export function flankVia(t: Terrain, from: Pt, own: Pt, z: Pt, side: number): Pt | null {
+	const { flankWide, flankBack, flankFrom } = BOT_AI.front
+	const direct = Math.hypot(z.x - from.x, z.z - from.z)
+	if (!side || direct < flankFrom) return null
+	const l = Math.hypot(z.x - own.x, z.z - own.z) || 1
+	const fx = (z.x - own.x) / l
+	const fz = (z.z - own.z) / l
+	const half = WORLD_HALF - WORLD.mountainBand - 30
+	// On the circle's bank (our own, for a circle on the river): the way in from the spot must not cross it again
+	const bank = t.riverSide(z.x, z.z) || t.riverSide(from.x, from.z)
+	for (const s of [side, -side]) {
+		const x = z.x - fz * s * flankWide - fx * flankBack
+		const zz = z.z + fx * s * flankWide - fz * flankBack
+		if (Math.max(Math.abs(x), Math.abs(zz)) > half || t.seaward(x, zz) > COAST.start - 60) continue
+		if (Math.hypot(x - from.x, zz - from.z) > direct + 60) continue
+		const p = t.findSpot(x, zz, 40)
+		if (!t.passable(p.x, p.z) || t.waterDepth(p.x, p.z) > 0) continue
+		if (bank && t.riverSide(p.x, p.z) !== bank) continue
+		return p
+	}
+	return null
 }
 
 /** Point `ahead` metres toward the enemy base of `team` and `side` metres across the lane axis from (x, z). */

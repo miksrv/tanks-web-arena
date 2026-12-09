@@ -21,6 +21,8 @@ export interface ArtyCall {
 export interface Member {
 	readonly tank: Tank
 	readonly mode: BotMode
+	/** The enemy its gun is on, if any. */
+	readonly target: Tank | null
 	/** Go and stop the capture of `zone`. */
 	defend(w: WorldRefs, zone: CaptureZone): void
 	readonly capturing: boolean
@@ -37,6 +39,23 @@ const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)]
 const zoneDist = (z: CaptureZone, t: Tank) => Math.hypot(z.x - t.pos.x, z.z - t.pos.z)
 
 const pushTmp = { x: 0, z: 0 }
+
+interface FrontEntry {
+	tank: Tank
+	progress: number
+}
+
+/**
+ * The leading tanks of `list`: those within `straggler` of its furthest one. A tank far behind them (just back from
+ * its base, gone astray) is not part of the front: nobody waits for it, and it does not pull the group's centre back.
+ */
+function head(list: readonly FrontEntry[]): FrontEntry[] {
+	let lead = -Infinity
+	for (const e of list) lead = Math.max(lead, e.progress)
+	return list.filter((e) => e.progress >= lead - BOT_AI.team.straggler)
+}
+
+const meanProgress = (list: readonly FrontEntry[]) => list.reduce((s, e) => s + e.progress, 0) / list.length
 
 /**
  * A spot of its own inside the circle `z` for `me`. A point's circle is natural ground with whatever the map has there,
@@ -128,7 +147,9 @@ export class TeamTactics {
 	lastEnemy: Tank | null = null
 	private readonly groupOf = new Map<Tank, number>()
 	/** Per group: progress of each of its tanks still in the push (not falling back). */
-	private fronts: { tank: Tank; progress: number }[][] = []
+	private fronts: FrontEntry[][] = []
+	/** How many of the side's bots have their gun on each enemy. */
+	private readonly aimed = new Map<Tank, number>()
 	private readonly seen = new Map<Tank, { x: number; z: number; t: number }>()
 	private timer = 0
 	private start: number | null = null
@@ -318,7 +339,16 @@ export class TeamTactics {
 		if (this.start !== null) this.start += seconds
 	}
 
+	/** Teammates with their gun on `o`, not counting the asker (`mine`: it is the asker's target too). */
+	aimedAt(o: Tank, mine: boolean): number {
+		return (this.aimed.get(o) ?? 0) - (mine ? 1 : 0)
+	}
+
 	update(w: WorldRefs, members: readonly Member[], time: number, dt: number) {
+		this.aimed.clear()
+		for (const m of members) {
+			if (m.tank.alive && m.target) this.aimed.set(m.target, (this.aimed.get(m.target) ?? 0) + 1)
+		}
 		for (const o of w.tanks) {
 			// A wreck is no lead: where a tank was lost is not where it is when it comes back
 			if (!o.alive) this.seen.delete(o)
@@ -383,23 +413,23 @@ export class TeamTactics {
 		}
 	}
 
-	/** Mean progress of the mediums of `me`'s group still pushing; null with none left. */
+	/** Mean progress of the leading mediums of `me`'s group still pushing (`head`); null with none left. */
 	assaultFront(me: Tank): number | null {
 		const g = this.groupOf.get(me)
 		const a = g === undefined ? [] : (this.fronts[g] ?? []).filter((f) => f.tank.def.role === 'medium')
-		return a.length ? a.reduce((s, f) => s + f.progress, 0) / a.length : null
+		return a.length ? meanProgress(head(a)) : null
 	}
 
-	/** Mean progress of the rest of `me`'s group (null when `me` is on its own). */
+	/** Mean progress of the leading tanks of the rest of `me`'s group (null when `me` is on its own). */
 	groupFrontWithout(me: Tank): number | null {
 		const g = this.groupOf.get(me)
 		const others = g === undefined ? [] : (this.fronts[g] ?? []).filter((f) => f.tank !== me)
-		return others.length ? others.reduce((s, f) => s + f.progress, 0) / others.length : null
+		return others.length ? meanProgress(head(others)) : null
 	}
 
-	/** Mean position of group `g`'s tanks still in the push; null when none are left. */
+	/** Mean position of group `g`'s leading tanks still in the push; null when none are left. */
 	groupCentre(g: number): Pt | null {
-		const f = this.fronts[g] ?? []
+		const f = head(this.fronts[g] ?? [])
 		if (!f.length) return null
 		return {
 			x: f.reduce((s, e) => s + e.tank.pos.x, 0) / f.length,
@@ -412,7 +442,7 @@ export class TeamTactics {
 		let best = -1
 		let bp = -Infinity
 		this.fronts.forEach((f, g) => {
-			const p = f.length ? f.reduce((s, e) => s + e.progress, 0) / f.length : -Infinity
+			const p = f.length ? meanProgress(head(f)) : -Infinity
 			if (p > bp) {
 				bp = p
 				best = g

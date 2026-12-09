@@ -6,17 +6,9 @@ import type { Shells } from '../combat/shells'
 import { wrapAngle } from '../core/math'
 import type { Tank, WorldRefs } from '../tank/tank'
 import { friendInLine, gunOrigin, gunSight, losBlocker, turretPoint, type GunSight } from './lineOfFire'
-import { facingArmor, inReach } from './targeting'
+import { facingArmor, inReach, trackSide } from './targeting'
 import type { Pt } from './types'
-
-/** Which side of `t` faces `me` (+1 right, −1 left), or 0 when we see its front or rear. */
-function trackSide(me: Tank, t: Tank): number {
-	const dx = me.pos.x - t.pos.x
-	const dz = me.pos.z - t.pos.z
-	const l = Math.hypot(dx, dz) || 1
-	if (Math.abs((dx * t.fx + dz * t.fz) / l) > BOT_AI.gunner.sideOn) return 0
-	return dx * t.fz - dz * t.fx > 0 ? 1 : -1
-}
+import { LostTarget } from './watch'
 
 const tmp = new THREE.Vector3()
 const muzzle = new THREE.Vector3()
@@ -89,6 +81,8 @@ export class BotGunner {
 	/** The idle turret's sweep: its clock and this bot's own phase (a platoon does not sweep in step). */
 	private scanClock = 0
 	private readonly scanPhase = Math.random() * Math.PI * 2
+	/** Where the target went out of sight: the gun stays on that spot a while (`watch.ts`). */
+	readonly lost = new LostTarget()
 	/** The last line-of-fire probe: its target, age (s), result and, when blocked, what blocks it. */
 	private sightFor: Tank | null = null
 	private sightAge = Infinity
@@ -114,6 +108,7 @@ export class BotGunner {
 		this.haltLeft -= dt
 		this.haltGap -= dt
 		this.spotAge += dt
+		this.lost.tick(dt)
 	}
 
 	/** A shot is lined up but the moving hull keeps the reticle open: the driver stops for it. */
@@ -151,6 +146,20 @@ export class BotGunner {
 		me.aimTarget.set(me.pos.x + Math.sin(yaw) * cfg.reach, me.pos.y + 1.5, me.pos.z + Math.cos(yaw) * cfg.reach)
 	}
 
+	/** Nobody to shoot at: the gun on the spot where the target went out of sight, else sweeping. */
+	private idle(dt: number) {
+		this.hopelessTimer = 0
+		this.reaction = Math.max(this.reaction, BOT_AI.gunner.minReaction)
+		this.haltLeft = 0
+		this.why = 'no-target'
+		this.noLosTimer = 0
+		this.elevTimer = 0
+		this.aimTurret = false
+		const spot = this.lost.spot
+		if (spot) this.me.aimTarget.copy(spot)
+		else this.scan(dt)
+	}
+
 	resetRound() {
 		this.fireSpot = null
 		this.hopelessTimer = 0
@@ -158,21 +167,16 @@ export class BotGunner {
 		this.elevTimer = 0
 		this.aimTurret = false
 		this.haltLeft = this.haltGap = 0
+		this.lost.clear()
 	}
 
 	update(w: WorldRefs, shells: Shells, target: Tank | null, dt: number) {
 		if (!target) {
-			this.hopelessTimer = 0
-			this.reaction = Math.max(this.reaction, BOT_AI.gunner.minReaction)
-			this.haltLeft = 0
-			this.why = 'no-target'
-			this.noLosTimer = 0
-			this.elevTimer = 0
-			this.aimTurret = false
-			this.scan(dt)
+			this.idle(dt)
 			return
 		}
 		const me = this.me
+		this.lost.see(target)
 		const g = me.def.gun
 		this.countHopeless(target, dt)
 		const d = Math.hypot(target.pos.x - me.pos.x, target.pos.z - me.pos.z)
@@ -321,7 +325,9 @@ export class BotGunner {
 		const me = this.me
 		const g = me.def.gun
 		const tol = g.howitzer ? BOT_AI.gunner.artyPitchTolerance : (0.004 + 1.5 / d) * loose
-		if (Math.abs(me.pitchWant - me.gunPitch) <= tol) {
+		// A howitzer at its stop below a steeper arc fires from there (on a slope, `howitzerSolve` leaves that to the shot)
+		const want = g.howitzer ? Math.min(me.pitchWant, g.elevMax) : me.pitchWant
+		if (Math.abs(want - me.gunPitch) <= tol) {
 			this.elevTimer = 0
 			return null
 		}
@@ -344,7 +350,9 @@ export class BotGunner {
 			}
 		}
 		const v = g.shellSpeed * me.ammoDef.speedMult
-		const tf = g.howitzer ? (howitzerSolve(d, 0)?.time ?? 0) : flightTime(d, solveElevation(d, 0, v) ?? 0, v)
+		const tf = g.howitzer
+			? (howitzerSolve(d, 0, g.elevMax)?.time ?? 0)
+			: flightTime(d, solveElevation(d, 0, v) ?? 0, v)
 		const lead = g.howitzer ? 1 : this.skill * 0.9
 		const tx = t.pos.x + t.fx * t.speed * tf * lead
 		const tz = t.pos.z + t.fz * t.speed * tf * lead

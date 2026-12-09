@@ -14,8 +14,20 @@ export function slopeAt(t: Terrain, x: number, z: number): number {
 	return Math.hypot(gx, gz)
 }
 
+/**
+ * Inside a wood, off the roads and lanes through it: no place to stand (a light hull is walled in by the trunks, a
+ * heavier one has to ram its way out), and where a heavier hull stops steering round the trees (`Avoidance`).
+ */
+export function inWoods(t: Terrain, x: number, z: number): boolean {
+	const { woodsIn, woodsRoad } = BOT_AI.avoidance
+	for (const f of t.forests) {
+		if (Math.hypot(x - f.x, z - f.z) < f.r * woodsIn) return t.routeDist(x, z) >= woodsRoad
+	}
+	return false
+}
+
 function usable(t: Terrain, x: number, z: number) {
-	return t.passable(x, z) && t.waterDepth(x, z) <= 0 && !t.deckAt(x, z)
+	return t.passable(x, z) && t.waterDepth(x, z) <= 0 && !t.deckAt(x, z) && !inWoods(t, x, z)
 }
 
 const crowded = (p: Pt, avoid: readonly Pt[]) =>

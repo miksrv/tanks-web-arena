@@ -11,7 +11,7 @@ import { gunHasLos } from './lineOfFire'
 import { vantage } from './positions'
 import { createRoleAi, type Bot, type Frame, type RoleAi } from './roles'
 import { overFallenBridge, routeAcross, whereToRestock } from './routes'
-import { claimSpot, driveToSpot, faceToward, friendSpots, occupied, steerTo } from './steering'
+import { claimSpot, driveToSpot, faceToward, friendSpots, occupied, reverseTo, steerTo } from './steering'
 import { inReach, nearestEnemyDist, pickTarget, stationOpen, stationTarget, stationWanted } from './targeting'
 import { inZone, type CaptureZone } from '../match/capture'
 import type { Station } from '../match/stations'
@@ -27,6 +27,8 @@ const { clamp } = THREE.MathUtils
  */
 export class BotBrain implements Bot {
 	readonly skill: number
+	/** Its temperament (`BOTS.temper`): −1 cautious, 0 steady, +1 aggressive. */
+	readonly bold: number
 	mode: BotMode = 'advance'
 	target: Tank | null = null
 	private spot: Pt | null = null
@@ -85,6 +87,8 @@ export class BotBrain implements Bot {
 	private stationCheck = 0
 	/** The circle this bot was last sent to defend (counts while the team keeps it among its defenders). */
 	private defendZone: CaptureZone | null = null
+	/** Game time until which a bot breaking contact backs away, front to its target (`BOT_AI.core.backOut`). */
+	private backOutUntil = 0
 
 	constructor(
 		readonly tank: Tank,
@@ -92,9 +96,11 @@ export class BotBrain implements Bot {
 	) {
 		this.avoidance = new Avoidance(tank)
 		this.skill = BOTS.skillMin + Math.random() * (BOTS.skillMax - BOTS.skillMin)
+		const roll = Math.random()
+		this.bold = roll < BOTS.temper.cautious ? -1 : roll > 1 - BOTS.temper.aggressive ? 1 : 0
 		this.lastHits = tank.hits
 		this.gunner = new BotGunner(tank, this.skill)
-		this.fighter = new Fighter(tank, this.gunner)
+		this.fighter = new Fighter(tank, this.gunner, this.bold)
 		this.role = createRoleAi(tank, battle)
 	}
 
@@ -160,6 +166,7 @@ export class BotBrain implements Bot {
 		this.fighter.reset()
 		this.avoidance.reset()
 		this.restocking = false
+		this.backOutUntil = 0
 		this.topUp = null
 		this.noTopUpUntil = 0
 		this.repairStall = 0
@@ -189,6 +196,7 @@ export class BotBrain implements Bot {
 
 		const enemyNear = nearestEnemyDist(w, me, time)
 		if (this.mode === 'advance' && this.pathDone) this.mode = this.holdSpot ? 'hold' : 'engage'
+		const was = this.mode
 		const resupplying = this.resupply(w, dt, enemyNear)
 		if (!resupplying) {
 			const f = this.frame
@@ -199,6 +207,7 @@ export class BotBrain implements Bot {
 			f.hurt = hurt
 			this.role.think(this, f)
 		}
+		if (this.mode === 'retreat' && was !== 'retreat') this.backOutUntil = time + BOT_AI.core.backOut
 		if (this.mode === 'engage' && !this.target) this.fightOver()
 		if (!resupplying) this.shiftWhenBlind(w)
 		if (this.mode === 'engage' || this.mode === 'retreat' || this.mode === 'relocate') this.captureZone = null
@@ -298,12 +307,18 @@ export class BotBrain implements Bot {
 		return true
 	}
 
-	/** Into the circle `z` (a spot of its own in it), or stay where it stands if that is in it already. */
-	occupy(w: WorldRefs, z: CaptureZone) {
+	/**
+	 * Into the circle `z` (a spot of its own in it), or stay where it stands if that is in it already; by way of
+	 * `via` when given (a team's way round its flank).
+	 */
+	occupy(w: WorldRefs, z: CaptureZone, via: Pt | null = null) {
 		const me = this.tank
+		const t = w.terrain
 		const here = inZone(z, me.pos.x, me.pos.z)
-		const spot = here ? { x: me.pos.x, z: me.pos.z } : spotInZone(w, me, z)
-		this.setPath(here ? [] : routeAcross(w.terrain, { x: me.pos.x, z: me.pos.z }, spot), spot)
+		const from = { x: me.pos.x, z: me.pos.z }
+		const spot = here ? from : spotInZone(w, me, z)
+		const way = via ? [...routeAcross(t, from, via), ...routeAcross(t, via, spot)] : routeAcross(t, from, spot)
+		this.setPath(here ? [] : way, spot)
 		this.mode = here ? 'hold' : 'advance'
 		this.captureZone = z
 	}
@@ -395,8 +410,9 @@ export class BotBrain implements Bot {
 			this.setPath(p.path, p.holdSpot)
 			return false
 		}
-		const low =
-			me.ammoShare < AMMO_LOAD.lowShare || (me.hpFrac < BOT_AI.core.repairBelow && this.now >= this.noRepairUntil)
+		// A bold bot fights on at a health that sends a cautious one off for a repair
+		const repairBelow = BOT_AI.core.repairBelow * (1 - BOTS.temper.hurt * this.bold)
+		const low = me.ammoShare < AMMO_LOAD.lowShare || (me.hpFrac < repairBelow && this.now >= this.noRepairUntil)
 		if (this.hunting || busy) return false
 		if (!low) return this.startTopUp(w, enemyNear)
 		const rear = whereToRestock(w, me)
@@ -405,6 +421,7 @@ export class BotBrain implements Bot {
 		this.topUp = null
 		this.repairStall = 0
 		this.restockTo(w, rear)
+		this.backOutUntil = this.now + BOT_AI.core.backOut
 		return true
 	}
 
@@ -481,10 +498,13 @@ export class BotBrain implements Bot {
 		const focus = this.tactics.focused(time)
 		// The artillery takes the target called out to it, if it can reach it
 		const arty = me.def.gun.howitzer ? this.tactics.artyTarget(w, me, time) : null
-		this.target = arty ?? this.role.preferTarget?.(this, w, time) ?? pickTarget(w, me, t, time, focus)
+		this.target = arty ?? this.role.preferTarget?.(this, w, time) ?? pickTarget(w, me, t, time, focus, this.mates)
 		this.retarget = BOT_AI.core.retarget
 		if (this.target !== t) this.fighter.retarget()
 	}
+
+	/** Teammates with their gun on `o` already (the bot's own not counted): fire is concentrated. */
+	private readonly mates = (o: Tank) => this.tactics.aimedAt(o, o === this.target)
 
 	/**
 	 * One enemy left: everyone combs its last known area (or its half of the map), each bot on its own sector; roles
@@ -577,7 +597,9 @@ export class BotBrain implements Bot {
 		else if (m === 'engage' && this.target) {
 			const late = this.tactics.late
 			const holdBack = !late && (this.role.aheadBy?.(this, w, true) ?? -Infinity) > 0
-			this.fighter.engage(w, cmd, this.target, time, holdBack, late)
+			// A medium whose target is busy with a teammate works round to its side
+			const pack = this.tank.def.role === 'medium' && !holdBack && this.mates(this.target) > 0
+			this.fighter.engage(w, cmd, this.target, time, holdBack, late, pack)
 		} else if (m === 'hold') this.hold(w, cmd, time)
 		return cmd
 	}
@@ -611,7 +633,15 @@ export class BotBrain implements Bot {
 		if (!p) return
 		const d = Math.hypot(p.x - me.pos.x, p.z - me.pos.z)
 		if (d < BOT_AI.core.waypointRadius || (d < BOT_AI.core.waypointRadius * 2.5 && occupied(w, me, p))) this.wp++
+		else if (this.backingOut) reverseTo(me, cmd, p)
 		else steerTo(me, cmd, p, 1)
+	}
+
+	/** Breaking contact with its target near: backing away, front to it, before it turns round (scouts just run). */
+	private get backingOut(): boolean {
+		const t = this.target
+		if (this.now >= this.backOutUntil || !t || this.tank.def.role === 'light') return false
+		return this.dist(t) < BOT_AI.core.backOutRange
 	}
 
 	private hold(w: WorldRefs, cmd: DriveCommand, time: number) {
@@ -619,8 +649,9 @@ export class BotBrain implements Bot {
 		// In a base circle it shoots from where it stands: ducking out of it would give the capture up
 		if (this.target && !this.holdingCircle && this.fighter.duck(w, cmd, this.target, time)) return
 		if (driveToSpot(w, me, cmd, this.holdSpot, 8, 0.7)) return
-		// Turn the hull so the gun arc (or, on a turreted tank, the front armour) covers the target (or the enemy base)
-		faceToward(me, cmd, this.target ? this.target.pos : w.terrain.bases[1 - me.team])
+		// Turn the hull so the gun arc (or, on a turreted tank, the front armour) covers the target, the spot where it
+		// went out of sight a moment ago, or the enemy base
+		faceToward(me, cmd, this.target?.pos ?? this.gunner.lost.spot ?? w.terrain.bases[1 - me.team])
 	}
 
 	/** Backing away from an unseen attacker, hull toward it (heavies just turn to face it: the armour is the answer). */

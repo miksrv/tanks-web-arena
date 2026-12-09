@@ -16,6 +16,19 @@ export const BOTS = {
 	/** A target with no more health than our shot's damage × margin is worth ×score of its distance: finish it. */
 	oneShotMargin: 0.9,
 	oneShotScore: 0.7,
+	/**
+	 * A bot's temperament, rolled once for the battle beside its skill: `cautious` and `aggressive` are the shares of
+	 * each (the rest are steady). It is one number, the bot's boldness (−1 cautious, 0 steady, +1 aggressive), and it
+	 * shifts what the bot already does, each by its share below × the boldness.
+	 */
+	temper: {
+		cautious: 0.25,
+		aggressive: 0.3,
+		hurt: 0.35, // the health at which it falls back or goes for a repair: lower for a bold one
+		range: 0.15, // its preferred fighting distance: shorter for a bold one
+		patience: 0.4, // how long a strike tank holds a quiet centre before pushing on: shorter for a bold one
+		lead: 0.4, // how far a medium runs ahead of its group: farther for a bold one
+	},
 }
 
 /** Bot behaviour tunables, one group per module of `src/ai`. Units: metres, seconds, radians. */
@@ -35,7 +48,15 @@ export const BOT_AI = {
 		woodsRoad: 9, // m: a leg this close to a road or a lane inside the wood follows that through it
 		fallenBridge: 10, // m past a fallen bridge's deck ends: a route with a waypoint there is planned anew by another crossing
 		lakeReach: 1.35, // × a lake's radius: how far its water can reach (its shore is noisy); a leg cutting that goes round
+		// A wood is no place to stand, and a hull in one is past steering round its trees: within `woodsIn` × a wood's
+		// radius of its middle (off the roads and lanes through it) no spot is picked, and a hull heavy enough to fell
+		// trees there stops steering round them and rams its way out
+		woodsIn: 0.92,
 		lakeProbe: 0.3, // m of water in a lake that the steering takes for a wall (deeper than a ford is shallow)
+		// Milling about: a bot that has wanted to drive for `millTime` s and is still within `millDistance` m of where
+		// it was (swerving to and fro at a house, a rock or a wreck that lies across its way) is stuck too
+		millTime: 8,
+		millDistance: 6,
 		reverseTime: 1.8, // s of backing out (or pivoting) after getting stuck
 		stuckEventsToReroute: 3, // times stuck in a row before the route is redirected
 		stuckClearDistance: 15, // m away from where it last got stuck that wipe the count of times stuck
@@ -70,6 +91,12 @@ export const BOT_AI = {
 		stationSplash: 4, // m: the splash a gun without its own (`splash`) is reckoned with near a station…
 		stationClear: 4, // …and m more: no shells on a station with a teammate that close to it
 		stationRecheck: 0.75, // s between a bot's looks for an enemy station to shell (the line-of-sight checks are dear)
+		/**
+		 * Breaking contact (falling back hurt, off to a station): with its target within `backOutRange` the bot backs
+		 * away for the first `backOut` s, front to the enemy, and only then turns round. Scouts just run.
+		 */
+		backOut: 4,
+		backOutRange: 220,
 	},
 	/** Team tactics: defence, captures, the late game. */
 	team: {
@@ -86,6 +113,13 @@ export const BOT_AI = {
 		/** The enemy is "thinned out" (scouts raid, everyone closes in) at this share of its starting strength or less. */
 		fewEnemies: 0.6,
 		lateTime: 120, // s into the battle after which everyone closes in anyway, so the round does not drag on
+		/**
+		 * A strike group's front is where its leading tanks are: one more than this far (m) behind the furthest of
+		 * them (just back from its base, gone astray) is not waited for and does not pull the group's centre back.
+		 */
+		straggler: 170,
+		/** Fire is concentrated: a target is this share nearer for each teammate already on it (two at most count). */
+		focusFire: 0.1,
 	},
 	/**
 	 * A frontline: the team deals its bots out over the five points by one of several tactics, picked at random for
@@ -110,6 +144,15 @@ export const BOT_AI = {
 		guardRing: 80, // m around a held circle its guards take their spots (an encounter, an assault's defence)
 		coverIdle: 12, // s there with nobody in reach before it drives into the circle itself
 		relocateCooldown: 12, // s between two moves of a tank destroyer flushed out of its firing spot
+		/**
+		 * The way to a circle to take, by the side's tactic (`modes/point.ts`): a bot told to come round a flank drives
+		 * to a spot `flankWide` m off the circle's side (`flankBack` m short of it) and turns in from there. Only from
+		 * farther than `flankFrom` m: nearer, the straight way is the only one.
+		 */
+		flankWide: 190,
+		flankBack: 30,
+		flankFrom: 260,
+		forwardRing: 150, // m around a held circle its guards stand with the tactic that meets the enemy ahead of it
 	},
 	/** The gunfight: firing positions and cover. */
 	fight: {
@@ -120,6 +163,11 @@ export const BOT_AI = {
 		firePosBlind: 2.5, // …sooner when the target stays hidden from it this long, s
 		flankAfter: 3, // s of holding fire on a hopeless plate before the firing spot moves round to a flank
 		flankTurn: 0.7, // rad round the target the flanking spot moves, away from its front
+		/**
+		 * A medium whose target is busy with a teammate works round to its side the same way, one `flankTurn` at each
+		 * new firing spot, unless the enemy has anyone seen within `packClear` m of that spot.
+		 */
+		packClear: 120,
 		duckMinReload: 3, // s: guns that reload faster keep shooting from the spot instead of ducking into cover
 		reverseSpeed: 3, // m/s, rough, to time the way back out of cover
 		faceArc: 0.45, // rad: a turreted tank standing still turns its hull (front armour) to within this of the threat
@@ -152,6 +200,7 @@ export const BOT_AI = {
 		aimErrorReroll: 1.5, // s
 		/** With no target the turret sweeps: rad to each side of the hull's heading, s per full sweep, m to the aim point. */
 		scan: { arc: 0.85, period: 7, reach: 150 },
+		watchLost: 7, // s the gun stays on the spot where its target went out of sight before it sweeps again
 		minReaction: 0.3, // s after a target appears
 		artyMinRange: 60, // m
 		artyMaxReach: 0.95, // × HOWITZER.maxRange: the farthest a bot's artillery fires (and picks targets)
