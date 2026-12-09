@@ -1,4 +1,6 @@
 import { DEFAULT_PORT, ONLINE, PROTOCOL, type ClientMsg, type ServerMsg, type ServerStatus } from '@game/protocol'
+import { t } from '../i18n'
+import { refusalText } from '../i18n/names'
 
 // Finding the ranked server and talking to it. Its address comes from the hosting (`api.server`, docs/online.md);
 // the `?server=host:port` URL parameter, or `VITE_SERVER` of the build, names another one.
@@ -71,7 +73,7 @@ export function connect(address: string, request: Extract<ClientMsg, { t: 'creat
 				return
 			}
 			if (link) return link.onMessage?.(msg)
-			if (msg.t === 'refused') return reject(new Error(msg.text))
+			if (msg.t === 'refused') return reject(new Error(refusalText(msg.code)))
 			if (msg.t !== 'welcome') return
 			clearTimeout(timer)
 			const pinger = setInterval(() => link?.send({ t: 'ping', at: performance.now() }), ONLINE.pingEvery * 1000)
@@ -92,7 +94,7 @@ export function connect(address: string, request: Extract<ClientMsg, { t: 'creat
 		}
 		ws.onclose = () => {
 			clearTimeout(timer)
-			if (!link) reject(new Error('Сервер не отвечает'))
+			if (!link) reject(new Error(t('garage.server.noAnswer')))
 			else if (!closed) link.onLost?.()
 		}
 	})

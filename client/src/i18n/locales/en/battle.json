@@ -1,0 +1,162 @@
+{
+  "hit": {
+    "screenPlace": "{{part}} (skirt)",
+    "ricochet": "Ricochet!",
+    "penetration": "Penetration: −{{damage}} ({{place}}, {{armor}} mm)",
+    "he": "HE: −{{damage}}",
+    "noPen": "Non-penetration: {{armor}} mm at {{angle}}°",
+    "takenRicochet": "Ricochet: {{place}}",
+    "takenPen": "Penetrated ({{place}}): −{{damage}} ({{vehicle}})",
+    "takenNoPen": "Not penetrated: {{place}} ({{vehicle}})",
+    "miss": "Miss"
+  },
+  "wound": {
+    "commander": "commander stunned",
+    "gunner": "gunner wounded",
+    "driver": "driver wounded",
+    "loader": "loader wounded"
+  },
+  "crit": {
+    "tracked": "Track knocked off",
+    "fire": "Enemy on fire!",
+    "crew": "Critical: {{wounds}}",
+    "ammoRack": "Critical: ammo rack damaged",
+    "engine": "Critical: engine damaged",
+    "ring": "Critical: turret ring jammed",
+    "gun": "Critical: gun damaged"
+  },
+  "hurt": {
+    "tracked": "Your track is off — R to repair",
+    "fire": "FIRE — F extinguisher",
+    "crew": "{{wounds}} — E medkit",
+    "ammoRack": "Ammo rack damaged: slower reload",
+    "engine": "Engine damaged: half speed — R repair kit",
+    "ring": "Turret ring jammed: slow traverse — R repair kit",
+    "gun": "Gun damaged: wider dispersion — R repair kit",
+    "destroyed": "Your tank is destroyed",
+    "detonated": "Ammo rack detonation"
+  },
+  "splash": {
+    "damage": "Splash: −{{damage}} ({{vehicle}})",
+    "tracked": "Splash: track knocked off ({{vehicle}})",
+    "crew": "Splash: {{wounds}} ({{vehicle}})",
+    "ring": "Splash: turret ring jammed ({{vehicle}})",
+    "hurtTracked": "Splash knocked your track off — R to repair",
+    "hurtCrew": "Splash: {{wounds}} — E medkit",
+    "hurtRing": "Splash jammed the turret ring: slow traverse — R repair kit"
+  },
+  "killed": "{{vehicle}} destroyed!",
+  "killedRack": "{{vehicle}} destroyed! Ammo rack!",
+  "kill": {
+    "killer": "<b>{{name}}</b> ({{vehicle}})",
+    "someone": "Someone",
+    "line": "{{killer}} destroyed {{victim}} <small>({{vehicle}})</small>",
+    "rack": "{{vehicle}} · ammo rack"
+  },
+  "kit": {
+    "repaired": "Modules repaired",
+    "repairUsed": "Repair kit used up",
+    "treated": "Crew treated",
+    "medkitUsed": "Medkit used up",
+    "extinguished": "Fire put out",
+    "extinguisherUsed": "Extinguisher used up"
+  },
+  "ammo": {
+    "loading": "Loading: {{ammo}}",
+    "empty": "Out of ammo — resupply at your base",
+    "out": "Out of {{was}} — loading {{next}}"
+  },
+  "connectionLost": "Connection to the server lost",
+  "soundOn": "Sound on",
+  "soundOff": "Sound off",
+  "backInBattle": "You are back in the battle",
+  "resupplied": "Resupply complete",
+  "supplyOursDestroyed": "Our supply depot destroyed",
+  "supplyTheirsDestroyed": "Enemy supply depot destroyed",
+  "bridgeDestroyed": "Bridge destroyed",
+  "captureReset": "Capture reset: −{{points}}",
+  "online": {
+    "joined": "{{name}} joins the battle ({{vehicle}})",
+    "botTookOver": "Player left: a bot drives the {{vehicle}}"
+  },
+  "outcome": {
+    "win": {
+      "destroyed": "{{side}}: all enemy vehicles destroyed",
+      "capture": "{{side}}: base captured",
+      "time": "{{side}}: time is up, they have more vehicles",
+      "defended": "{{side}}: the defence held",
+      "left": "You left the battle",
+      "reserves": "{{side}}: enemy reserves exhausted",
+      "points": "{{side}}: time is up, they have more reserves",
+      "broken": "{{side}}: the defence is broken"
+    },
+    "draw": {
+      "destroyed": "All vehicles destroyed",
+      "capture": "Both bases captured",
+      "reserves": "Both sides' reserves exhausted",
+      "points": "Time is up, reserves are even",
+      "time": "Time is up"
+    }
+  },
+  "result": {
+    "win": "Victory!",
+    "loss": "Defeat",
+    "draw": "Draw",
+    "numbers": "Score {{score}} · destroyed {{kills}} · damage {{damage}}"
+  },
+  "scoreParts": "Score {{score}}: damage {{damage}} · assisted {{assist}} · penetrations {{pens}} · destroyed {{kills}} · support {{support}}",
+  "taken": {
+    "pointOurs": "Point {{point}} taken",
+    "pointTheirs": "The enemy took point {{point}}",
+    "homeOurs": "Our base retaken",
+    "homeTheirs": "The enemy took our base",
+    "enemyBaseOurs": "Enemy base taken",
+    "enemyBaseTheirs": "The enemy retook their base"
+  },
+  "sector": {
+    "taken": "Sector {{sector}} taken · time {{time}}",
+    "lost": "Sector {{sector}} lost · time {{time}}",
+    "takenAny": "Sector taken · time {{time}}",
+    "lostAny": "Sector lost · time {{time}}"
+  },
+  "threat": {
+    "point": "The enemy is capturing point {{point}}!",
+    "theirBase": "The enemy is retaking their base!",
+    "neutralBase": "The enemy is capturing the base!",
+    "ourBase": "Our base is being captured!"
+  },
+  "brief": {
+    "sectors": "Sectors {{order}} · {{note}}",
+    "attackNote": "Every vehicle lost costs reserves",
+    "defenceNote": "Or until the enemy runs out of reserves",
+    "artyHint": "Wheel forward or Shift — artillery view",
+    "underway": "Battle in progress · <b>{{clock}}</b> left"
+  },
+  "down": {
+    "knockedOut": "Tank knocked out",
+    "watchIn": "Spectating in",
+    "leave": "Enter — leave the battle",
+    "baseHeld": "Enemy in the base circle: you return once your allies drive them out",
+    "returnIn": "Returning in <b>{{seconds}}</b> s",
+    "returnInBig": "Returning in",
+    "nextAlly": "Space — next ally",
+    "watching": "Spectating"
+  },
+  "report": {
+    "totals": "shots {{shots}} · hits {{hits}} ({{hitShare}}) · penetrations {{pens}} ({{penShare}}) · damage {{dealt}} · received {{taken}}",
+    "dealt": "Dealt",
+    "taken": "Received",
+    "target": "Target",
+    "shooter": "Shooter",
+    "none": "nothing",
+    "col": {
+      "hits": "hits",
+      "pens": "pens",
+      "ricochets": "ricoch.",
+      "blocked": "blocked",
+      "crits": "crits",
+      "damage": "damage",
+      "where": "where"
+    }
+  }
+}

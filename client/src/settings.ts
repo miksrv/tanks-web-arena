@@ -1,0 +1,42 @@
+// The player's settings in this browser: one record in `localStorage`, which the settings to come join.
+
+import { isLang, type Lang } from './i18n/langs'
+
+const STORE_KEY = 'tanks-web-arena.settings'
+
+export interface Settings {
+	/** The sound switch (M, and the speaker in the garage): off silences the battle, the garage and the music. */
+	sound: boolean
+	/** The language the player chose in the garage; null: the browser's (`client/src/i18n`). */
+	lang: Lang | null
+}
+
+const DEFAULTS: Settings = { sound: true, lang: null }
+
+/** The stored record over the defaults: a missing, broken or blocked storage gives the defaults. */
+function load(): Settings {
+	const s = { ...DEFAULTS }
+	try {
+		const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as Partial<Settings> | null
+		if (raw && typeof raw === 'object') {
+			if (typeof raw.sound === 'boolean') s.sound = raw.sound
+			if (isLang(raw.lang)) s.lang = raw.lang
+		}
+	} catch {
+		/* blocked or broken: the defaults */
+	}
+	return s
+}
+
+/** The settings now; changed only through `saveSettings`. */
+export const settings: Readonly<Settings> = load()
+
+/** Change some settings and keep the whole record (a blocked storage keeps them for the session). */
+export function saveSettings(patch: Partial<Settings>) {
+	Object.assign(settings, patch)
+	try {
+		localStorage.setItem(STORE_KEY, JSON.stringify(settings))
+	} catch {
+		/* storage blocked */
+	}
+}

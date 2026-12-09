@@ -1,4 +1,5 @@
 import type { RespawnTicket, SpawnOption } from '@game/match/reserves'
+import { cap, t } from '../i18n'
 
 /**
  * The caption over the enlarged map while the player waits to come back: the seconds left, the place chosen, and
@@ -6,17 +7,18 @@ import type { RespawnTicket, SpawnOption } from '@game/match/reserves'
  * ours).
  */
 const place = (o: SpawnOption) => {
-	if (o.start) return 'исходная позиция'
-	if (!o.zone) return `база ${o.label}`.trim()
-	return o.zone.home !== null ? `база противника ${o.label}` : `точка ${o.label}`
+	if (o.start) return t('hud.respawn.start')
+	if (!o.zone) return o.label ? t('hud.respawn.baseNamed', { label: o.label }) : t('hud.respawn.base')
+	return o.zone.home !== null
+		? t('hud.respawn.enemyBase', { label: o.label })
+		: t('hud.respawn.point', { label: o.label })
 }
-const short = (o: SpawnOption) => (o.start ? 'старт' : o.label || 'база')
-const NOWHERE = 'все точки потеряны: ждём, пока союзники возьмут хоть одну'
-const BLOCKED = 'противник в круге: ждём, пока союзники его выбьют'
+const short = (o: SpawnOption) => (o.start ? t('hud.respawn.shortStart') : o.label || t('hud.respawn.shortBase'))
 const when = (pick: RespawnTicket) => {
-	if (pick.nowhere) return pick.blocked ? BLOCKED : NOWHERE
+	if (pick.nowhere) return pick.blocked ? t('hud.respawn.blocked') : t('hud.respawn.nowhere')
 	const at = pick.options[pick.chosen]
-	return `возвращение через ${Math.ceil(pick.timer)} с${at ? `: <b>${place(at)}</b>` : ''}`
+	const s = Math.ceil(pick.timer)
+	return at ? t('hud.respawn.backAt', { s, place: place(at) }) : t('hud.respawn.back', { s })
 }
 
 export function respawnPickHtml(pick: RespawnTicket): string {
@@ -27,9 +29,9 @@ export function respawnPickHtml(pick: RespawnTicket): string {
 		})
 		.join('')
 	return (
-		`<b>Танк подбит</b> · ${when(pick)}` +
+		`<b>${t('hud.respawn.destroyed')}</b> · ${when(pick)}` +
 		`<div class="keys">${keys}</div>` +
-		'<small class="keys">Мышь или цифра — выбрать · Пробел — свернуть карту · Enter — завершить бой</small>'
+		`<small class="keys">${t('hud.respawn.keys')}</small>`
 	)
 }
 
@@ -37,8 +39,8 @@ export function respawnPickHtml(pick: RespawnTicket): string {
 export function respawnFoldedHtml(pick: RespawnTicket): string {
 	const line = when(pick)
 	return (
-		`<small>${line[0].toUpperCase()}${line.slice(1)}</small>` +
-		`<small class="keys">Клик или 1–${pick.options.length} — карта выбора · Пробел — следующий союзник</small>` +
-		'<small class="keys">Enter — завершить бой</small>'
+		`<small>${cap(line)}</small>` +
+		`<small class="keys">${t('hud.respawn.foldedKeys', { n: pick.options.length })}</small>` +
+		`<small class="keys">${t('hud.respawn.end')}</small>`
 	)
 }

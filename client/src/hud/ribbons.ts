@@ -1,26 +1,27 @@
 import { HUD } from '@game/config'
 import type { Tank } from '@game/tank/tank'
 import { $, createEl, setText } from './dom'
+import { t } from '../i18n'
 
 /** One ribbon: its title and the counter it follows on the player's tank. */
 interface RibbonDef {
-	label: string
+	id: 'kill' | 'pen' | 'crit' | 'fire' | 'track' | 'spot' | 'assist' | 'blocked' | 'ram' | 'capture' | 'defence'
 	count: (t: Tank) => number
 }
 
 /** WoT-style battle ribbons, in the order they line up. */
 const RIBBONS: RibbonDef[] = [
-	{ label: 'Уничтожение', count: (t) => t.kills },
-	{ label: 'Пробитие', count: (t) => t.stats.pens },
-	{ label: 'Крит', count: (t) => t.stats.crits },
-	{ label: 'Поджог', count: (t) => t.stats.fires },
-	{ label: 'Гусеница', count: (t) => t.stats.tracks },
-	{ label: 'Обнаружение', count: (t) => t.spots },
-	{ label: 'Урон по засвету', count: (t) => t.stats.assistHits },
-	{ label: 'Броня', count: (t) => t.stats.blockedHits },
-	{ label: 'Таран', count: (t) => t.stats.rams },
-	{ label: 'Захват', count: (t) => (t.stats.capture > 0 ? 1 : 0) },
-	{ label: 'Защита базы', count: (t) => (t.stats.defense > 0 ? 1 : 0) },
+	{ id: 'kill', count: (t) => t.kills },
+	{ id: 'pen', count: (t) => t.stats.pens },
+	{ id: 'crit', count: (t) => t.stats.crits },
+	{ id: 'fire', count: (t) => t.stats.fires },
+	{ id: 'track', count: (t) => t.stats.tracks },
+	{ id: 'spot', count: (t) => t.spots },
+	{ id: 'assist', count: (t) => t.stats.assistHits },
+	{ id: 'blocked', count: (t) => t.stats.blockedHits },
+	{ id: 'ram', count: (t) => t.stats.rams },
+	{ id: 'capture', count: (t) => (t.stats.capture > 0 ? 1 : 0) },
+	{ id: 'defence', count: (t) => (t.stats.defense > 0 ? 1 : 0) },
 ]
 
 /** Ribbons above the ammo row: each appears with an event, keeps its running count and leaves after `HUD.ribbons.life`. */
@@ -63,7 +64,7 @@ export class Ribbons {
 		let el = this.els[i]
 		if (!el) {
 			el = createEl('span', 'ribbon', $('ribbons'))
-			el.innerHTML = `<b></b>${RIBBONS[i].label}`
+			el.innerHTML = `<b></b>${t(`hud.ribbons.${RIBBONS[i].id}`)}`
 			// Keep the fixed order however the ribbons arrive
 			const next = this.els.slice(i + 1).find((e) => e)
 			if (next) $('ribbons').insertBefore(el, next)

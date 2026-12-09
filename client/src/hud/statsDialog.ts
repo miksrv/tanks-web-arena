@@ -1,16 +1,27 @@
-import { ROLE_LABEL, TANKS } from '@game/config'
+import { TANKS } from '@game/config'
 import type { Records, TankRecord } from '../app/records'
+import { lang, num as format, t } from '../i18n'
+import { medalName, roleName, vehicleName } from '../i18n/names'
 import { $ } from './dom'
 import { Modal } from './modal'
 
-const num = (v: number) => Math.round(v).toLocaleString('ru-RU')
+const num = (v: number) => format(Math.round(v))
+/** A share in the language's way (50 % / 50%). */
+const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 })
+/** A per-battle count with one decimal (1,5 / 1.5). */
+const tenths = new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const per = (a: number, b: number) => (b ? a / b : 0)
-const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)} %` : '—')
+const pct = (a: number, b: number) => (b ? percent.format(a / b) : '—')
+const dec = (v: number) => tenths.format(v)
 
 /** The numbers over a vehicle's portrait on its card: battles, win rate and kills. */
 export function recordBadge(r: TankRecord): string {
 	const row = (label: string, value: string) => `<span>${label} <b>${value}</b></span>`
-	return row('боёв', num(r.battles)) + row('побед', pct(r.wins, r.battles)) + row('подбито', num(r.kills))
+	return (
+		row(t('profile.stats.badge.battles'), num(r.battles)) +
+		row(t('profile.stats.badge.wins'), pct(r.wins, r.battles)) +
+		row(t('profile.stats.badge.kills'), num(r.kills))
+	)
 }
 
 const tile = (value: string, label: string) => `<div class="tile"><b>${value}</b><span>${label}</span></div>`
@@ -23,13 +34,13 @@ function summaryHtml(list: TankRecord[]): string {
 	const battles = sum((r) => r.battles)
 	return (
 		`<div class="tiles">` +
-		tile(num(battles), 'боёв') +
+		tile(num(battles), t('profile.stats.summary.battles')) +
 		tile(
 			pct(
 				sum((r) => r.wins),
 				battles,
 			),
-			'побед',
+			t('profile.stats.summary.wins'),
 		) +
 		tile(
 			num(
@@ -38,7 +49,7 @@ function summaryHtml(list: TankRecord[]): string {
 					battles,
 				),
 			),
-			'средние очки',
+			t('profile.stats.summary.avgScore'),
 		) +
 		tile(
 			num(
@@ -47,10 +58,10 @@ function summaryHtml(list: TankRecord[]): string {
 					battles,
 				),
 			),
-			'средний урон',
+			t('profile.stats.summary.avgDamage'),
 		) +
-		tile(num(sum((r) => r.kills)), 'уничтожено') +
-		tile(String(list.length), 'машин в бою') +
+		tile(num(sum((r) => r.kills)), t('profile.stats.summary.kills')) +
+		tile(num(list.length), t('profile.stats.summary.vehicles')) +
 		`</div>`
 	)
 }
@@ -61,15 +72,18 @@ function tableHtml(ids: string[], records: Records, selected: string): string {
 		const d = TANKS[id]
 		return (
 			`<tr data-id="${id}" class="${d.nation}${id === selected ? ' on' : ''}">` +
-			`<td>${d.name} <small>${ROLE_LABEL[d.role]}</small></td><td>${num(r.battles)}</td>` +
+			`<td>${vehicleName(d)} <small>${roleName(d.role)}</small></td><td>${num(r.battles)}</td>` +
 			`<td>${pct(r.wins, r.battles)}</td>` +
-			`<td>${num(per(r.score, r.battles))}</td><td>${num(per(r.damage, r.battles))}</td><td>${per(r.kills, r.battles).toFixed(1)}</td>` +
+			`<td>${num(per(r.score, r.battles))}</td><td>${num(per(r.damage, r.battles))}</td><td>${dec(per(r.kills, r.battles))}</td>` +
 			`<td>${pct(r.hits, r.shots)}</td><td>${num(r.bestDamage)}</td></tr>`
 		)
 	})
 	return (
-		`<table><tr><th>Машина</th><th>Боёв</th><th>Побед</th><th>Ср. очки</th><th>Ср. урон</th>` +
-		`<th>Уничт. за бой</th><th>Точность</th><th>Рекорд урона</th></tr>${rows.join('')}</table>`
+		`<table><tr><th>${t('profile.stats.table.vehicle')}</th><th>${t('profile.stats.table.battles')}</th>` +
+		`<th>${t('profile.stats.table.wins')}</th><th>${t('profile.stats.table.avgScore')}</th>` +
+		`<th>${t('profile.stats.table.avgDamage')}</th><th>${t('profile.stats.table.killsPerBattle')}</th>` +
+		`<th>${t('profile.stats.table.accuracy')}</th><th>${t('profile.stats.table.bestDamage')}</th></tr>` +
+		`${rows.join('')}</table>`
 	)
 }
 
@@ -80,18 +94,56 @@ function detailHtml(id: string, r: TankRecord): string {
 	const losses = n - r.wins - r.draws
 	const medals = Object.entries(r.medals)
 		.sort((a, b) => b[1] - a[1])
-		.map(([name, count]) => `<span class="won">${name}${count > 1 ? ` <b>×${count}</b>` : ''}</span>`)
-	const last = r.lastPlayed ? new Date(r.lastPlayed).toLocaleDateString('ru-RU') : '—'
+		.map(([id, count]) => `<span class="won">${medalName(id)}${count > 1 ? ` <b>×${count}</b>` : ''}</span>`)
+	const last = r.lastPlayed ? new Date(r.lastPlayed).toLocaleDateString(lang) : '—'
 	return (
-		`<h3>${d.name} <small>${ROLE_LABEL[d.role]} · последний бой ${last}</small></h3><div class="grid">` +
-		cell('Бои', num(n), `побед ${r.wins} (${pct(r.wins, n)}) · поражений ${losses} · ничьих ${r.draws}`) +
-		cell('Очки за бой', num(per(r.score, n)), `помощь ${num(per(r.support, n))} · рекорд ${num(r.bestScore)}`) +
-		cell('Урон за бой', num(per(r.damage, n)), `рекорд ${num(r.bestDamage)} · всего ${num(r.damage)}`) +
-		cell('Уничтожено', num(r.kills), `за бой ${per(r.kills, n).toFixed(1)} · рекорд ${r.bestKills}`) +
-		cell('Получено за бой', num(per(r.taken, n)), `заблокировано ${num(per(r.blocked, n))}`) +
-		cell('Обнаружено за бой', per(r.spots, n).toFixed(1), `урон по засвету ${num(per(r.assist, n))}`) +
-		cell('Точность', pct(r.hits, r.shots), `выстрелов ${num(r.shots)} · попаданий ${num(r.hits)}`) +
-		cell('Пробития', pct(r.pens, r.hits), `пробитий ${num(r.pens)}`) +
+		`<h3>${vehicleName(d)} <small>${roleName(d.role)} · ${t('profile.stats.detail.lastBattle', { date: last })}</small></h3>` +
+		`<div class="grid">` +
+		cell(
+			t('profile.stats.detail.battles'),
+			num(n),
+			t('profile.stats.detail.battlesNote', {
+				wins: num(r.wins),
+				share: pct(r.wins, n),
+				losses: num(losses),
+				draws: num(r.draws),
+			}),
+		) +
+		cell(
+			t('profile.stats.detail.score'),
+			num(per(r.score, n)),
+			t('profile.stats.detail.scoreNote', { support: num(per(r.support, n)), best: num(r.bestScore) }),
+		) +
+		cell(
+			t('profile.stats.detail.damage'),
+			num(per(r.damage, n)),
+			t('profile.stats.detail.damageNote', { best: num(r.bestDamage), total: num(r.damage) }),
+		) +
+		cell(
+			t('profile.stats.detail.kills'),
+			num(r.kills),
+			t('profile.stats.detail.killsNote', { perBattle: dec(per(r.kills, n)), best: num(r.bestKills) }),
+		) +
+		cell(
+			t('profile.stats.detail.taken'),
+			num(per(r.taken, n)),
+			t('profile.stats.detail.takenNote', { blocked: num(per(r.blocked, n)) }),
+		) +
+		cell(
+			t('profile.stats.detail.spots'),
+			dec(per(r.spots, n)),
+			t('profile.stats.detail.spotsNote', { assist: num(per(r.assist, n)) }),
+		) +
+		cell(
+			t('profile.stats.detail.accuracy'),
+			pct(r.hits, r.shots),
+			t('profile.stats.detail.accuracyNote', { shots: num(r.shots), hits: num(r.hits) }),
+		) +
+		cell(
+			t('profile.stats.detail.pens'),
+			pct(r.pens, r.hits),
+			t('profile.stats.detail.pensNote', { pens: num(r.pens) }),
+		) +
 		`</div>` +
 		(medals.length ? `<div class="medals">${medals.join('')}</div>` : '')
 	)
@@ -125,7 +177,7 @@ export class StatsView {
 	render() {
 		const ids = Object.keys(this.records).sort((a, b) => this.records[b].battles - this.records[a].battles)
 		if (!ids.length) {
-			this.el.innerHTML = '<p class="none">Боёв пока не было: статистика появится после первого боя.</p>'
+			this.el.innerHTML = `<p class="none">${t('profile.stats.none')}</p>`
 			return
 		}
 		if (!this.records[this.selected]) this.selected = ids[0]

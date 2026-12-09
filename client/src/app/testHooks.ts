@@ -2,8 +2,8 @@ import {
 	ARCHETYPES,
 	BREAKTHROUGH,
 	MATCH,
-	MODE_LABEL,
-	SEASON_LABEL,
+	BATTLE_MODES,
+	SEASONS,
 	TANKS,
 	WEATHER,
 	type Archetype,
@@ -20,6 +20,7 @@ import {
  * - `&weather=fog` forces the weather of every map, `&season=spring` its season, `&mode=encounter` the battle mode, `&map=steppe` the archetype
  * - `&view=top` puts the satellite camera over the map centre (screenshots of the whole map)
  * - `&debug` logs the match state every 5 s to the console
+ * - `&lang=en` shows the game in that language for this visit (`client/src/i18n`), whatever the settings say
  *
  * A round or speed override makes the run a test: its battles stay out of the history.
  */
@@ -50,6 +51,10 @@ export function readTestOptions(search = location.search): TestOptions {
 		const v = params.get(name)
 		return v !== null && Object.hasOwn(table, v) ? (v as T) : null
 	}
+	const oneOf = <T extends string>(name: string, list: readonly T[]) => {
+		const v = params.get(name)
+		return list.find((x) => x === v) ?? null
+	}
 	const seed = params.has('seed') ? Number(params.get('seed')) : NaN
 	const round = positive('round')
 	const speed = positive('speed')
@@ -63,9 +68,9 @@ export function readTestOptions(search = location.search): TestOptions {
 		overviewTop: params.get('view') === 'top',
 		debug: params.has('debug'),
 		weather: key<Weather>('weather', WEATHER),
-		mode: key<BattleMode>('mode', MODE_LABEL),
+		mode: oneOf<BattleMode>('mode', BATTLE_MODES),
 		archetype: key<Archetype>('map', ARCHETYPES),
-		season: key<SeasonId>('season', SEASON_LABEL),
+		season: oneOf<SeasonId>('season', SEASONS),
 	}
 }
 

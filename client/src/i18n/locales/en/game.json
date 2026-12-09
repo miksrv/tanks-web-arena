@@ -1,0 +1,271 @@
+{
+  "vehicles": {
+    "bm13": "BM-13 Katyusha",
+    "bt7": "BT-7",
+    "is2": "IS-2",
+    "isu152": "ISU-152",
+    "kv1": "KV-1",
+    "kv2": "KV-2",
+    "sherman": "M4A2 Sherman",
+    "su100": "SU-100",
+    "su122": "SU-122",
+    "su152": "SU-152",
+    "su57": "T-48",
+    "su76": "SU-76M",
+    "su85": "SU-85",
+    "t28": "T-28",
+    "t34_76": "T-34-76",
+    "t34_85": "T-34-85",
+    "t60": "T-60",
+    "t70": "T-70",
+    "valentine": "Mk III Valentine",
+    "ferdinand": "Ferdinand",
+    "hummel": "Hummel",
+    "kv1r": "KV-1 753(r)",
+    "luchs": "Pz. II Luchs",
+    "marder3": "Marder III",
+    "nashorn": "Nashorn",
+    "panther": "Panther D",
+    "pz2f": "Pz. II C",
+    "pz38t": "Pz. 38(t)",
+    "pz3j": "Pz. III J",
+    "pz4h": "Pz. IV H",
+    "pz4j": "Pz. IV J",
+    "pzwerfer": "Panzerwerfer 42",
+    "stug3": "StuG III G",
+    "stug3f": "StuG III F",
+    "stuh42": "StuH 42",
+    "sturmtiger": "Sturmtiger",
+    "tiger": "Tiger I",
+    "wespe": "Wespe"
+  },
+  "nations": {
+    "ussr": "USSR",
+    "germany": "Germany"
+  },
+  "roles": {
+    "light": "light",
+    "medium": "medium",
+    "heavy": "heavy",
+    "td": "tank destroyer",
+    "spg": "SPG"
+  },
+  "roleNotes": {
+    "light": "Fast and hard to spot: finds the enemy for the team and stays out of trades.",
+    "medium": "An all-rounder: mobility, armour and gun in balance. Good on a flank and in support.",
+    "heavy": "Thick armour and a big gun: goes first, holds a direction and takes the hits.",
+    "td": "A big gun and a low silhouette: strikes from ambush at long range, vulnerable up close.",
+    "spg": "Artillery: plunging fire across the whole map at spotted targets. Defenceless up close."
+  },
+  "modes": {
+    "skirmish": "skirmish",
+    "standard": "the line",
+    "encounter": "encounter",
+    "assault": "assault",
+    "frontline": "frontline",
+    "breakthrough": "breakthrough"
+  },
+  "modeNotes": {
+    "skirmish": "Last team standing: no bases, no repairs, no reinforcements. The teams start at opposite ends of the map.",
+    "standard": "Each team has a base: it cannot be captured, but an enemy inside stops respawns. The base resupplies. The team with more reserves wins.",
+    "encounter": "No bases, the teams start at opposite ends of the map. The fight is for the point in the centre: whoever holds it resupplies there, and the enemy's reserves melt faster.",
+    "assault": "One team defends its base, the other storms it. The attackers have more reserves, the defenders have the base and the clock.",
+    "frontline": "Five points: two bases and three in the centre. The side holding fewer loses reserves. Respawn at a base or at a point you hold.",
+    "breakthrough": "Prototype. One team takes the sectors one by one, the other holds them. A taken point becomes a base and the front moves. The attackers' losses cost reserves."
+  },
+  "modeGoals": {
+    "skirmish": "Destroy all enemy vehicles",
+    "standard": "Wear the enemy down: the side that runs out of reserves first loses",
+    "encounter": "Capture the point in the centre and hold it",
+    "assault": {
+      "attack": "Capture the enemy base",
+      "defence": "Hold the base until time runs out"
+    },
+    "frontline": "Hold more points than the enemy",
+    "breakthrough": {
+      "attack": "Take the sectors one by one",
+      "defence": "Hold the sectors until time runs out"
+    }
+  },
+  "seasons": {
+    "spring": "spring",
+    "summer": "summer",
+    "autumn": "autumn",
+    "winter": "winter"
+  },
+  "biomes": {
+    "classic": "heartland",
+    "steppe": "steppe",
+    "swamp": "marshes",
+    "pass": "mountain pass",
+    "coast": "coast",
+    "lakes": "lake country"
+  },
+  "weather": {
+    "clear": "clear",
+    "overcast": "overcast",
+    "dawn": "dawn",
+    "dusk": "dusk",
+    "fog": "fog",
+    "rain": "rain",
+    "snow": "snowfall"
+  },
+  "weatherChoices": {
+    "clear": {
+      "name": "Clear day",
+      "note": "Sun and a clear sky: you see the farthest."
+    },
+    "overcast": {
+      "name": "Overcast",
+      "note": "A grey day without shadows, a light haze in the distance."
+    },
+    "dawn": {
+      "name": "Dawn",
+      "note": "Early morning: a low sun and morning haze."
+    },
+    "dusk": {
+      "name": "Dusk",
+      "note": "Evening: long shadows and twilight, worse view at range."
+    },
+    "fog": {
+      "name": "Fog",
+      "note": "Thick fog: enemies show only up close, the fight is at short range."
+    },
+    "precip": {
+      "name": "Precipitation",
+      "note": "Rain, or snowfall on winter maps: a noticeably shorter view."
+    }
+  },
+  "ammo": {
+    "ap": "AP",
+    "apcr": "APCR",
+    "he": "HE"
+  },
+  "crew": {
+    "commander": "commander",
+    "gunner": "gunner",
+    "driver": "driver",
+    "loader": "loader"
+  },
+  "hitParts": {
+    "hull": "hull",
+    "turret": "turret",
+    "tracks": "tracks"
+  },
+  "hitZones": {
+    "lower": "lower plate",
+    "mantlet": "gun mantlet",
+    "cupola": "commander's cupola",
+    "screen": "skirt"
+  },
+  "armorZones": {
+    "lower": "lower plate",
+    "mantlet": "mantlet",
+    "cupola": "cupola",
+    "screen": "skirt"
+  },
+  "medals": {
+    "kolobanov": {
+      "name": "Kolobanov's Medal",
+      "why": "won alone against {{count}}"
+    },
+    "warrior": {
+      "name": "Warrior",
+      "why": "destroyed {{count}}"
+    },
+    "mainCaliber": {
+      "name": "High Caliber",
+      "why": "most damage in the battle"
+    },
+    "sniper": {
+      "name": "Sniper",
+      "why_one": "{{count}} penetration from 250 m or more",
+      "why_other": "{{count}} penetrations from 250 m or more"
+    },
+    "scout": {
+      "name": "Scout",
+      "why": "spotted {{count}}"
+    },
+    "support": {
+      "name": "Support",
+      "why": "damage on your spotting {{count}}"
+    },
+    "steelWall": {
+      "name": "Steel Wall",
+      "why": "blocked {{count}}"
+    },
+    "invader": {
+      "name": "Invader",
+      "why": "capture points {{count}}",
+      "whyBase": "base captured"
+    },
+    "defender": {
+      "name": "Defender",
+      "why": "capture points reset {{count}}"
+    },
+    "critMaster": {
+      "name": "Crit Master",
+      "why": "critical hits {{count}}"
+    },
+    "unbreakable": {
+      "name": "Unbreakable",
+      "why": "won without a single loss"
+    }
+  },
+  "signals": {
+    "labels": {
+      "arty": "Artillery, here!",
+      "focus": "Focus fire!",
+      "capture": "Capture!",
+      "move": "Attacking!",
+      "helpCapture": "Help me capture!",
+      "help": "Need help!",
+      "defendBase": "Defend the base!",
+      "holdPoint": "Hold the point!",
+      "yes": "Affirmative!",
+      "coming": "On my way!",
+      "no": "Negative!"
+    },
+    "say": {
+      "artyAt": "Artillery, fire here!",
+      "artyOn": "Artillery, fire at the {{vehicle}}!",
+      "artyOnStuck": "Artillery, fire at the {{vehicle}}! Immobilized!",
+      "focus": "Fire at the {{vehicle}}!",
+      "capturePoint": "Capturing point {{point}}!",
+      "captureBase": "Capturing the base!",
+      "captureEnemyBase": "Capturing the enemy base!",
+      "move": "Attacking here!",
+      "helpCapture": "Capturing, need help!",
+      "help": "Need help!",
+      "defendBase": "Defend the base!",
+      "holdPoint": "Hold point {{point}}!",
+      "yes": "Affirmative!",
+      "no": "Negative!",
+      "roger": "Roger!",
+      "coming": "On my way!",
+      "rogerFocus": "Roger, firing at the target!",
+      "rogerCapture": "Roger, going to capture!",
+      "rogerMove": "Roger, moving out!",
+      "returning": "Returning to base!",
+      "rogerAiming": "Roger, aiming!"
+    },
+    "notes": {
+      "noBase": "No base or point of ours: nothing to defend",
+      "noArty": "No artillery on the team"
+    }
+  },
+  "refused": {
+    "outdated": "The game is out of date: reload the page",
+    "unknownVehicle": "Unknown vehicle",
+    "battleRunning": "A battle is already on: you can join it",
+    "battleOver": "The battle is already over",
+    "alreadyIn": "You are already in this battle",
+    "sideFull": "Seven people already play on this side",
+    "noVehicles": "No vehicles left on this side"
+  },
+  "names": {
+    "you": "You",
+    "guest": "Player {{n}}",
+    "bot": "Bot"
+  }
+}

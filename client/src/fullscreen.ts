@@ -1,3 +1,5 @@
+import { t } from './i18n'
+
 /** Safari before 16.4 (and iPadOS's older versions) has the Fullscreen API only with the `webkit` prefix. */
 type FullscreenDoc = Document & {
 	webkitFullscreenEnabled?: boolean
@@ -8,8 +10,12 @@ type FullscreenEl = HTMLElement & { webkitRequestFullscreen?: () => void }
 
 const doc = document as FullscreenDoc
 
-/** The browser lets the page fill the screen (not an iPhone, whose Safari allows only a video to). */
+/**
+ * The browser lets the page fill the screen (not an iPhone, whose Safari allows only a video to), and it does not
+ * already: the installed game on a phone or a tablet opens on the whole screen (`display` in the manifest).
+ */
 export function canFullscreen(): boolean {
+	if (matchMedia('(display-mode: fullscreen)').matches) return false
 	return !!(doc.fullscreenEnabled || doc.webkitFullscreenEnabled)
 }
 
@@ -42,7 +48,7 @@ export function wireFullscreenButton(btn: HTMLElement) {
 	const sync = () => {
 		const on = isFullscreen()
 		btn.classList.toggle('on', on)
-		btn.title = on ? 'Выйти из полноэкранного режима' : 'Во весь экран'
+		btn.title = on ? t('garage.fullscreen.exit') : t('garage.fullscreen.enter')
 	}
 	document.addEventListener('fullscreenchange', sync)
 	document.addEventListener('webkitfullscreenchange', sync)

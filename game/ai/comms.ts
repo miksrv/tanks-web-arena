@@ -34,6 +34,48 @@ export type SignalKind =
 	| 'reply' // «Так точно!» (Affirmative) answering a teammate's request
 	| 'no'
 
+/** The ring's short label for a meaning; the client puts it into words (`signals.labels`). */
+export type SignalLabel =
+	| 'arty'
+	| 'focus'
+	| 'capture'
+	| 'move'
+	| 'helpCapture'
+	| 'help'
+	| 'defendBase'
+	| 'holdPoint'
+	| 'yes'
+	| 'coming'
+	| 'no'
+
+/**
+ * The feed's line for a signal, without the sender's name; the client puts it into words (`signals.say`), naming the
+ * target by `on` and the circle by `zone`.
+ */
+export type SignalSay =
+	| 'artyAt'
+	| 'artyOn'
+	| 'artyOnStuck'
+	| 'focus'
+	| 'capture'
+	| 'move'
+	| 'helpCapture'
+	| 'help'
+	| 'defendBase'
+	| 'holdPoint'
+	| 'yes'
+	| 'no'
+	| 'roger'
+	| 'coming'
+	| 'rogerFocus'
+	| 'rogerCapture'
+	| 'rogerMove'
+	| 'returning'
+	| 'rogerAiming'
+
+/** For the sender: why nothing will come of a signal (`signals.notes`), or ''. */
+export type SignalNote = '' | 'noBase' | 'noArty'
+
 /** A signal given: what the side's feed, its marks and its bots make of it. */
 export interface Sent {
 	/** Its number on its side (an answer names the request by it, online too). */
@@ -41,8 +83,8 @@ export interface Sent {
 	sig: Signal
 	kind: SignalKind
 	by: Tank
-	/** The line for the feed, without the sender's name. */
-	text: string
+	/** The line for the feed. */
+	say: SignalSay
 	/** The tank the mark hangs over (the target, or the sender), or null for a mark on the ground. */
 	on: Tank | null
 	/** The ground mark: a spot or a circle. */
@@ -57,14 +99,14 @@ export interface Sent {
 	/** The request this one answers. */
 	replyTo: Sent | null
 	/** For the sender: why nothing will come of it (no artillery on the side), or ''. */
-	note: string
+	note: SignalNote
 }
 
 interface Meaning {
 	kind: SignalKind
 	/** The ring's short label. */
-	label: string
-	text: string
+	label: SignalLabel
+	say: SignalSay
 	on: Tank | null
 	at: { x: number; z: number } | null
 	zone: CaptureZone | null
@@ -104,8 +146,8 @@ export class TeamComms {
 	}
 
 	/** The ring's labels for this aim, by signal (the menu opens on them). */
-	labels(by: Tank, aim: SignalAim, w: WorldRefs, time: number): Record<Signal, string> {
-		const out = {} as Record<Signal, string>
+	labels(by: Tank, aim: SignalAim, w: WorldRefs, time: number): Record<Signal, SignalLabel> {
+		const out = {} as Record<Signal, SignalLabel>
 		for (const sig of SIGNAL_ORDER) out[sig] = this.resolve(sig, by, aim, w, time).label
 		return out
 	}
@@ -166,21 +208,15 @@ export class TeamComms {
 
 	/** What `sig` means from `by` aiming at `aim`. */
 	private resolve(sig: Signal, by: Tank, aim: SignalAim, w: WorldRefs, time: number): Meaning {
-		const m: Meaning = { kind: 'yes', label: '', text: '', on: null, at: null, zone: null, replyTo: null }
+		const m: Meaning = { kind: 'yes', label: 'yes', say: 'yes', on: null, at: null, zone: null, replyTo: null }
 		const foe = aim.tank?.alive && aim.tank.team !== this.team ? aim.tank : null
 		const spot = { x: aim.x, z: aim.z }
 		switch (sig) {
 			case 'attack':
 				return this.attackMeaning(m, foe, zoneAt(w, aim.x, aim.z), spot)
 			case 'arty':
-				if (!foe) return { ...m, kind: 'artyPoint', label: 'Арта, сюда!', text: 'Арта, огонь сюда!', at: spot }
-				return {
-					...m,
-					kind: 'arty',
-					label: 'Арта, сюда!',
-					text: `Арта, огонь по ${foe.def.name}!${foe.tracked > 0 ? ' Обездвижен!' : ''}`,
-					on: foe,
-				}
+				if (!foe) return { ...m, kind: 'artyPoint', label: 'arty', say: 'artyAt', at: spot }
+				return { ...m, kind: 'arty', label: 'arty', say: foe.tracked > 0 ? 'artyOnStuck' : 'artyOn', on: foe }
 			case 'help':
 				return this.helpMeaning(m, by, w)
 			case 'defend':
@@ -188,44 +224,52 @@ export class TeamComms {
 			case 'yes':
 				return this.yesMeaning(m, by, time)
 			case 'no':
-				return { ...m, kind: 'no', label: 'Никак нет!', text: 'Никак нет!', on: by }
+				return { ...m, kind: 'no', label: 'no', say: 'no', on: by }
 		}
 	}
 
 	private attackMeaning(m: Meaning, foe: Tank | null, zone: CaptureZone | null, spot: { x: number; z: number }) {
-		if (foe)
-			return { ...m, kind: 'focus' as const, label: 'Огонь по цели!', text: `Огонь по ${foe.def.name}!`, on: foe }
-		if (zone && capturableBy(zone, this.team)) {
-			const text = `Захватываем ${zoneName(zone, this.team)}!`
-			return { ...m, kind: 'capture' as const, label: 'Захватываем!', text, zone, at: zone }
-		}
-		return { ...m, kind: 'move' as const, label: 'Атакую!', text: 'Атакую сюда!', at: spot }
+		if (foe) return { ...m, kind: 'focus' as const, label: 'focus' as const, say: 'focus' as const, on: foe }
+		if (zone && capturableBy(zone, this.team))
+			return {
+				...m,
+				kind: 'capture' as const,
+				label: 'capture' as const,
+				say: 'capture' as const,
+				zone,
+				at: zone,
+			}
+		return { ...m, kind: 'move' as const, label: 'move' as const, say: 'move' as const, at: spot }
 	}
 
 	private helpMeaning(m: Meaning, by: Tank, w: WorldRefs): Meaning {
 		const here = zoneAt(w, by.pos.x, by.pos.z)
-		if (here && capturableBy(here, this.team)) {
-			const text = 'Захватываю, нужна помощь!'
-			return { ...m, kind: 'helpCapture', label: 'Помогите захватить!', text, on: by, zone: here }
-		}
-		return { ...m, kind: 'help', label: 'Нужна помощь!', text: 'Нужна помощь!', on: by }
+		if (here && capturableBy(here, this.team))
+			return { ...m, kind: 'helpCapture', label: 'helpCapture', say: 'helpCapture', on: by, zone: here }
+		return { ...m, kind: 'help', label: 'help', say: 'help', on: by }
 	}
 
 	private defendMeaning(m: Meaning, by: Tank, zone: CaptureZone | null, w: WorldRefs): Meaning {
 		const held = zone?.owner === this.team ? zone : null
 		const base = held ?? this.baseToDefend(w, by)
-		if (!base) return { ...m, kind: 'defend', label: 'Защищайте базу!', text: 'Защищайте базу!', on: by }
-		const label = held ? 'Держим точку!' : 'Защищайте базу!'
-		const text = base.point ? `Держим точку ${base.label}!` : 'Защищайте базу!'
-		return { ...m, kind: 'defend', label, text, zone: base, at: base }
+		if (!base) return { ...m, kind: 'defend', label: 'defendBase', say: 'defendBase', on: by }
+		const label = held ? 'holdPoint' : 'defendBase'
+		const say = base.point ? 'holdPoint' : 'defendBase'
+		return { ...m, kind: 'defend', label, say, zone: base, at: base }
 	}
 
 	private yesMeaning(m: Meaning, by: Tank, time: number): Meaning {
 		const req = this.openRequest(by, time)
-		if (!req) return { ...m, kind: 'yes', label: 'Так точно!', text: 'Так точно!', on: by }
+		if (!req) return { ...m, kind: 'yes', label: 'yes', say: 'yes', on: by }
 		const help = req.kind === 'help' || req.kind === 'helpCapture'
-		const text = help ? 'Иду на помощь!' : 'Понял!'
-		return { ...m, kind: 'reply', label: help ? 'Иду!' : 'Так точно!', text, on: by, replyTo: req }
+		return {
+			...m,
+			kind: 'reply',
+			label: help ? 'coming' : 'yes',
+			say: help ? 'coming' : 'roger',
+			on: by,
+			replyTo: req,
+		}
 	}
 
 	/** The base a «defend» means: ours the enemy is taking (the nearest), then our own, then any we hold or the neutral one. */
@@ -264,9 +308,9 @@ export class TeamComms {
 		this.onSent?.(s)
 	}
 
-	/** A bot answers `req` in the feed, with its own mark: «Так точно!» and the words for it. */
-	private reply(bot: Tank, req: Sent, text: string, time: number) {
-		const m: Meaning = { kind: 'reply', label: '', text, on: bot, at: null, zone: null, replyTo: req }
+	/** A bot answers `req` in the feed, with its own mark: «Так точно!» (Affirmative) and the words for it. */
+	private reply(bot: Tank, req: Sent, say: SignalSay, time: number) {
+		const m: Meaning = { kind: 'reply', label: 'yes', say, on: bot, at: null, zone: null, replyTo: req }
 		this.post('yes', bot, m, time)
 	}
 
@@ -282,8 +326,8 @@ export class TeamComms {
 				.filter((b) => human || (b.mode !== 'engage' && b.dist(p) < SIGNALS.bots.helpRange))
 				.sort((a, b) => a.dist(p) - b.dist(p))
 				.slice(0, n)
-		const answer = (list: BotBrain[], text: string) => {
-			if (list.length && human) this.reply(list[0].tank, s, text, time)
+		const answer = (list: BotBrain[], say: SignalSay) => {
+			if (list.length && human) this.reply(list[0].tank, s, say, time)
 		}
 		const hold = SIGNALS.orderHold
 		switch (s.kind) {
@@ -291,7 +335,7 @@ export class TeamComms {
 				const t = s.on
 				if (!t) break
 				tac.focusOn(t, time + SIGNALS.focusTime)
-				answer(near(t.pos, 1), 'Понял, огонь по цели!')
+				answer(near(t.pos, 1), 'rogerFocus')
 				break
 			}
 			case 'capture':
@@ -304,7 +348,7 @@ export class TeamComms {
 					b.holdOrder(time, hold)
 					s.answered.push(b.tank)
 				}
-				answer(list, s.kind === 'capture' ? 'Понял, на захват!' : 'Иду на помощь!')
+				answer(list, s.kind === 'capture' ? 'rogerCapture' : 'coming')
 				break
 			}
 			case 'move': {
@@ -312,7 +356,7 @@ export class TeamComms {
 				if (!at) break
 				const list = near(at, 3)
 				for (const b of list) b.order(w, at, time, hold)
-				answer(list, 'Понял, выдвигаюсь!')
+				answer(list, 'rogerMove')
 				break
 			}
 			case 'arty':
@@ -325,13 +369,13 @@ export class TeamComms {
 					b.order(w, { x: s.by.pos.x, z: s.by.pos.z }, time, hold)
 					s.answered.push(b.tank)
 				}
-				answer(list, 'Иду на помощь!')
+				answer(list, 'coming')
 				break
 			}
 			case 'defend': {
 				// A bot's call only tells the side: its tactics already send the defenders
 				const z = s.zone
-				if (!z && human) s.note = 'Своей базы или точки нет: защищать нечего'
+				if (!z && human) s.note = 'noBase'
 				if (!z || !human) break
 				const list = near(z, 2)
 				for (const b of list) {
@@ -339,7 +383,7 @@ export class TeamComms {
 					b.defend(w, z)
 					b.holdOrder(time, hold)
 				}
-				answer(list, 'Возвращаюсь на базу!')
+				answer(list, 'returning')
 				break
 			}
 			default:
@@ -355,8 +399,8 @@ export class TeamComms {
 		const guns = bots.filter((b) => b.tank.alive && isArty(b.tank) && b.tank !== s.by)
 		for (const b of guns) b.retargetNow()
 		const anyGun = w.tanks.some((t) => t.alive && t.team === this.team && isArty(t) && t !== s.by)
-		if (!anyGun) s.note = 'Арты в команде нет'
-		else if (guns.length && s.by.isPlayer) this.reply(guns[0].tank, s, 'Понял, навожусь!', time)
+		if (!anyGun) s.note = 'noArty'
+		else if (guns.length && s.by.isPlayer) this.reply(guns[0].tank, s, 'rogerAiming', time)
 	}
 
 	// ---------------------------------------------------------------- the bots' own calls
@@ -448,9 +492,3 @@ interface BotCall {
 }
 
 const aimAt = (t: Tank): SignalAim => ({ tank: t, x: t.pos.x, z: t.pos.z })
-
-/** A circle as the feed names it for `team`. */
-function zoneName(z: CaptureZone, team: 0 | 1): string {
-	if (z.point) return `точку ${z.label}`
-	return z.home === 1 - team || z.owner === 1 - team ? 'базу противника' : 'базу'
-}

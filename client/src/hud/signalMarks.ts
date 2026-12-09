@@ -3,6 +3,7 @@ import type { Sent, Signal, TeamComms } from '@game/ai/comms'
 import type { Tank } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
 import { $, createEl, ndcToScreen, setHtml, setStyle, show } from './dom'
+import { t } from '../i18n'
 
 const svg = (body: string) =>
 	`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
@@ -21,25 +22,25 @@ export const SIGNAL_ICON: Record<Signal, string> = {
 function markWord(s: Sent): string {
 	switch (s.kind) {
 		case 'focus':
-			return 'Огонь'
+			return t('hud.marks.focus')
 		case 'arty':
 		case 'artyPoint':
-			return 'Арта'
+			return t('hud.marks.arty')
 		case 'capture':
-			return 'Захват'
+			return t('hud.marks.capture')
 		case 'move':
-			return 'Атака'
+			return t('hud.marks.move')
 		case 'help':
 		case 'helpCapture':
-			return s.answered.length ? `Помогите · идут: ${s.answered.length}` : 'Помогите'
+			return s.answered.length ? t('hud.marks.helpComing', { n: s.answered.length }) : t('hud.marks.help')
 		case 'defend':
-			return s.zone ? 'Оборона' : 'К базе'
+			return s.zone ? t('hud.marks.defend') : t('hud.marks.toBase')
 		case 'reply':
-			return s.replyTo?.kind.startsWith('help') ? 'Иду' : 'Понял'
+			return s.replyTo?.kind.startsWith('help') ? t('hud.marks.coming') : t('hud.marks.roger')
 		case 'yes':
-			return 'Так точно'
+			return t('hud.marks.yes')
 		case 'no':
-			return 'Никак нет'
+			return t('hud.marks.no')
 	}
 }
 
@@ -91,7 +92,7 @@ export class SignalMarks {
 			show(e.root, on, 'flex')
 			if (!on) continue
 			const d = Math.round(Math.hypot(x - player.pos.x, z - player.pos.z) / 10) * 10
-			setHtml(e.root, `${markHtml(s)}<em>${d} м</em>`)
+			setHtml(e.root, `${markHtml(s)}<em>${t('hud.meters', { n: d })}</em>`)
 			const sp = ndcToScreen(p.x, p.y)
 			setStyle(
 				e.root,

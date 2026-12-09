@@ -1,0 +1,110 @@
+{
+  "stats": {
+    "hp": "Hit points",
+    "speed": "Speed",
+    "pen": "Penetration",
+    "dmg": "Damage",
+    "armor": "Armor"
+  },
+  "choices": {
+    "season": {
+      "title": "Season",
+      "random": "Random"
+    },
+    "mode": {
+      "title": "Battle mode",
+      "random": "Random",
+      "randomNote": "The mode is drawn before the battle: the line, encounter, assault or frontline."
+    },
+    "weather": {
+      "title": "Weather",
+      "random": "Random",
+      "randomNote": "Weather and time of day are drawn before the battle: mostly clear, sometimes fog or rain.",
+      "note": "{{note}} View range {{view}}%."
+    }
+  },
+  "server": {
+    "local": "Local game with bots",
+    "down": "Server unavailable",
+    "free": "Server is free{{ping}}",
+    "full": "Battle on · no seats on this side{{ping}}",
+    "gathering": "Gathering players · {{mode}} · players: {{people}}{{ping}}",
+    "running": "Battle on · {{mode}} · players: {{people}} · {{left}}{{ping}}",
+    "ping": " · {{ms}} ms",
+    "connecting": "Connecting…",
+    "noAnswer": "The server does not answer"
+  },
+  "lang": {
+    "title": "Language: English"
+  },
+  "room": {
+    "ready": "Ready",
+    "notReady": "Not ready",
+    "startsIn": "The battle starts in {{time}} or when everyone is ready",
+    "startsWhenReady": "The battle starts when everyone is ready. The first one ready starts a 1-minute countdown",
+    "waiting": "Waiting for the others",
+    "readyKey": "Ready (Enter)"
+  },
+  "fullscreen": {
+    "enter": "Full screen",
+    "exit": "Exit full screen"
+  },
+  "touch": {
+    "fire": "Fire",
+    "zoom": "Aim",
+    "signals": "Commands",
+    "next": "Next",
+    "leave": "Leave battle",
+    "pause": "Pause",
+    "scores": "Scores"
+  },
+  "help": {
+    "groups": {
+      "move": "Movement and fire",
+      "ammo": "Shells and consumables",
+      "ui": "Interface",
+      "touch": "Tablet"
+    },
+    "keys": {
+      "mouse": "Mouse",
+      "lmb": "LMB",
+      "rmb": "RMB",
+      "wheel": "Wheel",
+      "space": "Space",
+      "left": "Left",
+      "right": "Right",
+      "shell": "Shell",
+      "consumable": "Consumable"
+    },
+    "rows": {
+      "throttle": "Forward and reverse",
+      "hull": "Turn the hull",
+      "aim": "Aim: the turret follows the camera",
+      "fire": "Fire",
+      "look": "Hold: look around without losing aim",
+      "zoom": "Sniper or artillery view (or scroll all the way)",
+      "wheel": "Zoom; height in artillery view",
+      "shells": "AP, APCR, HE",
+      "repair": "Repair kit: tracks, engine, turret ring, gun",
+      "medkit": "First aid kit: crew",
+      "extinguisher": "Fire extinguisher",
+      "signals": "Hold: commands to allies, pick one with the mouse and release",
+      "scores": "Team scores",
+      "help": "This help",
+      "sound": "Sound",
+      "fps": "FPS counter",
+      "next": "After death: next ally",
+      "spawn": "Frontline, after death: where to come back (Space folds the map)",
+      "pause": "Pause, with “{{leave}}” there too"
+    },
+    "touchRows": {
+      "stick": "Stick: forward, reverse, turns",
+      "swipe": "Swipe: aim, the turret follows the camera",
+      "fire": "Shoot; keep holding to aim",
+      "zoom": "Sniper or artillery view",
+      "signals": "Hold, slide to a command and release",
+      "tap": "Tap its icon at the bottom of the screen",
+      "pause": "The button in the top left corner, with the scores and full screen"
+    }
+  }
+}

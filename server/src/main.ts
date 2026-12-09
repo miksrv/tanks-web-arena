@@ -2,7 +2,15 @@ import { createServer } from 'node:http'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { OFFLINE_MODES, TANKS } from '@game/config'
 import { readChoice } from '@game/world/choice'
-import { DEFAULT_PORT, PROTOCOL, TICK_RATE, type ClientMsg, type ServerMsg, type ServerStatus } from '@game/protocol'
+import {
+	DEFAULT_PORT,
+	PROTOCOL,
+	TICK_RATE,
+	type ClientMsg,
+	type RefusalCode,
+	type ServerMsg,
+	type ServerStatus,
+} from '@game/protocol'
 import { Battle } from './battle'
 import { playerOf, report, apiOn, flush } from './api'
 
@@ -80,8 +88,8 @@ wss.on('connection', (ws: WebSocket, req) => {
 		if (ws.bufferedAmount > MAX_BUFFERED) return ws.terminate()
 		ws.send(JSON.stringify(msg))
 	}
-	const refuse = (text: string) => {
-		send({ t: 'refused', text })
+	const refuse = (code: RefusalCode) => {
+		send({ t: 'refused', code })
 		ws.close()
 	}
 
@@ -101,16 +109,16 @@ wss.on('connection', (ws: WebSocket, req) => {
 			return
 		}
 		if (msg.t !== 'create' && msg.t !== 'join') return
-		if (msg.protocol !== PROTOCOL) return refuse('Версия игры устарела: обновите страницу')
-		if (typeof msg.tank !== 'string' || !Object.hasOwn(TANKS, msg.tank)) return refuse('Неизвестная машина')
+		if (msg.protocol !== PROTOCOL) return refuse('outdated')
+		if (typeof msg.tank !== 'string' || !Object.hasOwn(TANKS, msg.tank)) return refuse('unknownVehicle')
 		if (msg.t === 'create') {
-			if (battle) return refuse('На сервере уже идёт бой: к нему можно присоединиться')
+			if (battle) return refuse('battleRunning')
 			const choice = readChoice(msg.choice)
 			// A mode without returns is the browser's own: here someone would wait out the battle knocked out
 			if (choice.mode !== 'random' && OFFLINE_MODES.includes(choice.mode)) choice.mode = 'random'
 			battle = new Battle(msg.tank, choice)
 			log('battle', battle.id, 'created by', who, JSON.stringify(battle.map))
-		} else if (!battle) return refuse('Бой уже закончился')
+		} else if (!battle) return refuse('battleOver')
 		const seat = battle.join(msg.tank, send, playerOf(msg.ticket), msg.t === 'create')
 		if (typeof seat === 'string') return refuse(seat)
 		mine = { battle, seat }

@@ -19,7 +19,7 @@ export interface BattleFacts extends ShotTotals {
 	/** The battle score («Очки», `scoreOf`) and its support part («Помощь», `supportOf`). */
 	score: number
 	support: number
-	/** Medal names. */
+	/** Medal ids (`MedalId`): the client names them. */
 	medals: string[]
 }
 
@@ -47,6 +47,6 @@ export function battleFacts(
 		score: Math.round(scoreOf(t)),
 		support: Math.round(supportOf(t)),
 		...shooting,
-		medals: left ? [] : medals.map((m) => m.name),
+		medals: left ? [] : medals.map((m) => m.id),
 	}
 }

@@ -1,5 +1,6 @@
 import { TANKS } from '@game/config'
-import { api } from '../net/api'
+import { api, OFFLINE } from '../net/api'
+import { asReport, battleId, dropOffline, keepOffline, waiting } from './offlineBattles'
 import { ONLINE } from '@game/protocol'
 import type { ShotTotals } from '@game/tank/crew'
 import type { Tank } from '@game/tank/tank'
@@ -31,7 +32,7 @@ export interface TankRecord {
 	bestDamage: number
 	bestKills: number
 	bestScore: number
-	/** Medal name → times awarded. */
+	/** Medal id (`MedalId`; a record kept before the ids: its Russian name) → times awarded. */
 	medals: Record<string, number>
 	/** `Date.now()` of the last battle. */
 	lastPlayed: number
@@ -90,23 +91,38 @@ function restoreAll(raw: Records): Records {
 	return out
 }
 
+/** The battle being fought, as far as it is known before it ends. */
+interface Opened {
+	/** The id the API opened it with; null: not recorded (refused); OFFLINE (never an id): the API did not answer. */
+	battle: Promise<string | null>
+	vehicle: string
+	mode: string
+	/** `Date.now()`. */
+	startedAt: number
+}
+
 /**
  * The player's battle history per vehicle. It lives on the hosting, in the API's database (`api/`), not in the
  * browser: a battle is opened there when it begins and reported when it ends, and the totals come back from there.
- * With the API out of reach there is no history and battles are not recorded.
+ * A battle fought with the API out of reach waits in the browser (`offlineBattles.ts`) and is reported once it
+ * answers again: at start, when the network comes back, before the next battle.
  */
 export class TankRecords {
 	/** Shared with the garage and the statistics dialog: refilled in place. */
 	readonly all: Records = {}
 	/** The records were loaded or changed. */
 	onChange: (() => void) | null = null
-	/** The battle being fought, as the API knows it (null: not recorded). */
-	private open: Promise<string | null> | null = null
+	/** The battle being fought (null: none, or not recorded). */
+	private open: Opened | null = null
 	/** The last battle's report on its way (it never rejects). */
 	private reporting: Promise<void> = Promise.resolve()
+	/** The battles fought offline on their way to the API (it never rejects). */
+	private sending: Promise<void> | null = null
 
 	constructor() {
 		void this.load()
+		void this.sendOffline()
+		window.addEventListener('online', () => void this.sendOffline())
 	}
 
 	/**
@@ -131,7 +147,9 @@ export class TankRecords {
 	 * still open as a loss, and a slow or retried report would then be refused.
 	 */
 	start(vehicle: string, mode: string) {
-		this.open = this.reporting.then(() => api.start(vehicle, mode))
+		// The battles fought offline go first: they claim the time before this one
+		const battle = this.reporting.then(() => this.sendOffline()).then(() => api.start(vehicle, mode))
+		this.open = { battle, vehicle, mode, startedAt: Date.now() }
 	}
 
 	/** The battle has ended: report it. */
@@ -140,16 +158,44 @@ export class TankRecords {
 		const opened = this.open
 		this.open = null
 		const facts = battleFacts(player, match, shooting, medals)
-		this.reporting = this.report(opened, facts).catch(() => undefined)
+		const endedAt = Date.now()
+		this.reporting = (opened ? this.report(opened, facts, endedAt) : Promise.resolve()).catch(() => undefined)
 		return this.reporting
 	}
 
-	private async report(opened: Promise<string | null> | null, facts: BattleFacts) {
-		const battle = await opened
-		if (!battle) return
-		const records = await api.end(battle, facts)
+	private async report(opened: Opened, facts: BattleFacts, endedAt: number) {
+		const battle = await opened.battle
+		if (battle === null) return
+		const records = battle === OFFLINE ? OFFLINE : await api.end(battle, facts)
+		if (records === OFFLINE) {
+			// Fought offline, or its report did not get through: it waits to be reported with the others
+			const opener = battle === OFFLINE ? { id: battleId(), battle: '' } : { id: '', battle }
+			const { vehicle, mode, startedAt } = opened
+			keepOffline({ ...opener, vehicle, mode, startedAt, endedAt, facts })
+			return
+		}
 		// No totals came back (a lost answer to a report that did arrive, a refusal): they are asked for as they stand
 		if (records) this.replace(records)
 		else void this.load(1)
+	}
+
+	/** Report the battles fought offline, if any wait; one report at a time. */
+	private sendOffline(): Promise<void> {
+		this.sending ??= this.sendWaiting()
+			.catch(() => undefined)
+			.finally(() => (this.sending = null))
+		return this.sending
+	}
+
+	private async sendWaiting() {
+		// Reported as the player this browser is now: one who signed in since takes them along, as the API moves a
+		// guest's battles to the account; the API keeps only those that fit that player's time
+		const list = waiting()
+		if (!list.length) return
+		const now = Date.now()
+		const records = await api.offline(list.map((b) => asReport(b, now)))
+		if (records === OFFLINE) return // the hosting is still out of reach: they wait
+		dropOffline(list)
+		if (records) this.replace(records)
 	}
 }

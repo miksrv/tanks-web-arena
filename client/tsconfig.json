@@ -3,7 +3,8 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM"],
     "types": ["vite/client", "node"],
-    "paths": { "@game/*": ["../game/*"] }
+    "paths": { "@game/*": ["../game/*"] },
+    "resolveJsonModule": true
   },
   "include": ["src", "vite.config.ts"]
 }

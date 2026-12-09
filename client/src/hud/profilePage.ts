@@ -1,4 +1,5 @@
 import type { Records } from '../app/records'
+import { lang, t } from '../i18n'
 import { api, type Account, type AccountAnswer } from '../net/api'
 import { $ } from './dom'
 import { Modal } from './modal'
@@ -10,25 +11,25 @@ const PASSWORD = { min: 6, max: 72 }
 const EMAIL = { max: 254, shape: /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/ }
 
 /** What the player is told for each of the API's refusals, and for what the form finds itself. */
-const REFUSAL: Record<string, string> = {
-	'no name': 'Введите имя.',
-	'short name': `Имя слишком короткое: нужно не меньше ${NAME.min} символов.`,
-	'long name': `Имя слишком длинное: не больше ${NAME.max} символов.`,
-	'bad name': 'В имени можно использовать только буквы, цифры, «_» и «-», без пробелов.',
-	'no password': 'Введите пароль.',
-	'short password': `Пароль слишком короткий: нужно не меньше ${PASSWORD.min} символов.`,
-	'bad password': `Пароль: от ${PASSWORD.min} до ${PASSWORD.max} символов.`,
-	'bad email': 'Проверьте адрес почты: он должен быть вида name@example.com.',
-	'no current': 'Введите текущий пароль, чтобы сохранить изменения.',
-	server: 'Ошибка на сервере игры. Попробуйте позже.',
-	'name taken': 'Это имя уже занято.',
-	'email taken': 'Эта почта уже привязана к другому аккаунту.',
-	'wrong name or password': 'Неверное имя или пароль.',
-	'wrong password': 'Неверный текущий пароль.',
-	'too many': 'Слишком много попыток. Подождите минуту.',
-	registered: 'Этот браузер уже вошёл в аккаунт.',
-	guest: 'Этот браузер вышел из аккаунта. Войдите снова.',
-	'': 'Сервер игры не отвечает. Попробуйте позже.',
+const REFUSAL: Record<string, () => string> = {
+	'no name': () => t('profile.refusal.noName'),
+	'short name': () => t('profile.refusal.shortName', { min: NAME.min }),
+	'long name': () => t('profile.refusal.longName', { max: NAME.max }),
+	'bad name': () => t('profile.refusal.badName'),
+	'no password': () => t('profile.refusal.noPassword'),
+	'short password': () => t('profile.refusal.shortPassword', { min: PASSWORD.min }),
+	'bad password': () => t('profile.refusal.badPassword', { min: PASSWORD.min, max: PASSWORD.max }),
+	'bad email': () => t('profile.refusal.badEmail'),
+	'no current': () => t('profile.refusal.noCurrent'),
+	server: () => t('profile.refusal.server'),
+	'name taken': () => t('profile.refusal.nameTaken'),
+	'email taken': () => t('profile.refusal.emailTaken'),
+	'wrong name or password': () => t('profile.refusal.wrongNameOrPassword'),
+	'wrong password': () => t('profile.refusal.wrongPassword'),
+	'too many': () => t('profile.refusal.tooMany'),
+	registered: () => t('profile.refusal.registered'),
+	guest: () => t('profile.refusal.guest'),
+	'': () => t('profile.refusal.noAnswer'),
 }
 
 /** The field an API's refusal is about. */
@@ -41,7 +42,7 @@ const FIELD_OF: Record<string, string> = {
 	'wrong password': 'current',
 }
 
-const say = (error: string) => REFUSAL[error] ?? 'Не получилось. Попробуйте ещё раз.'
+const say = (error: string) => (Object.hasOwn(REFUSAL, error) ? REFUSAL[error]() : t('profile.refusal.other'))
 
 /** The byte length the API counts a password's limit in (bcrypt reads 72 bytes). */
 const bytes = (s: string) => new TextEncoder().encode(s).length
@@ -187,9 +188,9 @@ export class ProfilePage {
 	private set(account: Account | null) {
 		const changed = JSON.stringify(account) !== JSON.stringify(this.account)
 		this.account = account
-		$('accountName').textContent = account ? account.name : 'Войти'
+		$('accountName').textContent = account ? account.name : t('profile.account.signIn')
 		$('accountBtn').classList.toggle('guest', !account)
-		$('accountBtn').title = account ? 'Профиль' : 'Регистрация и вход'
+		$('accountBtn').title = account ? t('profile.account.profile') : t('profile.account.signInTitle')
 		if (!changed || this.busy) return
 		// Signed out elsewhere (a new password): the page is a registered player's only
 		if (!account) this.close()
@@ -201,7 +202,7 @@ export class ProfilePage {
 	}
 
 	private renderAccount(a: Account) {
-		$('accountBody').innerHTML = `<h2>Аккаунт</h2>` + this.profileHtml(a)
+		$('accountBody').innerHTML = `<h2>${t('profile.account.heading')}</h2>` + this.profileHtml(a)
 	}
 
 	private focusFirst() {
@@ -212,40 +213,45 @@ export class ProfilePage {
 		const reg = this.tab === 'register'
 		const tabs =
 			`<div class="tabs">` +
-			`<button type="button" data-act="signIn" class="${reg ? '' : 'on'}">Вход</button>` +
-			`<button type="button" data-act="register" class="${reg ? 'on' : ''}">Регистрация</button></div>`
-		const note = reg
-			? 'Играть можно и без регистрации. Она сохранит ваш прогресс: все бои, сыгранные в этом браузере, останутся за вами, а играть можно будет с любого устройства.'
-			: 'Бои, сыгранные здесь без входа, добавятся к вашему аккаунту.'
+			`<button type="button" data-act="signIn" class="${reg ? '' : 'on'}">${t('profile.account.signInTab')}</button>` +
+			`<button type="button" data-act="register" class="${reg ? 'on' : ''}">${t('profile.account.registerTab')}</button></div>`
+		const note = reg ? t('profile.account.registerNote') : t('profile.account.signInNote')
 		return (
 			tabs +
 			`<p class="note">${note}</p>` +
 			`<form data-form="${this.tab}" novalidate>` +
-			field('Имя', 'name', 'text', reg ? 'new-username' : 'username', '', 20) +
-			field('Пароль', 'password', 'password', reg ? 'new-password' : 'current-password', '', 72) +
-			(reg ? field('Почта (необязательно)', 'email', 'email', 'email', '', 254) : '') +
-			(reg ? `<small class="hint">Почта понадобится, чтобы восстановить забытый пароль.</small>` : '') +
+			field(t('profile.account.name'), 'name', 'text', reg ? 'new-username' : 'username', '', 20) +
+			field(
+				t('profile.account.password'),
+				'password',
+				'password',
+				reg ? 'new-password' : 'current-password',
+				'',
+				72,
+			) +
+			(reg ? field(t('profile.account.emailOptional'), 'email', 'email', 'email', '', 254) : '') +
+			(reg ? `<small class="hint">${t('profile.account.emailHint')}</small>` : '') +
 			`<p class="error"></p>` +
-			`<button class="btn" type="submit">${reg ? 'Зарегистрироваться' : 'Войти'}</button>` +
+			`<button class="btn" type="submit">${reg ? t('profile.account.register') : t('profile.account.signIn')}</button>` +
 			`</form>`
 		)
 	}
 
 	private profileHtml(a: Account): string {
-		const since = new Date(a.registeredAt * 1000).toLocaleDateString('ru-RU')
+		const since = new Date(a.registeredAt * 1000).toLocaleDateString(lang)
 		return (
-			`<div class="who"><b>${escape(a.name)}</b><span>в игре с ${since}</span></div>` +
-			`<h3>Настройки</h3>` +
+			`<div class="who"><b>${escape(a.name)}</b><span>${t('profile.account.since', { date: since })}</span></div>` +
+			`<h3>${t('profile.account.settings')}</h3>` +
 			`<form data-form="update" novalidate>` +
-			field('Почта', 'email', 'email', 'email', a.email, 254) +
-			field('Новый пароль (если меняете)', 'password', 'password', 'new-password', '', 72) +
-			field('Текущий пароль', 'current', 'password', 'current-password', '', 72) +
+			field(t('profile.account.email'), 'email', 'email', 'email', a.email, 254) +
+			field(t('profile.account.newPassword'), 'password', 'password', 'new-password', '', 72) +
+			field(t('profile.account.currentPassword'), 'current', 'password', 'current-password', '', 72) +
 			`<p class="error"></p>` +
-			`<button class="btn" type="submit">Сохранить</button>` +
+			`<button class="btn" type="submit">${t('profile.account.save')}</button>` +
 			`</form>` +
-			`<h3>Выход</h3>` +
-			`<p class="note">Прогресс останется в аккаунте. В этом браузере вы будете играть как новый гость.</p>` +
-			`<div class="row"><button type="button" class="btn ghost" data-act="signOut">Выйти из аккаунта</button></div>`
+			`<h3>${t('profile.account.signOutHeading')}</h3>` +
+			`<p class="note">${t('profile.account.signOutNote')}</p>` +
+			`<div class="row"><button type="button" class="btn ghost" data-act="signOut">${t('profile.account.signOut')}</button></div>`
 		)
 	}
 
@@ -318,14 +324,16 @@ export class ProfilePage {
 		if (kind === 'signIn') this.onChange?.()
 		if (kind === 'update') {
 			this.renderAccount(answer.account)
-			this.flash('Сохранено.')
+			this.flash(t('profile.account.saved'))
 			return
 		}
 		// In: the dialog gives way to the player's page
 		this.dialog.close()
 		this.openPage()
 		this.flash(
-			kind === 'register' ? 'Готово: прогресс сохранён в аккаунте.' : `Вы вошли как ${answer.account.name}.`,
+			kind === 'register'
+				? t('profile.account.registered')
+				: t('profile.account.signedIn', { name: answer.account.name }),
 		)
 	}
 

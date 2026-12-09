@@ -2,6 +2,11 @@ import '@fontsource-variable/roboto/wdth.css'
 import { Game } from './app/game'
 import { readTestOptions } from './app/testHooks'
 import { startAnalytics } from './analytics'
+import { registerServiceWorker } from './pwa/install'
+import { t, translatePage } from './i18n'
+
+// The page's own text in the player's language, before anything is built on it
+translatePage()
 
 const loader = document.getElementById('loader')
 
@@ -20,7 +25,7 @@ requestAnimationFrame(() =>
 		} catch (err) {
 			loader?.classList.add('failed')
 			const msg = document.getElementById('loaderMsg')
-			if (msg) msg.textContent = 'Не удалось запустить игру. Проверьте, что браузер поддерживает WebGL.'
+			if (msg) msg.textContent = t('page.noWebgl')
 			throw err
 		}
 		// start() queues the first frame; two rAFs later it has been presented
@@ -28,6 +33,7 @@ requestAnimationFrame(() =>
 			requestAnimationFrame(() => {
 				hideLoader()
 				startAnalytics()
+				registerServiceWorker()
 			}),
 		)
 	}),

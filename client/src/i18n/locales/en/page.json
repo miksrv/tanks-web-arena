@@ -1,0 +1,56 @@
+{
+  "title": "Steel Front: 7v7 tank battles in the browser",
+  "name": "Steel Front",
+  "tagline": "7v7 tank battles · USSR vs Germany",
+  "loading": "Loading…",
+  "noWebgl": "Could not start the game. Make sure your browser supports WebGL.",
+  "close": "Close",
+  "controls": "Controls",
+  "stats": "Statistics",
+  "signIn": "Sign in",
+  "lastReport": "Last battle report",
+  "hud": {
+    "freeLook": "free look · aim held",
+    "spotted": "You have been spotted",
+    "leave": "Leave battle",
+    "leaveTitle": "The battle will count as a defeat",
+    "modules": {
+      "track": "tracks",
+      "engine": "engine",
+      "fire": "fire",
+      "gun": "gun",
+      "ring": "turret ring",
+      "rack": "ammo rack"
+    }
+  },
+  "room": {
+    "title": "Gathering players",
+    "ready": "Ready",
+    "leave": "Leave"
+  },
+  "garage": {
+    "account": "Sign up and sign in",
+    "signIn": "Sign in",
+    "install": "Install the game",
+    "sound": "Sound",
+    "soundTitle": "Sound (M)",
+    "fullscreen": "Full screen",
+    "battle": "Battle",
+    "season": "Season",
+    "mode": "Mode",
+    "weather": "Weather",
+    "pickTank": "Choose a tank",
+    "prev": "Previous",
+    "next": "Next",
+    "vehicleStats": "Vehicle statistics",
+    "toBattle": "To battle!",
+    "online": "Online battle",
+    "checking": "Checking the server…",
+    "toHangar": "To hangar"
+  },
+  "profile": {
+    "title": "Profile",
+    "note": "Account and battle statistics",
+    "stats": "Battle statistics"
+  }
+}

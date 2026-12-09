@@ -1,4 +1,4 @@
-import { TeamComms, type Sent, type Signal, type SignalAim } from '@game/ai/comms'
+import { SIGNAL_ORDER, TeamComms, type Sent, type Signal, type SignalAim } from '@game/ai/comms'
 import type { BotBrain } from '@game/ai/bot'
 import type { TeamTactics } from '@game/ai/team'
 import type { Audio } from '../fx/audio'
@@ -6,6 +6,9 @@ import type { Hud } from '../hud'
 import type { Tank, WorldRefs } from '@game/tank/tank'
 import type { Capture, CaptureZone } from '@game/match/capture'
 import type { SignalEvent } from '@game/protocol'
+import { esc } from '../hud/scoreboard'
+import { t } from '../i18n'
+import { signalLabel, signalNote, signalText, tankName } from '../i18n/names'
 import { COLOR, takenText, threatText } from './messages'
 
 /** The player's side: who sends the signal and who answers it. */
@@ -53,7 +56,7 @@ export class TeamSignals {
 		}
 		this.hud.signalMarks.comms = this.comms[player.team]
 		capture.onReset = (_z, by, pts) => {
-			if (by === player) this.hud.log(`Захват сбит: −${Math.round(pts)}`, COLOR.good)
+			if (by === player) this.hud.log(t('battle.captureReset', { points: Math.round(pts) }), COLOR.good)
 		}
 		// A frontline: every point that changes hands is called out
 		capture.onTaken = (z, by) => {
@@ -67,14 +70,15 @@ export class TeamSignals {
 
 	/** The ring's labels for what the player aims at. */
 	labels(aim: SignalAim, player: Tank, world: WorldRefs, time: number): Record<Signal, string> {
-		return this.comms[player.team].labels(player, aim, world, time)
+		const codes = this.comms[player.team].labels(player, aim, world, time)
+		return Object.fromEntries(SIGNAL_ORDER.map((sig) => [sig, signalLabel(codes[sig])])) as Record<Signal, string>
 	}
 
 	/** The player's signal from the ring. */
 	send(sig: Signal, aim: SignalAim, squad: Squad, time: number) {
 		const { player: p, world, tactics, bots } = squad
 		const s = this.comms[p.team].send(sig, p, aim, world, tactics, bots, time)
-		if (s?.note) this.hud.log(s.note, COLOR.warn)
+		if (s?.note) this.hud.log(signalNote(s.note), COLOR.warn)
 	}
 
 	/**
@@ -95,7 +99,7 @@ export class TeamSignals {
 			sig: ev.sig,
 			kind: ev.kind,
 			by,
-			text: ev.text,
+			say: ev.say,
 			on: tanks[ev.on] ?? null,
 			at,
 			zone: zones[ev.zone] ?? null,
@@ -105,7 +109,7 @@ export class TeamSignals {
 			replyTo,
 			note: '',
 		})
-		if (ev.note && by === p) this.hud.log(ev.note, COLOR.warn)
+		if (ev.note && by === p) this.hud.log(signalNote(ev.note), COLOR.warn)
 	}
 
 	/** Online, per frame, and between battles: the marks age (nobody gives or answers a signal here). */
@@ -118,14 +122,14 @@ export class TeamSignals {
 		for (const tac of tactics) this.comms[tac.team].update(world, tac, bots[tac.team], time)
 	}
 
-	/** A signal of the player's side: a line in the feed, a ping on the minimap, a click on the radio. */
+	/** A signal of the player's side: a line in the feed, a ping on the minimap, the radio opening. */
 	private show(s: Sent) {
-		const who = s.by === this.player ? 'Вы' : s.by.name
-		this.hud.announce(`<b>${who}</b>: ${s.text}`)
+		const who = s.by === this.player ? t('game.names.you') : esc(tankName(s.by.name))
+		this.hud.announce(`<b>${who}</b>: ${signalText(s)}`)
 		const p = s.on ?? null
 		const at = p ? p.pos : s.at
 		if (at && s.kind !== 'reply' && s.kind !== 'yes' && s.kind !== 'no') this.hud.ping(at.x, at.z, pingColor(s))
-		if (s.by !== this.player) this.audio.click()
+		this.audio.radio()
 	}
 
 	/** The enemy has started to take our base (or the neutral one): a warning in the log. */
