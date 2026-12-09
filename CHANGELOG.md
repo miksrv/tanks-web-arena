@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.9.0
+
+The game speaks English, installs as an app, opens on a sunset battlefield with music, and six new vehicles join.
+
+### Minor Changes
+
+- The game is in Russian and English: the browser's language by default, a switch in the garage
+- The game can be installed as an app and played against bots offline; those battles count once back online
+- The garage is a battlefield at sunset: your tank on a hill above a valley, a river and a village
+- Music: a theme in the garage and a short piece over the count before a battle
+- A battle opens with the camera flying in over the field during a 9-second count, and ends with it rising
+- Six new vehicles: BT-7, T-28, Valentine, Pz. 38(t), Pz. IV J and StuG III F (38 in all)
+- Every vehicle remodelled from drawings: hulls, turrets, tracks and guns closer to the real ones
+- Side skirts barely stop AP shells, but still soften HE and protect the tracks
+- Grass and undergrowth around you, and the ground shaded by the map's relief
+- The sound reworked: heavier engines, a different voice for each gun and shell, thuds instead of rings
+- Far-off guns with flashes on the sky, machine guns, wind and aircraft: a war goes on beyond the map
+- Telegraph poles, birds, trenches, sandbags, wire, abandoned guns and crates on the maps
+- The artillery view looks along the shell's way in: a house really hides a tank from it now
+- Breakthrough: a front through the map's centre and corners on the ordinary map, no battle edge
+- Assault and Breakthrough: the attack comes back nearer and faster, and wins far more often
+- Bots: battle plans (rush, ambush, flank, pincer), temperaments, focus fire; no more milling in woods
+- Self-propelled guns elevate as far as the real ones, with flatter arcs at the limit
+
 ## 0.8.1
 
 The view follows the turret, guns elevate at their own pace, and supply stations are harder to knock out by chance.
