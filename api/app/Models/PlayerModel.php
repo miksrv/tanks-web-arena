@@ -46,6 +46,10 @@ class PlayerModel extends Model
         }
 
         $from = max((int) $player['created_at'], (int) $player['offline_until']);
+
+        if ((int) $player['offline_until'] >= $now) {
+            return $from; // claimed this second already: nothing is left to claim (MySQL would count no row changed)
+        }
         // Only if no one has moved it since it was read
         $this->where(['id' => $id, 'offline_until' => $player['offline_until']])->set('offline_until', $now)->update();
 

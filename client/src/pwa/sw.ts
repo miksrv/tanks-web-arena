@@ -57,8 +57,15 @@ scope.addEventListener('fetch', (e) => {
 	if (req.method !== 'GET') return
 	const url = new URL(req.url)
 	if (url.origin !== scope.location.origin || url.pathname.startsWith('/api/')) return
-	if (req.mode === 'navigate') e.respondWith(page(req))
-	else if (url.pathname.startsWith('/assets/')) e.respondWith(kept(req))
+	// A part of a file (the music's media element asks so): the network's, as a kept whole file would not do for
+	// Safari, nor can a part be kept
+	if (req.headers.has('range')) return
+	if (req.mode === 'navigate') {
+		// Only the game's page is kept as the page: a picture or an icon opened by its address is not it
+		if (url.pathname === '/' || url.pathname === '/index.html') e.respondWith(page(req))
+		return
+	}
+	if (url.pathname.startsWith('/assets/')) e.respondWith(kept(req))
 	else e.respondWith(fresh(req))
 })
 
@@ -66,7 +73,8 @@ scope.addEventListener('fetch', (e) => {
 async function page(req: Request): Promise<Response> {
 	const cache = await caches.open(CACHE)
 	const network = fetch(req).then((res) => {
-		if (res.ok) void cache.put(PAGE, res.clone())
+		if (res.status === 200 && res.headers.get('content-type')?.includes('text/html'))
+			void cache.put(PAGE, res.clone()).catch(() => undefined)
 		return res
 	})
 	network.catch(() => undefined) // a failure is answered below; one after the timeout is no one's concern
@@ -86,7 +94,7 @@ async function kept(req: Request): Promise<Response> {
 	const hit = await cache.match(req)
 	if (hit) return hit
 	const res = await fetch(req)
-	if (res.ok) void cache.put(req, res.clone())
+	if (res.status === 200) void cache.put(req, res.clone()).catch(() => undefined)
 	return res
 }
 

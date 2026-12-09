@@ -29,6 +29,7 @@ interface Neighbour {
  */
 export class EngineMix {
 	private mine: EngineSound | null = null
+	private mineAlive = false
 	private readonly neighbours = new Map<object, Neighbour>()
 	private readonly nearest: (EngineSource & { d: number })[] = []
 
@@ -39,16 +40,20 @@ export class EngineMix {
 		private readonly place: Place,
 	) {}
 
-	/** The listener's own engine, in the voice of `id` (a new vehicle gets a new voice). */
+	/**
+	 * The listener's own engine, in the voice of `id` (a new vehicle gets a new voice). It starts up whenever it
+	 * comes to life: a new voice, or the same one after the garage or a return (many vehicles share an engine).
+	 */
 	own(id: EngineId, state: EngineState) {
-		if (this.mine?.id !== id) {
-			this.mine?.stop(this.ctx)
-			this.mine = new EngineSound(this.ctx, this.out, this.noise, id)
-			this.mine.update(this.ctx.currentTime, state)
-			if (state.alive) this.mine.startUp(this.ctx.currentTime)
-			return
+		let mine = this.mine
+		const fresh = mine?.id !== id
+		if (!mine || fresh) {
+			mine?.stop(this.ctx)
+			mine = this.mine = new EngineSound(this.ctx, this.out, this.noise, id)
 		}
-		this.mine.update(this.ctx.currentTime, state)
+		mine.update(this.ctx.currentTime, state)
+		if (state.alive && (fresh || !this.mineAlive)) mine.startUp(this.ctx.currentTime)
+		this.mineAlive = state.alive
 	}
 
 	/** The vehicles that may be heard this frame, and where the listener is. */

@@ -13,6 +13,28 @@
 			name="description"
 			content="Танковые бои 7 на 7 в браузере: СССР против Германии, 1943 год. 38 танков и САУ, новая карта и погода в каждом бою, бои с ботами и по сети. Бесплатно и без установки."
 		/>
+		<script>
+			// Before the bundle: a page that will not be Russian (the choice of client/src/i18n/langs.ts) hides the
+			// loading screen's Russian lines until `translatePage` has put them into its language
+			;(() => {
+				let lang = new URLSearchParams(location.search).get('lang')
+				try {
+					lang = lang || JSON.parse(localStorage.getItem('tanks-web-arena.settings') || '{}').lang
+				} catch {}
+				if (!lang) {
+					const near = ['ru', 'be', 'uk', 'kk']
+					const tags = navigator.languages?.length ? navigator.languages : [navigator.language]
+					const base = tags
+						.map((t) => t.toLowerCase().split('-')[0])
+						.find((b) => b === 'en' || near.includes(b))
+					lang = base && near.includes(base) ? 'ru' : 'en'
+				}
+				if (lang !== 'ru') {
+					document.documentElement.lang = lang
+					document.documentElement.classList.add('i18n-wait')
+				}
+			})()
+		</script>
 		<link rel="canonical" href="https://tanks.miksoft.pro/" />
 		<meta name="theme-color" content="#0e1210" />
 		<!-- Installable as an app (PWA): the manifest, and the icon iOS puts on its home screen -->
@@ -3102,6 +3124,10 @@
 			body.touch #spawnPick [data-key] {
 				pointer-events: auto;
 				touch-action: none;
+			}
+			/* The loading screen's lines wait for their language (the script at the top) */
+			.i18n-wait #loader [data-i18n] {
+				visibility: hidden;
 			}
 		</style>
 	</head>

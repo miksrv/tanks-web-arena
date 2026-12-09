@@ -391,7 +391,8 @@ export class CameraRig {
 	private flyOut(t: Tank, w: WorldRefs) {
 		const O = CAMERA.outro
 		const u = Math.min(1, this.outroAt / O.duration)
-		const k = 1 - (1 - u) ** 3 + (Math.max(0, this.outroAt - O.duration) * O.drift) / O.height
+		const k =
+			1 - (1 - u) ** 3 + (THREE.MathUtils.clamp(this.outroAt - O.duration, 0, O.driftFor) * O.drift) / O.height
 		const fx = Math.sin(this.yaw)
 		const fz = Math.cos(this.yaw)
 		const ax = t.pos.x + fx * O.lookAhead

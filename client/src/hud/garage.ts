@@ -124,6 +124,7 @@ export class Garage {
 
 	show(on: boolean) {
 		show($('garage'), on)
+		if (!on) this.scene.sleep()
 		if (on) {
 			// The window may have changed size while the battle ran: only then are the portraits made again (each is a
 			// whole vehicle built and drawn)

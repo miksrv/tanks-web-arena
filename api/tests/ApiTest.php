@@ -528,4 +528,32 @@ final class ApiTest extends CIUnitTestCase
         $this->assertSame(0, $this->json($this->reportOffline($player, [$this->offlineBattle('k1', 1010, 710)]))['kept']);
         $this->assertSame(1, $this->json($this->as($player)->get('v1/records'))['records']['t34_85']['battles']);
     }
+
+    public function testAnOpenBattleLeftOutOfAnOfflineReportCannotBeReportedLater(): void
+    {
+        $player = $this->signUp();
+        $this->later(100);
+        $battle = $this->json($this->as($player)->withBodyFormat('json')->post('v1/battles', ['vehicle' => 'tiger']))['battle'];
+
+        // A battle made up over the open one's time, kept first; the open one named, overlapping it
+        $this->later(1900);
+        $answer = $this->reportOffline($player, [
+            $this->offlineBattle('m1', 1850, 1500),
+            $this->facts(['battle' => $battle, 'endedAgo' => 1000]),
+        ]);
+        $this->assertSame(1, $this->json($answer)['kept']);
+
+        // Its time was claimed once: it is closed and cannot be reported again
+        $this->as($player)->withBodyFormat('json')->put("v1/battles/{$battle}", $this->facts())->assertStatus(409);
+    }
+
+    public function testAnOpenBattleWhoseAnswerWasLostDoesNotHideTheSameBattleReportedOffline(): void
+    {
+        $player = $this->signUp();
+        // Opened, but its answer never reached the browser, which fought the battle offline under its own id
+        $this->as($player)->withBodyFormat('json')->post('v1/battles', ['vehicle' => 'tiger']);
+
+        $this->later(600);
+        $this->assertSame(1, $this->json($this->reportOffline($player, [$this->offlineBattle('n1', 600, 300)]))['kept']);
+    }
 }

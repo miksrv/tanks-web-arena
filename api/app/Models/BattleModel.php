@@ -73,28 +73,30 @@ class BattleModel extends Model
     }
 
     /**
-     * The time the player's battles take up between `$from` and `$now`: [began, ended] of each, Unix s; a battle
-     * still open takes up all the time since it began. The battles `$except` (ids) are left out.
-     *
-     * @param list<string> $except
+     * The time the player's finished battles take up between `$from` and `$now`: [began, ended] of each, Unix s.
      *
      * @return list<array{0: int, 1: int}>
      */
-    public function spans(string $player, int $from, int $now, array $except = []): array
+    public function spans(string $player, int $from, int $now): array
     {
-        $query = $this->select('battle_id, started_at, ended_at')
+        $rows = $this->select('started_at, ended_at')
             ->where('player_id', $player)
             ->where('started_at <', $now)
-            ->groupStart()->where('ended_at >', $from)->orWhere('ended_at', null)->groupEnd();
-        $spans = [];
+            ->where('ended_at >', $from)
+            ->findAll();
 
-        foreach ($query->findAll() as $row) {
-            if (! in_array($row['battle_id'], $except, true)) {
-                $spans[] = [(int) $row['started_at'], $row['ended_at'] === null ? $now : (int) $row['ended_at']];
-            }
-        }
+        return array_map(static fn (array $row): array => [(int) $row['started_at'], (int) $row['ended_at']], $rows);
+    }
 
-        return $spans;
+    /**
+     * Close every battle of the player still open as left at its start: it takes up no time and counts as a loss by
+     * leaving (its numbers are `BattleFacts::none`), so it can no longer be reported.
+     */
+    public function abandon(string $player): void
+    {
+        $this->where(['player_id' => $player, 'source' => self::LOCAL, 'ended_at' => null])
+            ->set('ended_at', 'started_at', false)
+            ->update();
     }
 
     public function has(string $player, string $battle): bool

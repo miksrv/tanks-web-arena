@@ -672,7 +672,9 @@ export class Game {
 		this.map.works.update(this.tanks)
 		this.birds.pass(this.tanks, this.rig.camera.position)
 		this.birds.update(dt)
-		this.ambience.update(dt, this.rig.camera.position, this.map.terrain, this.tanks, this.shells.list)
+		// Heard where the rest of the sound is (`Audio.listen`): at the tank, not at an artillery view's camera
+		const ear = this.controller.cameraTarget(this.player).pos
+		this.ambience.update(dt, ear, this.map.terrain, this.tanks, this.shells.list)
 		// Visibility: enemies are drawn only while the team sees them, and so are their dust, exhaust and fire
 		for (const t of this.tanks) t.view.group.visible = Spotting.visibleTo(this.player.team, t, this.time)
 		const { terrain } = this.map

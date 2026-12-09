@@ -220,7 +220,7 @@ export class BotBrain implements Bot {
 		this.roundFallenBridge(w)
 		const cmd = this.drive(w, time)
 		this.evade(dt, cmd)
-		const reroute = this.avoidance.update(w, dt, this.path, this.wp, cmd.throttle)
+		const reroute = this.avoidance.update(w, dt, this.path, this.wp, cmd.throttle, this.followsPath)
 		// A detour only matters to a bot on its route: one holding or fighting keeps its spot
 		if (reroute && this.followsPath) this.setPath(reroute, this.holdSpot)
 		this.avoidance.apply(dt, cmd)
@@ -633,8 +633,15 @@ export class BotBrain implements Bot {
 		if (!p) return
 		const d = Math.hypot(p.x - me.pos.x, p.z - me.pos.z)
 		if (d < BOT_AI.core.waypointRadius || (d < BOT_AI.core.waypointRadius * 2.5 && occupied(w, me, p))) this.wp++
-		else if (this.backingOut) reverseTo(me, cmd, p)
+		else if (this.backingOut && !this.blockedBehind(w)) reverseTo(me, cmd, p)
 		else steerTo(me, cmd, p, 1)
+	}
+
+	/** Something behind a bot backing out of contact: it gives the backing up and turns round. */
+	private blockedBehind(w: WorldRefs): boolean {
+		if (!this.avoidance.blockedBehind(w)) return false
+		this.backOutUntil = 0
+		return true
 	}
 
 	/** Breaking contact with its target near: backing away, front to it, before it turns round (scouts just run). */

@@ -14,6 +14,8 @@ export class Music {
 	private readonly countGain: GainNode
 	private count: AudioBuffer | null = null
 	private countSrc: AudioBufferSourceNode | null = null
+	/** A piece left and still fading out: stopped at once if a new count begins before it is quiet. */
+	private fading: AudioBufferSourceNode | null = null
 	/** This count has had its piece started (cleared outside a count). */
 	private counted = false
 
@@ -86,6 +88,8 @@ export class Music {
 		this.counted = true
 		const at = Math.max(0, MATCH.countdown - left)
 		if (at > this.count.duration - 0.5) return
+		this.fading?.stop()
+		this.fading = null
 		this.countGain.gain.cancelScheduledValues(this.ctx.currentTime)
 		this.countGain.gain.value = MUSIC.countdown
 		const src = this.ctx.createBufferSource()
@@ -94,6 +98,7 @@ export class Music {
 		src.start(0, at)
 		src.onended = () => {
 			if (this.countSrc === src) this.countSrc = null
+			if (this.fading === src) this.fading = null
 		}
 		this.countSrc = src
 	}
@@ -103,6 +108,7 @@ export class Music {
 		const src = this.countSrc
 		if (!src) return
 		this.countSrc = null
+		this.fading = src
 		const t = this.ctx.currentTime
 		this.countGain.gain.setTargetAtTime(0, t, 0.08)
 		src.stop(t + 0.5)

@@ -220,6 +220,7 @@ export const CAMERA = {
 		back: 28, // m further back
 		lookAhead: 36, // m ahead of the tank the look comes down to
 		drift: 0.7, // m/s up and back after that, while the result is on
+		driftFor: 20, // s the drift lasts at most (a result left on screen must not carry the camera off the map)
 	},
 	/**
 	 * Shake: every event adds "trauma" (0..1, it drains at `decay` per second) and the camera trembles by trauma²;

@@ -3,7 +3,7 @@ import type { SplashHit } from '@game/combat/shells'
 import type { Tank } from '@game/tank/tank'
 import { hitPlace } from './messages'
 import type { ShotTotals } from '@game/tank/crew'
-import { num, t } from '../i18n'
+import { lang, num, t } from '../i18n'
 import { tankName, vehicleName } from '../i18n/names'
 import { esc } from '../hud/scoreboard'
 
@@ -25,7 +25,8 @@ interface Row {
 }
 
 const r = Math.round
-const pct = (a: number, b: number) => (b ? `${r((a / b) * 100)} %` : '—')
+const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 })
+const pct = (a: number, b: number) => (b ? percent.format(a / b) : '—')
 
 /** After-battle breakdown: every hit the player made and took, per enemy vehicle, and the shot totals. */
 export class BattleReport {

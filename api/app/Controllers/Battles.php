@@ -86,9 +86,15 @@ class Battles extends BaseController
         }
 
         $player = $this->playerId();
-        $from   = model(PlayerModel::class)->claimOffline($player, $now);
+        // The claim and the battles it keeps are stored together or not at all: a report that fails halfway can be
+        // sent again
+        $db = db_connect();
+        $db->transStart();
+        $from = model(PlayerModel::class)->claimOffline($player, $now);
 
         if ($from === null) {
+            $db->transComplete();
+
             return $this->refuse(409, 'busy');
         }
         $from = max($from, $now - $game->offlineWindow);
@@ -105,10 +111,11 @@ class Battles extends BaseController
         }
         usort($claims, static fn (array $a, array $b): int => $a['span'][0] <=> $b['span'][0]);
 
-        // The time the player's other battles take up: those opened here and reported now are not among them
-        $opened = array_values(array_filter(array_column($claims, 'battle')));
-        $taken  = $claims === [] ? [] : $battles->spans($player, $claims[0]['span'][0], $now, $opened);
-        $kept   = 0;
+        // The time the player's finished battles take up. A battle still open is not among them: one named here is
+        // closed by this report, and every other one (its report lost, or never sent) is closed below as left at
+        // its start, so its time is never counted twice
+        $taken = $claims === [] ? [] : $battles->spans($player, $claims[0]['span'][0], $now);
+        $kept  = 0;
 
         foreach ($claims as $claim) {
             if (self::overlaps($claim['span'], $taken)) {
@@ -139,6 +146,13 @@ class Battles extends BaseController
                 $taken[] = $claim['span'];
                 $kept++;
             }
+        }
+
+        $battles->abandon($player);
+        $db->transComplete();
+
+        if (! $db->transStatus()) {
+            return $this->refuse(503, 'not stored');
         }
 
         return $this->answer(['kept' => $kept, 'records' => $battles->records($player)]);

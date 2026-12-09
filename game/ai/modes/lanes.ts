@@ -14,7 +14,7 @@ export const LANE_TACTICS = {
 	fork: { id: 'fork', groups: 2, lanes: 'fork' },
 	/** One flank in force and straight on: no waiting at the centre, and everyone closes in early. */
 	rush: { id: 'rush', groups: 1, lanes: 'flank', patience: 0.25, lateTime: BOT_AI.team.lateTime * 0.6 },
-	/** Two groups that hold the ground short of the centre and let the enemy come to them, then counter-attack. */
+	/** Two groups that hold the centre long and let the enemy come to them, closing in only late. */
 	ambush: { id: 'ambush', groups: 2, lanes: 'fork', patience: 2.5, lateTime: BOT_AI.team.lateTime * 1.5 },
 } satisfies Record<string, Omit<LaneTactic, 'weight'>>
 

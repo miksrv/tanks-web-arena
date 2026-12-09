@@ -36,6 +36,7 @@ interface Fire {
  */
 export class TitleScene {
 	private readonly renderer: THREE.WebGLRenderer
+	private readonly sun: THREE.DirectionalLight
 	private readonly scene = new THREE.Scene()
 	private readonly camera = new THREE.PerspectiveCamera(C.fov, 1, 0.3, C.far)
 	private readonly world = buildTitleWorld()
@@ -61,6 +62,9 @@ export class TitleScene {
 		this.renderer.setPixelRatio(1) // sizes are given in device pixels
 		this.renderer.shadowMap.enabled = true
 		this.renderer.shadowMap.type = THREE.PCFShadowMap
+		// Nothing that casts a shadow moves (the flag's wave is not in its shadow): drawn again only on a change
+		this.renderer.shadowMap.autoUpdate = false
+		this.renderer.shadowMap.needsUpdate = true
 		this.renderer.toneMapping = THREE.CustomToneMapping
 		this.renderer.toneMappingExposure = GRADE.exposure
 
@@ -69,7 +73,7 @@ export class TitleScene {
 		scene.add(this.world.group, this.particles.points)
 		scene.add(new THREE.HemisphereLight(L.sky, L.ground, L.fill))
 		// The low sun behind the field: long shadows toward the camera, a rim of light round the vehicle
-		const sun = new THREE.DirectionalLight(L.sun, L.sunPower)
+		const sun = (this.sun = new THREE.DirectionalLight(L.sun, L.sunPower))
 		sun.position.copy(sunDirection()).multiplyScalar(200)
 		sun.castShadow = true
 		sun.shadow.mapSize.setScalar(L.shadowMap)
@@ -114,6 +118,7 @@ export class TitleScene {
 			this.scene.add(view.group)
 			return view
 		})
+		this.renderer.shadowMap.needsUpdate = true
 	}
 
 	/** Put `def` on the knoll in place of the vehicle that stood there. */
@@ -127,6 +132,19 @@ export class TitleScene {
 		this.stand(view, 0, 0, C.heading)
 		view.group.traverse((o) => (o.castShadow = o.receiveShadow = true))
 		this.scene.add(view.group)
+		this.renderer.shadowMap.needsUpdate = true
+	}
+
+	/**
+	 * The garage is closed (a battle runs): the canvas shrinks to a pixel and the shadow map is let go, so the
+	 * scene's renderer holds next to nothing on the GPU beside the battle's. `resize` brings the canvas back, the
+	 * next draw the shadows.
+	 */
+	sleep() {
+		this.renderer.setSize(1, 1, false)
+		this.sun.shadow.map?.dispose()
+		this.sun.shadow.map = null
+		this.renderer.shadowMap.needsUpdate = true
 	}
 
 	/** The canvas has a new size, or the panels over the scene have moved. */

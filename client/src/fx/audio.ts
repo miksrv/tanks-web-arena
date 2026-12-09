@@ -10,7 +10,7 @@ import { chainVoice, layerStart, releaseLayer, type Out, type Voice } from './on
 /** Where a sound comes from on the map; `null` is the listener's own tank (centred, full volume). */
 export type SoundAt = { x: number; z: number } | null
 
-const { panWidth, panNear, airFar, silent, plate, drive, duck, echo, ring: steelRing, far: farDim } = AUDIO_FX
+const { panWidth, panNear, airFar, silent, plate, drive, duck, echo, ring: steelRing, far: farDim, bursts } = AUDIO_FX
 /** The level of every sound of the world in the mix. */
 const MIX = 0.8
 /** The engines of a flight overhead: each a little off the note, and one a fifth above. */
@@ -68,6 +68,8 @@ export interface DroneState {
 // away arrive late, at the speed of sound, and a near gun's report comes back off the country around.
 export class Audio {
 	private ctx: AudioContext | null = null
+	/** When the bursts of the last `AUDIO_FX.bursts.window` s were heard (context time). */
+	private readonly burstTimes: number[] = []
 	private buffers: Record<NoiseKind, AudioBuffer> | null = null
 	private master: GainNode | null = null
 	private mix: GainNode | null = null
@@ -738,8 +740,13 @@ export class Audio {
 
 	/** A shell striking the ground: a thud, and for big HE a blast with dirt raining down. */
 	impact(at: SoundAt, big: boolean, water = false, caliber: number = GUN_SOUND.refCaliber) {
+		const now = this.ctx?.currentTime ?? 0
+		while (this.burstTimes.length && now - this.burstTimes[0] > bursts.window) this.burstTimes.shift()
+		const crowd = this.burstTimes.length
+		if (crowd >= bursts.max) return
 		const s = this.voice(at, big ? 900 : 500, big)
 		if (!s) return
+		this.burstTimes.push(now)
 		const v = s.v
 		// A bigger shell bursts lower and longer; and no two bursts are alike
 		const k = Math.min(1.9, Math.max(0.5, caliber / GUN_SOUND.refCaliber))
@@ -853,7 +860,7 @@ export class Audio {
 			q: 0.5,
 			attack: 0.12,
 		})
-		this.echoes(at, s, 1.3 * Math.sqrt(k))
+		if (crowd < bursts.echoes) this.echoes(at, s, 1.3 * Math.sqrt(k))
 	}
 
 	/**

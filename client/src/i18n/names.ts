@@ -1,4 +1,4 @@
-// What the simulation names by id, in the player's language: vehicles, sides, classes, modes, the map, shells, crew,
+// What the simulation names by id, in the player's language: vehicles, sides, classes, modes, the map, shells,
 // medals, team signals, the server's refusals and the names it gives (`game.json`). `game/` and the ranked server
 // never carry text: a new id there is a key here.
 
@@ -7,7 +7,6 @@ import type {
 	AmmoId,
 	Archetype,
 	BattleMode,
-	CrewRole,
 	Nation,
 	Role,
 	SeasonId,
@@ -37,7 +36,6 @@ export const weatherName = (w: Weather) => t(`game.weather.${w}`)
 export const weatherChoiceName = (w: WeatherChoice) => t(`game.weatherChoices.${w}.name`)
 export const weatherChoiceNote = (w: WeatherChoice) => t(`game.weatherChoices.${w}.note`)
 export const ammoName = (a: AmmoId) => t(`game.ammo.${a}`)
-export const crewName = (r: CrewRole) => t(`game.crew.${r}`)
 export const hitPartName = (p: 'hull' | 'turret' | 'tracks') => t(`game.hitParts.${p}`)
 export const hitZoneName = (z: 'lower' | 'mantlet' | 'cupola' | 'screen') => t(`game.hitZones.${z}`)
 export const armorZoneName = (z: 'lower' | 'mantlet' | 'cupola' | 'screen') => t(`game.armorZones.${z}`)

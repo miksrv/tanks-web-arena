@@ -40,6 +40,7 @@ export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
  */
 export function translatePage(root: ParentNode = document) {
 	document.documentElement.lang = lang
+	document.documentElement.classList.remove('i18n-wait')
 	document.title = t('page.title')
 	const each = (attr: string, put: (el: HTMLElement, text: string) => void) => {
 		for (const el of root.querySelectorAll<HTMLElement>(`[data-i18n${attr ? `-${attr}` : ''}]`)) {
@@ -53,10 +54,14 @@ export function translatePage(root: ParentNode = document) {
 	each('placeholder', (el, s) => el.setAttribute('placeholder', s))
 }
 
-/** Switches the game to `to` for good (kept in the settings) and reloads the page in it. */
+/**
+ * Switches the game to `to` for good (kept in the settings) and reloads the page in it; with the storage blocked,
+ * for this visit (`?lang=`).
+ */
 export function setLang(to: Lang) {
-	saveSettings({ lang: to })
+	const kept = saveSettings({ lang: to })
 	const url = new URL(location.href)
-	url.searchParams.delete('lang')
+	if (kept) url.searchParams.delete('lang')
+	else url.searchParams.set('lang', to)
 	location.replace(url)
 }

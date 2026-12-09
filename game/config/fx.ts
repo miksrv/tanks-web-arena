@@ -29,6 +29,12 @@ export const AUDIO_FX = {
 	 * sound of its own at `dist` m in some direction, heard after the way there and back.
 	 */
 	echo: { count: 3, dist: [70, 260] as const, reach: 620, gain: 0.5, from: 0.6 }, // `from`: only sounds nearer than this share of their reach
+	/**
+	 * Bursts close together (a rocket salvo landing): of those within `window` s, only the first `echoes` get their
+	 * echoes, and past `max` a burst is not heard at all (it would be lost in the others, and cost a phone's sound
+	 * hundreds of nodes).
+	 */
+	bursts: { window: 0.35, echoes: 2, max: 6 },
 }
 
 /** CPU-simulated point particles. */

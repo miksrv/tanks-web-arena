@@ -141,12 +141,6 @@
     "apcr": "APCR",
     "he": "HE"
   },
-  "crew": {
-    "commander": "commander",
-    "gunner": "gunner",
-    "driver": "driver",
-    "loader": "loader"
-  },
   "hitParts": {
     "hull": "hull",
     "turret": "turret",
@@ -229,7 +223,7 @@
     "say": {
       "artyAt": "Artillery, fire here!",
       "artyOn": "Artillery, fire at the {{vehicle}}!",
-      "artyOnStuck": "Artillery, fire at the {{vehicle}}! Immobilized!",
+      "artyOnStuck": "Artillery, fire at the {{vehicle}}! Immobilised!",
       "focus": "Fire at the {{vehicle}}!",
       "capturePoint": "Capturing point {{point}}!",
       "captureBase": "Capturing the base!",

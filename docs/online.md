@@ -46,8 +46,9 @@ A network battle is counted by the server, so its result can be trusted. A local
 19. Their times are the browser's word, sent as seconds before the report (a device's clock may be set wrong; the time between two of its readings is still right). So they are held to the time that has really passed:
     - each report claims the time from the player's last one (or from when the player was made) up to now; a battle that began before that is refused, so each moment can be claimed once;
     - none began more than 7 days ago;
-    - no two battles share time, nor with the player's other battles (a battle still open takes up all the time since it began);
-    - each lasted at least 20 s and at most two hours, and its numbers are capped by how long it says it lasted, as above.
+    - no two battles share time, nor with the player's other finished battles; every battle of the player still open when the report is taken (one it names and could not keep, or one whose opening answer never reached the browser) is closed as left at its start, so its time is never claimed twice;
+    - each lasted at least 20 s and at most two hours, and its numbers are capped by how long it says it lasted, as above;
+    - the claim and the battles kept are stored together or not at all, so a report that fails halfway is sent again whole.
 20. So a player can claim no more battle time offline than has passed, the same limit as online. A battle the API refuses is dropped from the browser; a report it did not answer (or one sent while another was being taken) is sent again later. A new browser's first battles, fought before the API ever answered, are refused: the player did not exist then.
 21. They are stored as `offline`.
 

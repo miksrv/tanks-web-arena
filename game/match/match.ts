@@ -123,7 +123,7 @@ export class Match {
 	stations: Stations | null = null
 	/** The breakthrough's front (sector, reserves, returning tanks); null in the other modes. */
 	breakthrough: Breakthrough | null = null
-	/** A breakthrough's front has moved to the next sector (the bases and the battle's rectangle with it). */
+	/** A breakthrough's front has moved to the next sector (the bases with it). */
 	onSector?: () => void
 	/** An assault: where the attack comes back (`assaultCamp`), its start being only where it is placed first. */
 	private camp: { x: number; z: number } | null = null

@@ -435,7 +435,7 @@ export class PropMeshes {
 		// Sector meshes share geometries and materials: dispose each once (a second call is harmless anyway)
 		this.group.traverse((o) => {
 			const m = o as THREE.Mesh
-			if (!m.isMesh) return
+			if (!m.isMesh && !(o as THREE.LineSegments).isLine) return // the meshes and the telegraph wires
 			m.geometry.dispose()
 			;(m.material as THREE.Material).dispose()
 			if (m instanceof THREE.InstancedMesh) m.dispose() // the instance buffers

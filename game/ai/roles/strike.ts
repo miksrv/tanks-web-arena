@@ -121,8 +121,10 @@ export abstract class StrikeAi implements RoleAi {
 		if (bot.defending || bot.capturing) return
 		const patience = bot.tactics.late ? BOT_AI.roles.common.lateIdle : 1
 		if (this.push) {
-			// How long the centre is held quiet: by the side's tactic, and less for a bold bot
-			const hold = bot.tactics.stance.patience * (1 - BOTS.temper.patience * bot.bold)
+			// How long the centre is held quiet: by the side's tactic (late in the battle every side closes in alike),
+			// and less for a bold bot
+			const stance = bot.tactics.late ? 1 : bot.tactics.stance.patience
+			const hold = stance * (1 - BOTS.temper.patience * bot.bold)
 			if (idle <= cfg.centreIdle * patience * hold) return
 			bot.setPath(this.push, null)
 			bot.mode = 'advance'

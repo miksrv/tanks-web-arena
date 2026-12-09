@@ -3,7 +3,7 @@ import { holdsQuietly } from '../match/capture'
 import { heldBase } from '../match/reserves'
 import type { Tank, WorldRefs } from '../tank/tank'
 import type { LanePoint, Terrain } from '../world/terrain'
-import { flatSpot } from './positions'
+import { flatSpot, inWoods } from './positions'
 import type { Pt } from './types'
 
 /** Route from a to b that crosses the river only over a standing bridge or through a ford (a map always has one). */
@@ -109,7 +109,9 @@ export function flankVia(t: Terrain, from: Pt, own: Pt, z: Pt, side: number): Pt
 		if (Math.max(Math.abs(x), Math.abs(zz)) > half || t.seaward(x, zz) > COAST.start - 60) continue
 		if (Math.hypot(x - from.x, zz - from.z) > direct + 60) continue
 		const p = t.findSpot(x, zz, 40)
-		if (!t.passable(p.x, p.z) || t.waterDepth(p.x, p.z) > 0) continue
+		// Not in a wood (the way round woods leaves alone a leg that ends in one) nor on a lake's shore
+		if (!t.passable(p.x, p.z) || t.waterDepth(p.x, p.z) > 0 || inWoods(t, p.x, p.z)) continue
+		if (t.inLake(p.x, p.z, BOT_AI.avoidance.lakeProbe)) continue
 		if (bank && t.riverSide(p.x, p.z) !== bank) continue
 		return p
 	}

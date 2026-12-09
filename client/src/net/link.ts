@@ -1,4 +1,12 @@
-import { DEFAULT_PORT, ONLINE, PROTOCOL, type ClientMsg, type ServerMsg, type ServerStatus } from '@game/protocol'
+import {
+	DEFAULT_PORT,
+	ONLINE,
+	PROTOCOL,
+	type ClientMsg,
+	type RefusalCode,
+	type ServerMsg,
+	type ServerStatus,
+} from '@game/protocol'
 import { t } from '../i18n'
 import { refusalText } from '../i18n/names'
 
@@ -73,7 +81,11 @@ export function connect(address: string, request: Extract<ClientMsg, { t: 'creat
 				return
 			}
 			if (link) return link.onMessage?.(msg)
-			if (msg.t === 'refused') return reject(new Error(refusalText(msg.code)))
+			if (msg.t === 'refused') {
+				// A server of an older protocol (updated between its status and this call) sends no code
+				const code = msg.code as RefusalCode | undefined
+				return reject(new Error(code ? refusalText(code) : refusalText('outdated')))
+			}
 			if (msg.t !== 'welcome') return
 			clearTimeout(timer)
 			const pinger = setInterval(() => link?.send({ t: 'ping', at: performance.now() }), ONLINE.pingEvery * 1000)

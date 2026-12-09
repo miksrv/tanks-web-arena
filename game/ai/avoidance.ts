@@ -69,8 +69,9 @@ export class Avoidance {
 	/**
 	 * Returns a new route to splice in when the bot keeps getting stuck, else null. `throttle`: the planned input;
 	 * the probes and the traffic scan only steer a bot driving forward (see `apply`), so a standing one skips them.
+	 * `onPath`: the bot drives along its route (only then can it mill about; one fighting shuttles on purpose).
 	 */
-	update(w: WorldRefs, dt: number, path: Pt[], wp: number, throttle: number): Pt[] | null {
+	update(w: WorldRefs, dt: number, path: Pt[], wp: number, throttle: number, onPath: boolean): Pt[] | null {
 		if (throttle > 0) {
 			this.probe(w)
 			this.traffic(w, dt)
@@ -78,7 +79,7 @@ export class Avoidance {
 			this.steer = 0
 			this.throttleCap = null
 		}
-		return this.checkStuck(w, dt, path, wp)
+		return this.checkStuck(w, dt, path, wp, onPath)
 	}
 
 	/** Apply the override to the planned inputs: back out while reversing, give way, else swerve. */
@@ -187,7 +188,7 @@ export class Avoidance {
 	}
 
 	/** Something within `len` metres behind the hull (a tank or a hard obstacle) that backing out would hit. */
-	private blockedBehind(w: WorldRefs) {
+	blockedBehind(w: WorldRefs) {
 		const me = this.me
 		const len = me.def.shape.hullL * 1.2
 		if (this.hardAt(w, Math.PI, len)) return true
@@ -255,9 +256,10 @@ export class Avoidance {
 	/**
 	 * Wanting to drive for `millTime` s without getting `millDistance` m from where it was: the swerve round an
 	 * obstacle and the turn back to the waypoint behind it cancel out, and the hull only mills about. True once, then
-	 * the count starts again.
+	 * the count starts again. Only on a route: a bot fighting or holding moves back and forth on purpose (ducking
+	 * behind cover between shots), and a halt ends the count.
 	 */
-	private milling(dt: number): boolean {
+	private milling(dt: number, onPath: boolean): boolean {
 		const me = this.me
 		const { millTime, millDistance } = BOT_AI.avoidance
 		const moved = Math.hypot(me.pos.x - this.millAt.x, me.pos.z - this.millAt.z)
@@ -267,8 +269,11 @@ export class Avoidance {
 			this.millTimer = 0
 			return false
 		}
-		// Standing on purpose (holding, halted for a shot, giving way) or on a broken track is not milling about
-		if (me.tracked > 0 || Math.abs(me.throttle) < 0.25) return false
+		// Off its route, standing on purpose (holding, halted for a shot, giving way) or on a broken track: not milling
+		if (!onPath || me.tracked > 0 || Math.abs(me.throttle) < 0.25) {
+			this.millTimer = 0
+			return false
+		}
 		this.millTimer += dt
 		if (this.millTimer < millTime) return false
 		this.millTimer = 0
@@ -276,7 +281,7 @@ export class Avoidance {
 	}
 
 	/** Stuck detection: wanted to move but did not. */
-	private checkStuck(w: WorldRefs, dt: number, path: Pt[], wp: number): Pt[] | null {
+	private checkStuck(w: WorldRefs, dt: number, path: Pt[], wp: number, onPath: boolean): Pt[] | null {
 		const me = this.me
 		const moved = Math.hypot(me.pos.x - this.lastPos.x, me.pos.z - this.lastPos.z)
 		// Stuck: under 30 % of the speed asked for (a part throttle in traffic really is slow), capped at 4 m/s
@@ -289,7 +294,7 @@ export class Avoidance {
 		if (this.reverseTimer <= 0 && away > BOT_AI.avoidance.stuckClearDistance) this.stuckEvents = 0
 		this.lastPos.x = me.pos.x
 		this.lastPos.z = me.pos.z
-		const milling = this.milling(dt)
+		const milling = this.milling(dt, onPath)
 		if ((this.stuckTimer <= BOT_AI.avoidance.stuckTime && !milling) || this.reverseTimer > 0) return null
 		this.reverseTimer = BOT_AI.avoidance.reverseTime
 		this.stuckTimer = 0
