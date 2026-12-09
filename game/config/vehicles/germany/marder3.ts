@@ -1,16 +1,17 @@
-import { casemateGun } from '../../guns'
+import { GUNS, casemateGun } from '../../guns'
 import type { TankDef } from '../../types'
+import { PZ38_CHASSIS } from './pz38Chassis'
 
 /**
- * Marder III (Sd.Kfz. 139, 1942): Pz. 38(t) chassis with four large road wheels, tall open casemate with the shield of
- * a captured 76 mm Pak 36(r).
+ * Marder III (1942–43): Pz. 38(t) chassis with four large road wheels; the look of the Ausf. H (Sd.Kfz. 138): a tall open
+ * fighting compartment over the middle, closing in round the gun at its front, open behind into a low bay. The gun is
+ * the 76 mm Pak 36(r) of the Sd.Kfz. 139: a long thin barrel reaching well past the nose, a double muzzle brake.
  */
 export const marder3: TankDef = {
 	id: 'marder3',
 	nation: 'germany',
 	role: 'td',
 	engine: 'praga',
-	name: 'Marder III',
 	hp: 420,
 	rating: 4,
 	speed: 12,
@@ -18,58 +19,55 @@ export const marder3: TankDef = {
 	accel: 5,
 	hullTurn: 1.1,
 	turretTurn: 0.5,
-	gun: casemateGun(76, 125, 160, 5.0, 0.34, 1.9, 740, 0.28),
-	armor: { front: 25, side: 12, rear: 10, top: 5, tFront: 15, tSide: 10, tRear: 8 },
+	gun: casemateGun(GUNS.pak36r, 4.4, 0.34, 1.9, 0.28),
+	armor: { front: 50, side: 12, rear: 10, top: 5, tFront: 15, tSide: 10, tRear: 8 },
 	viewRange: 370,
 	camo: 0.36,
 	shape: {
-		hullL: 4.6,
-		hullW: 2.2,
-		hullH: 0.75,
-		trackH: 0.75,
+		...PZ38_CHASSIS,
+		hullH: 0.483,
 		turret: false,
-		tW: 2.1,
-		tL: 2.0,
-		tH: 1.0,
-		tZ: -0.1,
-		gunLen: 3.4,
-		gunR: 0.05,
+		tW: 2.15,
+		tL: 2.35,
+		tH: 1.25,
+		tZ: 0.31,
+		gunLen: 3.6,
+		gunR: 0.045,
 		openTop: true,
 		hullLook: {
 			outline: [
-				[0.03, 0],
-				[0.96, 0],
-				[1, 0.32],
-				[0.88, 0.55],
-				[0.87, 1],
-				[0.04, 1],
-				[0, 0.55],
+				[0, 0],
+				[1, 0],
+				[1, 0.6],
+				[0.98, 1],
+				[0.01, 1],
+				[0, 0.6],
 			],
 		},
 		turretLook: {
+			// A tall fighting compartment over the middle, its front closing in round the gun, a low open bay behind
 			kind: 'welded',
 			outline: [
 				[0, 0],
 				[1, 0],
-				[0.88, 1],
-				[0.12, 1],
-				[0, 0.5],
+				[0.766, 0.9],
+				[0.745, 1],
+				[0.255, 1],
+				[0.136, 0.8],
+				[0.044, 0.5],
+				[0, 0.34],
 			],
-			roofW: 0.86,
-			mountY: 0.7,
+			roofW: 0.7,
+			plan: [0.553, 0.4],
+			mountY: 0.64,
+			rearBay: { len: 1.275, h: 0.435 },
 		},
 		gunLook: {
-			mantlet: 'shield',
-			mantletW: 0.55,
+			mantlet: 'box',
+			mantletW: 0.14,
+			mantletH: 0.5,
+			mantletD: 0.4,
 			brake: 'double',
-		},
-		running: {
-			kind: 'tracks',
-			wheels: 4,
-			wheelR: 0.39,
-			span: 0.55,
-			rollers: 2,
-			sprocket: 'front',
 		},
 	},
 }

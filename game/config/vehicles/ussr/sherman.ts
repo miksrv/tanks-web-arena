@@ -1,16 +1,16 @@
-import { turretGun } from '../../guns'
+import { GUNS, turretGun } from '../../guns'
 import type { TankDef } from '../../types'
 
 /**
- * M4A2 Sherman (Lend-Lease, 1943): tall hull with a rounded nose and a sloped glacis, three two-wheel bogies a side
- * with return rollers, cast turret with a bustle, 75 mm M3. Twin two-stroke GM diesels and rubber-block tracks.
+ * M4A2 Sherman (Lend-Lease): tall hull with a rounded nose and a one-piece 47° glacis, three two-wheel bogies a side
+ * with their return rollers trailing, the big cast T23 turret with a bustle. Twin two-stroke GM diesels and
+ * rubber-block tracks. The model follows the M4A2(76)W; the gun's numbers are still the 75 mm M3's.
  */
 export const sherman: TankDef = {
 	id: 'sherman',
 	nation: 'ussr',
 	role: 'medium',
 	engine: 'gm6046',
-	name: 'М4А2 «Шерман»',
 	hp: 720,
 	rating: 4.5,
 	speed: 12.5,
@@ -18,57 +18,67 @@ export const sherman: TankDef = {
 	accel: 4.2,
 	hullTurn: 0.95,
 	turretTurn: 1.15,
-	gun: turretGun(75, 90, 115, 3.6, 0.39, 1.8, 620, -0.17, 0.3),
+	gun: turretGun(GUNS.m3, 3.6, 0.39, 1.8, -0.17, 0.3),
 	armor: { front: 90, side: 38, rear: 38, top: 20, tFront: 88, tSide: 51, tRear: 51 },
 	viewRange: 380,
 	viewSector: 58,
 	camo: 0.12,
 	shape: {
 		hullL: 5.9,
-		hullW: 2.7,
-		hullH: 1.3,
-		trackH: 0.95,
+		hullW: 2.62,
+		hullH: 1.12,
+		trackH: 1.2,
 		turret: true,
-		tW: 2.0,
-		tL: 2.3,
-		tH: 0.78,
-		tZ: 0.3,
-		gunLen: 2.7,
-		gunR: 0.055,
+		tW: 2.1,
+		tL: 2.4,
+		tH: 0.76,
+		tZ: -0.15,
+		gunLen: 3.25,
+		gunR: 0.05,
 		openTop: false,
 		hullLook: {
 			bowMg: true,
+			roofHatches: true,
+			// Upright sides over the tracks, the 47° glacis over the rounded nose, the deck sloping down to the tail
 			outline: [
-				[0.02, 0],
-				[0.93, 0],
-				[1, 0.1],
-				[0.99, 0.3],
-				[0.73, 1],
-				[0.12, 1],
-				[0, 0.78],
+				[0.005, 0],
+				[0.99, 0],
+				[0.975, 0.1],
+				[0.905, 0.12],
+				[0.775, 1],
+				[0.325, 1],
+				[0.043, 0.5],
 			],
-			roofW: 0.94,
 			lowerNose: 0.3,
 		},
 		turretLook: {
+			// T23: round with a bustle, the commander's vision cupola on the right, the loader's hatch on the left
 			kind: 'round',
 			facets: 12,
-			roofW: 0.84,
+			roofW: 0.9,
 			bustle: 0.45,
-			mountY: 0.5,
+			mountY: 0.43,
+			cupola: [-0.21, -0.04],
+			hatch: [0.22, -0.04],
 		},
 		gunLook: {
-			mantlet: 'round',
-			mantletW: 0.5,
-			brake: 'none',
+			// 76 mm M1A1: a wide rotor shield over the front, a thread protector on the muzzle
+			mantlet: 'box',
+			mantletW: 0.62,
+			mantletD: 0.28,
+			brake: 'single',
 		},
 		running: {
 			kind: 'tracks',
 			wheels: 6,
-			wheelR: 0.25,
-			span: 0.7,
+			wheelR: 0.255,
+			span: 0.645,
+			shift: 0.029,
 			layout: 'paired',
+			pairGap: 3.3,
+			trackW: 0.45,
 			rollers: 3,
+			rollerShift: -0.42,
 			sprocket: 'front',
 		},
 	},
