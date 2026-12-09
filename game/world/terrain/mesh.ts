@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { FORD, TERRAIN_GEN, TERRAIN_RES, WORLD_HALF } from '../../config'
+import { FORD, GRASS, TERRAIN_GEN, TERRAIN_RES, WORLD_HALF } from '../../config'
 import type { Simplex2D } from '../../core/noise'
 import { PALETTE } from './palette'
 import { buildRoadMesh, type RoadGround } from './roadMesh'
@@ -13,16 +13,24 @@ export interface TerrainGrid extends RoadGround {
 	noise: Simplex2D
 }
 
-/** A patchwork of plots (`TERRAIN_GEN.plots`): each is one crop, ripe grain, ploughed earth or something green. */
-function fieldColor(out: THREE.Color, col: Record<string, THREE.Color>, x: number, z: number) {
-	const { size, grain, ploughed, tone } = TERRAIN_GEN.plots
+type Plot = 'grain' | 'ploughed' | 'green'
+
+/** The crop of the plot at (x, z): a stable hash of the plot's cell, and that hash for the plot's own tone. */
+function fieldPlot(x: number, z: number): [Plot, number] {
+	const { size, grain, ploughed } = TERRAIN_GEN.plots
 	const s = Math.sin(Math.floor(x / size) * 127.1 + Math.floor(z / size) * 311.7) * 43758.5453
 	const k = s - Math.floor(s)
-	if (k < grain) out.copy(col.field)
-	else if (k < grain + ploughed) out.copy(col.fieldDark)
+	return [k < grain ? 'grain' : k < grain + ploughed ? 'ploughed' : 'green', k]
+}
+
+/** A patchwork of plots (`TERRAIN_GEN.plots`): each is one crop, ripe grain, ploughed earth or something green. */
+function fieldColor(out: THREE.Color, col: Record<string, THREE.Color>, x: number, z: number) {
+	const [plot, k] = fieldPlot(x, z)
+	if (plot === 'grain') out.copy(col.field)
+	else if (plot === 'ploughed') out.copy(col.fieldDark)
 	else out.copy(col.field).lerp(col.meadow, 0.65)
 	// The plots of one crop differ a little too
-	out.multiplyScalar(1 + (((k * 97) % 1) - 0.5) * 2 * tone)
+	out.multiplyScalar(1 + (((k * 97) % 1) - 0.5) * 2 * TERRAIN_GEN.plots.tone)
 }
 
 /** Ground colour of one vertex: the biome's paint plus a little noise. */
@@ -82,30 +90,51 @@ function facet(grid: THREE.BufferGeometry): THREE.BufferGeometry {
 	return geo
 }
 
+/** How thick the grass grows at a grid point (0–1): by the biome, none on a ploughed plot, the snow or a steep rock. */
+function grassAt(b: Biome, h: number, x: number, z: number, g: TerrainGrid): number {
+	if (g.season === 'winter' || h < WATER_LEVEL + GRASS.shoreClear) return 0
+	if (b === 'field') return GRASS.plots[fieldPlot(x, z)[0]]
+	if (b === 'mountain') return GRASS.biome.mountain * (1 - smoothstep(h, 30, 45))
+	return GRASS.biome[b]
+}
+
+/**
+ * The ground of every heightmap point, row by row (`j * TERRAIN_RES + i`): its colour (rgb) and how thick the grass
+ * grows there (0–1). The ground mesh is painted with it, the grass takes its tint and its thickness from it.
+ */
+export function groundPaint(g: TerrainGrid): { colors: Float32Array; grass: Float32Array } {
+	const n = TERRAIN_RES - 1
+	const cell = (WORLD_HALF * 2) / n
+	const colors = new Float32Array(TERRAIN_RES * TERRAIN_RES * 3)
+	const grass = new Float32Array(TERRAIN_RES * TERRAIN_RES)
+	const col = Object.fromEntries(Object.entries(PALETTE[g.season]).map(([k, v]) => [k, new THREE.Color(v)]))
+	const c = new THREE.Color()
+	for (let gj = 0; gj < TERRAIN_RES; gj++) {
+		for (let gi = 0; gi < TERRAIN_RES; gi++) {
+			const k = gj * TERRAIN_RES + gi
+			const x = -WORLD_HALF + gi * cell
+			const z = -WORLD_HALF + gj * cell
+			const h = g.heights[k]
+			const b = BIOME_ID[g.biomes[k]]
+			vertexColor(c, col, b, h, x, z, g)
+			c.toArray(colors, k * 3)
+			grass[k] = grassAt(b, h, x, z, g)
+		}
+	}
+	return { colors, grass }
+}
+
 /** The ground mesh: two flat-coloured triangles per heightmap cell, painted by biome; the road ribbons are its child. */
-export function buildTerrainMesh(g: TerrainGrid): THREE.Mesh {
+export function buildTerrainMesh(g: TerrainGrid, colors: Float32Array): THREE.Mesh {
 	const size = WORLD_HALF * 2
 	const n = TERRAIN_RES - 1
 	const grid = new THREE.PlaneGeometry(size, size, n, n)
 	grid.rotateX(-Math.PI / 2)
 	const pos = grid.attributes.position as THREE.BufferAttribute
-	const colors = new Float32Array(pos.count * 3)
-	const col = Object.fromEntries(Object.entries(PALETTE[g.season]).map(([k, v]) => [k, new THREE.Color(v)]))
-	const c = new THREE.Color()
-	for (let i = 0; i < pos.count; i++) {
-		const x = pos.getX(i)
-		const z = pos.getZ(i)
-		// Grid vertex: read the baked arrays directly so bridge decks never lift the ground mesh
-		const gi = Math.round(((x + WORLD_HALF) / size) * n)
-		const gj = Math.round(((z + WORLD_HALF) / size) * n)
-		const h = g.heights[gj * TERRAIN_RES + gi]
-		pos.setY(i, h)
-		vertexColor(c, col, BIOME_ID[g.biomes[gj * TERRAIN_RES + gi]], h, x, z, g)
-		colors[i * 3] = c.r
-		colors[i * 3 + 1] = c.g
-		colors[i * 3 + 2] = c.b
-	}
-	grid.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+	// The plane's vertices run row by row from −z to +z, each row from −x to +x: the order of the baked grid. Its
+	// heights are read directly so bridge decks never lift the ground mesh
+	for (let i = 0; i < pos.count; i++) pos.setY(i, g.heights[i])
+	grid.setAttribute('color', new THREE.BufferAttribute(colors.slice(), 3))
 	grid.computeVertexNormals()
 	const mesh = new THREE.Mesh(facet(grid), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }))
 	mesh.receiveShadow = true
