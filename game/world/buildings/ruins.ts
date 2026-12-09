@@ -109,15 +109,21 @@ function townRoof(ctx: BuildContext, lot: Lot) {
 		// A gable along the lot with the wall running up into both ends
 		b.prism(w + 0.8, 2.8, d + 0.6, roof, x, y + h, z, rot)
 		for (const end of [1, -1]) {
-			const [gx, gz] = lot.at(0, end * (d / 2 + 0.26))
-			b.prism(w * 0.84, 2.35, 0.1, lot.wall, gx, y + h, gz, rot)
+			const [gx, gz] = lot.at(0, end * (d / 2 + 0.3))
+			b.prism(w * 0.84, 2.35, 0.2, lot.wall, gx, y + h, gz, rot)
 		}
 		stack(-w * 0.25, d * 0.3, 3)
 		stack(w * 0.25, -d * 0.3, 3)
 	} else if (kind === 2) {
-		// Flat behind a parapet, the head of the stairs standing on it
-		b.box(w + 0.3, 0.8, d + 0.3, lot.wall, x, y + h + 0.3, z, rot)
-		b.box(w - 0.5, 0.84, d - 0.5, roof, x, y + h + 0.3, z, rot)
+		// Flat behind a parapet, the head of the stairs standing on it: the slab lies below the parapet's top, the
+		// parapet is four walls round it (a solid box would share its top with the slab and flicker)
+		b.box(w - 0.1, 0.55, d - 0.1, roof, x, y + h + 0.175, z, rot)
+		for (const s of [1, -1]) {
+			const [ex, ez] = lot.at(0, s * (d / 2 + 0.025))
+			b.box(w + 0.3, 0.8, 0.25, lot.wall, ex, y + h + 0.3, ez, rot)
+			const [sx, sz] = lot.at(s * (w / 2 + 0.025), 0)
+			b.box(0.25, 0.8, d - 0.2, lot.wall, sx, y + h + 0.3, sz, rot)
+		}
 		const [ax, az] = lot.at(w * 0.15, -d * 0.2)
 		b.box(3, 2.2, 3.4, lot.wall, ax, y + h + 1.5, az, rot)
 		b.box(3.4, 0.2, 3.8, roof, ax, y + h + 2.7, az, rot)
@@ -177,7 +183,7 @@ function half(ctx: BuildContext, lot: Lot) {
 	b.prism(w + 0.7, 2.4, d / 2 + 0.3, roofColor(ctx, C.roofGrey), mx, y + h, mz, rot)
 	// The torn end: the gable under the roof's cut, dark where the rooms of each floor open
 	const [gx, gz] = lot.at(0, 0)
-	b.prism(w, 2.4, 0.3, lot.wall, gx, y + h, gz, rot)
+	b.prism(w, 2.4, 0.4, lot.wall, gx, y + h, gz, rot)
 	for (let f = 0; f < lot.floors; f++) b.box(w * 0.7, 1.9, 0.34, C.window, gx, y + 1.6 + f * F, gz, rot)
 	windowRows(ctx, lot, (end * d) / 4, d * 0.4)
 	ctx.place('ruin', mx, mz, w, d / 2, rot, y, h + 2.2)

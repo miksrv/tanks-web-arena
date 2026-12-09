@@ -241,7 +241,7 @@ export function tunnel(ctx: BuildContext, [ax, az, x, z]: RoadExit) {
 		const [px, pz] = at(0, s * (w / 2 + 1.2))
 		b.box(2.4, h + 2.6, 3.4, C.stone, px, y + (h + 2.6) / 2, pz, rot) // pier
 		// The shoulders of the arch
-		const [cx, cz] = at(-0.1, s * (w / 2 - 0.6))
+		const [cx, cz] = at(0, s * (w / 2 - 0.6))
 		b.box(1.3, 1.3, 3.2, C.concrete, cx, y + h - 0.5, cz, rot)
 		// A gate leaf with its cross bars
 		const [gx, gz] = at(-0.5, s * (w / 4))

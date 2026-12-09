@@ -108,22 +108,31 @@ function reliefNoise(
  * each neighbour pair is settled in place, so a pass never overshoots; ~30 passes reach a fixed point.
  */
 function erode(g: Float32Array) {
+	settleSlopes(g, WORLD.maxSlope, RELIEF.erosionPasses)
+}
+
+/**
+ * The erosion itself, on any heightmap-sized grid: no slope steeper than `slope` (rise per metre) is left after
+ * `passes`. A cell marked in `fixed` keeps its height (its neighbour gives way alone); between two fixed cells
+ * nothing moves.
+ */
+export function settleSlopes(g: Float32Array, slope: number, passes: number, fixed?: Uint8Array) {
 	const r = TERRAIN_RES
-	const lim = WORLD.maxSlope * cellSize()
+	const lim = slope * cellSize()
 	const limD = lim * Math.SQRT2
 	const settle = (a: number, b: number, l: number) => {
 		const d = g[a] - g[b]
-		if (d > l) {
-			const m = (d - l) / 2
-			g[a] -= m
-			g[b] += m
-		} else if (d < -l) {
-			const m = (-d - l) / 2
-			g[a] += m
-			g[b] -= m
-		}
+		const over = Math.abs(d) - l
+		if (over <= 0) return
+		const fa = fixed ? fixed[a] : 0
+		const fb = fixed ? fixed[b] : 0
+		if (fa && fb) return
+		// The share each cell gives way by: half each, or all of it when the other one is fixed
+		const s = Math.sign(d) * over
+		g[a] -= s * (fa ? 0 : fb ? 1 : 0.5)
+		g[b] += s * (fb ? 0 : fa ? 1 : 0.5)
 	}
-	for (let pass = 0; pass < RELIEF.erosionPasses; pass++) {
+	for (let pass = 0; pass < passes; pass++) {
 		for (let j = 0; j < r - 1; j++) {
 			for (let i = 0; i < r - 1; i++) {
 				const k = j * r + i

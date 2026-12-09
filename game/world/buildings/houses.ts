@@ -90,7 +90,7 @@ export function windows(ctx: BuildContext, m: Body, n: number, wy: number, size 
 	for (const side of [1, -1]) {
 		for (let k = 0; k < n; k++) {
 			const lz = n === 1 ? 0 : (k / (n - 1) - 0.5) * m.d * 0.62
-			const [wx, wz] = m.at(side * (m.w / 2 + m.skin + 0.04), lz)
+			const [wx, wz] = m.at(side * (m.w / 2 + m.skin + (trim ? 0.06 : 0.04)), lz)
 			b.box(0.05, size, size * 0.85, C.window, wx, m.y + wy, wz, m.rot)
 			if (!trim) continue
 			// The frame in the map's trim colour, a sill under it
@@ -219,9 +219,13 @@ function yard(ctx: BuildContext, m: Body) {
 	YARD[kind](ctx, x, z, ctx.t.height(x, z) - 0.15, rot)
 }
 
-/** A stone footing under the walls. */
+/**
+ * A stone footing under the walls. Under logs its top stays below the first course's (whose height depends on the
+ * wall's), never in its plane: two faces in one plane flicker.
+ */
 export function footing(ctx: BuildContext, m: Body) {
-	ctx.b.box(m.w + 0.24, 0.6, m.d + 0.24, C.stone, m.x, m.y + 0.2, m.z, m.rot)
+	const top = m.skin > 0 ? 0.42 : 0.5
+	ctx.b.box(m.w + 0.24, 0.6, m.d + 0.24, C.stone, m.x, m.y + top - 0.3, m.z, m.rot)
 }
 
 /** A plank door on the gable end at lz = `end` × d / 2. */

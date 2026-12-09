@@ -85,17 +85,17 @@ function shop(ctx: BuildContext, x: number, z: number, rot: number) {
 	b.box(1, 2, 0.06, C.timber, dx, m.y + 1.3, dz, rot)
 	const [wx, wz] = m.at(1.1, face)
 	b.box(2.6, 1.5, 0.05, C[ctx.t.kit.trim], wx, m.y + 1.75, wz, rot)
-	b.box(2.3, 1.2, 0.07, C.window, wx, m.y + 1.75, wz, rot)
+	b.box(2.3, 1.2, 0.07, C.window, ...lift(m.at(1.1, face + end * 0.03), m.y + 1.75), rot)
 	const [sx, sz] = m.at(0, face + end * 0.03)
 	b.box(3.4, 0.5, 0.06, C.trim, sx, m.y + 2.75, sz, rot)
 	// The canopy
 	const [cx, cz] = m.at(0, end * (m.d / 2 + 1.2))
-	b.box(m.w, 0.12, 2.4, roof, cx, m.y + 2.5, cz, rot)
+	b.box(m.w + 0.3, 0.12, 2.4, roof, cx, m.y + 2.5, cz, rot)
 	for (const k of [-1, 1]) {
 		const [px, pz] = m.at(k * (m.w / 2 - 0.3), end * (m.d / 2 + 2.2))
 		b.box(0.18, 2.2, 0.18, C.timber, px, m.y + 1.4, pz, rot)
 	}
-	b.box(m.w, 0.3, 2.2, C.plank, cx, m.y + 0.3, cz, rot)
+	b.box(m.w - 0.2, 0.3, 2.2, C.plank, cx, m.y + 0.3, cz, rot)
 	ctx.place('house', x, z, m.w, m.d, rot, m.y, m.h + 2)
 	const side = ctx.look() < 0.5 ? 1 : -1
 	const [bx, bz] = m.at(side * (m.w / 2 + 0.9), -end * m.d * 0.2)
@@ -220,7 +220,7 @@ function council(ctx: BuildContext, x: number, z: number, rot: number) {
 		b.shape(new THREE.CylinderGeometry(0.2, 0.24, 3, 8), C.trim, placeY(cx, m.y + 2, cz, rot))
 	}
 	b.box(pw + 0.2, 0.35, 2.4, C.trim, px, m.y + 3.65, pz, rot)
-	b.prism(pw + 0.4, 1.2, 2.4, roof, px, m.y + 3.8, pz, rot)
+	b.prism(pw + 0.4, 1.2, 2.6, roof, px, m.y + 3.8, pz, rot)
 	ctx.place('house', px, pz, pw, 2.2, rot, m.y, 4.6)
 }
 

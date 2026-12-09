@@ -125,8 +125,8 @@ function hall(ctx: BuildContext, x: number, z: number, hl: number, hd: number, r
 				// Brick piers between the windows
 				for (let k = -3; k <= 2; k++) {
 					const ph = Math.min(wh(k), wh(k + 1))
-					const [px, pz] = local((k + 0.5) * hl * 0.17, side * (hd / 2 + 0.06))
-					if (ph > 1) b.box(0.55, ph, 0.14, C.brickDark, px, y + ph / 2, pz, -rot)
+					const [px, pz] = local((k + 0.5) * hl * 0.17, side * (hd / 2 + 0.1))
+					if (ph > 1) b.box(0.55, ph, 0.2, C.brickDark, px, y + ph / 2, pz, -rot)
 				}
 			}
 		}
