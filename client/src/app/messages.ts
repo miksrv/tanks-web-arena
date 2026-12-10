@@ -1,4 +1,4 @@
-import { HUD, MATCH } from '@game/config'
+import { HUD, MATCH, NAME_YOU } from '@game/config'
 import { RAD_TO_DEG } from '@game/core/math'
 import type { Terrain } from '@game/world/terrain'
 import type { CaptureZone } from '@game/match/capture'
@@ -234,9 +234,14 @@ export function killHtml(dead: Tank, by: Tank | null): string {
 		? t('battle.kill.killer', { name: esc(tankName(by.name)), vehicle: vehicleName(by.def) })
 		: t('battle.kill.someone')
 	const vehicle = vehicleName(dead.def)
-	return t('battle.kill.line', {
-		killer,
-		victim: esc(tankName(dead.name)),
-		vehicle: dead.detonated ? t('battle.kill.rack', { vehicle }) : vehicle,
-	})
+	const lost = dead.detonated ? t('battle.kill.rack', { vehicle }) : vehicle
+	// The player is "you" in its own words, not a name put into the third person
+	if (dead.name === NAME_YOU) return t('battle.kill.lineYouDied', { killer, vehicle: lost })
+	if (by?.name === NAME_YOU)
+		return t('battle.kill.lineYouKilled', {
+			yours: vehicleName(by.def),
+			victim: esc(tankName(dead.name)),
+			vehicle: lost,
+		})
+	return t('battle.kill.line', { killer, victim: esc(tankName(dead.name)), vehicle: lost })
 }

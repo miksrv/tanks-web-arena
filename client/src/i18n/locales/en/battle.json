@@ -51,6 +51,8 @@
     "killer": "<b>{{name}}</b> ({{vehicle}})",
     "someone": "Someone",
     "line": "{{killer}} destroyed {{victim}} <small>({{vehicle}})</small>",
+    "lineYouDied": "{{killer}} destroyed you <small>({{vehicle}})</small>",
+    "lineYouKilled": "<b>You</b> ({{yours}}) destroyed {{victim}} <small>({{vehicle}})</small>",
     "rack": "{{vehicle}} · ammo rack"
   },
   "kit": {
