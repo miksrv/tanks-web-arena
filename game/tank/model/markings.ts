@@ -1,8 +1,10 @@
 import * as THREE from 'three'
-import { BALKENKREUZ, TANK_VIEW, type Nation } from '../../config'
+import { BALKENKREUZ, RED_STAR, TANK_VIEW, type Nation } from '../../config'
 import { AXIS_Y, AXIS_Z, UNIT_SCALE } from '../../core/math'
 import { C, type HullDims, type TankBuilder } from './builder'
 import { castProfile, turretLook } from './turret'
+
+const STAR_EDGE = new THREE.Color(RED_STAR.edge)
 
 function polygon(pts: [number, number][]): THREE.ShapeGeometry {
 	return new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))))
@@ -50,7 +52,7 @@ export function balkenkreuz(a: number): { geometry: THREE.ShapeGeometry; white: 
 }
 
 /**
- * Balkenkreuz (Germany) or red star (USSR) on a side plate facing `side` (±1 along x) that leans in toward the roof
+ * Balkenkreuz (Germany) or red star outlined in yellow (USSR) on a side plate facing `side` (±1 along x) that leans in toward the roof
  * by `lean` radians, sized to the plate's height `h`.
  */
 function mark(host: TankBuilder, nation: Nation, h: number, x: number, y: number, z: number, side: number, lean = 0) {
@@ -66,7 +68,11 @@ function mark(host: TankBuilder, nation: Nation, h: number, x: number, y: number
 		)
 	if (nation === 'germany')
 		balkenkreuz(r).forEach((l, i) => host.part(l.geometry, l.white ? C.white : C.track, at(i * 0.003)))
-	else host.part(star(r), C.red, at(0))
+	else {
+		// The outline is a larger star under the red one: every edge of a star is as far from its centre
+		host.part(star(r), STAR_EDGE, at(0))
+		host.part(star(r * RED_STAR.core), C.red, at(0.003))
+	}
 }
 
 /** Half-width and lean of a plate `w` wide at its foot narrowing to `w · roofW` over `h`, at mid-height. */
