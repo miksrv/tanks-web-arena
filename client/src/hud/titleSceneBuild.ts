@@ -61,7 +61,7 @@ export function groundHeight(): Height {
 }
 
 /**
- * The river's water: a sheet at y 0 along the valley, dark, lighter toward the banks, with the sunset's path across it
+ * The river's water: a sheet at y 0 along the valley, the colour of the evening sky, lighter toward the banks, with the sunset's path across it
  * where the sun would be seen in it from the camera.
  */
 function water(): THREE.Mesh {
@@ -79,7 +79,7 @@ function water(): THREE.Mesh {
 		const x = pos.getX(i)
 		const d = Math.abs(pos.getZ(i) - riverZ(x)) / r.half
 		c.copy(deep).lerp(shore, smooth(0.4, 1.1, d))
-		c.lerp(glint, 0.75 * Math.exp(-(((x - sunX) / 45) ** 2)) * (1 - smooth(0.3, 1, d)))
+		c.lerp(glint, 0.75 * Math.exp(-(((x - sunX) / G.water.path) ** 2)) * (1 - smooth(0.3, 1, d)))
 		c.toArray(colors, i * 3)
 	}
 	geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
@@ -106,8 +106,14 @@ function fieldTint(x: number, z: number): THREE.Color | null {
 	return tints[Math.floor(h * 1.25 * tints.length) % tints.length]
 }
 
-/** The road along the far bank of the river, up to the village. */
-export const roadZ = (x: number) => riverZ(x) - 48 + 6 * Math.sin(x / 70)
+/** The road along the far bank of the river, before the village's first row. */
+export const roadZ = (x: number) => riverZ(x) - 33 + 3 * Math.sin(x / 70)
+
+/** How far (m) a point is from the middle of the street over the bridge: from the near bank up through the village. */
+export function streetOff(x: number, z: number): number {
+	const r = riverZ(S.bridge.x)
+	return z < r + 60 && z > r - 160 ? Math.abs(x - S.bridge.x) : Infinity
+}
 
 /** The way the vehicle came across the hilltop: from its rear, then bending away from the camera. */
 function trackPath(): THREE.Vector2[] {
@@ -154,7 +160,7 @@ function ground(height: Height): THREE.Mesh {
 	const c = new THREE.Color()
 	const burnt: [number, number, number][] = [
 		...S.wrecks.map((w): [number, number, number] => [w.x, w.z, w.fire ? 9 : 6]),
-		...S.village.filter((v) => v[3]).map(([x, z]): [number, number, number] => [x, z, 9]),
+		...S.village.filter((v) => v[3]).map(([x, z]): [number, number, number] => [x, z, 12]),
 		...S.craters.map(([x, z, r]): [number, number, number] => [x, z, r * 1.3]),
 	]
 	for (let i = 0; i < pos.count; i++) {
@@ -170,13 +176,13 @@ function ground(height: Height): THREE.Mesh {
 		const j = Math.min(grass.length - 2, Math.floor(k))
 		c.copy(grass[j]).lerp(grass[j + 1], k - j)
 		c.multiplyScalar(0.86 + 0.14 * n.noise(x / 4, z / 4) + Math.min(0, y - height(x + 3, z + 3)) * 0.03)
-		// Down in the valley: a patchwork of fields, and the road to the village
+		// Down in the valley: a patchwork of fields, the road along the village and the street over the bridge
 		const valley = 1 - onHill(x, z)
 		if (valley > 0.5) {
 			const f = fieldTint(x, z)
 			if (f) c.lerp(f, FIELDS.share * smooth(0.5, 0.9, valley))
-			const rd = Math.abs(z - roadZ(x))
-			if (rd < 3.2 && x < 40) c.lerp(road, 0.85 * (1 - smooth(2, 3.2, rd)))
+			const rd = Math.min(Math.abs(z - roadZ(x)), streetOff(x, z))
+			if (rd < 3.2) c.lerp(road, 0.85 * (1 - smooth(2, 3.2, rd)))
 		}
 		for (const [bx, bz, br] of burnt) {
 			const d = Math.hypot(x - bx, z - bz) / br
@@ -270,6 +276,7 @@ void main() {
 
 const SKY_FRAGMENT = /* glsl */ `
 uniform vec3 zenith, middle, horizon, sunColor, glow, clouds, sunDir;
+uniform float cover;
 varying vec3 vDir;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -290,12 +297,16 @@ void main() {
 	float s = max(dot(d, sunDir), 0.0);
 	float low = 1.0 - smoothstep(0.0, 0.45, e);
 	c += glow * (pow(s, 6.0) * 0.45 + pow(s, 40.0) * 0.5) * low;
-	// Long streaks of cloud over the horizon, lit from below on the sun's side
-	vec2 p = d.xz / max(d.y + 0.08, 0.02);
-	float band = smoothstep(0.02, 0.1, e) * (1.0 - smoothstep(0.25, 0.5, e));
-	float cl = smoothstep(0.48, 0.78, fbm(p * vec2(0.35, 1.3) + vec2(3.0, 1.0))) * band;
-	vec3 lit = mix(clouds, glow * 1.15, pow(s, 3.0) * 0.85 + 0.12);
-	c = mix(c, lit, cl * 0.85);
+	// Clouds low over the horizon, drawn by the angle they are seen at: ragged banks, heavier higher up, dark with
+	// their undersides and thin edges lit by the low sun
+	vec2 q = vec2(atan(d.x, -d.z) * 3.0, e * 17.0);
+	float at = 0.6 - 0.3 * cover;
+	float n = fbm(q + vec2(3.0, 1.0)) + (e - 0.1) * 0.35;
+	float under = fbm(q + vec2(3.0, 0.6)) + (e - 0.12) * 0.35;
+	float cl = smoothstep(at, at + 0.12, n) * smoothstep(0.015, 0.045, e) * (1.0 - smoothstep(0.5, 0.85, e));
+	float rim = clamp((n - under) * 6.0, 0.0, 1.0) * (1.0 - smoothstep(0.1, 0.4, e));
+	vec3 lit = mix(clouds, glow * 1.1, min(1.0, rim * 0.8 + pow(s, 3.0) * 0.3 + 1.6 * cl * (1.0 - cl)));
+	c = mix(c, lit, cl * 0.92);
 	// The sun's disc, half hidden in the haze
 	float disc = smoothstep(0.99955, 0.9998, s);
 	c = mix(c, sunColor, disc * (1.0 - cl * 0.6));
@@ -313,6 +324,7 @@ function sky(): THREE.Mesh {
 			sunColor: { value: new THREE.Color(k.sun) },
 			glow: { value: new THREE.Color(k.glow) },
 			clouds: { value: new THREE.Color(k.clouds) },
+			cover: { value: k.cover },
 			sunDir: { value: sunDirection() },
 		},
 		vertexShader: SKY_VERTEX,

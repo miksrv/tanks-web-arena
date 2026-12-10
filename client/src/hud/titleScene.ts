@@ -19,6 +19,8 @@ const F = S.fire
 interface Fire {
 	at: THREE.Vector3
 	k: number
+	/** How long its smoke lives, as a share of `smokeLife`: the height of its column. */
+	tall: number
 	light: THREE.PointLight | null
 	/** Particles owed from the frames before (the rates are per second). */
 	debt: { fire: number; smoke: number }
@@ -27,8 +29,9 @@ interface Fire {
 
 /**
  * The main screen's scene: an autumn evening after a battle. The selected vehicle stands on a knoll, seen from the
- * front and a little from above, by a supply depot and its nation's flag; behind it the hill falls far down to a valley
- * with a river, a village, burnt-out vehicles of the other nation smoking, woods, and low mountains under the sunset. The camera stays put (it only
+ * front and a little from above, by a supply depot and its nation's flag; behind it the hill falls to a valley with a
+ * river and a stone bridge, a large village, burnt-out vehicles of the other nation under tall smoke, woods, and low
+ * mountains under the sunset. The camera stays put (it only
  * breathes); the fires, the smoke and their light are what moves. It has a canvas and a renderer of its own, which
  * also draws the small portraits of the vehicle row. One model of the selected vehicle exists at a time.
  *
@@ -92,6 +95,11 @@ export class TitleScene {
 		this.foot.set(0, this.height(0, 0), 0)
 		this.target.copy(this.foot).y += C.targetY
 		this.lightFires()
+		// The smoke already stands over the fires when the screen opens
+		for (let t = 0; t < F.smokeLife; t += 0.25) {
+			for (const f of this.fires) this.burn(f, 0.25, false)
+			this.particles.update(0.25)
+		}
 	}
 
 	/** The vehicles burnt out on the field are the other nation's. */
@@ -253,23 +261,37 @@ export class TitleScene {
 			const light = new THREE.PointLight(L.fire, L.firePower, L.fireReach, 2)
 			light.position.copy(at).y += 1.2
 			this.scene.add(light)
-			this.fires.push({ at, k: 1, light, debt: { fire: 0, smoke: 0 }, phase: Math.random() * 10 })
+			this.fires.push({
+				at,
+				k: 0.8,
+				tall: F.wreckSmoke,
+				light,
+				debt: { fire: 0, smoke: 0 },
+				phase: Math.random() * 10,
+			})
 		}
 		for (const [x, z, , burnt] of S.village) {
 			if (!burnt) continue
 			const at = new THREE.Vector3(x, this.height(x, z) + 0.8, z)
-			this.fires.push({ at, k: 1.6, light: null, debt: { fire: 0, smoke: 0 }, phase: Math.random() * 10 })
+			this.fires.push({
+				at,
+				k: 1.6,
+				tall: 1,
+				light: null,
+				debt: { fire: 0, smoke: 0 },
+				phase: Math.random() * 10,
+			})
 		}
 	}
 
-	private burn(f: Fire, dt: number) {
+	private burn(f: Fire, dt: number, flames = true) {
 		const p = this.particles
 		const { at, k, debt } = f
-		debt.fire += F.rate * k * dt
+		if (flames) debt.fire += F.rate * k * dt
 		for (; debt.fire >= 1; debt.fire--) p.fire(at.x, at.y, at.z)
 		debt.smoke += F.smokeRate * k * dt
 		for (; debt.smoke >= 1; debt.smoke--) {
-			// A column of black smoke going up and leaning with the wind
+			// A tall column of black smoke going up, widening and leaning with the wind
 			const spread = 0.6 * k
 			p.emit({
 				x: at.x + (Math.random() - 0.5) * spread,
@@ -278,14 +300,14 @@ export class TitleScene {
 				vx: F.wind[0] * (0.6 + Math.random() * 0.4),
 				vy: F.smokeRise * (0.8 + Math.random() * 0.4),
 				vz: F.wind[1] * (0.6 + Math.random() * 0.4),
-				life: F.smokeLife * (0.8 + Math.random() * 0.4),
+				life: F.smokeLife * f.tall * (0.8 + Math.random() * 0.4),
 				size: F.smokeSize * k,
-				grow: 0.9 * k,
+				grow: 0.7 * k,
 				r: 0.035,
 				g: 0.03,
 				b: 0.03,
 				drag: 0.02,
-				alpha: 0.55,
+				alpha: F.smokeAlpha,
 			})
 		}
 		if (f.light) {

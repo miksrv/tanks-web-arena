@@ -2,9 +2,9 @@ import * as THREE from 'three'
 import { TITLE_SCENE } from '@game/config'
 import { MergedGeometryBuilder, placeEuler, placeY } from '@game/core/geometryBuilder'
 import { mulberry32 } from '@game/core/noise'
-import type { Height } from './titleSceneBuild'
+import { riverZ, type Height } from './titleSceneBuild'
 
-// The village beyond the river with its church, and the hedgehogs on the hill of the main screen's scene (`titleSceneBuild.ts`)
+// The village beyond the river with its church, the bridge to it, and the hedgehogs on the hill of the main screen's scene (`titleSceneBuild.ts`)
 
 const S = TITLE_SCENE
 const V = S.villageLook
@@ -47,7 +47,7 @@ function izba(
 	burnt: boolean,
 ) {
 	const y = height(x, z) - 0.2
-	const base = placeY(x, y, z, rot)
+	const base = placeY(x, y, z, rot).scale(new THREE.Vector3(V.scale, V.scale, V.scale))
 	const at = (dx: number, dy: number, dz: number, ry = 0) =>
 		base
 			.clone()
@@ -135,7 +135,7 @@ function onion(p: Parts, m: THREE.Matrix4, r: number, color: string, cross: stri
 /** The village church: a white nave and apse, a drum with an onion dome, a bell tower over the porch. */
 function church(p: Parts, glow: Parts, height: Height) {
 	const c = V.church
-	const base = placeY(c.x, height(c.x, c.z) - 0.4, c.z, c.heading)
+	const base = placeY(c.x, height(c.x, c.z) - 0.4, c.z, c.heading).scale(new THREE.Vector3(c.scale, c.scale, c.scale))
 	const at = (dx: number, dy: number, dz: number) =>
 		base.clone().multiply(new THREE.Matrix4().makeTranslation(dx, dy, dz))
 	// The nave, along z; the apse at the back (−z), the bell tower at the front
@@ -161,6 +161,64 @@ function church(p: Parts, glow: Parts, height: Height) {
 		}
 }
 
+/**
+ * The stone bridge on the street into the village: a humped deck from bank to bank over round arches, the piers
+ * between them standing in the water, a parapet along each side.
+ */
+function bridge(p: Parts) {
+	const b = S.bridge
+	const r = S.ground.river
+	const half = r.half + r.banks + 4
+	const foot = S.ground.valley + 0.2
+	const top = (u: number) => foot + b.rise * (1 - (u / half) ** 2)
+	/** A strip under the deck's line, from `lift` over it down to `floor(u)`. */
+	const strip = (lift: number, floor: (u: number) => number) => {
+		const s = new THREE.Shape()
+		const n = 24
+		for (let i = 0; i <= n; i++) {
+			const u = -half + (2 * half * i) / n
+			if (i) s.lineTo(u, top(u) + lift)
+			else s.moveTo(u, top(u) + lift)
+		}
+		for (let i = n; i >= 0; i--) {
+			const u = -half + (2 * half * i) / n
+			s.lineTo(u, floor(u))
+		}
+		s.closePath()
+		return s
+	}
+	const body = strip(0, () => -r.depth)
+	// The arches: openings from the river's bed up to a half circle under the deck
+	let u = -(b.arches.reduce((sum, a) => sum + 2 * a, 0) + b.pier * (b.arches.length - 1)) / 2
+	for (const a of b.arches) {
+		const hole = new THREE.Path()
+		hole.moveTo(u, -r.depth + 0.5)
+		hole.lineTo(u, 0.4)
+		hole.absarc(u + a, 0.4, a, Math.PI, 0, true)
+		hole.lineTo(u + 2 * a, -r.depth + 0.5)
+		hole.closePath()
+		body.holes.push(hole)
+		u += 2 * a + b.pier
+	}
+	// The shapes lie along x: turned to span the river (z), their thickness across it (x)
+	const laid = (s: THREE.Shape, depth: number, x: number) =>
+		new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 10 })
+			.translate(0, 0, x - depth / 2)
+			.rotateY(Math.PI / 2)
+	const m = placeY(b.x, 0, riverZ(b.x))
+	p.geo(laid(body, b.width, 0), m, b.stone)
+	for (const side of [-1, 1])
+		p.geo(
+			laid(
+				strip(0.9, (v) => top(v)),
+				0.45,
+				(side * (b.width - 0.45)) / 2,
+			),
+			m,
+			b.parapet,
+		)
+}
+
 /** Czech hedgehogs: three crossed beams. */
 function hedgehogs(p: Parts, rnd: () => number, height: Height) {
 	for (let i = 0; i < 6; i++) {
@@ -177,13 +235,14 @@ function hedgehogs(p: Parts, rnd: () => number, height: Height) {
 	}
 }
 
-/** The village and the hedgehogs: one lit mesh, and one of the windows' light. */
+/** The village, the bridge and the hedgehogs: one lit mesh, and one of the windows' light. */
 export function village(height: Height): THREE.Group {
 	const rnd = mulberry32(S.seed + 9)
 	const p = new Parts()
 	const glow = new Parts()
 	for (const [x, z, rot, burnt] of S.village) izba(p, glow, rnd, height, x, z, rot, burnt)
 	church(p, glow, height)
+	bridge(p)
 	hedgehogs(p, rnd, height)
 	const lit = new THREE.Mesh(p.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }))
 	lit.castShadow = lit.receiveShadow = true
