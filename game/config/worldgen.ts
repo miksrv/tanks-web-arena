@@ -73,8 +73,8 @@ export const TERRAIN_GEN = {
 	placeTries: 80, // tries to place one village, farmstead, forest or bog
 	lakeTries: 250, // tries to place one lake
 	windmillCandidates: 60, // spots tried for the windmill
-	railStep: 8, // m between profile samples of the railway
-	railSmooth: 10, // samples each side in the box filter (±80 m), applied three times
+	railStep: 4, // m between profile samples of the railway
+	railSmooth: 20, // samples each side in the box filter (±80 m), applied three times
 	railEndFade: 40, // m over which the bank runs out at each end
 	roadCell: 48, // m, cell of the road distance grid
 	roadReach: 24, // m: the grid answers exactly within this distance of a road
@@ -210,12 +210,24 @@ export const STRUCTURES = {
 	coverSize: [5, 2.6] as const, // m: the least length and height of a collider a retreating bot takes for cover
 	footprintStep: 7, // m between the ground samples of a building's footprint (finer than a road is wide)
 	sleeperStep: 1.6, // m
-	railSegment: 6, // m: rails follow the ground in pieces this long
+	railSegment: 24, // m: the track is drawn in pieces this long (one scenery sector each), sampled every `railSample`
+	railSample: 2, // m
 	gauge: 1.52, // m (Russian broad gauge)
-	wagon: { length: 12, gap: 1.4, width: 2.9, height: 3, wheels: 1.1 }, // m
-	wagonPaint: ['#6b3a2a', '#4a5038', '#5a5650'], // one is rolled per wagon
-	steel: '#4a4844', // rails and bogies
-	wagonRoadClear: 26, // m: no wagon stands on a level crossing
+	/** Goods wagons: the body's size, the frame's height over the rail top, the wheels. */
+	wagon: { length: 12, gap: 1.4, width: 2.9, height: 3, wheels: 1.25, wheelR: 0.46, bogie: 3.6, axle: 1.85 }, // m
+	/** One kind is rolled per wagon by these odds: boxcars, open wagons with a load, tank wagons. */
+	wagonKinds: { box: 0.6, open: 0.25, tank: 0.15 },
+	wagonPaint: ['#7e4530', '#5d6545', '#6c6860'], // one is rolled per boxcar and open wagon
+	tankPaint: ['#2e2e2c', '#4a4a46', '#5c5446'], // tank wagons
+	coal: '#26262a',
+	steel: '#4a4844', // rails, frames and bogies
+	wheel: '#2c2a28',
+	/** The bank's ballast by season (its slopes; the crown between the sleepers is `bed`), the signal's colours. */
+	ballast: { spring: '#8a8378', summer: '#8f877a', autumn: '#857d72', winter: '#b9bcc0' },
+	bed: '#5e574f',
+	signalArm: '#b8302a',
+	signalWhite: '#e4e0d8',
+	wagonRoadClear: 26, // m: no wagon stands nearer a road or a lane that crosses the line
 	wagonBaseClear: 70, // m: nor in or by a base circle
 	revetment: {
 		front: 8.5, // m, the front berm (the tank's nose goes up to it)

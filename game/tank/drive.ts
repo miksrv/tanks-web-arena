@@ -68,7 +68,9 @@ function hitsWall(me: Tank, t: Terrain, ox: number, oz: number): boolean {
 	const { x, z } = me.pos
 	t.gradient(x, z, tmpG)
 	const ahead = (tmpG.x * me.fx + tmpG.y * me.fz) * Math.sign(me.speed || 1)
-	if (ahead > DRIVE.maxSlope) return true
+	// Up on a railway bridge the deck is level, whatever the bank's ends under it are
+	const onDeck = (t.railway?.deck(x, z, me.pos.y) ?? null) !== null
+	if (ahead > DRIVE.maxSlope && !onDeck) return true
 	const depth = t.waterDepth(x, z)
 	if (depth > DRIVE.deepWater && depth >= t.waterDepth(ox, oz)) return true
 	const edge = WORLD_HALF - DRIVE.edgeMargin

@@ -10,7 +10,7 @@ import type { BattleStats } from './tank/crew'
 // garage (`GET /status`). Requirements: docs/online.md.
 
 /** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 12
+export const PROTOCOL = 13
 export const DEFAULT_PORT = 3100
 /** Simulation steps per second on the server; a snapshot goes out with every step. */
 export const TICK_RATE = 30

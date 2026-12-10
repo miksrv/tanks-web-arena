@@ -21,6 +21,7 @@ export type BuildingKind =
 	| 'mill'
 	| 'well'
 	| 'wagon'
+	| 'girder' // a railway bridge's deck: over the heads of what drives under it (shells and sight stop at it)
 
 /** One collider. */
 export interface Building {

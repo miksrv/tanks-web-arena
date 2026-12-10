@@ -32,11 +32,14 @@ function collideWithWorld(me: Tank, w: WorldRefs, dt: number) {
 	const r = s.hullW / 2 + COLLISION.hullPad
 	let nx = 0
 	let nz = 0
+	// Up on a railway bridge the piers under the deck are not in the way
+	const onDeck = w.terrain.railway?.deck(me.pos.x, me.pos.z, me.pos.y) ?? null
+	const above = onDeck === null ? undefined : me.pos.y
 	for (const k of PROBES) {
 		const o = s.hullL * k
 		const px = me.pos.x + me.fx * o
 		const pz = me.pos.z + me.fz * o
-		if (w.buildings.collideCircle(px, pz, r, push)) {
+		if (w.buildings.collideCircle(px, pz, r, push, above)) {
 			me.pos.x += push.x
 			me.pos.z += push.z
 			nx += push.x
