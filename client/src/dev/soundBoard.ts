@@ -1,7 +1,23 @@
-import { AMBIENCE, ENGINES, TANKS, type EngineId, type TankDef } from '@game/config'
+import {
+	ENGINES,
+	MOVE_SETS,
+	MOVE_SOUNDS,
+	moveSoundOf,
+	SOUND_REBUILD,
+	TANKS,
+	type EngineId,
+	type MoveSetId,
+	type SoundRecipe,
+	type SoundTake,
+	type TankDef,
+} from '@game/config'
 import { Audio, type GunVoice, type SoundAt } from '../fx/audio'
 import type { EngineState } from '../fx/engineSound'
+import { takeBuffer } from '../fx/recipeSound'
 import { vehicleName } from '../i18n/names'
+import { buildIncoming, buildRicochets, buildShots } from './shotBoard'
+import { buildCuesNew, buildKept, buildWorldHits } from './worldBoard'
+import { buildSqueaks, needsRecording, playBuffer, recording } from './squeakBoard'
 
 // The sound board (`/sounds.html` on the dev server): every sound of the game on a button, played by the game's own
 // `Audio`, with a note beside it. The notes are kept in the browser and copied out as one list.
@@ -116,19 +132,32 @@ const DRIVES: readonly (readonly [string, Drive])[] = [
 	['Башня', () => ({ ...STILL, traverse: 1 })],
 ]
 
-let running: { id: EngineId; def: TankDef; drive: Drive; since: number; button: HTMLButtonElement } | null = null
+/**
+ * The whole of a run, over and over: standing, moving off and up to full speed, coasting to a stop with the throttle
+ * shut, standing again.
+ */
+const ROUND: Drive = (t, d) => {
+	const u = t % 12
+	const up = d.speed / d.accel
+	if (u < 2) return STILL
+	if (u < 7) return { ...STILL, throttle: 1, speed: Math.min(d.speed, d.accel * (u - 2)) }
+	const top = Math.min(d.speed, d.accel * 5)
+	return { ...STILL, speed: Math.max(0, top - (top / Math.max(1, up)) * 1.6 * (u - 7)) }
+}
+
+let running: { def: TankDef; drive: Drive; since: number; button: HTMLButtonElement } | null = null
 
 function stopEngine() {
 	if (!running) return
 	running.button.classList.remove('on')
-	audio.engine(running.id, { ...STILL, maxSpeed: 1, alive: false })
+	audio.engine(running.def, { ...STILL, maxSpeed: 1, alive: false })
 	running = null
 }
 
 function frame(now: number) {
 	if (running) {
-		const { id, def, drive, since } = running
-		audio.engine(id, { ...drive((now - since) / 1000, def), maxSpeed: def.speed, alive: true })
+		const { def, drive, since } = running
+		audio.engine(def, { ...drive((now - since) / 1000, def), maxSpeed: def.speed, alive: true })
 	}
 	requestAnimationFrame(frame)
 }
@@ -175,11 +204,22 @@ function build() {
 		setTimeout(() => (b.textContent = 'Скопировать замечания'), 1500)
 	})
 
-	buildGuns()
-	buildHits()
-	buildCues()
-	buildAmbience()
-	buildEngines()
+	buildMoves()
+	buildRefs()
+	buildShots({ heading, row, button }, { shellHit: (kind, caliber) => audio.shellHit(kind, caliber, at()) })
+	buildRicochets({ heading, row, button })
+	buildIncoming({ heading, row, button })
+	buildSqueaks({ heading, row, button, playBuffer })
+	buildWorldHits({ heading, row, button }, audio)
+	buildCuesNew({ heading, row, button }, audio)
+	buildKept({ heading, row, button }, audio)
+	if (SOUND_REBUILD.legacy) {
+		buildGuns()
+		buildHits()
+		buildCues()
+		buildAmbience()
+		buildEngines()
+	}
 
 	const out = el('textarea', '', board)
 	out.id = 'export'
@@ -231,9 +271,9 @@ function buildHits() {
 	heading('Попадания и взрывы', 'Тоже зависят от расстояния: вдали глуше и с эхом.')
 	const one = (key: string, title: string, sub: string, play: () => void) =>
 		button('Играть', row(`hit:${key}`, title, sub), play)
-	one('pen', 'Пробитие', 'снаряд прошёл броню', () => audio.hit(at(), true, false))
-	one('bounce', 'Непробитие', 'удар по броне, звон', () => audio.hit(at(), false, false))
-	one('ricochet', 'Рикошет', 'снаряд ушёл в сторону', () => audio.hit(at(), false, true))
+	one('pen', 'Пробитие', 'снаряд прошёл броню', () => audio.hit(at(), true, false, 76))
+	one('bounce', 'Непробитие', 'удар по броне, звон', () => audio.hit(at(), false, false, 76))
+	one('ricochet', 'Рикошет', 'снаряд ушёл в сторону', () => audio.hit(at(), false, true, 76))
 	one('ground', 'Снаряд в землю', 'бронебойный или малый фугас', () => audio.impact(at(), false))
 	one('he', 'Разрыв фугаса', 'крупный фугас, гаубица', () => audio.impact(at(), true))
 	one('wreck', 'Взрыв танка', 'танк уничтожен', () => audio.explosion(at()))
@@ -258,22 +298,9 @@ function buildCues() {
 }
 
 function buildAmbience() {
-	heading('Атмосфера', 'Война за краем карты и мелочи. Направление случайное, как в бою.')
+	heading('Атмосфера', 'Мелочи вокруг. Война за краем карты, птицы и самолёты: в разделе выше.')
 	const one = (key: string, title: string, sub: string, play: () => void) =>
 		button('Играть', row(`amb:${key}`, title, sub), play)
-	const far = () => {
-		const a = Math.random() * Math.PI * 2
-		return { x: Math.sin(a) * 1200, z: Math.cos(a) * 1200 }
-	}
-	one('gun', 'Далёкое орудие', 'одиночный выстрел за горами', () => audio.farGun(far(), 0.16, 0))
-	one('battery', 'Далёкая батарея', 'четыре орудия одно за другим', () => {
-		const at = far()
-		for (let i = 0; i < 4; i++) audio.farGun(at, 0.12 + Math.random() * 0.08, i * (0.25 + Math.random() * 0.3))
-	})
-	const guns = ['тяжёлый', 'средний', 'скорострельный']
-	AMBIENCE.bursts.guns.forEach((gun, i) =>
-		one(`burst${i}`, `Далёкий пулемёт: ${guns[i]}`, 'очередь за горами', () => audio.farBurst(far(), 0.04, gun)),
-	)
 	one('whistle', 'Свист снаряда', 'гаубичный снаряд падает в 30 м', () => {
 		audio.whistle({ x: 18, z: 24 }, 1.4)
 		setTimeout(() => audio.impact({ x: 18, z: 24 }, true, false, 150), 1400)
@@ -283,32 +310,11 @@ function buildAmbience() {
 	one('repair', 'Ремкомплект', 'молоток и трещотка', () => audio.kit('repair'))
 	one('medkit', 'Аптечка', 'жестянка и бинт', () => audio.kit('medkit'))
 	one('ext', 'Огнетушитель', 'долгое шипение', () => audio.kit('extinguisher'))
-	button('Вкл / выкл', row('amb:fire', 'Горящий танк', 'огонь в 15 м'), (b) => {
-		audio.fire(b.classList.toggle('on') ? { x: 9, z: 12 } : null)
-	})
 	button('Вкл / выкл', row('amb:river', 'Река', 'вода в 20 м'), (b) => {
 		audio.river(b.classList.toggle('on') ? { x: -12, z: 16 } : null)
 	})
-	one('wings', 'Птицы', 'стая взлетает из кустов в 20 м', () => audio.wings({ x: 12, z: 16 }))
 	button('Вкл / выкл', row('amb:wind', 'Ветер', 'шум ветра над полем'), (b) => {
 		audio.wind(b.classList.toggle('on') ? 0.05 : 0)
-	})
-	let flight = 0
-	button('Пролёт', row('amb:flight', 'Самолёты', 'звено проходит над полем за 25 секунд'), () => {
-		if (flight) return
-		const since = performance.now()
-		let last = 0
-		flight = window.setInterval(() => {
-			const t = (performance.now() - since) / 1000
-			const x = -1400 + 110 * t
-			const range = Math.hypot(x, 300, 450)
-			audio.drone({ x, z: 300, height: 450, closing: last ? (last - range) / 0.05 : 0 })
-			last = range
-			if (t < 25) return
-			clearInterval(flight)
-			flight = 0
-			audio.drone(null)
-		}, 50)
 	})
 }
 
@@ -326,9 +332,58 @@ function buildEngines() {
 		for (const [label, drive] of DRIVES) {
 			button(label, buttons, (b) => {
 				stopEngine()
-				running = { id, def: users[0], drive, since: performance.now(), button: b }
+				running = { def: users[0], drive, since: performance.now(), button: b }
 				b.classList.add('on')
 			})
+		}
+	}
+}
+
+// ---- The sounds made anew from recipes (`MOVE_SOUNDS`), and the recordings they were measured off
+
+function buildMoves() {
+	heading(
+		'Движение (новые звуки)',
+		'Звук движения машины, собранный из рецепта. Набор выбирается по классу (лёгкие: small-tanks, средние: Medium, тяжёлые: Big, САУ и ПТ-САУ: SAU), а у отдельных шасси свой (MOVE_SOUNDS.chassis в game/config/sounds/move/index.ts). Набор без своей записи на месте берёт двигатель класса. «Круг» повторяет: стоит, трогается и разгоняется, сбрасывает газ и останавливается, снова стоит.',
+	)
+	const pairs = new Map<string, TankDef[]>()
+	for (const t of Object.values(TANKS)) {
+		const key = moveSoundOf(t.role, t.engine)?.key
+		if (key) pairs.set(key, [...(pairs.get(key) ?? []), t])
+	}
+	for (const [key, users] of pairs) {
+		const { role, engine } = users[0]
+		const own = MOVE_SOUNDS.chassis[role]?.[engine]
+		const set = own === null ? `${MOVE_SOUNDS.class[role]}, без гусениц` : (own ?? MOVE_SOUNDS.class[role])
+		const buttons = row(`move:${key}`, `${role} · ${engine} → ${set}`, users.map((t) => vehicleName(t)).join(', '))
+		for (const [label, drive] of [['Круг', ROUND] as const, ...DRIVES]) {
+			button(label, buttons, (b) => {
+				stopEngine()
+				running = { def: users[0], drive, since: performance.now(), button: b }
+				b.classList.add('on')
+			})
+		}
+	}
+}
+
+function buildRefs() {
+	heading(
+		'Движение: записи',
+		'Каждый набор (MOVE_SETS): записи на месте (idle) и на ходу (run) из рецепта. Пока записи лежат в sound-refs/, рядом есть «Образец». Трогание и остановка в игре не звучат, их здесь нет.',
+	)
+	for (const [id, recipe] of Object.entries(MOVE_SETS) as [MoveSetId, SoundRecipe][]) {
+		const takes: [string, SoundTake][] = (['idle', 'run'] as const).flatMap((kind) =>
+			recipe[kind].map((take) => [kind, take] as [string, SoundTake]),
+		)
+		for (const [kind, take] of takes) {
+			const buttons = row(`ref:${recipe.refs}/${take.file}`, `${id}: ${recipe.refs}/${take.file}`, kind)
+			const loopFor = 4
+			const sample = button('Образец', buttons, () =>
+				playBuffer((ctx) => recording(ctx, recipe.refs, take.file), loopFor),
+			)
+			needsRecording(recipe.refs, take.file, sample)
+			const squeaks = kind === 'run' ? (recipe.squeaks ?? null) : null
+			button('Звук', buttons, () => playBuffer((ctx) => takeBuffer(ctx, take, squeaks), loopFor))
 		}
 	}
 }
