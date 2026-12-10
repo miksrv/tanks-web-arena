@@ -231,7 +231,7 @@ export function trackTexture(): THREE.DataTexture {
 
 /**
  * Material hook of the vehicle's paint. The paint map colours only the painted parts (vertex colour alpha 1); tyres,
- * tools, glass and markings keep their plain vertex colour. The sky's light glances off plates seen edge-on. With
+ * tools, glass and markings keep their plain vertex colour. With
  * `edges` (a geometry that carries the `edge` attribute, `markEdges`) the paint is worn light and smooth along the
  * plates' outward corners, broken up by the relief texture's pits.
  */
@@ -270,19 +270,6 @@ export function tankSurface(material: THREE.Material, edges: boolean) {
 		`,
 			)
 			.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${edges ? worn : ''}`)
-			.replace(
-				'#include <lights_fragment_end>',
-				/* glsl */ `#include <lights_fragment_end>
-		#if NUM_HEMI_LIGHTS > 0
-		{
-			// Not in the recesses the model's own shapes shade (the baked shade is in the vertex colour)
-			float rim = pow( 1.0 - saturate( dot( normal, geometryViewDir ) ), 4.0 ) * vColor.a * min( 1.0, vColor.g * vColor.g );
-			rim *= saturate( 0.35 + 0.65 * dot( normal, hemisphereLights[ 0 ].direction ) );
-			reflectedLight.indirectSpecular += hemisphereLights[ 0 ].skyColor * ( rim * ${f(L.rim)} );
-		}
-		#endif
-		`,
-			)
 	}
 }
 

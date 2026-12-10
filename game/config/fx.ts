@@ -315,7 +315,6 @@ export const TANK_LOOK = {
 	},
 	soot: { reach: 0.42, tone: 0.42 }, // m back from the muzzle; × the colour
 	roughness: 0.9, // × the relief texture's own (0.62 to 1)
-	rim: 0.14, // × the sky light glancing off plates seen edge-on
 	/** The soft shade on the ground under the hull. */
 	contact: { margin: 0.3, core: 0.45, opacity: 0.55, y: 0.06 }, // m round the hull; share of it fully dark; m over the ground
 }
