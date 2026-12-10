@@ -1,6 +1,5 @@
 import { CAPTURE, FORD, HUD, WORLD, WORLD_HALF } from '@game/config'
 import { mapZones, type CaptureZone } from '@game/match/capture'
-import type { RespawnTicket } from '@game/match/reserves'
 import { Spotting } from '@game/match/spotting'
 import type { Tank } from '@game/tank/tank'
 import { fordTint } from '@game/world/buildings/landmarks'
@@ -131,14 +130,8 @@ export class Minimap {
 	private timer = 0
 	/** Team signal pings: expanding rings that fade out. */
 	private pings: { x: number; z: number; color: string; life: number }[] = []
-	/** The waiting player's choice of where to come back, drawn over the map while it is enlarged. */
-	pick: RespawnTicket | null = null
-	/** The pointer of the enlarged map, in drawing units; null until the map is next unfolded. */
-	private pointer: { x: number; y: number } | null = null
-	/** The place under the pointer (index in the ticket), -1 for none. */
-	private over = -1
 
-	constructor(private readonly canvas: HTMLCanvasElement) {
+	constructor(canvas: HTMLCanvasElement) {
 		canvas.width = canvas.height = SIZE * RES
 		this.ctx = context2d(canvas)
 	}
@@ -165,8 +158,7 @@ export class Minimap {
 		for (const p of this.pings) p.life -= dt
 		this.pings = this.pings.filter((p) => p.life > 0)
 		this.timer -= dt
-		// The enlarged map carries the mouse pointer: it is redrawn every frame
-		if (this.timer > 0 && !this.pick) return
+		if (this.timer > 0) return
 		this.timer = HUD.minimap.redrawInterval
 		this.draw(player, tanks, zones, time, crossings)
 	}
@@ -207,81 +199,6 @@ export class Minimap {
 		}
 		if (player.alive) this.drawPlayer(player)
 		for (const p of this.pings) this.drawPing(p)
-		if (this.pick) this.drawPick(this.pick, PAINT.team[player.team], time)
-		else this.pointer = null
-	}
-
-	/** Move the pointer of the enlarged map by `dx, dy` screen pixels; returns the place under it or -1. */
-	movePointer(dx: number, dy: number): number {
-		const pick = this.pick
-		if (!pick) return -1
-		const k = SIZE / (this.canvas.clientWidth || SIZE)
-		const p = (this.pointer ??= { x: SIZE / 2, y: SIZE / 2 })
-		p.x = Math.max(0, Math.min(SIZE, p.x + dx * k))
-		p.y = Math.max(0, Math.min(SIZE, p.y + dy * k))
-		const reach = (o: { zone: { radius: number } | null }) =>
-			(o.zone?.radius ?? CAPTURE.radius) * scale() + HUD.minimap.pickReach
-		this.over = pick.options.findIndex((o) => Math.hypot(mx(o.x) - p.x, mz(o.z) - p.y) < reach(o))
-		return this.over
-	}
-
-	private drawPointer(p: { x: number; y: number }) {
-		const ctx = this.ctx
-		ctx.beginPath()
-		ctx.moveTo(p.x, p.y)
-		ctx.lineTo(p.x, p.y + 9)
-		ctx.lineTo(p.x + 2.4, p.y + 6.8)
-		ctx.lineTo(p.x + 6.4, p.y + 6.4)
-		ctx.closePath()
-		ctx.fillStyle = '#fff'
-		ctx.fill()
-		ctx.strokeStyle = '#111'
-		ctx.lineWidth = 0.6
-		ctx.stroke()
-	}
-
-	/**
-	 * Where the waiting player may come back: every place has its key in a badge, an open one a ring that breathes,
-	 * the chosen one a filled ring; a closed one is struck out.
-	 */
-	private drawPick(pick: RespawnTicket, color: string, time: number) {
-		const ctx = this.ctx
-		ctx.textAlign = 'center'
-		ctx.textBaseline = 'middle'
-		pick.options.forEach((o, i) => {
-			const r = (o.zone?.radius ?? CAPTURE.radius) * scale()
-			const x = mx(o.x)
-			const y = mz(o.z)
-			const chosen = i === pick.chosen
-			if (o.open && i === this.over && !chosen) {
-				ctx.fillStyle = 'rgba(255, 255, 255, 0.16)'
-				ctx.beginPath()
-				ctx.arc(x, y, r + 3, 0, Math.PI * 2)
-				ctx.fill()
-			}
-			if (o.open) {
-				ctx.strokeStyle = chosen ? '#fff' : color
-				ctx.lineWidth = chosen ? 2 : 1
-				ctx.beginPath()
-				ctx.arc(x, y, r + (chosen ? 3 : 2.5 + Math.sin(time * 4 + i)), 0, Math.PI * 2)
-				ctx.stroke()
-			}
-			if (chosen) {
-				ctx.fillStyle = 'rgba(255, 255, 255, 0.3)'
-				ctx.beginPath()
-				ctx.arc(x, y, r + 3, 0, Math.PI * 2)
-				ctx.fill()
-			}
-			// The key, above the circle
-			const by = y - r - 8
-			ctx.fillStyle = o.open ? (chosen ? '#fff' : 'rgba(14, 18, 16, 0.85)') : 'rgba(14, 18, 16, 0.55)'
-			ctx.fillRect(x - 4.5, by - 4.5, 9, 9)
-			ctx.fillStyle = o.open ? (chosen ? '#111' : '#fff') : 'rgba(255, 255, 255, 0.4)'
-			ctx.font = `${HUD.fontStyle} 7px ${HUD.font}`
-			ctx.fillText(String(i + 1), x, by + 0.5)
-		})
-		if (this.pointer) this.drawPointer(this.pointer)
-		ctx.lineWidth = 1
 	}
 
 	private drawPing(p: { x: number; z: number; color: string; life: number }) {

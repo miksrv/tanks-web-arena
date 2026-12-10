@@ -53,9 +53,7 @@ export const HUD = {
 	},
 	minimap: {
 		size: 220, // minimap size, px of its drawing units (and of the screen in the corner)
-		res: 2, // canvas pixels per unit: the map stays sharp when it is enlarged to pick a point to come back on
-		/** How far outside a circle the pointer of the enlarged map still takes it, drawing units. */
-		pickReach: 6,
+		res: 2, // canvas pixels per unit: the map stays sharp on a dense screen and in the room's panel
 		rim: 40, // m of the mountain foot the map shows around the battlefield (as far as a tank can climb)
 		redrawInterval: 1 / 20, // s: nothing on the map moves faster than that
 		pingLife: 3, // s

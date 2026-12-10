@@ -9,6 +9,7 @@ import type { TankDef } from '../../types'
 export const valentine: TankDef = {
 	id: 'valentine',
 	nation: 'ussr',
+	paint: 'allied_olive',
 	role: 'medium',
 	engine: 'gm6046',
 	hp: 540,

@@ -3,7 +3,7 @@ import { BotBrain } from '@game/ai/bot'
 import { TeamTactics } from '@game/ai/team'
 import { CameraRig } from '../camera'
 import { Shells } from '@game/combat/shells'
-import { BREAKTHROUGH, CAMERA, GRASS, INCOMING_SOUND, MATCH, RENDER, TANKS, WEATHER } from '@game/config'
+import { CAMERA, GRASS, INCOMING_SOUND, MATCH, RENDER, TANKS, weatherSight } from '@game/config'
 import { Ambience } from '../fx/ambience'
 import { ArtyView } from '../fx/artyView'
 import { Audio } from '../fx/audio'
@@ -151,9 +151,9 @@ export abstract class GameSetup {
 			this.online ? this.online.signal(sig, aim) : this.signals.send(sig, aim, this.squad(), this.time)
 		this.signals = new TeamSignals(this.hud, this.audio)
 		// A breakthrough: the front is in the next sector, the bases with it
-		this.match.onSector = () => {
-			this.callSector()
-			for (const tac of this.tactics) tac.extend(BREAKTHROUGH.sectorTime)
+		this.match.onSector = (added) => {
+			this.callSector(added)
+			for (const tac of this.tactics) tac.extend(added)
 			for (const b of this.bots) if (b.tank.alive) this.brief(b)
 		}
 		this.hud.setRecords(this.records.all)
@@ -213,7 +213,7 @@ export abstract class GameSetup {
 	protected composeTeams() {
 		const { terrain } = this.map
 		const tanks = this.match.compose(TANKS[this.hud.garage.tankId], terrain)
-		for (const t of tanks) t.viewMult = WEATHER[terrain.weather].view
+		for (const t of tanks) Object.assign(t, weatherSight(terrain.season, terrain.weather))
 		this.adoptTeams(tanks, tanks[0])
 	}
 
@@ -285,12 +285,12 @@ export abstract class GameSetup {
 	}
 
 	/** A breakthrough's sector taken: every player is told, with the time it added to the clock (online too). */
-	private callSector() {
+	private callSector(added: number) {
 		const front = this.match.breakthrough
 		if (!front) return
 		const z = front.lastTaken(this.world.zones)
 		const ours = this.player.team === front.attacker
-		const text = sectorText(z, front.attacker, this.player.team, BREAKTHROUGH.sectorTime)
+		const text = sectorText(z, front.attacker, this.player.team, added)
 		this.hud.announce(`<b>${text}</b>`)
 		this.hud.log(text, ours ? COLOR.good : COLOR.bad)
 		if (z) this.hud.ping(z.x, z.z, front.attacker === 0 ? COLOR.bad : COLOR.info)

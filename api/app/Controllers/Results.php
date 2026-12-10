@@ -2,6 +2,9 @@
 
 namespace App\Controllers;
 
+use App\Enums\BattleMode;
+use App\Enums\BattleSource;
+use App\Enums\PlayerStatus;
 use App\Libraries\BattleFacts;
 use App\Models\BattleModel;
 use App\Models\PlayerModel;
@@ -12,7 +15,7 @@ class Results extends BaseController
     /**
      * POST v1/results {at, battle, mode, started, rows: [{player, vehicle, result, …}]}: the ranked server's result
      * of a battle (the `signed` filter has checked the signature and the time). A battle is stored once per player,
-     * so a result sent twice changes nothing.
+     * so a result sent twice changes nothing. A row of a player nobody knows, or of a banned one, is left out.
      */
     public function create(): ResponseInterface
     {
@@ -32,16 +35,18 @@ class Results extends BaseController
             $player  = BattleFacts::word($row['player'] ?? '');
             $vehicle = BattleFacts::word($row['vehicle'] ?? '');
 
-            if ($battle === '' || $vehicle === '' || $players->find($player) === null) {
+            $status  = $battle === '' || $vehicle === '' ? null : ($players->select('status')->find($player)['status'] ?? null);
+
+            if ($status !== PlayerStatus::Active->value) {
                 continue;
             }
 
             $stored += (int) $battles->record([
                 'battle_id'  => $battle,
                 'player_id'  => $player,
-                'source'     => BattleModel::SERVER,
+                'source'     => BattleSource::Server->value,
                 'vehicle'    => $vehicle,
-                'mode'       => BattleFacts::word($in['mode'] ?? '', 16),
+                'mode'       => BattleMode::of($in['mode'] ?? null),
                 'started_at' => min($now, max(0, (int) ($in['started'] ?? $now))),
                 'ended_at'   => $now,
             ] + BattleFacts::from($row, $this->game()));

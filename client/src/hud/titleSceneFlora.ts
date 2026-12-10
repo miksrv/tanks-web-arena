@@ -23,17 +23,17 @@ export function woods(height: Height): THREE.Group {
 		dead: boolean
 	}
 	const trees: Tree[] = []
-	const clear = (x: number, z: number) =>
+	const clear = (x: number, z: number, bank = 14) =>
 		onHill(x, z) > 0.05 ||
-		Math.abs(z - riverZ(x)) < G.river.half + 14 ||
+		Math.abs(z - riverZ(x)) < G.river.half + bank ||
 		Math.abs(z - roadZ(x)) < 5 ||
 		streetOff(x, z) < 6 ||
 		Math.hypot(x - S.villageLook.church.x, z - S.villageLook.church.z) < 24 ||
 		// Trees stand among the houses, not on them
 		S.village.some(([vx, vz]) => Math.hypot(x - vx, z - vz) < 10) ||
 		S.wrecks.some((w) => Math.hypot(x - w.x, z - w.z) < 10)
-	const plant = (x: number, z: number) => {
-		if (clear(x, z)) return
+	const plant = (x: number, z: number, bank?: number) => {
+		if (clear(x, z, bank)) return
 		const sp = rnd() < 0.25 ? DARK[Math.floor(rnd() * DARK.length)] : LEAFY[Math.floor(rnd() * LEAFY.length)]
 		const [s0, s1] = S.trees.scale
 		trees.push({ x, z, s: s0 + rnd() * (s1 - s0), sp, dead: !SPECIES[sp].conifer && rnd() < S.trees.deadShare })
@@ -53,6 +53,14 @@ export function woods(height: Height): THREE.Group {
 	}
 	const vt = S.villageTrees
 	for (let i = 0; i < vt.n; i++) plant(vt.x[0] + rnd() * (vt.x[1] - vt.x[0]), vt.z[0] + rnd() * (vt.z[1] - vt.z[0]))
+	// A few along the far bank, between the water and the village; none in front of the church
+	const bt = S.bankTrees
+	for (let i = 0; i < bt.n; i++) {
+		const x = bt.x[0] + rnd() * (bt.x[1] - bt.x[0])
+		const off = bt.off[0] + rnd() * (bt.off[1] - bt.off[0])
+		if (Math.abs(x - S.villageLook.church.x) < bt.church) continue
+		plant(x, riverZ(x) - G.river.half - off, bt.off[0] - 1)
+	}
 	for (const w of S.woods) {
 		for (let i = 0; i < w.n; i++) {
 			plant(w.x[0] + rnd() * (w.x[1] - w.x[0]), w.z[0] + rnd() * (w.z[1] - w.z[0]))
@@ -176,7 +184,12 @@ diffuseColor.rgb = mix(uRoot, diffuseColor.rgb, smoothstep(0.0, 0.8, vTip));`,
 		Math.abs(z - riverZ(x)) < G.river.half + 1 ||
 		S.wrecks.some((w) => Math.hypot(x - w.x, z - w.z) < 4) ||
 		S.craters.some(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) < cr)
+	// Tufts out of the camera's view are left out, but drawn from the random stream all the same: the ones in it stay
+	// where they were. `n` counts every tuft, `shown` those made
+	const seen = (x: number, z: number) =>
+		z < S.seen.near && Math.abs(x) < S.seen.spread * (S.camera.maxDistance - z) + 2
 	let n = 0
+	let shown = 0
 	for (let i = 0; i < g.tufts * 3 && n < g.tufts; i++) {
 		// Denser near the knoll: the distance squared
 		const r = g.radius * rnd() ** 1.6
@@ -186,11 +199,14 @@ diffuseColor.rgb = mix(uRoot, diffuseColor.rgb, smoothstep(0.0, 0.8, vTip));`,
 		if (bare(x, z)) continue
 		const h = g.height[0] + rnd() * (g.height[1] - g.height[0])
 		q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, rnd() * 6.28)
-		mesh.setMatrixAt(n, m.compose(v.set(x, height(x, z) - 0.03, z), q, sc.set(h * 1.6, h, h * 1.6)))
-		mesh.setColorAt(n, col.copy(tips[Math.floor(rnd() * tips.length)]).multiplyScalar(0.85 + rnd() * 0.3))
+		const tint = col.copy(tips[Math.floor(rnd() * tips.length)]).multiplyScalar(0.85 + rnd() * 0.3)
 		n++
+		if (!seen(x, z)) continue
+		mesh.setMatrixAt(shown, m.compose(v.set(x, height(x, z) - 0.03, z), q, sc.set(h * 1.6, h, h * 1.6)))
+		mesh.setColorAt(shown, tint)
+		shown++
 	}
-	mesh.count = n
+	mesh.count = shown
 	mesh.receiveShadow = true
 	return { mesh, time }
 }

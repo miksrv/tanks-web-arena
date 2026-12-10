@@ -27,7 +27,9 @@ function phpApi(): Plugin {
 			if (migrated.status !== 0) return off('the API\'s migrations failed (run "php spark migrate" in api/)')
 			// Several workers: PHP's built-in server otherwise answers one connection at a time, and a browser's idle
 			// keep-alive connection holds everyone else's requests up
-			const env = { ...process.env, PHP_CLI_SERVER_WORKERS: '4' }
+			// Every request reaches the API from this dev server: it is told to take the browser's address from the
+			// `X-Forwarded-For` the proxy below adds, so players are kept (and paced) by their own addresses
+			const env = { ...process.env, PHP_CLI_SERVER_WORKERS: '4', 'game.proxies': '127.0.0.1' }
 			// PHP's own server, not `spark serve`: that one moves to the next port when its server stops, so an API
 			// left over from an earlier run kept answering where Vite no longer sends anything. One left over from a
 			// run that was killed is stopped first, or it would hold the port
@@ -36,8 +38,11 @@ function phpApi(): Plugin {
 			const router = resolve(API_DIR, 'vendor/codeigniter4/framework/system/rewrite.php')
 			const args = ['-S', `127.0.0.1:${API_PORT}`, '-t', resolve(API_DIR, 'public'), router]
 			const php = spawn('php', args, { cwd: API_DIR, stdio: 'ignore', env })
-			// The server and its workers: they would outlive Vite and keep the port
+			// The server and its workers: they would outlive Vite and keep the port. Not when it is gone already: Vite
+			// restarting itself (a change to this file) starts the next API before it closes this server, and the
+			// sweep would take that one
 			const stop = () => {
+				if (php.exitCode !== null || php.signalCode !== null) return
 				php.kill()
 				leftovers()
 			}
@@ -128,7 +133,13 @@ export default defineConfig({
 	resolve: { alias: { '@game': resolve(import.meta.dirname, '../game') } },
 	server: {
 		port: 5181,
-		proxy: { '/api': { target: `http://127.0.0.1:${API_PORT}`, rewrite: (path) => path.replace(/^\/api/, '') } },
+		proxy: {
+			'/api': {
+				target: `http://127.0.0.1:${API_PORT}`,
+				rewrite: (path) => path.replace(/^\/api/, ''),
+				xfwd: true,
+			},
+		},
 	},
 	// The game version, shown in the garage's copyright line.
 	define: { __APP_VERSION__: JSON.stringify(pkg.version) },

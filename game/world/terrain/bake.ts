@@ -39,7 +39,7 @@ function finishGround(t: Terrain, each: Each) {
 		const built =
 			Math.max(Math.abs(x), Math.abs(z)) > rim ||
 			nearCrossing(t.crossings, x, z) ||
-			(t.railway !== null && Math.abs(t.railway.shape(h, x, z, t.routeDist(x, z)) - h) > 0.05) ||
+			t.railway?.covers(x, z) === true ||
 			t.bunkers.some((b) => Math.hypot(b.x - x, b.z - z) < G.bunkerPad.blend)
 		if (built) {
 			fixed[k] = 1

@@ -42,7 +42,8 @@
     "startsIn": "The battle starts in {{time}} or when everyone is ready",
     "startsWhenReady": "The battle starts when everyone is ready. The first one ready starts a 1-minute countdown",
     "waiting": "Waiting for the others",
-    "readyKey": "Ready (Enter)"
+    "readyKey": "Ready (Enter)",
+    "facts": "{{clock}} battle · {{side}} v {{side}}"
   },
   "fullscreen": {
     "enter": "Full screen",

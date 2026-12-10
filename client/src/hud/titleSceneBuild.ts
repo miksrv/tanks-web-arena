@@ -150,7 +150,11 @@ function ground(height: Height): THREE.Mesh {
 	const n = new Simplex2D(S.seed + 1)
 	const half = G.size / 2
 	const cells = G.cells
-	const geo = new THREE.PlaneGeometry(2, 2, cells, cells).rotateX(-Math.PI / 2)
+	// Only up to a little behind the camera (`seen.near`): the ground past it is never in the picture. The rows that
+	// are left lie where they did on the whole grid
+	const rows = Math.ceil((cells * (1 + Math.sqrt(S.seen.near / half))) / 2)
+	const near = (2 * rows) / cells - 1
+	const geo = new THREE.PlaneGeometry(2, 1 + near, cells, rows).translate(0, (1 - near) / 2, 0).rotateX(-Math.PI / 2)
 	const pos = geo.attributes.position as THREE.BufferAttribute
 	const colors = new Float32Array(pos.count * 3)
 	const grass = G.grass.map((c) => new THREE.Color(c))
@@ -212,7 +216,7 @@ function mountains(): THREE.Mesh {
 	const pos: number[] = []
 	const col: number[] = []
 	const top = new THREE.Color()
-	const steps = 360
+	const steps = Math.round(180 * S.seen.angle)
 	for (const m of S.mountains) {
 		const n = new Simplex2D(m.seed)
 		top.set(m.color)
@@ -230,7 +234,7 @@ function mountains(): THREE.Mesh {
 		let prev: number[] | null = null
 		for (let i = 0; i <= steps; i++) {
 			// Round the back of the field, from far left to far right of the camera's view
-			const a = -2 + (4 * i) / steps
+			const a = S.seen.angle * ((2 * i) / steps - 1)
 			const x = Math.sin(a) * m.distance
 			const z = -Math.cos(a) * m.distance
 			const cur = [x, ridge(a), z]

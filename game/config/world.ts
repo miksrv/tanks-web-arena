@@ -146,10 +146,39 @@ export const COAST = {
 
 /** Railway on its embankment along the line equally far from both bases. */
 export const RAIL = {
-	bank: 1.8, // m, rail top above the smoothed ground profile
-	top: 3.5, // m, half width of the embankment crown
-	slope: 0.45, // side slope (rise per metre)
-	crossing: [8, 22] as const, // m from a road: the bank comes down to a level crossing
+	bank: 2.1, // m, rail top above the smoothed ground profile (none through a town: it runs at street level there)
+	top: 4, // m, half width of the embankment crown
+	slope: 0.5, // side slope (rise per metre): a vehicle climbs it slowly
+	/** The rail top stays within this much over / under the ground under it (a bridge's approach excepted), so the bank stays close to the line. */
+	maxBank: 4,
+	maxCut: 3,
+	/** Where a road or a lane crosses: within `crossing[0]` m of it the bank's sides are ramps this gentle, back to `slope` by `crossing[1]`. */
+	ramp: 0.12,
+	crossing: [9, 24] as const, // m from a road, across it
+	/**
+	 * Underpasses: the line climbs on a higher bank and crosses a lane (or a road outside the town) on a girder
+	 * bridge vehicles drive under. `clear`: rail top over the ground below; `gap`: half the opening at the ground,
+	 * across the way under it; `cone`: rise per metre of the bank's ends under the deck; `plateau` + `climb`: m
+	 * from the bridge over which the line is level, then climbs to it; `maxLift`: no bridge where the line would
+	 * have to rise more than this (a cutting); `apart`: m between two of them.
+	 */
+	bridge: {
+		count: [1, 2] as const,
+		clear: 6.4,
+		gap: 8,
+		cone: 0.9,
+		plateau: 14,
+		climb: 150,
+		maxLift: 4.6,
+		minSin: 0.55, // the way under crosses the line at no less than ≈ 33°
+		apart: 360,
+		pointClear: 120, // m from a base or a point: none nearer (its high bank and piers would stand in the circle)
+		maxGrade: 0.05, // the climb to it is lengthened (up to three times `climb`) until no steeper than this
+		girder: 1.3, // m: the deck's depth under the rail top
+		deck: 2.4, // m: half the deck's width (a vehicle on it drives on it, one under it passes)
+	},
+	/** Semaphore signals: one each way before every road crossing and bridge, `ahead` m out, on the right of the line. */
+	signal: { ahead: 70, height: 7.2, offset: 3.4 },
 	trains: [1, 2] as const,
 	wagons: [3, 6] as const,
 }

@@ -9,6 +9,7 @@ import type { TankDef } from '../../types'
 export const su57: TankDef = {
 	id: 'su57',
 	nation: 'ussr',
+	paint: 'allied_olive',
 	role: 'td',
 	engine: 'white',
 	hp: 300,

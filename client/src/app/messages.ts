@@ -152,9 +152,9 @@ function goalOf(m: Match, team: 0 | 1): string {
  * is to do, the map in small letters and `when` (the count, or the time left). A player who left everything random
  * learns here what fell out, without a word about the rules.
  */
-function briefHtml(m: Match, terrain: Terrain, player: Tank, when: string, more = '', kind = '', shown = FULL): string {
+function briefHtml(m: Match, terrain: Terrain, player: Tank, when: string, more = '', shown = FULL): string {
 	return (
-		`<div class="brief${kind}"><span class="kicker"${dim(shown[0])}>${mapTitle(terrain)}</span>` +
+		`<div class="brief"><span class="kicker"${dim(shown[0])}>${mapTitle(terrain)}</span>` +
 		`<span class="mode"${dim(shown[1])}>${cap(modeName(m.mode))}</span>` +
 		`<div class="task"${dim(shown[2])}><span class="goal">${goalOf(m, player.team)}</span>` +
 		`${taskOf(m, player.team)}${more}</div>${when}</div>`
@@ -168,11 +168,17 @@ const FULL: readonly number[] = [1, 1, 1]
 const dim = (share: number) => (share >= 1 ? '' : ` style="opacity:${(Math.round(share * 20) / 20).toFixed(2)}"`)
 
 /**
- * The room before an online battle: the same card, over the list of people. No count in it: the list says when the
- * battle begins, and the card keeps its height so the list stays right under it.
+ * The battle the room before an online battle gathers for, inside its panel: the map, the mode, the side's task, and
+ * the round's length and team size (`perSide`: vehicles on each side, bots in the seats nobody took).
  */
-export function roomCardHtml(m: Match, terrain: Terrain, player: Tank): string {
-	return briefHtml(m, terrain, player, '', '', ' room')
+export function roomBriefHtml(m: Match, terrain: Terrain, player: Tank, perSide: number): string {
+	const left = Math.max(0, Math.round(m.roundLeft))
+	const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+	return (
+		`<span class="kicker">${mapTitle(terrain)}</span><span class="mode">${cap(modeName(m.mode))}</span>` +
+		`<span class="goal">${goalOf(m, player.team)}</span>${taskOf(m, player.team)}` +
+		`<span class="facts">${t('garage.room.facts', { clock, side: perSide })}</span>`
+	)
 }
 
 /**
@@ -185,7 +191,7 @@ export function countdownHtml(m: Match, terrain: Terrain, player: Tank): string 
 	const into = MATCH.countdown - m.timer
 	const shown = B.lines.map((at) => Math.min(1, Math.max(0, (into - at) / B.fade)))
 	const count = `<span class="count"${dim(m.timer <= B.count ? 1 : 0)}>${Math.ceil(Math.min(m.timer, B.count))}</span>`
-	return briefHtml(m, terrain, player, count, hint, '', shown)
+	return briefHtml(m, terrain, player, count, hint, shown)
 }
 
 /** Joining an online battle under way: the same card, with the time the battle has left. */

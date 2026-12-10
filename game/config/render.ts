@@ -151,6 +151,9 @@ export const CLOUDS = {
 export const GRADE = {
 	exposure: 1.6,
 	saturation: 1.0, // × after the filmic curve, which washes colours out: 1 = as the curve leaves them
+	contrast: 0.14, // share of an S-curve mixed in: deeper shade, brighter light
+	shade: [0.96, 0.99, 1.04] as const, // × the colour of the darkest pixels: cool shade
+	light: [1.03, 1.0, 0.95] as const, // × the colour of the brightest: warm light
 }
 
 /** Scene light and fog that do not depend on the season. */
@@ -222,6 +225,26 @@ export const CAMERA = {
 		drift: 0.7, // m/s up and back after that, while the result is on
 		driftFor: 20, // s the drift lasts at most (a result left on screen must not carry the camera off the map)
 	},
+	/**
+	 * The map of places to come back on (a mode with a choice of them): the camera rises from the wreck to high over
+	 * the field and looks straight down, the map's sides along the screen's and the way to the enemy (to the nearest
+	 * side) up; the picture never reaches past the map's edge, and the player moves it about (the cursor at the
+	 * screen's edge, or a finger). It comes down again to the tank that came back, or to a teammate's.
+	 * Every change of view glides (`glide`).
+	 */
+	overview: {
+		pitch: 1.5, // rad down: straight but for a touch of relief
+		viewHalf: 170, // m of ground from the middle to the picture's top edge, at most (less when the map is narrower)
+		edge: 25, // m inside the map's edge the picture stops (past it there is only the sea)
+		edgeScroll: 40, // px from the screen's edge the cursor starts moving the picture…
+		pan: 300, // …at up to this many m/s at the very edge
+		highFog: 45, // m over the ground: a glide down keeps the high view's far fog above this
+	},
+	/** Seconds a change of view takes: up to the map, down to a teammate, between teammates, down to the tank back. */
+	glide: { map: 1.6, ally: 1.3, next: 0.9, back: 1.7, result: 1.2 },
+	/** The glide rises over the way between two views by this share of its length (at most `arcMax` m). */
+	glideArc: 0.2,
+	glideArcMax: 120,
 	/**
 	 * Shake: every event adds "trauma" (0..1, it drains at `decay` per second) and the camera trembles by trauma²;
 	 * events with a direction also knock it along that direction on a spring.

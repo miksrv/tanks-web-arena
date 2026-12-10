@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.10.3
+
+A map to choose where you come back, a railway with bridges and tunnels, and vehicles with shaded, worn paint.
+
+### Patch Changes
+
+- Knocked out: the camera rises high over the field, and you pick the point to come back at on the ground
+- The camera glides between views: up to the map, down to an ally, back to your tank
+- Vehicles look deeper: shade in the corners and under the hull, worn edges, a warmer picture
+- Lend-Lease vehicles (Sherman, Valentine, SU-57) wear their own olive paint
+- Railway: it crosses the whole map into tunnels, with girder bridges to drive under and signals
+- Goods trains: boxcars, open wagons with coal, logs or crates, and tank wagons
+- Fog: nobody sees farther than the haze lets you, bots included
+- Breakthrough: the defenders start on the first point and choose a point to come back at
+- Breakthrough: the attacking bots gather by the point and go in together; the clock never passes 5:00
+- Network battles: the room shows the map, the mode, your task, the round's length and team size
+- The battle screen stays clear until the count is over and the camera is down at your tank
+- Garage scene: a wooden tent church, trees on the far bank
+- Accounts: sign-ins on one name are limited, and you stay signed in on up to 10 browsers
+
 ## 0.10.2
 
 ### Patch Changes

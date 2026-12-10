@@ -2,6 +2,7 @@
 
 namespace App\Libraries;
 
+use App\Enums\BattleOutcome;
 use Config\Game;
 
 /**
@@ -13,7 +14,7 @@ class BattleFacts
     /**
      * @param array<string, mixed> $report
      *
-     * @return array<string, int|string> columns of `battles`
+     * @return array<string, int|string|null> columns of `battles`
      */
     public static function from(array $report, Game $config): array
     {
@@ -27,10 +28,10 @@ class BattleFacts
 
         $result           = (int) ($report['result'] ?? -1);
         $facts['result']  = $result === 1 || $result === 0 ? $result : -1;
-        $facts['outcome'] = self::word($report['outcome'] ?? '', 16);
+        $facts['outcome'] = BattleOutcome::of($report['outcome'] ?? null);
 
         // Leaving a battle is a loss, whatever the side went on to do
-        if ($facts['outcome'] === 'left') {
+        if ($facts['outcome'] === BattleOutcome::Left->value) {
             $facts['result'] = -1;
         }
 
@@ -47,13 +48,17 @@ class BattleFacts
         return $facts;
     }
 
-    /** A battle with nothing in it: how one stands while it is open, and what is left of one never reported. */
+    /**
+     * A battle with nothing in it: how one stands while it is open, and what is left of one never reported.
+     *
+     * @return array<string, int|string|null>
+     */
     public static function none(Game $config): array
     {
-        return self::from(['outcome' => 'left'], $config);
+        return self::from(['outcome' => BattleOutcome::Left->value], $config);
     }
 
-    /** A short name made of letters, digits, `_` and `-` (a vehicle id, a mode, an outcome, a battle id), or ''. */
+    /** A short name made of letters, digits, `_` and `-` (a vehicle id, a battle id), or ''. */
     public static function word(mixed $value, int $max = 32): string
     {
         return is_string($value) && preg_match('/^[A-Za-z0-9_-]{1,' . $max . '}$/', $value) === 1 ? $value : '';

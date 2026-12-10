@@ -1,4 +1,4 @@
-import { AMBIENCE, birdsongShare, MATCH, RENDER } from '@game/config'
+import { AMBIENCE, birdsongShare, CAMERA, MATCH, RENDER } from '@game/config'
 import { ONLINE } from '@game/protocol'
 import { FpsCounter, FramePacer } from '../render/framePacer'
 import { freezeShadows, onPixelRatioChange } from '../render/renderer'
@@ -74,7 +74,7 @@ export class Game extends GameRounds {
 		const inBattle = this.match.phase !== 'garage'
 		const ticket = this.match.respawnTicket(this.player, this.tanks, this.map.terrain)
 		this.controller.respawn = ticket && this.online ? this.online.ticket(ticket, this.world.zones) : ticket
-		if (inBattle) this.controller.update(this.player, this.tanks, this.match.phase, this.time, dt)
+		if (inBattle) this.controller.update(this.player, this.tanks, this.match.phase, this.time, dt, this.map.terrain)
 		if (this.online) this.stepOnline(dt, this.online)
 		else if (inBattle && !paused) this.simulate(dt)
 		this.render(dt, paused)
@@ -97,23 +97,31 @@ export class Game extends GameRounds {
 		return `${width}x${height} ${this.rig.camera.matrixWorld.elements.join(',')} ${this.rig.camera.fov}`
 	}
 
+	/** The music and the sounds of the field and the weather (the garage is silent but for its music). */
+	private ambientSound(garage: boolean) {
+		const counting = this.match.phase === 'countdown' && !this.online?.room
+		this.audio.music(garage && !this.fade.busy, counting ? this.match.timer : null)
+		const { weather, season } = this.map.terrain
+		this.audio.rain(!garage && weather === 'rain' ? 0.1 : 0)
+		this.audio.wind(garage ? 0 : AMBIENCE.wind.level * (AMBIENCE.wind.weather[weather] ?? 0.5))
+		this.audio.winter(!garage && season === 'winter')
+		this.audio.birds(garage ? 0 : birdsongShare(season, weather))
+	}
+
 	private render(dt: number, paused: boolean) {
 		const { rig, player, world } = this
 		const camTarget = this.controller.cameraTarget(player)
 		this.audio.listen(camTarget.pos.x, camTarget.pos.z, rig.yaw)
 		const garage = this.match.phase === 'garage'
 		playEngines(this.audio, garage, player, this.tanks)
-		const counting = this.match.phase === 'countdown' && !this.online?.room
-		this.audio.music(garage && !this.fade.busy, counting ? this.match.timer : null)
-		const { weather } = this.map.terrain
-		this.audio.rain(!garage && weather === 'rain' ? 0.1 : 0) // the garage is silent
-		this.audio.wind(garage ? 0 : AMBIENCE.wind.level * (AMBIENCE.wind.weather[weather] ?? 0.5))
-		this.audio.winter(!garage && this.map.terrain.season === 'winter')
-		this.audio.birds(garage ? 0 : birdsongShare(this.map.terrain.season, weather))
+		this.ambientSound(garage)
 		// The garage draws its own scene: the battle scene is neither updated nor drawn behind it
 		if (!garage) this.drawScene(dt, paused, camTarget)
 		const fighting = this.match.phase === 'countdown' || this.match.phase === 'battle'
-		this.touch?.update({ active: fighting && !this.hud.covered, alive: player.alive })
+		// The controls are the player's once the count is over and the camera is down at the tank
+		const armed = this.match.phase === 'battle' && !this.rig.flying
+		const prelude = (fighting && !armed) || !!this.online?.room
+		this.touch?.update({ active: fighting && !prelude && !this.hud.covered, alive: player.alive })
 		this.hud.update({
 			dt,
 			time: this.time,
@@ -126,7 +134,9 @@ export class Game extends GameRounds {
 			locked: this.input.locked,
 			ended: this.match.phase === 'result',
 			// The reticle comes with the controls: once the count is over, not while it runs
-			armed: this.match.phase === 'battle' && !this.rig.flying,
+			// …and not while the camera glides down to a tank that came back
+			armed: armed && !this.rig.gliding,
+			prelude,
 			mode: rig.mode,
 			freeLook: player.alive && this.controller.freeLook,
 			artyBlocked: this.artyView.blocked,
@@ -159,14 +169,20 @@ export class Game extends GameRounds {
 			world,
 			this.shells,
 		)
-		// The satellite view looks at the aim point, far from the tank: light and shadows belong there
-		this.env.update(dt, rig.mode, rig.mode === 'arty' ? rig.artyPoint : focus)
+		// The satellite view looks at the aim point, far from the tank, and the map of places to come back on at its
+		// middle: light and shadows belong there
+		// …and a glide down from high over the field keeps the far fog until it is low again
+		const cam = rig.camera.position
+		const high = rig.gliding && cam.y - world.terrain.height(cam.x, cam.z) > CAMERA.overview.highFog
+		const overhead = rig.mode === 'arty' || rig.mode === 'overview' || high
+		const at = rig.mode === 'arty' ? rig.artyPoint : rig.mode === 'overview' ? rig.overview.at : focus
+		this.env.update(dt, overhead, at)
 		freezeShadows(this.renderer, paused)
 		// Point sizes are in drawing-buffer pixels: scale by the render pixel ratio so particles keep their size
 		const bufferHeight = window.innerHeight * this.renderer.getPixelRatio()
 		this.particles.setScale(bufferHeight, rig.camera.fov)
 		this.precip.setScale(bufferHeight, rig.camera.fov)
-		this.precip.update(dt, rig.camera, rig.mode === 'arty')
+		this.precip.update(dt, rig.camera, overhead)
 		for (const f of this.foliage) f.update(performance.now() / 1000, rig.camera)
 		// A paused battle stands still: the picture is drawn again only when the view changes (a shake settling, a
 		// resize, another render scale)

@@ -1,11 +1,23 @@
 import * as THREE from 'three'
-import { GRAVITY, TANK_PAINT, TANK_VIEW, type Nation, type PaintSeason, type TankDef } from '../config'
+import {
+	GRAVITY,
+	PAINTS,
+	TANK_LOOK,
+	TANK_PAINT,
+	TANK_VIEW,
+	type Nation,
+	type PaintId,
+	type PaintSeason,
+	type TankDef,
+} from '../config'
+import { battlePaint } from './paint'
 import { AXIS_X, AXIS_Y } from '../core/math'
 import { C, TankBuilder, hullDims, outlineTopAt, weatherPainter } from './model/builder'
 import { buildGun } from './model/gun'
 import { buildHull } from './model/hull'
 import { addMarkings } from './model/markings'
-import { maskPaint, paintTexture, scrollTracks, surfaceTexture, trackTexture } from './model/textures'
+import { contactShade, shadeRecesses, sootMuzzle } from './model/shading'
+import { paintTexture, scrollTracks, surfaceTexture, tankSurface, trackTexture } from './model/textures'
 import { buildTracks } from './model/tracks'
 import { buildCasemate, buildTurret, turretLook } from './model/turret'
 import { hullSilhouette, silhouetteTop, type HullSilhouette } from './model/silhouette'
@@ -40,6 +52,8 @@ export class TankView {
 	readonly turretY: number
 	/** The hull's hit box along the hull and its top line (`hullSilhouette`). */
 	readonly silhouette: HullSilhouette
+	/** The soft shade on the ground under the hull; none where nothing is drawn. */
+	contact: THREE.Mesh | null = null
 	private readonly material: THREE.MeshStandardMaterial
 	/**
 	 * The same paint for the road wheels: an InstancedMesh needs its own shader program, and sharing one material
@@ -82,6 +96,8 @@ export class TankView {
 		nation: Nation,
 		seed: number,
 		season: PaintSeason = 'summer',
+		/** The paint job (`PAINTS`); by default the one its nation goes into a battle in on a map of that season. */
+		readonly paint: PaintId = battlePaint(def, season),
 	) {
 		const s = def.shape
 		const base = C.paint
@@ -93,16 +109,16 @@ export class TankView {
 		const relief = surfaceTexture()
 		this.material = new THREE.MeshStandardMaterial({
 			vertexColors: true,
-			roughness: 0.95,
+			roughness: TANK_LOOK.roughness,
 			metalness: 0.15,
-			map: paintTexture(nation, season),
+			map: paintTexture(paint, season === 'winter'),
 			bumpMap: relief,
 			bumpScale: TANK_PAINT.bumpScale,
 			roughnessMap: relief,
 		})
-		this.material.onBeforeCompile = maskPaint
+		tankSurface(this.material, TANK_LOOK.bake)
 		this.wheelMaterial = this.material.clone()
-		this.wheelMaterial.onBeforeCompile = maskPaint
+		tankSurface(this.wheelMaterial, false)
 
 		const body = new TankBuilder(weatherPainter(season, seed))
 		const turret = new TankBuilder(weatherPainter(season, seed + 3, dims.top))
@@ -110,6 +126,7 @@ export class TankView {
 		buildHull(body, dims, base, layout, nation)
 		this.muzzleLocal = buildGun(gun, def, base)
 		addMarkings(body, turret, dims, nation)
+		let turretMesh: THREE.Mesh | null = null
 
 		// A turret carries the gun round; a casemate is part of the hull and only the gun traverses, about its mount.
 		if (s.turret || s.launcher) {
@@ -117,7 +134,8 @@ export class TankView {
 			this.turret.position.set(s.turret ? (turretLook(s).x ?? 0) : 0, dims.top, s.tZ)
 			this.gun.position.set(0, mount.y, mount.z)
 			if (turretLook(s).railAntenna) railAntenna(turret, s)
-			this.turret.add(this.mesh(turret))
+			turretMesh = this.mesh(turret)
+			this.turret.add(turretMesh)
 		} else {
 			const mount = buildCasemate(body, s, dims.top, base)
 			// The gun mount may stand off the centre line (ISU-152: to the right)
@@ -129,16 +147,44 @@ export class TankView {
 		this.barrel = this.mesh(gun)
 		this.gun.add(this.barrel)
 		this.recoilLength = THREE.MathUtils.clamp(def.gun.caliber * recoilPerMm, ...recoilLimits)
-		this.group.add(this.mesh(body, true), this.turret)
+		const hull = this.mesh(body, true)
+		this.group.add(hull, this.turret)
 		this.buildMgTurrets(dims, base, season, seed)
+		if (TANK_LOOK.bake) {
+			this.shade(hull.geometry, turretMesh?.geometry ?? null, this.barrel.geometry)
+			this.contact = contactShade(s.hullW, s.hullL)
+			this.group.add(this.contact)
+		}
 
 		if (layout.track) this.group.add(this.buildTracks(layout.track, s.hullW / 2 - dims.trackW / 2, dims.trackW))
 		this.wheelList = layout.wheels
-		const wheel = sharedWheel(TANK_PAINT.schemes[nation][season].base)
+		const wheel = sharedWheel(PAINTS[paint].base)
 		// No shadow of their own: they sit inside the hull's and the tracks' shadow
 		this.wheels = new THREE.InstancedMesh(wheel, this.wheelMaterial, this.wheelList.length)
 		this.group.add(this.wheels)
 		this.spin(0)
+	}
+
+	/**
+	 * The shade the parts cast into each other's recesses, as they stand with the turret ahead, and the soot of the
+	 * muzzle.
+	 */
+	private shade(hull: THREE.BufferGeometry, turret: THREE.BufferGeometry | null, gun: THREE.BufferGeometry) {
+		const id = this.def.id
+		const t = this.turret.position
+		const g = this.gun.position
+		const back = (v: THREE.Vector3) => v.clone().negate()
+		shadeRecesses(`${id}:hull`, hull, 0, turret ? [{ geo: turret, offset: t }] : [])
+		if (turret) {
+			shadeRecesses(`${id}:turret`, turret, t.y, [
+				{ geo: hull, offset: back(t) },
+				{ geo: gun, offset: g },
+			])
+		}
+		shadeRecesses(`${id}:gun`, gun, t.y + g.y, [
+			turret ? { geo: turret, offset: back(g) } : { geo: hull, offset: back(t).sub(g) },
+		])
+		if (!this.def.shape.launcher) sootMuzzle(gun, this.muzzleLocal.z)
 	}
 
 	/** The machine-gun turrets of `HullLook.mgTurrets`, each in its own frame on the deck so that it can turn. */

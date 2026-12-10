@@ -321,13 +321,16 @@ export class Buildings {
 
 	// ---------------------------------------------------------------- queries
 
-	/** Push a circle (tank footprint sample) out of every solid box. */
-	collideCircle(x: number, z: number, r: number, out: { x: number; z: number }): boolean {
+	/**
+	 * Push a circle (tank footprint sample) out of every solid box. `above`: the circle is up at this height (a
+	 * vehicle on a railway bridge's deck), and what ends under it (the bridge's piers) is not in its way.
+	 */
+	collideCircle(x: number, z: number, r: number, out: { x: number; z: number }, above?: number): boolean {
 		out.x = out.z = 0
 		let hit = false
 		for (const i of this.grid.near(x, z, r, this.found)) {
 			const c = this.list[i]
-			if (c.off) continue
+			if (c.off || c.kind === 'girder' || (above !== undefined && c.box.y1 < above)) continue
 			if (c.box.pushCircle(x, z, r, this.pushOut)) {
 				out.x += this.pushOut.x
 				out.z += this.pushOut.z
@@ -365,7 +368,7 @@ export class Buildings {
 		let bd = maxDist
 		const [size, height] = STRUCTURES.coverSize
 		for (const b of this.list) {
-			if (b.off) continue
+			if (b.off || b.kind === 'girder') continue
 			if (cover && (Math.max(b.box.hw, b.box.hd) * 2 < size || b.box.y1 - b.box.y0 < height)) continue
 			const d = Math.hypot(b.box.x - x, b.box.z - z)
 			if (d < bd) {

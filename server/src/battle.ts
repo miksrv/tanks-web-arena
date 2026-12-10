@@ -4,13 +4,13 @@ import { TeamTactics } from '@game/ai/team'
 import { Shells } from '@game/combat/shells'
 import {
 	BOT_NAMES,
-	BREAKTHROUGH,
 	MATCH,
 	NAME_BOT,
 	SPOTTING,
+	TANK_LOOK,
 	TANKS,
-	WEATHER,
 	guestName,
+	weatherSight,
 	type TankDef,
 } from '@game/config'
 import { zonesFor } from '@game/match/capture'
@@ -61,6 +61,9 @@ import {
  * One battle, simulated here from start to finish with the game's own systems: the same step as the browser's
  * `Game.simulate`, without anything drawn. People send controls for their vehicles; every other vehicle is a bot.
  */
+// Nothing is drawn here: the vehicles are built without the shading of their looks
+TANK_LOOK.bake = false
+
 export class Battle {
 	readonly id = randomUUID()
 	readonly map: MapSeed
@@ -115,7 +118,7 @@ export class Battle {
 		this.map = { seed, mode, season, weather, archetype }
 		this.tanks = this.match.compose(TANKS[tankId], terrain)
 		for (const t of this.tanks) {
-			t.viewMult = WEATHER[weather].view
+			Object.assign(t, weatherSight(season, weather))
 			t.isPlayer = false
 		}
 		// The first vehicle was composed as "the player": as a bot it needs a call sign nobody on its side has
@@ -134,8 +137,8 @@ export class Battle {
 		for (const t of this.tanks) this.bots.push(new BotBrain(t, mode))
 		for (const b of this.bots) this.brief(b, departDelay(b.tank, terrain))
 		// A breakthrough's front has moved on, the bases with it: the bots plan anew
-		this.match.onSector = () => {
-			for (const tac of this.tactics) tac.extend(BREAKTHROUGH.sectorTime)
+		this.match.onSector = (added) => {
+			for (const tac of this.tactics) tac.extend(added)
 			for (const b of this.bots) if (b.tank.alive) this.brief(b)
 		}
 		// A person's shell meets the vehicles where they saw them when they fired
@@ -210,8 +213,9 @@ export class Battle {
 		const old = this.tanks[i]
 		const { terrain } = this
 		const fresh = new Tank(def, old.team, old.name, false, terrain.season)
-		fresh.viewMult = old.viewMult
-		const base = terrain.bases[old.team]
+		Object.assign(fresh, weatherSight(terrain.season, terrain.weather))
+		// A breakthrough's defenders stand on the sector's point, not at the base behind it
+		const base = this.match.breakthrough?.startAt(old.team) ?? terrain.bases[old.team]
 		const enemy = terrain.bases[1 - old.team]
 		const taken = this.tanks.filter((t) => t !== old && t.alive).map((t) => ({ x: t.pos.x, z: t.pos.z }))
 		const { colGap } = MATCH.spawn

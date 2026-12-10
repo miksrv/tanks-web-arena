@@ -185,10 +185,17 @@ export class Terrain implements LayoutTarget {
 		// The heights rise on the flank away from any sea
 		const side = this.coastSign ? -this.coastSign : more.side
 		this.relief = bakeRelief(this.relief_, this.noise, this.hills, this.axis, r() * Math.PI, side)
-		if (wantsRail && !this.hasRiver) this.railway = this.layRailway()
+		// The railway runs on into the mountains to a tunnel at each end, as a road leaves the map
+		if (wantsRail && !this.hasRiver) this.roadExits.push(...(this.railway = this.layRailway()).exits)
 		new MapLayout(this).run()
 		for (const b of this.bunkers) b.ground = this.heightAnalytic(b.x, b.z, false)
 		this.padsReady = true
+		this.railway?.settle(
+			(x, z) => this.heightAnalytic(x, z, true, false),
+			(x, z) => this.outsideTown(x, z),
+			{ roads: this.roads.paths, lanes: this.tracks.paths, points: [...this.bases, ...this.neutrals] },
+			mulberry32(Math.imul(seed, 1103515245) + 4049),
+		)
 		bakeGround(this)
 		this.paint = groundPaint(this)
 		this.mesh = buildTerrainMesh(this, this.paint.colors)
@@ -256,7 +263,7 @@ export class Terrain implements LayoutTarget {
 	}
 
 	/** The ground height at (x, z) from all the map features; baked into the grid once the layout is done. */
-	heightAnalytic(x: number, z: number, withBridges = true): number {
+	heightAnalytic(x: number, z: number, withBridges = true, withRail = true): number {
 		let h = 8 + this.reliefAt(x, z)
 		h = this.withMountains(h, x, z)
 		if (this.coastSign) h = this.withCoast(h, x, z)
@@ -269,7 +276,7 @@ export class Terrain implements LayoutTarget {
 		if (this.hasRiver) h = this.withRiverValley(h, x, z)
 		this.lakes.forEach((l, i) => (h = this.withLake(h, l, i, x, z)))
 		this.bogs.forEach((l, i) => (h = this.withBog(h, l, i, x, z)))
-		if (this.railway) h = this.railway.shape(h, x, z, this.routeDist(x, z), this.outsideTown(x, z))
+		if (this.railway && withRail) h = this.railway.shape(h, x, z)
 		h = this.withCauseway(h, x, z)
 		if (this.padsReady) for (const b of this.bunkers) h = padAt(h, x, z, b)
 		if (withBridges) for (const c of this.crossings) if (c.kind === 'bridge') h = this.withEmbankment(h, c, x, z)
@@ -409,15 +416,20 @@ export class Terrain implements LayoutTarget {
 		// Roads before settlements: a road through a village or the town keeps its paint, its speed and its houses off it
 		if (road < 4.5) return 'road'
 		for (const s of this.settlements) if (inPlace(s, x, z)) return s.kind
-		if (this.railway?.onTrack(x, z, this.routeDist(x, z))) return 'rail'
+		if (this.railway?.onCrown(x, z)) return 'rail'
 		if (!inGroveCircle(this.neutrals, x, z)) for (const f of this.forests) if (inWood(f, x, z)) return 'forest'
 		const zone = this.noise.fbm(x * 0.006 + 11, z * 0.006 - 5, 2)
 		return zone > this.zoneCut ? 'field' : 'meadow'
 	}
 
 	// ---------------------------------------------------------------- queries
-	/** Bilinear height of the ground itself from the baked grid (bridge decks ignored). Outside the world → a wall. */
+	/** The ground itself (no bridge decks): the grid, and the railway's bank (sharper than a cell) over it. */
 	ground(x: number, z: number): number {
+		return this.railway ? Math.max(this.grid(x, z), this.railway.surface(x, z)) : this.grid(x, z)
+	}
+
+	/** Bilinear sample of the baked height grid. Outside the world → a wall. */
+	private grid(x: number, z: number): number {
 		const n = TERRAIN_RES - 1
 		const fx = ((x + WORLD_HALF) / (WORLD_HALF * 2)) * n
 		const fz = ((z + WORLD_HALF) / (WORLD_HALF * 2)) * n

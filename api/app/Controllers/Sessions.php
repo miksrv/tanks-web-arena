@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Enums\PlayerStatus;
 use App\Libraries\Identity;
 use App\Models\PlayerModel;
 use App\Models\SessionModel;
@@ -12,21 +13,34 @@ class Sessions extends BaseController
 {
     /**
      * POST v1/sessions `{name, password}`: `{id, token, account}` for the browser to keep in place of what it had.
-     * Sent as the browser's guest (its `Authorization`), the guest's battles become the account's.
+     * Sent as the browser's guest (its `Authorization`), the guest's battles become the account's. Passwords are
+     * tried at a human pace: per address (the `throttle:signIns` filter) and, here, per name from any address.
      */
     public function create(): ResponseInterface
     {
         $players = model(PlayerModel::class);
         $in      = $this->input();
-        $account = $players->byName(trim((string) ($in['name'] ?? '')));
+        $name    = trim((string) ($in['name'] ?? ''));
+        $game    = $this->game();
+        $tried   = 'name_' . md5(PlayerModel::nameKey($name));
+
+        if ($name !== '' && ! service('throttler')->check($tried, $game->nameTries, $game->nameTriesWindow)) {
+            return $this->refuse(429, 'too many');
+        }
+
+        $account = $players->byName($name);
 
         if (! PlayerModel::passwordFits($account, (string) ($in['password'] ?? ''))) {
             return $this->refuse(403, 'wrong name or password');
         }
+        if ($account['status'] === PlayerStatus::Banned->value) {
+            return $this->refuse(403, 'banned');
+        }
 
         /** @var Identity $identity */
         $identity = service('identity');
-        if ($identity->recognise($this->request) && $identity->playerId !== $account['id']) {
+        // A banned guest's battles stay out of the account
+        if ($identity->recognise($this->request) && ! $identity->banned && $identity->playerId !== $account['id']) {
             $caller = $players->find($identity->playerId);
             if (PlayerModel::account($caller) === null) {
                 $players->absorb($account['id'], $identity->playerId);
@@ -35,7 +49,7 @@ class Sessions extends BaseController
 
         return $this->answer([
             'id'      => $account['id'],
-            'token'   => model(SessionModel::class)->issue($account['id'], $this->now()),
+            'token'   => model(SessionModel::class)->issue($account['id'], $this->now(), Identity::trace($this->request)),
             'account' => PlayerModel::account($account),
         ], 201);
     }

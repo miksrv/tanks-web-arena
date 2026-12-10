@@ -56,13 +56,19 @@ export interface LaneTactic extends Tactic, LanePlan, Partial<Stance> {}
  * (`BOT_AI.front.guardRing`), and into it once the enemy is in it or its capture has begun; `forward`: the same from
  * well ahead of it (`forwardRing`), meeting the enemy on its way; `core`: the heavies in the circle, the rest around.
  *
- * `rush`, for the side taking it: the light and medium tanks go for the circle at once and do not stop to fight on
- * the way (they shoot on the move and from the circle); the heavies and tank destroyers fight behind them as ever.
+ * `rush`, for the side taking it: who goes for the circle at once and does not stop to fight on the way (shooting
+ * from short halts and from the circle). `fast`: the light and medium tanks, the heavies and tank destroyers fight
+ * behind them as ever; `all`: everyone but the artillery, the tank destroyers into the circle too, the scouts with no
+ * watch from the flank.
+ *
+ * `together`, for the side taking it: it goes in as one. Whoever comes near the circle first waits short of it for
+ * the rest (`BOT_AI.front.gather`), then everyone drives in at once; a push that fails gathers again.
  */
 export interface PointTactic extends Tactic {
 	approach: 'front' | 'flank' | 'pincer' | 'fork'
 	hold: 'in' | 'ring' | 'forward' | 'core'
-	rush?: boolean
+	rush?: 'fast' | 'all'
+	together?: boolean
 }
 
 /** How a side stands in the battle: what it waits for and what it goes for. */
@@ -97,6 +103,11 @@ export interface TeamPlan {
 	ringOf?(t: Tank): number
 	/** `t` goes for a circle to take without stopping to fight on the way (no hook: it fights whoever comes close). */
 	rushOf?(t: Tank): boolean
+	/**
+	 * m from the circle to take within which the side's bots wait for one another now (`PointTactic.together`); 0 (or
+	 * no hook): nobody waits, they drive in.
+	 */
+	gatherRange?(): number
 }
 
 /** A tactic from `list`, at random by the weights. */

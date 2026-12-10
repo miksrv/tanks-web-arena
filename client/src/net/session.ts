@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Shells } from '@game/combat/shells'
-import { AMMO, CREW_ROLES, HULL_ROCK, MATCH, TANKS, WEATHER, type AmmoId } from '@game/config'
+import { AMMO, CREW_ROLES, HULL_ROCK, MATCH, TANKS, weatherSight, type AmmoId } from '@game/config'
 import { wrapAngle } from '@game/core/math'
 import type { CaptureZone } from '@game/match/capture'
 import type { RespawnTicket } from '@game/match/reserves'
@@ -112,7 +112,7 @@ export class OnlineSession {
 			// An enemy nobody sees yet waits out of sight at its base until the server shows it
 			if (s) t.spawn(s[0], s[1], s[2], terrain)
 			else t.spawn(base.x, base.z, 0, terrain)
-			t.viewMult = WEATHER[terrain.weather].view
+			Object.assign(t, weatherSight(terrain.season, terrain.weather))
 			t.human = welcome.seats[i].human
 			if (s && !(s[8] & F.alive)) wreck(t, false)
 		})
@@ -254,8 +254,10 @@ export class OnlineSession {
 		this.room = snap.room
 		if (snap.phase === 'countdown' || snap.phase === 'battle') match.phase = snap.phase
 		match.timer = snap.timer
+		// A sector taken adds time: what the clock got, for the call (up to a snapshot's step off)
+		const added = Math.max(0, Math.round(snap.roundLeft - match.roundLeft))
 		match.roundLeft = snap.roundLeft
-		this.front(snap, match)
+		this.front(snap, match, added)
 		match.capture.zones.forEach((z, i) => {
 			const s = snap.zones[i]
 			if (!s) return
@@ -284,7 +286,7 @@ export class OnlineSession {
 	}
 
 	/** The reserves, and a breakthrough's front: moved on to the sector the server fights over. */
-	private front(snap: Snapshot, match: Match) {
+	private front(snap: Snapshot, match: Match, added: number) {
 		const score = match.reserves ?? match.breakthrough
 		if (!snap.front || !score) return
 		const [a, b, sector, taken] = snap.front
@@ -293,7 +295,7 @@ export class OnlineSession {
 			const moved = front.sector < sector
 			while (front.sector < sector) if (!front.advance(match.capture.zones)) break
 			front.taken = taken
-			if (moved) match.onSector?.()
+			if (moved) match.onSector?.(added)
 		}
 		score.reserves[0] = a ?? Infinity
 		score.reserves[1] = b ?? Infinity
@@ -444,7 +446,7 @@ export class OnlineSession {
 			// A person has come on their own vehicle: the bot's is gone, theirs stands at the base
 			const { terrain } = d.world
 			const fresh = new Tank(TANKS[ev.def], tank.team, ev.name, false, terrain.season)
-			fresh.viewMult = tank.viewMult
+			Object.assign(fresh, weatherSight(terrain.season, terrain.weather))
 			fresh.spawn(terrain.bases[tank.team].x, terrain.bases[tank.team].z, 0, terrain)
 			tank.alive = false
 			this.tanks[ev.tank] = fresh

@@ -24,6 +24,12 @@ export const TITLE_SCENE = {
 		sway: { amp: 0.05, period: 9 },
 		far: 4000,
 	},
+	/**
+	 * What the camera can see, so nothing is built out of it: it looks along −z from z ≤ `camera.maxDistance`. `near`:
+	 * m of z the ground and the grass reach (a little behind the camera); `spread`: the grass's half-width per metre
+	 * from the camera (a wide window with the vehicle off-centre included); `angle`: the mountains' half-arc, rad.
+	 */
+	seen: { near: 40, spread: 2, angle: 1.3 },
 	/** The ground: a grid denser near the hill, `size` m across. */
 	ground: {
 		size: 1600,
@@ -75,8 +81,8 @@ export const TITLE_SCENE = {
 		[-110, -250, -0.15, false],
 		[-82, -255, 0.3, false],
 		[-42, -251, 0.05, false],
-		[-16, -252, -0.2, false],
-		[38, -249, 0.25, false],
+		[-22, -254, -0.2, false],
+		[44, -252, 0.25, false],
 		[68, -254, 0.2, false],
 		[100, -250, 0.1, true],
 		[132, -255, -0.15, false],
@@ -110,20 +116,20 @@ export const TITLE_SCENE = {
 		charred: '#2a2420',
 		fence: '#7a6a52',
 		hay: '#a88a4a',
-		/** The church: white walls, an onion dome on a drum, a bell tower with a tent roof. */
+		/** The church: the game's wooden tent church (`woodChurch`), drawn larger like the houses. */
 		church: {
 			x: 10,
-			z: -250,
-			heading: 0.15,
+			z: -236,
+			heading: 1.72, // side on to the hill, the porch to the west (left)
 			scale: 1.7,
-			walls: '#d6cdbb',
-			roof: '#4e5a52',
-			dome: '#3f6a56',
-			cross: '#d8b24a',
+			trim: 'trimBlue' as const, // its window frames: one of `BUILDING_KIT.trims`
 		},
 	},
 	/** Trees among the houses: how many, where. */
 	villageTrees: { n: 170, x: [-175, 175] as const, z: [-212, -335] as const },
+	/** A few trees on the far bank, between the water and the village: how many, where, how far (m) past the water's edge, the gap (m) left
+	 *  in front of the church. */
+	bankTrees: { n: 16, x: [-170, 170] as const, off: [5, 12] as const, church: 28 },
 	/** The stone bridge over the river, on the street into the village: its width, its hump over the banks, its arches' half-widths. */
 	bridge: {
 		x: -62,

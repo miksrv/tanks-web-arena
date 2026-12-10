@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import type { Tank, WorldRefs } from '@game/tank/tank'
-import { hitBoxes } from '@game/combat/armor'
 import { CAMERA, HOWITZER } from '@game/config'
 import { Spring } from '@game/core/spring'
 import { howitzerSolve } from '@game/combat/ballistics'
+import { castAim, tankAt } from './cameraAim'
+import { CameraGlide } from './cameraGlide'
+import { Overview } from './cameraOverview'
 
 const S = CAMERA.shake
 const kickSpring = () => new Spring(S.kickFrequency, S.kickDamping)
@@ -17,7 +19,7 @@ function tremble(t: number, phase: number): number {
 	)
 }
 
-export type CamMode = 'chase' | 'sniper' | 'arty' | 'spectate'
+export type CamMode = 'chase' | 'sniper' | 'arty' | 'spectate' | 'overview'
 
 /**
  * Third-person orbit camera with sniper zoom and the SPG satellite view. The reticle is always the screen centre;
@@ -67,6 +69,10 @@ export class CameraRig {
 	private readonly introLook = new THREE.Vector3()
 	/** The flight after a battle (`CAMERA.outro`): seconds into it, −1 when it is not on. */
 	private outroAt = -1
+	/** The view high over the field (`overview` mode: the map of places to come back on). */
+	readonly overview = new Overview()
+	/** A change of view under way (`glide`). */
+	private readonly glider = new CameraGlide()
 
 	constructor() {
 		this.camera = // Far enough for the clouds in the far corner of their square (`CLOUDS.puffs.span`) from anywhere on the map
@@ -255,10 +261,24 @@ export class CameraRig {
 		this.camera.updateProjectionMatrix()
 	}
 
+	/**
+	 * The next change of view glides from the picture on screen now to wherever the views put the camera, over
+	 * `seconds` (call it before the change: `setMode`, another target).
+	 */
+	glide(seconds: number) {
+		this.glider.start(this.camera, seconds)
+	}
+
+	/** A change of view is gliding: the picture is between two views. */
+	get gliding(): boolean {
+		return this.glider.on
+	}
+
 	/** A new round: the chase camera faces `yaw`, `pitch` and jumps straight there instead of gliding from the last map. */
 	snap(yaw: number, pitch: number) {
 		this.yaw = yaw
 		this.pitch = pitch
+		this.glider.stop()
 		this.initialized = false
 		this.introLeft = 0
 		this.introHeld = false
@@ -290,6 +310,8 @@ export class CameraRig {
 	/** The battle is over: the camera leaves the tank, up and back over the field (from whatever view it was in). */
 	outro(tank: Tank | null) {
 		if (this.outroAt >= 0) return
+		// From the map of places it comes down to the tank first
+		if (this.mode === 'overview') this.glide(CAMERA.glide.result)
 		if (this.mode !== 'chase') this.setMode('chase', tank)
 		this.introLeft = 0
 		this.introHeld = false
@@ -315,6 +337,13 @@ export class CameraRig {
 		for (const k of this.kicks) k.step(dt)
 		const t = target
 		const hullTop = t.pos.y + t.view.hullTop
+		if (this.mode === 'overview') {
+			this.overview.place(this.camera, w.terrain)
+			this.aimPoint.copy(this.overview.at)
+			this.aimedTank = null
+			this.finish(dt, false)
+			return
+		}
 		if (this.mode === 'arty') {
 			this.artyPoint.y = w.terrain.height(this.artyPoint.x, this.artyPoint.z)
 			this.aimArtyView(dt, t)
@@ -331,8 +360,8 @@ export class CameraRig {
 			this.camera.position.copy(this.pos)
 			this.camera.lookAt(this.look)
 			this.aimPoint.copy(this.artyPoint)
-			this.aimedTank = this.tankAt(this.artyPoint, w)
-			this.camera.updateMatrixWorld()
+			this.aimedTank = tankAt(this.artyPoint, w)
+			this.finish(dt, false)
 			return
 		}
 		const cp = Math.cos(this.pitch)
@@ -373,8 +402,15 @@ export class CameraRig {
 		this.camera.position.copy(this.pos)
 		this.camera.lookAt(this.look)
 		// The reticle ray is cast from the steady camera: a shake never moves the aim point
-		this.raycastAim(w, t)
-		this.applyShake()
+		const maxD = this.mode === 'sniper' ? CAMERA.sniperAimRange : CAMERA.aimRange
+		this.aimedTank = castAim(this.camera.position, this.dir, maxD, w, t, this.aimPoint)
+		this.finish(dt, true)
+	}
+
+	/** The view's picture is set: a glide under way puts it between where it started and here, then the shake. */
+	private finish(dt: number, shake: boolean) {
+		this.glider.apply(this.camera, dt)
+		if (shake) this.applyShake()
 		this.camera.updateMatrixWorld()
 	}
 
@@ -438,61 +474,5 @@ export class CameraRig {
 		cam.rotateX((this.kickRise.x * scale + tremble(time, 3.1) * a * S.turn) * zoom)
 		cam.rotateY(tremble(time, 4.7) * a * S.turn * zoom)
 		cam.rotateZ((this.kickTilt.x * scale + tremble(time, 6.2) * a * S.roll) * (sniper ? S.sniperRoll : 1))
-	}
-
-	/** Spectator orbit around another tank (same maths, no aiming). */
-	updateSpectate(dt: number, target: Tank, w: WorldRefs) {
-		this.update(dt, target, w)
-	}
-
-	/** Reticle ray from the camera: first tank box, building or ground along it. */
-	private raycastAim(w: WorldRefs, self: Tank) {
-		const o = this.camera.position
-		const d = this.dir
-		const maxD = this.mode === 'sniper' ? CAMERA.sniperAimRange : CAMERA.aimRange
-		let bestT = maxD
-		this.aimedTank = null
-		const ex = o.x + d.x * maxD
-		const ey = o.y + d.y * maxD
-		const ez = o.z + d.z * maxD
-		for (const t of w.tanks) {
-			if (t === self || !t.view.group.visible || !t.nearSegment(o.x, o.z, ex, ez)) continue
-			const h = hitBoxes(t, o.x, o.y, o.z, ex, ey, ez)
-			if (h && h.t * maxD < bestT) {
-				bestT = h.t * maxD
-				this.aimedTank = t
-			}
-		}
-		const tb = w.buildings.raySegment(o.x, o.y, o.z, ex, ey, ez)
-		if (tb >= 0 && tb * maxD < bestT) {
-			bestT = tb * maxD
-			this.aimedTank = null
-		}
-		// Ground: coarse march then refine
-		let prev = 0
-		for (let s = 2; s < bestT; s += s < 60 ? 2 : 6) {
-			const x = o.x + d.x * s
-			const y = o.y + d.y * s
-			const z = o.z + d.z * s
-			if (y < w.terrain.height(x, z)) {
-				let lo = prev
-				let hi = s
-				for (let i = 0; i < 6; i++) {
-					const m = (lo + hi) / 2
-					if (o.y + d.y * m < w.terrain.height(o.x + d.x * m, o.z + d.z * m)) hi = m
-					else lo = m
-				}
-				bestT = hi
-				this.aimedTank = null
-				break
-			}
-			prev = s
-		}
-		this.aimPoint.set(o.x + d.x * bestT, o.y + d.y * bestT, o.z + d.z * bestT)
-	}
-
-	private tankAt(p: THREE.Vector3, w: WorldRefs): Tank | null {
-		for (const t of w.tanks) if (t.alive && t.view.group.visible && t.hullBox.contains(p.x, p.z, 1.5)) return t
-		return null
 	}
 }

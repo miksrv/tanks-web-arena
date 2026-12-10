@@ -2,6 +2,10 @@ import * as THREE from 'three'
 import { TITLE_SCENE } from '@game/config'
 import { MergedGeometryBuilder, placeEuler, placeY } from '@game/core/geometryBuilder'
 import { mulberry32 } from '@game/core/noise'
+import { BuildingBuilder, type BuildContext } from '@game/world/buildings/builder'
+import { woodChurch } from '@game/world/buildings/village'
+import type { Terrain } from '@game/world/terrain'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { riverZ, type Height } from './titleSceneBuild'
 
 // The village beyond the river with its church, the bridge to it, and the hedgehogs on the hill of the main screen's scene (`titleSceneBuild.ts`)
@@ -113,52 +117,40 @@ function izba(
 	}
 }
 
-/** A tent roof: a four-sided pyramid `w` wide and `h` high, its foot at y 0. */
-const tent = (w: number, h: number) =>
-	new THREE.ConeGeometry(w / Math.SQRT2, h, 4).rotateY(Math.PI / 4).translate(0, h / 2, 0)
-
-/** An onion dome `r` wide on its neck at y 0, with a cross on top. */
-function onion(p: Parts, m: THREE.Matrix4, r: number, color: string, cross: string) {
-	const pts: THREE.Vector2[] = []
-	for (let i = 0; i <= 12; i++) {
-		const t = i / 12
-		// Swells out over the neck and draws in to a point
-		const w = r * Math.sin(Math.PI * Math.min(1, t * 1.25)) * (1 - 0.65 * t ** 2) + r * 0.25 * (1 - t) ** 3
-		pts.push(new THREE.Vector2(Math.max(0.02, w), t * r * 2.3))
-	}
-	p.geo(new THREE.LatheGeometry(pts, 10), m, color)
-	const top = r * 2.3
-	p.box(0.12, 1.4, 0.12, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, top + 0.6, 0)), cross)
-	p.box(0.7, 0.1, 0.1, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, top + 0.85, 0)), cross)
-}
-
-/** The village church: a white nave and apse, a drum with an onion dome, a bell tower over the porch. */
-function church(p: Parts, glow: Parts, height: Height) {
+/**
+ * The village church: the game's own wooden tent church (`woodChurch`), built on flat ground at the origin with no
+ * colliders, then set on the hill's ground at its place, larger than life like the houses. One window lit from inside.
+ */
+function church(height: Height): THREE.Group {
 	const c = V.church
-	const base = placeY(c.x, height(c.x, c.z) - 0.4, c.z, c.heading).scale(new THREE.Vector3(c.scale, c.scale, c.scale))
-	const at = (dx: number, dy: number, dz: number) =>
-		base.clone().multiply(new THREE.Matrix4().makeTranslation(dx, dy, dz))
-	// The nave, along z; the apse at the back (−z), the bell tower at the front
-	p.box(8, 7, 11, at(0, 3.5, 0), c.walls)
-	p.geo(gable(11.6, 8.8, 2.6).rotateY(Math.PI / 2), at(0, 7, 0), c.roof)
-	p.geo(new THREE.CylinderGeometry(3, 3, 5.5, 10, 1, false, 0, Math.PI), at(0, 2.75, -5.5), c.walls)
-	p.geo(new THREE.SphereGeometry(3.05, 10, 4, 0, Math.PI, 0, Math.PI / 2), at(0, 5.5, -5.5), c.roof)
-	// The drum and the dome over the middle of the nave
-	p.geo(new THREE.CylinderGeometry(1.6, 1.7, 3, 10), at(0, 9.6, -0.5), c.walls)
-	onion(p, at(0, 11.1, -0.5), 1.9, c.dome, c.cross)
-	// The bell tower: two tiers, the open belfry, a tent roof with a small dome
-	p.box(4.4, 10, 4.4, at(0, 5, 7.4), c.walls)
-	p.box(3.6, 3.2, 3.6, at(0, 11.6, 7.4), c.walls)
-	p.box(3.7, 1.6, 3.7, at(0, 11.8, 7.4), '#2a2624') // the belfry's openings, dark
-	p.box(4, 0.3, 4, at(0, 13.3, 7.4), c.walls)
-	p.geo(tent(3.8, 4), at(0, 13.4, 7.4), c.roof)
-	onion(p, at(0, 17.2, 7.4), 0.7, c.dome, c.cross)
-	// Tall windows down the sides, one with a candle's light
-	for (const sx of [-1, 1])
-		for (let i = 0; i < 3; i++) {
-			const lit = sx === 1 && i === 1
-			;(lit ? glow : p).box(0.08, 2, 0.8, at(sx * 4.03, 3.8, -3.5 + i * 3.5), lit ? V.light : V.dark)
-		}
+	const b = new BuildingBuilder()
+	const flat = { height: () => 0, season: 'autumn', kit: { trim: c.trim } } as unknown as Terrain
+	const ctx: BuildContext = {
+		t: flat,
+		b,
+		rnd: () => 0.5, // a fixed scene: nothing in it is rolled
+		look: () => 0.5,
+		place: () => undefined, // no colliders in a picture
+		list: [],
+		structure: (_m, build) => build(),
+		rubble: false,
+	}
+	woodChurch(ctx, 0, 0, 0)
+	const parts = b.buildSectors()
+	const geo = parts.length === 1 ? parts[0] : mergeGeometries(parts)
+	if (geo !== parts[0]) for (const g of parts) g.dispose()
+	const m = placeY(c.x, height(c.x, c.z) - 0.2, c.z, c.heading).scale(new THREE.Vector3(c.scale, c.scale, c.scale))
+	const body = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }))
+	body.castShadow = body.receiveShadow = true
+	// The window on the camera's side (−x of the church), just over the dark one `woodChurch` draws
+	const glow = new THREE.Mesh(
+		new THREE.BoxGeometry(0.06, 1.6, 0.7).translate(-3.47, 2.5, 0.5),
+		new THREE.MeshBasicMaterial({ color: V.light, toneMapped: false }),
+	)
+	const group = new THREE.Group()
+	group.add(body, glow)
+	group.applyMatrix4(m)
+	return group
 }
 
 /**
@@ -241,13 +233,12 @@ export function village(height: Height): THREE.Group {
 	const p = new Parts()
 	const glow = new Parts()
 	for (const [x, z, rot, burnt] of S.village) izba(p, glow, rnd, height, x, z, rot, burnt)
-	church(p, glow, height)
 	bridge(p)
 	hedgehogs(p, rnd, height)
 	const lit = new THREE.Mesh(p.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }))
 	lit.castShadow = lit.receiveShadow = true
 	const windows = new THREE.Mesh(glow.build(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }))
 	const group = new THREE.Group()
-	group.add(lit, windows)
+	group.add(lit, windows, church(height))
 	return group
 }

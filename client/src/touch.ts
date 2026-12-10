@@ -49,7 +49,8 @@ const markup = () =>
  * pointer events stays above it). They feed the same `Input` the keyboard and the mouse do, so the game reads them as
  * keys and mouse movement: a stick on the left (W, A, S, D), a finger anywhere else turns the camera, buttons for the
  * trigger, the sniper view, the ring of signals (Q held), the scores (Tab held) and the pause. The ammo chips, the
- * consumables and the places to come back on are tapped where they are on the HUD (their `data-key`).
+ * consumables are tapped where they are on the HUD (their `data-key`); the places to come back on are tapped on their
+ * own map, which lies over these controls (`SpawnMap`).
  */
 export class TouchControls {
 	private readonly root: HTMLElement
@@ -85,7 +86,7 @@ export class TouchControls {
 		root.addEventListener('pointermove', (e) => this.move(e))
 		root.addEventListener('pointerup', (e) => this.up(e))
 		root.addEventListener('pointercancel', (e) => this.up(e, true))
-		// The HUD's own tappable bits: ammo, consumables, the places to come back on
+		// The HUD's own tappable bits: ammo, consumables
 		hud.addEventListener('pointerdown', (e) => {
 			const key = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-key]')?.dataset.key : null
 			if (!key || root.hidden) return
@@ -196,7 +197,7 @@ export class TouchControls {
 		}
 		const d = this.drags.get(id)
 		this.drags.delete(id)
-		// After death a tap is the mouse's click: it opens or chooses the place to come back on
+		// After death a tap is the mouse's click: with a teammate, it brings the map of places to come back on
 		const tap = d && performance.now() - d.at < TOUCH.tapTime * 1000 && d.moved < TOUCH.tapMove
 		if (tap && !cancelled && !fire && !this.alive) this.input.leftClicked = true
 	}

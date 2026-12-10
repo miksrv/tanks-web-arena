@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { TANK_PAINT, type OutlinePoint, type PaintSeason, type ShapeDef } from '../../config'
+import { TANK_LOOK, TANK_PAINT, type OutlinePoint, type PaintSeason, type ShapeDef } from '../../config'
 import { IDENTITY } from '../../core/math'
 import { MergedGeometryBuilder, placeEuler, type Painter } from '../../core/geometryBuilder'
+import { markEdges } from './shading'
 
 // Local frame: forward = +z, up = +y, +x = the vehicle's left side; origin on the ground under the hull centre.
 
@@ -240,6 +241,13 @@ export class TankBuilder extends MergedGeometryBuilder {
 				rev.push(...pos.slice(i, i + 3), ...pos.slice(i + 6, i + 9), ...pos.slice(i + 3, i + 6))
 			this.addTemp(flatGeometry(rev), inner, IDENTITY)
 		}
+	}
+
+	/** The part's geometry, with the worn edges of its plates marked for the material. */
+	override build(): THREE.BufferGeometry {
+		const geo = super.build()
+		if (TANK_LOOK.bake) markEdges(geo)
+		return geo
 	}
 
 	/** Any temporary geometry under a matrix. */

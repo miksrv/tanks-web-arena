@@ -1,9 +1,8 @@
 import * as THREE from 'three'
-import { TANK_PAINT, type Nation, type PaintScheme, type PaintSeason } from '../../config'
+import { PAINTS, TANK_LOOK, TANK_PAINT, type PaintId, type PaintScheme } from '../../config'
 import { mulberry32 } from '../../core/noise'
 
-// Procedural textures of the vehicles, built once and shared by every tank (and by both renderers): the paint of a
-// nation in a season, the surface relief and the track links. All of them tile.
+// Procedural textures of the vehicles, built once and shared by every tank (and by both renderers): the paint jobs, the surface relief and the track links. All of them tile.
 
 type RGB = [number, number, number]
 
@@ -68,40 +67,79 @@ function tiling(data: Uint8Array, w: number, h: number, srgb: boolean): THREE.Da
 	return t
 }
 
-/** Base coat, sprayed camouflage, worn whitewash, then fading, rain streaks, grain and chips down to the primer. */
-function paintPixels(scheme: PaintScheme, seed: number): Uint8Array<ArrayBuffer> {
+/** Thin scratches, 0..1: straight strokes at any angle, most of them along the plate, wrapping round the tile. */
+function scratchField(size: number, rnd: () => number): Float32Array {
+	const { scratches, scratchLength } = TANK_PAINT.wear
+	const out = new Float32Array(size * size)
+	for (let n = 0; n < scratches; n++) {
+		const a = (rnd() - 0.5) * (rnd() < 0.7 ? 0.5 : Math.PI)
+		const len = size * (scratchLength[0] + (scratchLength[1] - scratchLength[0]) * rnd() * rnd())
+		const deep = 0.45 + 0.55 * rnd()
+		let x = rnd() * size
+		let y = rnd() * size
+		for (let i = 0; i < len; i++, x += Math.cos(a), y += Math.sin(a)) {
+			// Fading in and out at its ends
+			const k = deep * Math.min(1, i / 4, (len - i) / 4)
+			const at = (((Math.floor(y) % size) + size) % size) * size + (((Math.floor(x) % size) + size) % size)
+			out[at] = Math.max(out[at], k)
+		}
+	}
+	return out
+}
+
+/**
+ * Base coat, sprayed camouflage, worn whitewash, then the wear: fading, rain streaks, grain, patches rubbed thin,
+ * rust stains, scratches and chips down to what lies under the paint.
+ */
+function paintPixels(scheme: PaintScheme, whitewash: number, seed: number): Uint8Array<ArrayBuffer> {
 	const size = TANK_PAINT.textureSize
+	const W = TANK_PAINT.wear
 	const rnd = mulberry32(seed)
 	const base = rgb(scheme.base)
 	const spots = (scheme.spots ?? []).map((s) => {
-		const field = noiseField(size, 3, 3, 4, rnd)
-		return { color: rgb(s.color), field, level: levelAbove(field, s.cover) }
+		const cells = s.cells ?? 3
+		const field = noiseField(size, cells, cells, 4, rnd)
+		return { color: rgb(s.color), field, level: levelAbove(field, s.cover), soft: s.soft ?? 0.015 }
 	})
-	const wash = scheme.whitewash ? noiseField(size, 4, 4, 4, rnd) : null
-	const washLevel = wash && scheme.whitewash ? levelAbove(wash, scheme.whitewash) : 0
+	const wash = whitewash ? noiseField(size, 4, 4, 4, rnd) : null
+	const washLevel = wash ? levelAbove(wash, whitewash) : 0
 	const white = rgb(TANK_PAINT.whitewashColor)
-	const chip = rgb(TANK_PAINT.chipColor)
+	const bare = rgb(scheme.bare ?? TANK_PAINT.chipColor)
+	const rustColor = rgb(W.rustColor)
 	const fade = noiseField(size, 6, 6, 3, rnd)
 	const streak = noiseField(size, 64, 4, 3, rnd)
 	const grain = noiseField(size, 96, 96, 2, rnd)
 	const chips = noiseField(size, 80, 80, 2, rnd)
-	const chipLevel = levelAbove(chips, 0.006)
+	const chipLevel = levelAbove(chips, W.chips)
+	const thin = noiseField(size, 7, 7, 3, rnd)
+	const thinLevel = levelAbove(thin, W.thin)
+	const rust = noiseField(size, 10, 10, 3, rnd)
+	const rustLevel = levelAbove(rust, W.rust)
+	const scratch = scratchField(size, rnd)
 
 	const data = new Uint8Array(size * size * 4)
 	const c: RGB = [0, 0, 0]
-	const mix = (to: RGB, k: number) => {
-		for (let j = 0; j < 3; j++) c[j] += (to[j] - c[j]) * k
+	const to: RGB = [0, 0, 0]
+	const mix = (t: RGB, k: number) => {
+		for (let j = 0; j < 3; j++) c[j] += (t[j] - c[j]) * k
 	}
 	for (let i = 0; i < size * size; i++) {
 		c[0] = base[0]
 		c[1] = base[1]
 		c[2] = base[2]
-		for (const s of spots) mix(s.color, step(s.level - 0.015, s.level + 0.015, s.field[i]))
+		for (const s of spots) mix(s.color, step(s.level - s.soft, s.level + s.soft, s.field[i]))
 		// Whitewash wears off in patches and washes down in streaks
 		if (wash) mix(white, 0.94 * step(washLevel - 0.03, washLevel + 0.03, wash[i] + (streak[i] - 0.5) * 0.1))
+		// Rubbed thin: the colour goes pale and grey
+		const grey = (c[0] + c[1] + c[2]) / 3
+		for (let j = 0; j < 3; j++) to[j] = (c[j] * 0.6 + grey * 0.4) * 1.22 + 8
+		mix(to, W.thinTone * step(thinLevel - 0.05, thinLevel + 0.05, thin[i]))
+		// Rust runs down from where it starts
+		mix(rustColor, W.rustTone * step(rustLevel, rustLevel + 0.06, rust[i] + (streak[i] - 0.5) * 0.16))
 		const light =
-			(0.9 + 0.2 * fade[i]) * (0.965 + 0.07 * grain[i]) * (1 - 0.1 * step(0.62, 0.95, streak[i]) * fade[i])
-		mix(chip, 0.55 * step(chipLevel, chipLevel + 0.04, chips[i]))
+			(0.86 + 0.28 * fade[i]) * (0.965 + 0.07 * grain[i]) * (1 - 0.2 * step(0.58, 0.95, streak[i]) * fade[i])
+		mix(bare, W.scratchTone * scratch[i])
+		mix(bare, 0.55 * step(chipLevel, chipLevel + 0.04, chips[i]))
 		data[i * 4] = Math.min(255, c[0] * light)
 		data[i * 4 + 1] = Math.min(255, c[1] * light)
 		data[i * 4 + 2] = Math.min(255, c[2] * light)
@@ -112,14 +150,14 @@ function paintPixels(scheme: PaintScheme, seed: number): Uint8Array<ArrayBuffer>
 
 const paints = new Map<string, THREE.DataTexture>()
 
-/** The paint of a nation in a season. Autumn wears the summer coat (the mud is a tint, see `TANK_PAINT.dirt`). */
-export function paintTexture(nation: Nation, season: PaintSeason): THREE.DataTexture {
-	const coat = season === 'winter' ? 'winter' : 'summer'
-	const key = `${nation}:${coat}`
+/** The texture of a paint job, under the winter's whitewash or without it. */
+export function paintTexture(id: PaintId, winter: boolean): THREE.DataTexture {
+	const key = `${id}:${winter ? 'winter' : 'plain'}`
 	let t = paints.get(key)
 	if (!t) {
 		const size = TANK_PAINT.textureSize
-		t = tiling(paintPixels(TANK_PAINT.schemes[nation][coat], nation === 'ussr' ? 41 : 43), size, size, true)
+		const seed = 41 + Object.keys(PAINTS).indexOf(id) * 2
+		t = tiling(paintPixels(PAINTS[id], winter ? TANK_PAINT.whitewash : 0, seed), size, size, true)
 		t.repeat.setScalar(1 / TANK_PAINT.tile)
 		paints.set(key, t)
 	}
@@ -192,18 +230,47 @@ export function trackTexture(): THREE.DataTexture {
 }
 
 /**
- * Material hook: the paint map colours only the painted parts (vertex colour alpha 1); tyres, tools, glass and
- * markings keep their plain vertex colour.
+ * Material hook of the vehicle's paint. The paint map colours only the painted parts (vertex colour alpha 1); tyres,
+ * tools, glass and markings keep their plain vertex colour. With
+ * `edges` (a geometry that carries the `edge` attribute, `markEdges`) the paint is worn light and smooth along the
+ * plates' outward corners, broken up by the relief texture's pits.
  */
-export function maskPaint(shader: { fragmentShader: string }) {
-	shader.fragmentShader = shader.fragmentShader.replace(
-		'#include <map_fragment>',
-		/* glsl */ `
+export function tankSurface(material: THREE.Material, edges: boolean) {
+	const L = TANK_LOOK
+	const f = (v: number) => v.toFixed(4)
+	material.customProgramCacheKey = () => `tank-surface-${edges ? 'edges' : 'plain'}`
+	material.onBeforeCompile = (shader) => {
+		if (edges)
+			shader.vertexShader = shader.vertexShader
+				.replace('#include <common>', '#include <common>\nattribute vec3 edge;\nvarying vec3 vEdge;')
+				.replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = edge;')
+		const worn = /* glsl */ `
+		{
+			float edgeD = min( vEdge.x, min( vEdge.y, vEdge.z ) );
+			float edgeW = fwidth( edgeD ) + 1e-5;
+			// The share of the pixel the worn band covers: far off it thins out instead of flickering
+			float worn = clamp( ( ${f(L.edges.width)} - edgeD ) / edgeW + 0.5, 0.0, 1.0 ) * min( 1.0, ${f(L.edges.width * 2)} / edgeW ) * vColor.a;
+			#ifdef USE_ROUGHNESSMAP
+				worn *= 0.35 + 1.1 * texelRoughness.r;
+			#endif
+			worn = min( worn, 1.0 );
+			vec3 bare = vec3( ${L.edges.tone.map(f).join(', ')} ) * ( 0.6 + 0.4 * diffuse );
+			diffuseColor.rgb = mix( diffuseColor.rgb, bare, worn * ${f(L.edges.light)} );
+			roughnessFactor *= 1.0 - ${f(L.edges.gloss)} * worn;
+		}
+		`
+		shader.fragmentShader = shader.fragmentShader
+			.replace('#include <common>', `#include <common>${edges ? '\nvarying vec3 vEdge;' : ''}`)
+			.replace(
+				'#include <map_fragment>',
+				/* glsl */ `
 		#ifdef USE_MAP
 			diffuseColor.rgb *= mix( vec3( 1.0 ), texture2D( map, vMapUv ).rgb, vColor.a );
 		#endif
 		`,
-	)
+			)
+			.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${edges ? worn : ''}`)
+	}
 }
 
 /** Uniform of `scrollTracks`: how far the left (x) and the right (y) track have run, in texture tiles. */

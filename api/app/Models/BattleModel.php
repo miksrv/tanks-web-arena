@@ -2,22 +2,21 @@
 
 namespace App\Models;
 
+use App\Enums\BattleSource;
 use App\Libraries\BattleFacts;
+use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\Model;
 use Config\Game;
 
 /**
- * Battles: one row for each battle of each player. `source` says who counted it: `local` (the player's browser,
- * which can be made to say anything), `offline` (the browser too, a battle fought with no network and reported
- * later: its times are the browser's word as well) or `server` (the ranked server). A row with no `ended_at` is a
- * battle opened in a browser and not reported yet.
+ * Battles: one row for each battle of each player. `source` says who counted it (`BattleSource`): `local` (the
+ * player's browser, which can be made to say anything), `offline` (the browser too, a battle fought with no network
+ * and reported later: its times are the browser's word as well) or `server` (the ranked server). A row with no
+ * `ended_at` is a battle opened in a browser and not reported yet. `mode` and `outcome` are words of `BattleMode`
+ * and `BattleOutcome`, or null for one the API does not know.
  */
 class BattleModel extends Model
 {
-    public const LOCAL   = 'local';
-    public const SERVER  = 'server';
-    public const OFFLINE = 'offline';
-
     protected $table         = 'battles';
     protected $returnType    = 'array';
     protected $allowedFields = [
@@ -32,7 +31,7 @@ class BattleModel extends Model
      *
      * @return string the id the battle is reported with
      */
-    public function open(string $player, string $vehicle, string $mode, int $now, Game $config): string
+    public function open(string $player, string $vehicle, ?string $mode, int $now, Game $config): string
     {
         $unfinished = ['player_id' => $player, 'ended_at' => null];
         $this->where($unfinished)->where('started_at >', $now - $config->minBattle)->delete();
@@ -42,7 +41,7 @@ class BattleModel extends Model
         $this->insert([
             'battle_id'  => $id,
             'player_id'  => $player,
-            'source'     => self::LOCAL,
+            'source'     => BattleSource::Local->value,
             'vehicle'    => $vehicle,
             'mode'       => $mode,
             'started_at' => $now,
@@ -56,7 +55,7 @@ class BattleModel extends Model
     public function openedAt(string $player, string $battle): ?int
     {
         $row = $this->select('started_at')
-            ->where(['player_id' => $player, 'battle_id' => $battle, 'source' => self::LOCAL, 'ended_at' => null])
+            ->where(['player_id' => $player, 'battle_id' => $battle, 'source' => BattleSource::Local->value, 'ended_at' => null])
             ->first();
 
         return $row === null ? null : (int) $row['started_at'];
@@ -65,7 +64,7 @@ class BattleModel extends Model
     /**
      * The open battle has ended with these numbers.
      *
-     * @param array<string, int|string> $facts
+     * @param array<string, int|string|null> $facts
      */
     public function close(string $player, string $battle, int $now, array $facts): void
     {
@@ -94,7 +93,7 @@ class BattleModel extends Model
      */
     public function abandon(string $player): void
     {
-        $this->where(['player_id' => $player, 'source' => self::LOCAL, 'ended_at' => null])
+        $this->where(['player_id' => $player, 'source' => BattleSource::Local->value, 'ended_at' => null])
             ->set('ended_at', 'started_at', false)
             ->update();
     }
@@ -116,9 +115,21 @@ class BattleModel extends Model
      */
     public function record(array $row): bool
     {
-        $known = $this->where(['player_id' => $row['player_id'], 'battle_id' => $row['battle_id']])->countAllResults();
+        if ($this->has((string) $row['player_id'], (string) $row['battle_id'])) {
+            return false;
+        }
 
-        return $known === 0 && $this->insert($row) !== false;
+        try {
+            return $this->insert($row) !== false;
+        } catch (DatabaseException $e) {
+            // Stored by another request in the same moment: the unique index refused this one. Anything else is a
+            // failure the caller must hear of, or the battle would pass for stored and never be sent again
+            if ($this->has((string) $row['player_id'], (string) $row['battle_id'])) {
+                return false;
+            }
+
+            throw $e;
+        }
     }
 
     /**

@@ -66,12 +66,12 @@
     "breakthrough": "breakthrough"
   },
   "modeNotes": {
-    "skirmish": "Last team standing: no bases, no repairs, no reinforcements. The teams start at opposite ends of the map.",
-    "standard": "Each team has a base: it cannot be captured, but an enemy inside stops respawns. The base resupplies. The team with more reserves wins.",
-    "encounter": "No bases, the teams start at opposite ends of the map. The fight is for the point in the centre: whoever holds it resupplies there, and the enemy's reserves melt faster.",
-    "assault": "One team defends its base, the other storms it. The attackers have more reserves, the defenders have the base and the clock.",
-    "frontline": "Five points: two bases and three in the centre. The side holding fewer loses reserves. Respawn at a base or at a point you hold.",
-    "breakthrough": "Prototype. One team takes the sectors one by one, the other holds them. A taken point becomes a base and the front moves. The attackers' losses cost reserves."
+    "skirmish": "Last team standing: no bases, no respawns.",
+    "standard": "Each team has a base. The team with more reserves wins.",
+    "encounter": "A fight for one point in the centre. Whoever holds it drains the enemy's reserves.",
+    "assault": "One team defends its base, the other storms it.",
+    "frontline": "Five points. The side holding fewer loses reserves. Respawn at your points.",
+    "breakthrough": "Prototype. The attack takes the points one by one, the defence holds them."
   },
   "modeGoals": {
     "skirmish": "Destroy all enemy vehicles",

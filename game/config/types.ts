@@ -2,6 +2,7 @@ import type { GunSoundId } from './sounds/gunSounds'
 // Shared data types of the vehicle and ammunition tables.
 
 import type { EngineId } from './sound'
+import type { PaintId } from './fx'
 
 export type Nation = 'ussr' | 'germany'
 export type Role = 'light' | 'medium' | 'heavy' | 'td' | 'spg'
@@ -320,6 +321,7 @@ export interface ShapeDef {
 export interface TankDef {
 	id: string
 	nation: Nation
+	paint?: PaintId // a paint of its own instead of its nation's (`PAINTS`): the Lend-Lease vehicles
 	role: Role
 	engine: EngineId // the engine and running gear it sounds like (`ENGINES`)
 	hp: number

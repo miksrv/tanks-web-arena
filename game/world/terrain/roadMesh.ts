@@ -16,7 +16,7 @@ export interface RoadGround {
  * mesh splits a cell along the diagonal from its +z corner to its +x corner), not the bilinear patch the game drives
  * on. A ribbon laid on this never dips under the ground between two of its vertices' cells.
  */
-function meshHeight(h: Float32Array, x: number, z: number): number {
+export function meshHeight(h: Float32Array, x: number, z: number): number {
 	const n = TERRAIN_RES - 1
 	const fx = Math.max(0, Math.min(n - 1e-4, ((x + WORLD_HALF) / (WORLD_HALF * 2)) * n))
 	const fz = Math.max(0, Math.min(n - 1e-4, ((z + WORLD_HALF) / (WORLD_HALF * 2)) * n))

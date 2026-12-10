@@ -246,8 +246,8 @@ export const BREAKTHROUGH = {
 	middleShift: 40, // m the middle point may lie off the map's centre, at most half of it along each axis
 	noArchetypes: ['coast', 'pass'] as readonly string[], // a sea or a ridge would take a corner or the middle
 	sectors: 3, // sector points to take: the middle, a corner next to the start, the defenders' corner
-	roundTime: 300, // s on the clock at the start
-	sectorTime: 180, // s added to the clock for every sector taken (the last one ends the battle)
+	roundTime: 300, // s on the clock at the start, and the most it ever shows
+	sectorTime: 180, // s added to the clock for every sector taken, up to `roundTime` (the last one ends the battle)
 	reserves: 220, // points the attackers start with
 	lossCost: 6, // reserves a knocked-out attacker of the battle's average rating costs (× its rating / the average)
 	sectorBonus: 40, // reserves the attackers get back for a sector taken

@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import type { CamMode } from '../camera'
 import { ENVIRONMENT, SKY, WEATHER, WEATHER_LOOK, type Weather } from '@game/config'
 import type { Season } from '@game/world/terrain'
 import { Clouds } from './clouds'
@@ -76,13 +75,16 @@ export class Environment {
 		renderer.shadowMap.needsUpdate = true // redrawn even while the shadows are frozen (garage, pause)
 	}
 
-	/** Per frame: ease the fog toward the camera mode's range and keep the sun over the camera target. */
-	update(dt: number, mode: CamMode, target: THREE.Vector3) {
-		const want = mode === 'arty' ? this.artyFog : this.fogBase
+	/**
+	 * Per frame: ease the fog toward the view's range (`overhead`: the camera high over the field, the artillery's or
+	 * the map of places to come back on) and keep the sun over the camera target.
+	 */
+	update(dt: number, overhead: boolean, target: THREE.Vector3) {
+		const want = overhead ? this.artyFog : this.fogBase
 		const k = Math.min(1, 4 * dt)
 		this.fog.near += (want.near - this.fog.near) * k
 		this.fog.far += (want.far - this.fog.far) * k
-		this.clouds.update(dt, mode === 'arty')
+		this.clouds.update(dt, overhead)
 		const o = this.sunOffset
 		const at = this.snapToTexels(snapped.set(target.x, 0, target.z))
 		this.sun.position.set(at.x + o.x, at.y + o.y, at.z + o.z)
