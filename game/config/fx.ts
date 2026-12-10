@@ -1,6 +1,7 @@
 // Effects and vehicle visuals: sound, particles, precipitation, ground decals, the artillery view, the tank model.
 // Units: metres, seconds, radians; colours are hex strings.
 
+import type { Nation } from './types'
 import type { SeasonId } from './world'
 
 /** Procedural sound: stereo placement and envelopes. */
@@ -176,28 +177,76 @@ export const RED_STAR = { core: 0.78, edge: '#e8c04a' }
 export interface PaintSpots {
 	color: string
 	cover: number // share of the surface, 0..1
+	cells?: number // patches across one tile of the texture (default 3): fewer = larger
+	soft?: number // width of a patch's edge (default 0.015): larger = a sprayed, blurred edge
 }
 
-/** One paint job: the base coat, sprayed camouflage and winter whitewash. */
+/** One paint job: the base coat and the camouflage over it. */
 export interface PaintScheme {
 	base: string
 	spots?: PaintSpots[]
-	/** Share of the surface under worn whitewash. */
-	whitewash?: number
+	/** What shows where the paint is chipped or scratched through (default `TANK_PAINT.chipColor`). */
+	bare?: string
 }
 
 export type PaintSeason = SeasonId
 
 const USSR_4BO = '#5f6b3c'
+const USSR_6K = '#4a3a2b' // dark brown
+const USSR_7K = '#a08a5c' // yellow earth
 const DUNKELGELB = '#b3a06a'
-const GERMAN_SPOTS: PaintSpots[] = [
-	{ color: '#56633a', cover: 0.26 }, // Olivgrün
-	{ color: '#6d4a35', cover: 0.13 }, // Rotbraun
-]
+const OLIVGRUEN = '#56633a'
+const ROTBRAUN = '#6d4a35'
+const RED_PRIMER = '#70402f' // the German red oxide primer under the paint
 
 /**
- * Vehicle paint: one tiling texture per nation and season (base coat, camouflage, chips, streaks), a shared
- * surface-relief texture, and the dust the running gear throws on the lower plates (a tint by height).
+ * The paint jobs of the game, by id. The id is what names a paint everywhere: in a vehicle's definition, in the
+ * rules below and, once players choose their paint, between the browser and the ranked server. An id is never
+ * renamed or reused; a new paint is a new line here, shipped in a release of both the game and the server.
+ */
+export const PAINTS = {
+	/** Plain protective green 4BO: the factory coat. */
+	ussr_green: { base: USSR_4BO },
+	/** 4BO with large patches of dark brown 6K. */
+	ussr_two_tone: { base: USSR_4BO, spots: [{ color: USSR_6K, cover: 0.3, cells: 2, soft: 0.02 }] },
+	/** 4BO with dark brown 6K and yellow earth 7K. */
+	ussr_three_tone: {
+		base: USSR_4BO,
+		spots: [
+			{ color: USSR_6K, cover: 0.24, cells: 2, soft: 0.02 },
+			{ color: USSR_7K, cover: 0.15, cells: 2, soft: 0.02 },
+		],
+	},
+	/** Olive drab of the vehicles sent under Lend-Lease, left as they came. */
+	allied_olive: { base: '#55512f' },
+	/** Dunkelgrau, the dark grey of 1941. */
+	german_grey: { base: '#5d6266', bare: RED_PRIMER },
+	/** Plain Dunkelgelb, the dark yellow of 1943. */
+	german_yellow: { base: DUNKELGELB, bare: RED_PRIMER },
+	/** Dunkelgelb with sprayed Olivgrün. */
+	german_two_tone: { base: DUNKELGELB, spots: [{ color: OLIVGRUEN, cover: 0.32 }], bare: RED_PRIMER },
+	/** Dunkelgelb with sprayed Olivgrün and Rotbraun. */
+	german_three_tone: {
+		base: DUNKELGELB,
+		spots: [
+			{ color: OLIVGRUEN, cover: 0.26 },
+			{ color: ROTBRAUN, cover: 0.13 },
+		],
+		bare: RED_PRIMER,
+	},
+} satisfies Record<string, PaintScheme>
+
+export type PaintId = keyof typeof PAINTS
+
+/** A nation's paint, and the ones it changes to on the maps of some seasons. */
+const PAINT_RULES: Record<Nation, { default: PaintId } & Partial<Record<PaintSeason, PaintId>>> = {
+	ussr: { default: 'ussr_two_tone' },
+	germany: { default: 'german_grey', autumn: 'german_three_tone' },
+}
+
+/**
+ * Vehicle paint: one tiling texture per paint job, with and without the winter's whitewash (base coat, camouflage,
+ * wear), a shared surface-relief texture, and the dust the running gear throws on the lower plates (a tint by height).
  */
 export const TANK_PAINT = {
 	textureSize: 512, // px
@@ -206,21 +255,25 @@ export const TANK_PAINT = {
 	surfaceTile: 1.5, // m
 	bumpScale: 0.6,
 	whitewashColor: '#d6d8d0',
+	whitewash: 0.62, // share of the surface under worn whitewash on a winter map, over any paint
 	chipColor: '#3d3a33',
-	schemes: {
-		ussr: {
-			spring: { base: USSR_4BO },
-			summer: { base: USSR_4BO },
-			autumn: { base: USSR_4BO },
-			winter: { base: USSR_4BO, whitewash: 0.62 },
-		},
-		germany: {
-			spring: { base: DUNKELGELB, spots: GERMAN_SPOTS },
-			summer: { base: DUNKELGELB, spots: GERMAN_SPOTS },
-			autumn: { base: DUNKELGELB, spots: GERMAN_SPOTS },
-			winter: { base: DUNKELGELB, spots: GERMAN_SPOTS, whitewash: 0.62 },
-		},
-	} satisfies Record<string, Record<PaintSeason, PaintScheme>>,
+	/**
+	 * The paint a vehicle wears until players choose their own: its nation's, in a battle the one of the map's season
+	 * if there is one. A vehicle with a paint of its own (`TankDef.paint`: the Lend-Lease ones) keeps it everywhere.
+	 */
+	byNation: PAINT_RULES,
+	/** Wear drawn into the paint texture. */
+	wear: {
+		chips: 0.012, // share of the surface chipped through
+		thin: 0.1, // share rubbed thin: lighter and greyer
+		thinTone: 0.3, // how far those patches go
+		rust: 0.03, // share stained by rust
+		rustColor: '#5f3b28',
+		rustTone: 0.3,
+		scratches: 70, // per tile
+		scratchLength: [0.04, 0.22] as const, // × the tile
+		scratchTone: 0.45,
+	},
 	/** Dust and mud: colour multipliers the paint takes at the ground, fading out by `dirtTop` metres up. */
 	dirt: {
 		spring: [0.8, 0.7, 0.55], // the thaw's mud
@@ -232,6 +285,39 @@ export const TANK_PAINT = {
 	trackSide: 35, // 0–255 before `trackTone`: the side of the track band, the face behind the wheels in a side view
 	dirtTop: 1.7, // m
 	dirtStrength: 0.75,
+}
+
+/**
+ * Shading worked into a vehicle's model when it is built (`game/tank/model/shading.ts`) and what its material adds
+ * to the paint: nothing here costs a pass or a draw call of its own but the patch of shade under the belly.
+ */
+export const TANK_LOOK = {
+	/** False where nothing is drawn (the ranked server): the models are built without any of it. */
+	bake: true,
+	/** The shade of the vehicle's own recesses, in the vertex colours. */
+	occlusion: {
+		reach: 0.6, // m: shapes farther than this shade nothing
+		rays: 12, // per vertex
+		strength: 0.8, // × the share of the sky closed off
+		floor: 0.42, // the darkest a vertex gets, × its colour
+		lift: 0.02, // m off the surface the rays start from
+	},
+	/** Paint worn light along the outward corners of the plates. */
+	edges: {
+		width: 0.014, // m
+		angle: 28, // °: plates meeting flatter than this have no worn edge between them
+		smallest: 3.5, // × the width: faces narrower than this carry no worn edge
+		beyond: 0.015, // m past a side, in the face's plane: a face found there carries the surface on, no edge
+		near: 0.012, // m off that face's plane at most
+		light: 0.3, // how far the paint goes toward the worn tone
+		tone: [0.62, 0.6, 0.52] as const, // bare, dusty metal (linear RGB), mixed with the paint
+		gloss: 0.3, // share of the roughness the worn metal loses
+	},
+	soot: { reach: 0.42, tone: 0.42 }, // m back from the muzzle; × the colour
+	roughness: 0.9, // × the relief texture's own (0.62 to 1)
+	rim: 0.14, // × the sky light glancing off plates seen edge-on
+	/** The soft shade on the ground under the hull. */
+	contact: { margin: 0.3, core: 0.45, opacity: 0.55, y: 0.06 }, // m round the hull; share of it fully dark; m over the ground
 }
 
 /** How the hull rides on its two tracks. */

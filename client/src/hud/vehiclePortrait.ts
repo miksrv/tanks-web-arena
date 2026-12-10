@@ -1,12 +1,13 @@
 import * as THREE from 'three'
 import { HANGAR, SKY, type PaintSeason, type TankDef } from '@game/config'
+import { defaultPaint } from '@game/tank/paint'
 import { TankView } from '@game/tank/tankView'
 
 const P = HANGAR.portrait
 
-/** A vehicle as the garage shows it: the turret ahead, the gun a little up, its matrices current. */
+/** A vehicle as the garage shows it: in its default paint whatever the season, the turret ahead, the gun a little up, its matrices current. */
 export function showcaseModel(def: TankDef, season: PaintSeason = 'summer'): TankView {
-	const view = new TankView(def, def.nation, 7, season)
+	const view = new TankView(def, def.nation, 7, season, defaultPaint(def))
 	view.setTurret(0, 0.05)
 	view.group.updateMatrixWorld(true)
 	return view
@@ -45,6 +46,7 @@ export class PortraitPainter {
 		const ctx = target.getContext('2d')
 		if (!ctx || !w || !h || w > canvas.width || h > canvas.height) return null
 		const view = showcaseModel(def)
+		view.contact?.removeFromParent() // no ground in the picture
 		// Aim at the middle of the vehicle, then move in until its outline fills the picture's width. The hull's aerial
 		// is left out of the outline (it may leave the picture at the top), so a vehicle with one is framed as large
 		// and as high as one without

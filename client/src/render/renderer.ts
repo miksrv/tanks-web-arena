@@ -1,14 +1,17 @@
 import * as THREE from 'three'
 import { GRADE } from '@game/config'
 
-// The filmic curve, then `GRADE.saturation` around the pixel's luminance: three.js leaves this hook for a custom
-// curve, so the grade costs no extra pass.
+// The filmic curve, then the grade (`GRADE`: saturation around the pixel's luminance, a little contrast, cool shade
+// and warm light): three.js leaves this hook for a custom curve, so the grade costs no extra pass.
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
 	'vec3 CustomToneMapping( vec3 color ) { return color; }',
 	`vec3 CustomToneMapping( vec3 color ) {
 	vec3 c = NeutralToneMapping( color );
 	float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-	return clamp( mix( vec3( l ), c, ${GRADE.saturation.toFixed(3)} ), 0.0, 1.0 );
+	c = clamp( mix( vec3( l ), c, ${GRADE.saturation.toFixed(3)} ), 0.0, 1.0 );
+	c = mix( c, c * c * ( 3.0 - 2.0 * c ), ${GRADE.contrast.toFixed(3)} );
+	c *= mix( vec3( ${GRADE.shade.join(', ')} ), vec3( ${GRADE.light.join(', ')} ), smoothstep( 0.0, 1.0, l ) );
+	return clamp( c, 0.0, 1.0 );
 }`,
 )
 
