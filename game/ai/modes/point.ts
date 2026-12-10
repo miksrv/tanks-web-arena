@@ -1,15 +1,16 @@
 import { BOT_AI } from '../../config'
-import type { CaptureZone } from '../../match/capture'
+import { inZone, type CaptureZone } from '../../match/capture'
 import { Spotting } from '../../match/spotting'
 import type { Tank, WorldRefs } from '../../tank/tank'
+import type { Member } from '../team'
 import type { Objective, PointTactic, TeamPlan } from './types'
 
 /**
  * A plan with one objective for the whole team: the one circle fought over (an encounter's point, an assault's base,
  * a breakthrough's sector). The side that does not hold it takes it, the side that does stands on it; when it changes
  * hands, or the front moves on, so does everyone. The side's tactic says which way its bots come at a circle to take
- * (`approachOf`), which of them go for it without a fight on the way (`rushOf`) and where they stand to hold one
- * (`ringOf`).
+ * (`approachOf`), which of them go for it without a fight on the way (`rushOf`), whether they wait short of it for
+ * one another and go in together (`gatherRange`) and where they stand to hold one (`ringOf`).
  */
 export class PointPlan implements TeamPlan {
 	private job: Objective | null = null
@@ -17,6 +18,11 @@ export class PointPlan implements TeamPlan {
 	private readonly order = new Map<Tank, number>()
 	/** The flank of a one-sided approach, for the whole battle. */
 	private readonly flank = Math.random() < 0.5 ? 1 : -1
+	/** A side that goes in as one (`together`): the circle it gathers for, and whether it is pushing into it now. */
+	private gatherFor: CaptureZone | null = null
+	private pushing = false
+	/** s since the first bot came near the circle (gathering), or since the push began. */
+	private clock = 0
 
 	constructor(
 		private readonly team: 0 | 1,
@@ -47,7 +53,12 @@ export class PointPlan implements TeamPlan {
 	}
 
 	rushOf(t: Tank): boolean {
-		return !!this.tactic.rush && (t.def.role === 'light' || t.def.role === 'medium')
+		const { rush } = this.tactic
+		return rush === 'all' || (rush === 'fast' && (t.def.role === 'light' || t.def.role === 'medium'))
+	}
+
+	gatherRange(): number {
+		return this.gatherFor && !this.pushing ? BOT_AI.front.gather.range : 0
 	}
 
 	ringOf(t: Tank): number {
@@ -64,8 +75,46 @@ export class PointPlan implements TeamPlan {
 		}
 	}
 
-	update() {
-		// Nothing to deal out: everyone has the same objective
+	/**
+	 * Nothing to deal out (everyone has the same objective); a side that goes in as one counts who has come near the
+	 * circle to take, and says when to go in (`BOT_AI.front.gather`).
+	 */
+	update(w: WorldRefs, members: readonly Member[], _time: number, dt: number) {
+		if (!this.tactic.together) return
+		const zone = this.objectiveOf(w).zone
+		if (zone.owner === this.team) {
+			this.gatherFor = null
+			return
+		}
+		if (zone !== this.gatherFor) {
+			this.gatherFor = zone
+			this.pushing = false
+			this.clock = 0
+		}
+		const g = BOT_AI.front.gather
+		let all = 0
+		let near = 0
+		let inside = 0
+		for (const m of members) {
+			const t = m.tank
+			if (!t.alive || t.def.role === 'spg' || m.resupplying) continue
+			all++
+			if (Math.hypot(zone.x - t.pos.x, zone.z - t.pos.z) < g.range) near++
+			if (inZone(zone, t.pos.x, t.pos.z)) inside++
+		}
+		if (this.pushing) {
+			this.clock += dt
+			if (this.clock > g.pushMin && inside === 0 && near < g.regroup) {
+				this.pushing = false
+				this.clock = 0
+			}
+			return
+		}
+		if (near > 0) this.clock += dt
+		if (near > 0 && (near >= Math.ceil(all * g.share) || this.clock > g.maxWait)) {
+			this.pushing = true
+			this.clock = 0
+		}
 	}
 
 	enemiesAt(w: WorldRefs, z: CaptureZone, time: number): number {

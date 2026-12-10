@@ -153,6 +153,13 @@ export const BOT_AI = {
 		flankBack: 30,
 		flankFrom: 260,
 		forwardRing: 150, // m around a held circle its guards stand with the tactic that meets the enemy ahead of it
+		/**
+		 * A side that goes in as one (a tactic with `together`, `modes/point.ts`): a bot that comes within `range` m of
+		 * the circle to take waits there, shooting, until `share` of the side's tanks (artillery not counted) are that
+		 * close, or `maxWait` s after the first one came; then everyone drives in. Once `pushMin` s into the push with
+		 * nobody of ours in the circle and fewer than `regroup` near it, the push has failed: the side gathers again.
+		 */
+		gather: { range: 140, share: 0.6, maxWait: 20, pushMin: 10, regroup: 2 },
 	},
 	/** The gunfight: firing positions and cover. */
 	fight: {
