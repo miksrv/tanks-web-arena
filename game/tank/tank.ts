@@ -97,8 +97,9 @@ export class Tank {
 	spottedBy: [boolean, boolean] = [false, false]
 	/** Game time each team last saw us. */
 	lastSeen: [number, number] = [-99, -99]
-	/** The map's weather multiplier on the view range. */
+	/** The map's weather: its multiplier on the view range, and how far the crew sees at most (m, `hazeSight`). */
 	viewMult = 1
+	viewCap = Infinity
 	human = false // online: a person drives it (the score table and the name over the tank mark it, and the browser's own player)
 	kills = 0
 	damageDealt = 0
@@ -179,9 +180,9 @@ export class Tank {
 	get shellDmg() {
 		return this.def.gun.dmg * this.ammoDef.dmgMult
 	}
-	/** View range now: the vehicle's, the weather's share of it, less with the commander wounded. */
+	/** View range now: the vehicle's, the weather's share of it, no farther than the haze, less with the commander wounded. */
 	get viewRange() {
-		return this.def.viewRange * this.viewMult * this.crew.view
+		return Math.min(this.def.viewRange * this.viewMult, this.viewCap) * this.crew.view
 	}
 	/** Where the crew looks (rad, world): along the turret, the player's too (the camera turns faster than it). */
 	get viewYaw() {

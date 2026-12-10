@@ -123,8 +123,8 @@ export class Match {
 	stations: Stations | null = null
 	/** The breakthrough's front (sector, reserves, returning tanks); null in the other modes. */
 	breakthrough: Breakthrough | null = null
-	/** A breakthrough's front has moved to the next sector (the bases with it). */
-	onSector?: () => void
+	/** A breakthrough's front has moved to the next sector (the bases with it); `added`: s the clock got for it. */
+	onSector?: (added: number) => void
 	/** An assault: where the attack comes back (`assaultCamp`), its start being only where it is placed first. */
 	private camp: { x: number; z: number } | null = null
 	/** A mode with returns: the tanks whose wait ended in the last `update` (the game puts them back). */
@@ -164,10 +164,12 @@ export class Match {
 	 */
 	private placeTeams(tanks: Tank[], terrain: Terrain) {
 		for (const team of [0, 1] as const) {
-			const base = terrain.bases[team]
+			const base = this.breakthrough?.startAt(team) ?? terrain.bases[team]
 			const cx = base.x > 0 ? -WORLD_HALF : WORLD_HALF
 			const cz = base.z > 0 ? -WORLD_HALF : WORLD_HALF
-			const yaw = Math.atan2(cx - base.x, cz - base.z)
+			// A breakthrough's defenders stand on the first point, in the middle: they face the attackers' start
+			const foe = this.breakthrough && team !== this.breakthrough.attacker ? terrain.bases[1 - team] : null
+			const yaw = foe ? Math.atan2(foe.x - base.x, foe.z - base.z) : Math.atan2(cx - base.x, cz - base.z)
 			const rx = Math.cos(yaw)
 			const rz = -Math.sin(yaw) // right of the facing direction
 			// Places in the formation are dealt at random each battle (the player's too), artillery in the back row
@@ -264,8 +266,8 @@ export class Match {
 		const taken = tanks.filter((o) => o !== t && o.alive).map((o) => ({ x: o.pos.x, z: o.pos.z }))
 		let zone: ReturnType<Reserves['spawnZone']> = null
 		if (this.reserves) zone = this.reserves.spawnZone(t, base, this.capture.zones, tanks)
-		// A breakthrough comes back at the sector's base only, and not while an enemy stands in it
-		else if (this.breakthrough?.closed(t.team, this.capture.zones, tanks)) zone = undefined
+		// A breakthrough: the attackers at their base, the defenders on a point of theirs; not while it is closed
+		else if (this.breakthrough) zone = this.breakthrough.spawnPlace(t, this.capture.zones, tanks)?.zone
 		if (zone === undefined) return false
 		this.reserves?.returned(t)
 		this.breakthrough?.returned(t)
@@ -290,10 +292,7 @@ export class Match {
 		const base = this.returnBase(terrain, player.team)
 		const own = this.reserves?.ticket(player, base, this.capture.zones, tanks)
 		if (own !== undefined) return own
-		const ticket = this.breakthrough?.ticket(player) ?? null
-		if (ticket)
-			ticket.nowhere = ticket.blocked = this.breakthrough?.closed(player.team, this.capture.zones, tanks) ?? false
-		return ticket
+		return this.breakthrough?.ticket(player, this.capture.zones, tanks) ?? null
 	}
 
 	/** The bars by the clock in a mode with reserves: what each side has left and what it started with. */
@@ -302,7 +301,8 @@ export class Match {
 	}
 
 	/**
-	 * A breakthrough's battle: the sector's circle taken moves the front on and adds `sectorTime` to the clock (the
+	 * A breakthrough's battle: the sector's circle taken moves the front on and adds `sectorTime` to the clock, never
+	 * past `roundTime` (the
 	 * last one ends the battle); the attackers out of reserves or out of time have lost; a side with no tank in the
 	 * battle and its base of the sector closed (an enemy in its circle) has lost.
 	 */
@@ -317,9 +317,11 @@ export class Match {
 		if (out[0] || out[1]) this.finish(out[0] && out[1] ? -1 : out[0] ? 1 : 0, 'destroyed')
 		else if (front.zone(zones)?.owner === front.attacker) {
 			if (front.advance(this.capture.zones)) {
-				// The next sector comes with time of its own (an online client takes the clock from the server)
-				this.roundLeft += BREAKTHROUGH.sectorTime
-				this.onSector?.()
+				// The next sector comes with time of its own, the clock never past its start (an online client takes
+				// the clock from the server)
+				const added = Math.max(0, Math.min(BREAKTHROUGH.sectorTime, BREAKTHROUGH.roundTime - this.roundLeft))
+				this.roundLeft += added
+				this.onSector?.(added)
 			} else this.finish(front.attacker, 'broken')
 		} else if (front.reserves[front.attacker] <= 0) this.finish(defender, 'reserves')
 		else if (this.roundLeft <= 0) this.finish(defender, 'defended')
