@@ -71,6 +71,9 @@
 		<meta name="twitter:image" content="https://tanks.miksoft.pro/og-image.jpg" />
 		<style>
 			:root {
+				/* the margins from the screen's edges (an iPhone's notch); orientation.ts clears the side without one */
+				--safe-l: env(safe-area-inset-left, 0px);
+				--safe-r: env(safe-area-inset-right, 0px);
 				--ink: #ece6d2;
 				--dim: #a9a494;
 				--khaki: #d8c27a;
@@ -101,6 +104,10 @@
 				background: #1a2026;
 				font-family:
 					'Avenir Next Condensed', 'Arial Narrow', 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif;
+			}
+			/* what shows past the page's box (an installed game on an iPhone, by the home bar): the dark of the screens */
+			html {
+				background: #0e1210;
 			}
 			canvas {
 				display: block;
@@ -1385,11 +1392,13 @@
 			#room li.me {
 				border-color: var(--hud-edge);
 			}
+			/* the side: a bar in its colour at the row's edge (a dot read as «not ready») */
 			#room li i {
 				flex: none;
-				width: 8px;
-				height: 8px;
-				border-radius: 50%;
+				align-self: stretch;
+				width: 3px;
+				margin: -2px 0;
+				border-radius: 2px;
 			}
 			#room li i.ussr {
 				background: var(--team-red);
@@ -1402,14 +1411,29 @@
 				color: var(--dim);
 			}
 			#room li em {
+				display: flex;
+				align-items: center;
+				gap: 6px;
 				font-style: normal;
 				font-size: 12px;
 				letter-spacing: 0.08em;
 				text-transform: uppercase;
 				color: var(--dim);
 			}
+			/* ready or not: a ring, filled in khaki once ready */
+			#room li em::before {
+				content: '';
+				width: 8px;
+				height: 8px;
+				box-sizing: border-box;
+				border: 1.5px solid currentColor;
+				border-radius: 50%;
+			}
 			#room li.ready em {
 				color: var(--khaki);
+			}
+			#room li.ready em::before {
+				background: currentColor;
 			}
 			#room p {
 				margin: 0;
@@ -2251,7 +2275,7 @@
 				position: absolute;
 				right: 20px;
 				top: 88px;
-				width: 320px;
+				width: 350px;
 			}
 			/* battles, win rate and kills of the vehicle: a click opens its statistics */
 			#pickRec {
@@ -2279,16 +2303,20 @@
 			#pickRec:hover {
 				border-color: var(--khaki);
 			}
-			/* the two ways into battle, equal: here in the browser, and on the ranked server; a second line says more */
+			/*
+			 * the two ways into battle, one under the other: «Сетевая игра» (Network game) on the ranked server, the main
+			 * one, and «Локальная игра» (Local game) here in the browser. Each is an icon, a name over a line that says
+			 * more, and a chevron
+			 */
 			#garage .go {
 				display: flex;
-				flex-direction: column;
 				align-items: center;
-				justify-content: center;
-				gap: 4px;
+				gap: 14px;
 				box-sizing: border-box;
 				width: 100%;
-				height: 76px;
+				min-height: 78px;
+				padding: 10px 16px;
+				text-align: left;
 				box-shadow: 0 0 40px rgba(216, 194, 122, 0.25);
 				background: var(--khaki);
 				color: var(--on-accent);
@@ -2301,18 +2329,41 @@
 			#garage .go + .go {
 				margin-top: 10px;
 			}
+			#garage .go svg {
+				flex: none;
+				width: 38px;
+				height: 38px;
+				fill: currentColor;
+			}
+			#garage .go svg.globe {
+				fill: none;
+				stroke: currentColor;
+				stroke-width: 1.6;
+			}
+			#garage .go svg.chevron {
+				width: 9px;
+				height: 14px;
+				opacity: 0.7;
+			}
+			#garage .go .text {
+				flex: 1;
+				min-width: 0;
+				display: flex;
+				flex-direction: column;
+				gap: 6px;
+			}
 			#garage .go b {
-				font-size: 26px;
+				font-size: 21px;
 				line-height: 1;
-				letter-spacing: 0.12em;
+				letter-spacing: 0.1em;
 				text-transform: uppercase;
 			}
-			#garage .go span {
+			#garage .go .note {
+				display: flex;
+				align-items: baseline;
+				gap: 6px;
 				font-size: 12px;
-				line-height: 1;
-			}
-			#garage .go span:empty {
-				display: none;
+				line-height: 1.25;
 			}
 			#garage .go:hover:not(:disabled) {
 				background: #f0dc96;
@@ -2325,70 +2376,90 @@
 				cursor: default;
 			}
 			/*
-			 * the network battle: the second way in, so a lower outlined button under the filled one (one main action per
-			 * screen); a dot says at a glance whether there is somewhere to go: green free or gathering, amber a battle on
+			 * the local game: the second way in, so a lower outlined button under the filled one (one main action per
+			 * screen); with the server out of reach it is the only way in, and takes the fill
 			 */
-			#garage .go.net {
-				height: 58px;
+			#garage .go.local {
+				min-height: 64px;
 				background: var(--hud-bg);
 				border-color: var(--khaki-dim);
 				color: var(--khaki);
 				box-shadow: none;
 			}
-			#garage .go.net b {
+			#garage .go.local b {
 				font-size: 17px;
 			}
-			#garage .go.net span {
-				display: flex;
-				align-items: center;
-				gap: 6px;
+			#garage .go.local svg {
+				width: 34px;
+				height: 34px;
+				margin: 0 2px;
+			}
+			#garage .go.local svg.chevron {
+				width: 9px;
+				height: 14px;
+				margin: 0;
+			}
+			#garage .go.local .note {
 				color: var(--ink);
 			}
+			#garage .go.local:hover {
+				background: rgba(216, 194, 122, 0.12);
+				border-color: var(--khaki);
+			}
+			#garage .go:disabled + .go.local {
+				background: var(--khaki);
+				border-color: transparent;
+				color: var(--on-accent);
+				box-shadow: 0 0 40px rgba(216, 194, 122, 0.25);
+			}
+			#garage .go:disabled + .go.local .note {
+				color: inherit;
+			}
+			#garage .go:disabled + .go.local:hover {
+				background: #f0dc96;
+			}
+			/*
+			 * the network game's line is the server's state, and a dot says it at a glance: green free or gathering, amber
+			 * a battle on (ringed dark, to be seen on the khaki)
+			 */
 			#garage .go.net em {
 				font-style: normal;
 			}
 			#garage .go.net .dot {
-				width: 7px;
-				height: 7px;
+				flex: none;
+				align-self: flex-start;
+				box-sizing: border-box;
+				width: 11px;
+				height: 11px;
+				margin-top: 2px;
+				border: 2px solid var(--on-accent);
 				border-radius: 50%;
 				background: var(--dim);
 			}
 			#garage .go.net.free .dot {
 				background: var(--ok);
-				box-shadow: 0 0 6px var(--ok);
 			}
 			#garage .go.net.busy .dot {
 				background: var(--warn);
-				box-shadow: 0 0 6px var(--warn);
+			}
+			#garage .go.net:disabled .dot {
+				border-color: transparent;
+				background-clip: padding-box;
 			}
 			/* the garage has just opened: the server is being asked, the dot is a spinner and a click does nothing yet */
 			#garage .go.net.checking {
 				pointer-events: none;
 			}
 			#garage .go.net.checking .dot {
-				width: 8px;
-				height: 8px;
-				box-sizing: border-box;
 				background: none;
-				border: 1.5px solid var(--khaki-dim);
-				border-top-color: var(--khaki);
+				border: 1.5px solid rgba(22, 25, 15, 0.3);
+				border-top-color: var(--on-accent);
 				animation: net-spin 0.8s linear infinite;
 			}
 			@keyframes net-spin {
 				to {
 					transform: rotate(360deg);
 				}
-			}
-			#garage .go.net:hover:not(:disabled) {
-				background: rgba(216, 194, 122, 0.12);
-				border-color: var(--khaki);
-			}
-			#garage .go.net:disabled {
-				border-color: var(--hud-edge);
-				color: var(--dim);
-			}
-			#garage .go.net:disabled span {
-				color: var(--dim);
 			}
 			#garage .pick.last {
 				display: none;
@@ -2701,7 +2772,7 @@
 					width: 410px;
 				}
 				#garage .ggo {
-					width: 260px;
+					width: 300px;
 				}
 			}
 			#result {
@@ -2950,8 +3021,6 @@
 				touch-action: none;
 				-webkit-user-select: none;
 				-webkit-touch-callout: none;
-				--safe-l: env(safe-area-inset-left, 0px);
-				--safe-r: env(safe-area-inset-right, 0px);
 				--above-map: 262px; /* the minimap (220px with its frame) and its margin */
 			}
 			#touch[hidden] {
@@ -3008,9 +3077,11 @@
 				width: 60px;
 				height: 60px;
 			}
+			/* the quick commands right above the trigger, as wide */
 			#touch .signal {
 				right: calc(var(--safe-r) + 24px);
 				bottom: calc(var(--above-map) + 108px);
+				width: 96px;
 				height: 44px;
 			}
 			#touch .next,
@@ -3089,8 +3160,8 @@
 			}
 			/*
 			 * A phone on its side (a screen under 520px high): the battle's panels shrink, the minimap with them, and
-			 * the trigger and the sight stand on the right above the minimap, where the right thumb rests; the shells
-			 * move beside the minimap, clear of the vehicle panel.
+			 * the trigger and the sight stand on the right above the minimap, where the right thumb rests. The panels in
+			 * the bottom corners keep 16px from both edges: an iPhone's rounded corners would cut them closer.
 			 */
 			@media (max-height: 520px) {
 				#top,
@@ -3104,16 +3175,15 @@
 					zoom: 0.8;
 				}
 				#status {
-					left: calc(env(safe-area-inset-left, 0px) / 0.7 + 14px);
+					left: calc(max(16px, var(--safe-l) + 10px) / 0.7);
+					bottom: calc(16px / 0.7);
 				}
 				#ammoRow {
-					left: auto;
-					right: calc(env(safe-area-inset-right, 0px) / 0.7 + 214px);
-					transform: none;
+					bottom: calc(10px / 0.7);
 				}
 				#mapWrap {
-					right: calc(env(safe-area-inset-right, 0px) + 10px);
-					bottom: 10px;
+					right: max(16px, calc(var(--safe-r) + 10px));
+					bottom: 16px;
 					padding: 4px;
 					--pick: calc(100vh - 150px);
 				}
@@ -3123,7 +3193,7 @@
 				}
 				/* under the top bar: beside it there is no room for a line */
 				#feed {
-					right: calc(env(safe-area-inset-right, 0px) / 0.8 + 14px);
+					right: calc(var(--safe-r) / 0.8 + 14px);
 					top: 52px;
 				}
 				#log {
@@ -3144,9 +3214,11 @@
 					width: 56px;
 					height: 56px;
 				}
+				/* the quick commands right above the trigger, as wide */
 				#touch .signal {
-					right: calc(var(--col) + 118px);
-					bottom: 232px;
+					right: calc(var(--col) + 22px);
+					bottom: 244px;
+					width: 84px;
 					height: 40px;
 				}
 				#touch .next,
@@ -3177,14 +3249,13 @@
 				body.touch #fps {
 					top: 70px;
 				}
-				/* the cards over the battle; the centre one a little left and narrower, clear of the buttons on the right */
+				/* the cards over the battle, smaller; the centre one narrower, clear of the buttons on the right */
 				#center,
 				#result,
 				#radial {
 					zoom: 0.7;
 				}
 				#center {
-					left: 42%;
 					max-width: 460px;
 				}
 				#scores {
@@ -3214,22 +3285,22 @@
 					zoom: 0.7;
 				}
 				#garage .gbar {
-					padding-left: calc(env(safe-area-inset-left, 0px) / 0.7 + 20px);
-					padding-right: calc(env(safe-area-inset-right, 0px) / 0.7 + 20px);
+					padding-left: calc(var(--safe-l) / 0.7 + 20px);
+					padding-right: calc(var(--safe-r) / 0.7 + 20px);
 				}
 				#garage .gleft {
-					left: calc(env(safe-area-inset-left, 0px) / 0.7 + 20px);
+					left: calc(var(--safe-l) / 0.7 + 20px);
 					bottom: 14px;
 					overflow-y: auto;
 					overscroll-behavior: contain;
 					scrollbar-width: none;
 				}
 				#garage .ggo {
-					right: calc(env(safe-area-inset-right, 0px) / 0.7 + 20px);
+					right: calc(var(--safe-r) / 0.7 + 20px);
 				}
 				/* dialogs use the whole screen */
 				.modal {
-					padding: 8px max(8px, env(safe-area-inset-right, 0px)) 8px max(8px, env(safe-area-inset-left, 0px));
+					padding: 8px max(8px, var(--safe-r)) 8px max(8px, var(--safe-l));
 				}
 				.modal .sheet {
 					padding: 14px 18px;
@@ -3245,11 +3316,11 @@
 			}
 			/* the ping and the debug line go under the corner's buttons */
 			body.touch #ping {
-				left: calc(env(safe-area-inset-left, 0px) + 14px);
+				left: calc(var(--safe-l) + 14px);
 				top: 62px;
 			}
 			body.touch #fps {
-				left: calc(env(safe-area-inset-left, 0px) + 14px);
+				left: calc(var(--safe-l) + 14px);
 				top: 78px;
 			}
 			/* the HUD's own bits a finger taps: shells, consumables, the places to come back on */
@@ -3310,14 +3381,17 @@
 			@media (hover: none) and (pointer: coarse) and (orientation: portrait) and (max-width: 600px) {
 				#rotate {
 					position: fixed;
-					inset: 0;
+					/* past the bottom edge as well: an installed game on an iPhone leaves the home bar's strip under a
+					   plain inset: 0 */
+					inset: 0 0 calc(-1 * env(safe-area-inset-bottom, 0px));
 					z-index: 200;
 					display: flex;
 					flex-direction: column;
 					align-items: center;
 					justify-content: center;
 					gap: 12px;
-					padding: max(24px, env(safe-area-inset-top)) 28px max(24px, env(safe-area-inset-bottom));
+					padding: max(24px, env(safe-area-inset-top)) 28px
+						calc(max(24px, env(safe-area-inset-bottom)) + env(safe-area-inset-bottom, 0px));
 					background: radial-gradient(ellipse at center, #1a211c 0%, #0e1210 70%);
 					color: var(--ink);
 					font-family: var(--hud-font);
@@ -3788,15 +3862,37 @@
 					</div>
 				</div>
 				<div class="ggo">
-					<button class="go" id="goBtn">
-						<b data-i18n="page.garage.toBattle">В бой!</b><span id="goText"></span>
-					</button>
 					<button class="go net checking" id="netBtn">
-						<b data-i18n="page.garage.online">Сетевой бой</b
-						><span
-							><i class="dot"></i
-							><em id="netText" data-i18n="page.garage.checking">Проверка сервера…</em></span
-						>
+						<svg class="globe" viewBox="0 0 24 24" aria-hidden="true">
+							<circle cx="12" cy="12" r="10" />
+							<ellipse cx="12" cy="12" rx="4.2" ry="10" />
+							<path d="M2,12 H22 M3.6,7 H20.4 M3.6,17 H20.4" />
+						</svg>
+						<span class="text">
+							<b data-i18n="page.garage.online">Сетевая игра</b>
+							<span class="note"
+								><i class="dot"></i
+								><em id="netText" data-i18n="page.garage.checking">Проверка сервера…</em></span
+							>
+						</span>
+						<svg class="chevron" viewBox="0 0 10 16" aria-hidden="true">
+							<path d="M3,0.5 L0.8,2.7 L6.1,8 L0.8,13.3 L3,15.5 L10.5,8 Z" />
+						</svg>
+					</button>
+					<button class="go local" id="goBtn">
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path
+								fill-rule="evenodd"
+								d="M7,5.5 H17 A5,5 0 0 1 21.9,9.6 L23,16 A2.7,2.7 0 0 1 18.1,18 L16.2,15.2 H7.8 L5.9,18 A2.7,2.7 0 0 1 1,16 L2.1,9.6 A5,5 0 0 1 7,5.5 Z M6.6,8 V9.6 H5 V11.2 H6.6 V12.8 H8.2 V11.2 H9.8 V9.6 H8.2 V8 Z M16,8.1 a1.1,1.1 0 1 0 0.01,0 Z M18.4,10.7 a1.1,1.1 0 1 0 0.01,0 Z"
+							/>
+						</svg>
+						<span class="text">
+							<b data-i18n="page.garage.local">Локальная игра</b>
+							<span class="note" data-i18n="page.garage.localNote">Бой с ботами</span>
+						</span>
+						<svg class="chevron" viewBox="0 0 10 16" aria-hidden="true">
+							<path d="M3,0.5 L0.8,2.7 L6.1,8 L0.8,13.3 L3,15.5 L10.5,8 Z" />
+						</svg>
 					</button>
 					<button class="pick last" id="reportBtn">
 						<b data-i18n="page.lastReport">Разбор последнего боя</b>

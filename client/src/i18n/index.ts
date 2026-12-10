@@ -1,7 +1,7 @@
 // The game's text in the player's language (i18next). The language: `?lang=` for this visit, else the one chosen in
 // the garage (`settings.lang`), else the browser's. Changing it reloads the page: nothing has to redraw in place.
 //
-// Text lives in `locales/<lang>/<area>.json`; code asks for it by key: `t('garage.toBattle')`. What the simulation
+// Text lives in `locales/<lang>/<area>.json`; code asks for it by key: `t('garage.server.down')`. What the simulation
 // names by id (vehicles, modes, medals, signals) is put into words by `names.ts`.
 
 import i18next from 'i18next'

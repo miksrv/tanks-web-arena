@@ -43,8 +43,9 @@
     "prev": "Previous",
     "next": "Next",
     "vehicleStats": "Vehicle statistics",
-    "toBattle": "To battle!",
-    "online": "Online battle",
+    "online": "Online game",
+    "local": "Local game",
+    "localNote": "Battle with bots",
     "checking": "Checking the server…",
     "toHangar": "To hangar"
   },
