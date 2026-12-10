@@ -2,6 +2,7 @@
 // - every language has the same files and the same keys (plural forms as each language needs them: Intl.PluralRules);
 // - every key is used: its full name is in the client's code or markup, or the code builds it from a parent
 //   (`game.vehicles.${id}`); a key nothing asks for is left over and must go;
+// - every key the markup (`data-i18n…`) or the code (`t('…')`) asks for by its whole name is there;
 // - every vehicle has its name in every language, and only the vehicles there are;
 // - no text for the player is left in the code: a string literal with Cyrillic in it (comments do not count) outside
 //   the files allowed below.
@@ -115,6 +116,21 @@ function used(key) {
 }
 
 for (const key of base.keys()) if (!used(key)) fail(`${key}: nothing uses it (remove it from every language)`)
+
+// ---------------------------------------------------------------- every key asked for is there
+
+// The markup's `data-i18n`, `data-i18n-title` and `data-i18n-aria-label`, and `t('…')` with a whole key in the code: a
+// key missing in the source language would show the player the key itself
+const asked = new Set()
+// Comments do not ask (`// … t('garage.toBattle')`, ` * data-i18n="key"`)
+const live = code
+	.split('\n')
+	.filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+	.join('\n')
+for (const m of live.matchAll(/data-i18n(?:-title|-aria-label)?="([^"]+)"/g)) asked.add(m[1])
+for (const m of live.matchAll(/\bt\(\s*'([a-zA-Z][\w.]*\.[\w.]+)'/g)) asked.add(m[1])
+for (const key of asked)
+	if (!base.has(key)) fail(`${key}: asked for, but not in ${SOURCE} (the player would see the key)`)
 
 // ---------------------------------------------------------------- vehicles
 

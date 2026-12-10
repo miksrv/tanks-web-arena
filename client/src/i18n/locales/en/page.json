@@ -52,5 +52,13 @@
     "title": "Profile",
     "note": "Account and battle statistics",
     "stats": "Battle statistics"
+  },
+  "rotate": {
+    "title": "Turn your phone",
+    "text": "The game is played with the phone held sideways.",
+    "lock": "If the screen does not turn, switch off the rotation lock.",
+    "installWhy": "Install the game to play it full screen, without the browser's bars.",
+    "installIos": "In Safari: tap Share, then “Add to Home Screen”.",
+    "installOther": "In the browser's menu: “Install app” or “Add to Home screen”."
   }
 }

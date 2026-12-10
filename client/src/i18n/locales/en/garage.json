@@ -63,7 +63,7 @@
       "move": "Movement and fire",
       "ammo": "Shells and consumables",
       "ui": "Interface",
-      "touch": "Tablet"
+      "touch": "Touch screen"
     },
     "keys": {
       "mouse": "Mouse",

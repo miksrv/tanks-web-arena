@@ -20,7 +20,7 @@ export const sturmtiger: TankDef = {
 	accel: 2.2,
 	hullTurn: 0.55,
 	turretTurn: 0.3,
-	gun: rocketMortar(380, 170, 1050, 20, 0.85, 4.2, 180, 8, 0.17, 10),
+	gun: rocketMortar('rw61', 380, 170, 1050, 20, 0.85, 4.2, 180, 8, 0.17, 10),
 	armor: { front: 150, side: 82, rear: 82, top: 40, tFront: 200, tSide: 82, tRear: 82, lowerFront: 100 },
 	viewRange: 330,
 	camo: 0.04,

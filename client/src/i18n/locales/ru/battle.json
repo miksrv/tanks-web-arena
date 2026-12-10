@@ -51,6 +51,8 @@
     "killer": "<b>{{name}}</b> ({{vehicle}})",
     "someone": "Кто-то",
     "line": "{{killer}} уничтожил {{victim}} <small>({{vehicle}})</small>",
+    "lineYouDied": "{{killer}} уничтожил вас <small>({{vehicle}})</small>",
+    "lineYouKilled": "<b>Вы</b> ({{yours}}) уничтожили {{victim}} <small>({{vehicle}})</small>",
     "rack": "{{vehicle}} · боеукладка"
   },
   "kit": {

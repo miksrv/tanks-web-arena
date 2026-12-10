@@ -48,7 +48,10 @@ export interface HudFrame {
 	roundLeft: number
 	showScores: boolean
 	locked: boolean
-	/** The gun can still fire: the reticle and the gun's circle are drawn (not once the battle is over, nor while the camera flies in). */
+	/**
+	 * The gun can fire: the reticle and the gun's circle are drawn (only in the battle: not during the count before it,
+	 * nor once it is over, nor while the camera flies in).
+	 */
 	armed: boolean
 	mode: CamMode
 	/** The gun is held while the player looks around. */
@@ -102,7 +105,7 @@ export class Hud {
 	constructor(private readonly touch = false) {
 		this.help = new ControlsHelp(touch)
 		wireFullscreenButton($('fullBtn'))
-		wireInstallButton($('installBtn'))
+		wireInstallButton($('installBtn'), $('rotateInstallBtn'))
 		$('leaveBtn').addEventListener('click', () => this.onLeave?.())
 		$('statsBtn').onclick = () => this.stats.open(this.garage.tankId)
 		this.garage.onStats = (id) => this.stats.open(id)

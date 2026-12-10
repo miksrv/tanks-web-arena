@@ -17,7 +17,7 @@ export const su122: TankDef = {
 	accel: 3.5,
 	hullTurn: 0.8,
 	turretTurn: 0.4,
-	gun: howitzer(122, 50, 450, 14, 0.62, 4.2, 6, 0.17, 0.436), // M-30S: up to +25°
+	gun: howitzer('m30', 122, 50, 450, 14, 0.62, 4.2, 6, 0.17, 0.436), // M-30S: up to +25°
 	armor: { front: 70, side: 45, rear: 40, top: 15, tFront: 70, tSide: 45, tRear: 40 },
 	viewRange: 300,
 	camo: 0.2,

@@ -1,5 +1,6 @@
-// The voices of the vehicles: what each engine with its running gear sounds like. Guns need no table: a shot is
-// voiced from the gun's calibre, muzzle velocity and muzzle brake.
+// The sound's numbers: the voices of the vehicles (the old engines, kept for `SOUND_REBUILD.legacy`), the shots
+// (`SHOT_SOUND`, from recordings: `GUN_SOUNDS`), movement (`MOVE_SOUND`) and the mix. Hits, the world and the weather
+// are in `worldSound.ts`.
 
 /** An engine and the running gear it drives, as the synthesiser hears them. */
 export interface EngineVoice {
@@ -240,7 +241,10 @@ export type EngineId = keyof typeof ENGINES
 /** How the engines of the tanks around the listener are mixed. */
 export const ENGINE_MIX = {
 	voices: 3, // nearest running engines heard besides the listener's own
-	reach: 140, // m
+	reach: 180, // m
+	// Another vehicle as far as this from the listener is as loud as the listener's own; farther, it falls by 6 dB
+	// with every doubling of the distance (and fades out over the last quarter of `reach`)
+	near: 10, // m
 	level: 0.9, // against the listener's own engine
 	revTime: 0.16, // s: how fast the revs follow the driver
 	shaftPerLoad: 0.5, // revs a floored throttle adds over what the gear gives (standing start, climbing)
@@ -297,94 +301,6 @@ export const GUN_SOUND = {
 	vary: { pitch: 0.08, mix: 0.2, tail: 0.25 }, // ± of every shot: pitch, the balance of its layers, the tail
 }
 
-/** A machine gun of the war beyond the map (`AMBIENCE.bursts.guns`). */
-export interface FarGun {
-	share: number
-	rate: readonly [number, number]
-	rounds: readonly [number, number]
-	tone: readonly [number, number]
-}
-
-/**
- * The war beyond the map: guns and machine guns heard from far off, their flashes on the sky behind the mountains,
- * aircraft passing high overhead, the wind. Sound and a look of the browser's own; the battle knows nothing of it.
- */
-export const AMBIENCE = {
-	guns: {
-		every: [4, 13] as const, // s between reports
-		// A far report is nearly all under 100 Hz and rolls: up to `bumps` more of it, `gap` s apart, each × `fall`
-		roll: { top: 230, thump: 58, bumps: 2, gap: [0.22, 0.5] as const, fall: 0.6 },
-		battery: 0.35, // the share of them that are a battery firing…
-		volley: [3, 5] as const, // …this many guns…
-		apart: [0.22, 0.6] as const, // …this far apart, s
-		beyond: [220, 420] as const, // m past the map's edge
-		sound: 340, // m/s: the flash first, the report after it…
-		maxLag: 4, // …but never later than this, s
-		level: [0.15, 0.3] as const,
-	},
-	bursts: {
-		every: [5, 16] as const, // s between far machine-gun bursts
-		level: [0.045, 0.09] as const,
-		// The machine guns heard, as recordings of far bursts show them (2026-12-08): a slow heavy one that thuds, a
-		// medium one, and a fast one that tears. `share` of the bursts, rounds a second, rounds, the tap's pitch, Hz
-		guns: [
-			{ share: 0.35, rate: [9.5, 10.5], rounds: [4, 8], tone: [520, 800] },
-			{ share: 0.4, rate: [12, 17], rounds: [5, 10], tone: [850, 1400] },
-			{ share: 0.25, rate: [24, 25], rounds: [5, 17], tone: [1300, 1900] },
-		] as readonly FarGun[],
-		pause: 0.3, // chance of a break in a burst (the gunner lets go and presses again)
-		answer: 0.4, // chance that another gun answers…
-		answerIn: [0.5, 1.8] as const, // …this long after, s
-	},
-	flight: {
-		first: [25, 70] as const, // s into a battle before the first aircraft
-		every: [60, 140] as const, // s between flights
-		// Now and then one or two come over low and fast instead: loud, and the pitch drops as they pass
-		low: { chance: 0.3, height: [110, 190] as const, planes: [1, 2] as const, speed: [125, 150] as const },
-		planes: [2, 4] as const,
-		height: [380, 520] as const, // m over the field
-		speed: [95, 120] as const, // m/s
-		run: 1500, // m from the middle of the map a flight starts and ends at
-		offset: 500, // m to either side of the middle its line may pass
-		spacing: 38, // m between the aircraft of a flight
-		reach: 1700, // m: heard this far
-		level: 0.06,
-		note: [84, 104] as const, // Hz, the engines' drone
-		color: '#22262b',
-		weather: ['clear', 'overcast', 'dawn', 'dusk'] as readonly string[], // none flies in fog, rain or snow
-	},
-	/** A flash on the sky behind the rim (one sprite a gun), by the weather: brightest in the half-light. */
-	flash: {
-		size: [520, 300] as const, // m, the glow's width and height
-		rise: 0.06, // s
-		fade: 0.5, // s
-		color: '#ffd8a0',
-		level: { clear: 0.22, overcast: 0.45, dawn: 0.7, dusk: 0.8, fog: 0.3, rain: 0.45, snow: 0.35 } as Record<
-			string,
-			number
-		>,
-	},
-	/** The wind over the field, by the weather (× `level`). */
-	// A vehicle on fire, heard within `reach` m: the roar below `roar` Hz, how fast the flames flutter and the
-	// crackle snaps (× the speed of the noise that shakes them); a wreck only smoulders (`wreck` × the level)
-	fire: { reach: 90, level: 0.5, wreck: 0.3, roar: 380, flutter: 0.0012, snap: 0.006, crackle: 0.05 },
-	// Running water, heard within `reach` m of the river's middle: the wash at `wash` Hz and how fast it burbles
-	river: { reach: 110, level: 0.16, wash: 1050, burble: 0.0006 },
-	// A howitzer or mortar shell coming down within `near` m of the listener is heard for its last `time` s: a
-	// whistle falling from the first pitch to the second, Hz
-	whistle: { near: 130, time: 1.5, pitch: [2300, 800] as const, level: 0.16 },
-	places: 0.25, // s between looks for the nearest fire and the river
-	wind: {
-		level: 0.05,
-		gust: 0.11, // Hz: how fast it swells and drops
-		low: [150, 0.45] as const, // the rumble under it: below this, Hz, and its level against the band
-		weather: { clear: 0.5, overcast: 0.7, dawn: 0.4, dusk: 0.4, fog: 0.3, rain: 0.8, snow: 1 } as Record<
-			string,
-			number
-		>,
-	},
-}
-
 /**
  * The music (the only recorded sound in the game, `client/src/assets/music/`): a loop in the garage, and a piece
  * as long as the count before a battle (`MATCH.countdown`), played while the camera flies in to the tank.
@@ -396,4 +312,86 @@ export const MUSIC = {
 	garageStart: 3, // s into the garage's piece where its first play starts: it opens with three seconds of near silence
 	/** s left of the count when the battle's own sounds start to rise (silent before it), full when the battle starts */
 	worldFrom: 2,
+}
+
+/**
+ * The sounds are being made anew, a group at a time, from recipes measured off reference recordings
+ * (`scripts/sound-recipe.mjs`, `game/config/sounds/`). Until a group is made it is silent: the old procedural sounds
+ * are kept but off. `legacy: true` brings them all back, the old engines in place of the new.
+ */
+export const SOUND_REBUILD = {
+	legacy: false,
+	/**
+	 * Old sounds the user kept (2026-12-09), heard whatever `legacy` is: the guns far beyond the map (`farGun`), the
+	 * machine guns far off (`farBurst`), the birds leaving their cover (`wings`) and a flight of aircraft overhead
+	 * (`drone`).
+	 */
+	kept: ['farGun', 'farBurst', 'wings', 'drone'] as readonly KeptSound[],
+}
+
+/** An old sound that can be kept (`SOUND_REBUILD.kept`). */
+export type KeptSound = 'farGun' | 'farBurst' | 'wings' | 'drone'
+
+/**
+ * How a gun's shot is played (`GUN_SOUNDS`, `Audio.gun`): heard up to `reach` m, as loud as `level` × the size of
+ * the gun (`size`: from `size[0]` for the smallest to 1 at `size[1]` mm and on). A rocket of a salvo is brought to
+ * `salvo` dB RMS whatever its recording's level (the launch recordings differ by 9 dB, and a salvo's rockets follow
+ * each other): a little under a heavy hit (`HIT_SOUND`), so a salvo never drowns the bursts around the listener.
+ * A recording of another calibre than the gun's is scaled (`scale`): × (gun / recording)^`time` as long, and its
+ * spectrum moved down by × (gun / recording)^`pitch` (a larger gun is lower and longer).
+ */
+export const SHOT_SOUND = {
+	reach: 1000,
+	level: 0.6, // 1 until the playtest of 2026-12-09: the shots drowned the background (the war beyond the map, the engines)
+	size: [0.55, 85] as const,
+	salvo: -16,
+	scale: { time: 0.5, pitch: 0.5 },
+}
+
+/**
+ * How a vehicle's movement is played from its recipe, in two layers. The engine (the idle recording) runs all the
+ * time: an open throttle, the speed and a turn on the spot raise its revs (pitch and level), and they fall back as the
+ * vehicle stops. Over it the tracks (the run recording): silent standing, heard from the first metre, their beat and
+ * level rising with the speed, and running in a turn on the spot too. Shares of speed are of the vehicle's top speed.
+ */
+export const MOVE_SOUND = {
+	level: 0.3, // the whole, × the recordings' own level, in the mix (0.45 until the heavy and medium sets came in)
+	engine: {
+		level: 1.3, // × `level`
+		pitch: [1, 1.7] as const, // at idle and at full revs, × the recording
+		gain: [1, 1.5] as const, // its level at idle and at full revs
+		spool: [0.35, 0.8] as const, // s: how fast the revs climb and fall back
+		// What raises the revs, each as a share of full revs: an open throttle, the speed, a turn on the spot
+		revs: { throttle: 0.55, speed: 0.6, turn: 0.6 },
+	},
+	tracks: {
+		level: 1, // × `level`
+		// The links' beat at a crawl and at top speed, × the recording: kept narrow, as it moves the ringing steel too
+		pitch: [0.85, 1.05] as const,
+		gain: [0.35, 1] as const, // their level at a crawl and at top speed (silent standing)
+		turn: 0.4, // a turn on the spot runs the tracks as at this share of top speed
+		turnRate: 0.6, // rad/s of hull turn that is a full turn on the spot
+		follow: 0.12, // s: how fast they follow the speed
+		// dB the squeaks are raised over the tracks in the game: the engine's own layer over them hides them more than
+		// in the recording, where the engine is inside the same sound
+		squeaks: 6,
+		squeakLoop: 5.3, // s of squeaks before they repeat: not the tracks' loop, so the two do not repeat together
+	},
+	own: 0.04, // every vehicle's pitch of its own, ± (two of one kind are not one sound twice)
+	/**
+	 * The turret's traverse drive, made, not measured (no recording yet; the old sound's recipe, 2026-12-10): the
+	 * motor's hum, a sawtooth at `hum` Hz by the vehicle's class (a heavy turret lower) through a band at × `band`, and
+	 * the whine of the gears, noise in a band at `whine` Hz (× `q`); × `level` and the share of top traverse speed, its
+	 * pitch from `pitch[0]` to `pitch[1]` × with it; `follow` s to follow.
+	 */
+	traverse: {
+		level: 0.3, // × `level` (0.06 until 2026-12-10: barely heard under the engine)
+		hum: { light: 150, medium: 125, heavy: 100, td: 115, spg: 130 } as Record<string, number>,
+		band: 4.4,
+		whine: 1900,
+		q: 3,
+		whineLevel: 0.6, // × the hum's
+		pitch: [0.85, 1.15] as const,
+		follow: 0.06,
+	},
 }

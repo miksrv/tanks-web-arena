@@ -1,5 +1,6 @@
 import { ENGINE_MIX, ENGINES, type EngineId, type EngineVoice } from '@game/config'
 import { mulberry32 } from '@game/core/noise'
+import type { RunningSound } from './engineMix'
 
 export type NoiseKind = 'white' | 'brown'
 
@@ -127,7 +128,7 @@ function silentGain(ctx: BaseAudioContext, out: AudioNode): GainNode {
  * it the diesel knock, a low rumble, the gear whine, track clatter at the link rate, track squeal in a turn and the
  * hum of the turret traverse. `update` steers it every frame; `stop` fades it out for good.
  */
-export class EngineSound {
+export class EngineSound implements RunningSound {
 	private readonly voice: EngineVoice
 	private readonly sources: AudioScheduledSourceNode[] = []
 	private readonly exhaust: AudioBufferSourceNode
@@ -167,8 +168,9 @@ export class EngineSound {
 		ctx: BaseAudioContext,
 		out: AudioNode,
 		noise: Record<NoiseKind, AudioBuffer>,
-		readonly id: EngineId,
+		readonly key: EngineId,
 	) {
+		const id = key
 		const e: EngineVoice = (this.voice = ENGINES[id])
 		const own = (spread: number) => 1 + spread * (Math.random() * 2 - 1)
 		this.pitch = own(ENGINE_MIX.own.pitch)

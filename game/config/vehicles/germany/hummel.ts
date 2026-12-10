@@ -19,7 +19,7 @@ export const hummel: TankDef = {
 	accel: 3.2,
 	hullTurn: 0.75,
 	turretTurn: 0.35,
-	gun: howitzer(150, 55, 620, 18, 0.7, 5, 7.5, 0.14, 0.733), // sFH 18/1: up to +42°
+	gun: howitzer('sfh18', 150, 55, 620, 18, 0.7, 5, 7.5, 0.14, 0.733), // sFH 18/1: up to +42°
 	armor: { front: 40, side: 25, rear: 20, top: 10, tFront: 30, tSide: 20, tRear: 15 },
 	viewRange: 300,
 	camo: 0.2,

@@ -261,5 +261,11 @@
     "you": "You",
     "guest": "Player {{n}}",
     "bot": "Bot"
+  },
+  "crew": {
+    "commander": "commander",
+    "gunner": "gunner",
+    "driver": "driver",
+    "loader": "loader"
   }
 }

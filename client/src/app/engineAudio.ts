@@ -26,21 +26,32 @@ export function engineSources(tanks: readonly Tank[], own: Tank | null): EngineS
 	const out: EngineSource[] = []
 	for (const t of tanks) {
 		if (t === own || !t.alive || !t.view.group.visible) continue
-		out.push({ ...engineState(t), traverse: 0, key: t, engine: t.def.engine, x: t.pos.x, z: t.pos.z })
+		out.push({
+			...engineState(t),
+			traverse: 0,
+			key: t,
+			engine: t.def.engine,
+			role: t.def.role,
+			x: t.pos.x,
+			z: t.pos.z,
+		})
 	}
 	return out
 }
 
 /**
- * Per frame: the player's engine and the vehicles around. Nothing is
+ * Per frame: the player's engine and the vehicles around, and their guns' shots made ready. Nothing is
  * simulated in the garage: the tank's last throttle must not keep the engine roaring there.
  */
 export function playEngines(audio: Audio, garage: boolean, player: Tank, tanks: readonly Tank[]) {
+	// Every gun of the battle has its shot made before it is first fired
+	audio.prepareGun(player.def.gun.sound)
+	if (!garage) for (const t of tanks) audio.prepareGun(t.def.gun.sound)
 	if (garage) {
-		audio.engine(player.def.engine, ENGINE_OFF)
+		audio.engine(player.def, ENGINE_OFF)
 		audio.traffic([])
 		return
 	}
-	audio.engine(player.def.engine, engineState(player))
+	audio.engine(player.def, engineState(player))
 	audio.traffic(engineSources(tanks, player))
 }

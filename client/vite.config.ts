@@ -47,6 +47,48 @@ function phpApi(): Plugin {
 	}
 }
 
+/** The reference recordings the sound recipes are measured off (`../sound-refs/`, on the developer's machine only). */
+const REFS_DIR = resolve(import.meta.dirname, '../sound-refs')
+
+/**
+ * The reference recordings for the sound board (`/sounds.html`): `/sound-refs/<folder>/<file>` is the recording as
+ * 16-bit PCM WAV, decoded by ffmpeg, since a browser plays few of the formats sound packs come in (MS ADPCM). Only
+ * on the dev server; nothing of it reaches the build.
+ */
+function soundRefs(): Plugin {
+	return {
+		name: 'sound-refs',
+		apply: 'serve',
+		configureServer(server) {
+			server.middlewares.use('/sound-refs', (req, res) => {
+				const file = resolve(REFS_DIR, decodeURIComponent((req.url ?? '').split('?')[0]).replace(/^\/+/, ''))
+				// `/sound-refs/<folder>/`: the recordings in it, as a JSON list (none once deleted, when a set is made)
+				if ((req.url ?? '').split('?')[0].endsWith('/') && file.startsWith(REFS_DIR + '/')) {
+					res.setHeader('Content-Type', 'application/json')
+					res.end(JSON.stringify(existsSync(file) ? readdirSync(file) : []))
+					return
+				}
+				// Not there: a plain 404, not the page in its place
+				if (!file.startsWith(REFS_DIR + '/') || !existsSync(file)) {
+					res.statusCode = 404
+					res.end('no such recording in sound-refs/')
+					return
+				}
+				const ff = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 'wav', '-acodec', 'pcm_s16le', '-'], {
+					maxBuffer: 1 << 28,
+				})
+				if (ff.status !== 0) {
+					res.statusCode = 500
+					res.end(ff.error ? 'ffmpeg not found' : String(ff.stderr))
+					return
+				}
+				res.setHeader('Content-Type', 'audio/wav')
+				res.end(ff.stdout)
+			})
+		},
+	}
+}
+
 /**
  * The service worker of the installed game (`src/pwa/sw.ts`), built to `/sw.js`: a name of its own, outside `assets/`,
  * since the browser checks that address for a new worker. The list of what it keeps (every file of the build, the
@@ -76,7 +118,7 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
 	root: import.meta.dirname,
-	plugins: [phpApi(), serviceWorker()],
+	plugins: [phpApi(), serviceWorker(), soundRefs()],
 	// The simulation shared with the ranked server
 	resolve: { alias: { '@game': resolve(import.meta.dirname, '../game') } },
 	server: {

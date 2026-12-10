@@ -2,6 +2,7 @@ import { TOUCH } from '@game/config'
 import { FULLSCREEN_ICON, wireFullscreenButton } from './fullscreen'
 import { t } from './i18n'
 import type { Input } from './input'
+import { wireRotateScreen } from './orientation'
 
 /** Touch controls are wanted: the main pointer is a finger (a tablet), or `?touch` asks for them on a desktop. */
 export function touchDevice(search = location.search): boolean {
@@ -62,6 +63,8 @@ export class TouchControls {
 	/** Keys a finger holds down (the signal and score buttons). */
 	private readonly held = new Map<number, string>()
 	private fireId: number | null = null
+	/** The buttons fingers are on, lit while held. */
+	private readonly pressed = new Map<number, HTMLElement>()
 	private alive = true
 
 	constructor(private readonly input: Input) {
@@ -94,6 +97,8 @@ export class TouchControls {
 		document.addEventListener('visibilitychange', () => {
 			if (document.hidden) input.unlock()
 		})
+		// A phone turned upright: the «Поверните телефон» (Turn your phone) screen covers the battle, which pauses too
+		wireRotateScreen(() => input.unlock())
 	}
 
 	update(f: TouchFrame) {
@@ -112,6 +117,11 @@ export class TouchControls {
 		if (e.target instanceof Element && e.target.closest('[data-full]')) return
 		e.preventDefault()
 		this.root.setPointerCapture(e.pointerId)
+		const btn = e.target instanceof Element ? e.target.closest<HTMLElement>('.tbtn') : null
+		if (btn) {
+			btn.classList.add('down')
+			this.pressed.set(e.pointerId, btn)
+		}
 		const { input } = this
 		// Paused: any touch brings the battle back
 		if (!input.locked) {
@@ -171,6 +181,8 @@ export class TouchControls {
 
 	private up(e: PointerEvent, cancelled = false) {
 		const id = e.pointerId
+		this.pressed.get(id)?.classList.remove('down')
+		this.pressed.delete(id)
 		const fire = id === this.fireId
 		if (id === this.stickId) this.endStick()
 		if (fire) {
@@ -221,13 +233,13 @@ export class TouchControls {
 			dy *= r / len
 		}
 		this.knob.style.transform = `translate(${dx}px, ${dy}px)`
-		const x = dx / r
-		const y = dy / r
-		const dead = TOUCH.stickDead
-		this.setKey('KeyW', y < -dead)
-		this.setKey('KeyS', y > dead)
-		this.setKey('KeyA', x < -dead)
-		this.setKey('KeyD', x > dead)
+		// Eight sectors of 45°, as a pad's: a push a little off straight ahead is still straight ahead, not a turn
+		const on = Math.hypot(dx, dy) > r * TOUCH.stickDead
+		const sector = on ? (Math.round(Math.atan2(dx, -dy) / (Math.PI / 4)) + 8) % 8 : -1
+		this.setKey('KeyW', sector === 7 || sector === 0 || sector === 1)
+		this.setKey('KeyD', sector >= 1 && sector <= 3)
+		this.setKey('KeyS', sector >= 3 && sector <= 5)
+		this.setKey('KeyA', sector >= 5 && sector <= 7)
 	}
 
 	private endStick() {
@@ -249,6 +261,8 @@ export class TouchControls {
 	/** The controls are gone from the screen: nothing a finger held stays held. */
 	private releaseAll() {
 		if (this.stickId !== null) this.endStick()
+		for (const btn of this.pressed.values()) btn.classList.remove('down')
+		this.pressed.clear()
 		for (const key of this.held.values()) this.input.keys.delete(key)
 		this.held.clear()
 		this.drags.clear()

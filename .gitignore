@@ -3,3 +3,6 @@ dist
 .idea
 .env*.local
 server/.env
+
+# Reference recordings the sound recipes are measured off (scripts/sound-recipe.mjs): never in the repository
+sound-refs/

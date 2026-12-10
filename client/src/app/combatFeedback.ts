@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CAMERA, GUN_SOUND, HULL_ROCK, MORTAR, TERRAIN_GEN, type CrewRole } from '@game/config'
+import { CAMERA, GUN_SOUND, HULL_ROCK, hitKind, MORTAR, TERRAIN_GEN, type CrewRole } from '@game/config'
 import type { CameraRig } from '../camera'
 import type { HitResult } from '@game/combat/armor'
 import type { Impact, Shells, SplashHit } from '@game/combat/shells'
@@ -52,6 +52,11 @@ interface PendingImpact {
 	damage: number
 }
 
+/** A tank's or a tank destroyer's shell went in (a howitzer's, a rocket's or the Sturmtiger's is `hitKind` 'hard'). */
+function pierced(hit: HitResult, by: Tank): boolean {
+	return hit.penetrated && !hit.ricochet && hitKind(by.def.gun) !== 'hard'
+}
+
 /**
  * Turns combat events (shots, hits, splash, kills) into particles, sound, camera shake and HUD messages.
  * Every shot (player, bots, salvo rockets) goes through `Shells.onFire`, so the muzzle effects are shared.
@@ -61,10 +66,19 @@ export class CombatFeedback {
 	// direct hit nor the splash hurt anyone, a "miss" marker pops up where the shell landed.
 	private playerImpact: PendingImpact | null = null
 	private pendingDirect = 0
+	/** The shell that struck last glanced off (`onTankHit` comes just before its `onImpact`): no hit is heard. */
+	private glanced = false
+	/**
+	 * The shell that struck last was a tank's or a tank destroyer's and went in (likewise): its blow on the armour
+	 * (`ARMOR_HIT_SOUND`) is heard alone, without the burst.
+	 */
+	private pierced = false
+	/** The vehicle that went up last (`onDestroyed` comes before the hit that did it): its blast stands for the hit. */
+	private died: Tank | null = null
 
 	constructor(private readonly d: FeedbackDeps) {
 		d.shells.onFire = (owner, p) => this.onFire(owner, p)
-		d.shells.onTankHit = (target, by, hit) => this.onTankHit(target, by, hit)
+		d.shells.onTankHit = (target, by, hit, shell) => this.onTankHit(target, by, hit, shell.ammo.he)
 		d.shells.onImpact = (imp, by) => this.onImpact(imp, by)
 		d.shells.onSplash = (target, by, hit) => this.onSplash(target, by, hit)
 		d.shells.onTrail = (x, y, z) => d.particles.smoke(x, y, z, 0.6)
@@ -87,9 +101,12 @@ export class CombatFeedback {
 		if (owner === player) this.d.report.shot()
 		particles.muzzle(p.origin, p.dir, p.rocket ? p.caliber * 0.6 : p.caliber)
 		this.d.startle(p.origin.x, p.origin.z)
+		const { gun } = owner.def
+		audio.gun(gun.sound, gun.caliber, at, gun.salvo !== undefined)
+		// The old sounds: silent while the sounds are made anew (`SOUND_REBUILD`)
 		if (p.rocket || p.shock) audio.rocket(at)
 		if (!p.rocket) {
-			const { gun, shape } = owner.def
+			const { shape } = owner.def
 			const brake = (shape.gunLook?.brake ?? 'none') !== 'none'
 			const howitzer = gun.howitzer === true || gun.derp === true || gun.mortar === true
 			audio.shot({ caliber: p.caliber, velocity: p.speed, brake, howitzer }, at)
@@ -124,12 +141,23 @@ export class CombatFeedback {
 		}
 	}
 
-	private onTankHit(target: Tank, by: Tank, hit: HitResult) {
+	/** What a shell striking `target` sounds like, and what it leaves for its burst (`onImpact`). */
+	private hitSound(target: Tank, by: Tank, hit: HitResult, he: boolean) {
+		// The shot that killed it is heard as the blast (`onDestroyed`), not as its blow on the armour
+		// (a vehicle that went up earlier, by fire or a splash, and came back is alive: its hits are heard)
+		if (target !== this.died || target.alive)
+			this.d.audio.hit(hit, hit.penetrated, hit.ricochet, by.def.gun.caliber, he, hitKind(by.def.gun) === 'hard')
+		this.died = null
+		this.glanced = hit.ricochet
+		this.pierced = pierced(hit, by)
+	}
+
+	private onTankHit(target: Tank, by: Tank, hit: HitResult, he: boolean) {
 		const { particles, audio, hud, rig } = this.d
 		const player = this.d.player()
 		this.d.report.hit(target, by, player, hit)
 		particles.armorHit(hit.x, hit.y, hit.z, hit.penetrated, hit.ricochet)
-		audio.hit(hit, hit.penetrated, hit.ricochet)
+		this.hitSound(target, by, hit, he)
 		// The shell's way, near enough: from the gun that fired to the vehicle it struck
 		const wayX = target.pos.x - by.pos.x
 		const wayZ = target.pos.z - by.pos.z
@@ -204,7 +232,20 @@ export class CombatFeedback {
 		// Into a wall or a bridge: bits of it fly off
 		if (imp.wall) particles.debris(imp.x, imp.y, imp.z, Math.max(k, 0.3), ...WALL_CHIPS)
 		if (big) particles.marks.splashRing(imp.x, imp.y, imp.z, imp.splash)
-		audio.impact(imp, big || imp.solid, !imp.solid && imp.y < TERRAIN_GEN.waterLevel + 0.4, by.def.gun.caliber)
+		const water = !imp.solid && imp.y < TERRAIN_GEN.waterLevel + 0.4
+		audio.impact(imp, big || imp.solid, water, by.def.gun.caliber)
+		// Into water: a splash, whatever the shell, in place of its burst (`WATER_HIT_SOUND`)
+		if (water) audio.waterHit(by.def.gun.caliber, imp)
+		// A building or a bridge struck: its own blow, whatever the shell (`WALL_HIT_SOUND`)
+		if (imp.wall) audio.buildingHit(by.def.gun.caliber, imp)
+		// The burst over a tank's shell that went in is off (the user, 2026-12-10): `armorhit1`/`armorhit2` alone.
+		// It was:
+		// if (!this.glanced) audio.shellHit(hitKind(by.def.gun), by.def.gun.caliber, imp)
+		// A howitzer's, a rocket's or the Sturmtiger's shell bursts even off armour it glanced from
+		const kind = hitKind(by.def.gun)
+		if (!water && (!this.glanced || kind === 'hard') && !this.pierced) audio.shellHit(kind, by.def.gun.caliber, imp)
+		this.glanced = false
+		this.pierced = false
 		if (imp.shock) {
 			// A rocket mortar round: a fireball and a column of smoke, bigger than a tank going up
 			particles.explosion(imp.x, imp.y, imp.z, 1.25)
@@ -261,6 +302,9 @@ export class CombatFeedback {
 		// A heavy vehicle goes up lower and louder than a light one
 		const size = Math.min(1.6, Math.max(0.6, dead.def.hp / GUN_SOUND.blastHp))
 		audio.explosion(dead.pos, size)
+		// The new sound (`TANK_BLAST_SOUND`): the old explosion above is silent with the rest of the old sounds
+		audio.tankBlast(dead.pos, size, dead.detonated)
+		this.died = dead
 		if (dead.detonated) {
 			// The rack going up: a second, taller blast where the turret was
 			particles.explosion(dead.pos.x, dead.pos.y + 2.5, dead.pos.z, 1.3)

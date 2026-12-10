@@ -123,8 +123,16 @@ The sign-in dialog and the account panel of the profile page (rules under `.acco
 - Under the fields: a note in dim 12 to 13px, an error line in `--bad` (hidden when empty), then the dialog button. Good news is one khaki line at the top.
 - Section headings inside a sheet: a caption with a `--line` under it.
 
+### Touch and small screens
+
+- **Touch buttons** (`#touch .tbtn`, `client/src/touch.ts`): the panel look, khaki caps or a khaki icon; held, a khaki edge and a `rgba(216, 194, 122, 0.16)` fill. The drive stick comes to the left thumb; fire, the sight and «Команды» (Signals) stand on the right; the pause, the scores and full screen in the top-left corner. No key letters on touch (`small.keys`, the shells' and consumables' keys).
+- **A finger's size**: a touch target is at least 40px on a phone (the corner buttons), the consumables take a touch a little beyond their edge.
+- **A phone on its side** (`max-height: 520px`): the battle's panels and cards and the garage's columns shrink with `zoom` (0.7, the feed 0.8), the minimap is 120px, the shells stand beside it, the trigger and the sight above it; the garage's left column scrolls down to the vehicle's card. Insets follow `env(safe-area-inset-*)`.
+- **Layers**: names over the tanks, signal marks and pop-ups lie under every panel, card and button (`#labels`, `z-index: -1` in `#hud`).
+
 ### Other parts
 
+- **«Поверните телефон» (Turn your phone)** (`#rotate`): a phone held upright gets this instead of the game, at once (a CSS rule): the loading screen's background, a khaki phone outline turning on its side, a caps khaki title, a line of ink and one of dim text, and a panel with how to install the game for this browser (the browser's own offer as a dialog button). Hidden once installed.
 - **Key cap** (`kbd`): a small raised key, 28px high, `--hud-radius-s`, a thicker bottom edge. In the controls dialog and next to consumables.
 - **Badge** (`#pickRole`): khaki caps text in a `--khaki-dim` outline, `--hud-radius-s`.
 - **Stat bar**: a dim label, a 6px track (`rgba(0, 0, 0, 0.45)`) with a khaki fill, the number on the right.
