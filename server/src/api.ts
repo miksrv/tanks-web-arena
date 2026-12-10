@@ -93,16 +93,21 @@ let flushing: Promise<void> | null = null
 
 /** Deliver what waits, oldest first, until one is not taken. Resolves when this round of tries is over. */
 export function flush(): Promise<void> {
-	flushing ??= (async () => {
-		// The one being delivered is taken by its place: `report` may drop the oldest meanwhile
-		for (let item = pending.at(0); item && (await deliver(item)); item = pending.at(0)) {
-			const i = pending.indexOf(item)
-			if (i >= 0) pending.splice(i, 1)
-		}
-		if (pending.length) log(pending.length, 'result(s) wait for the hosting')
+	// Cleared in `finally`, never inside the round: with nothing waiting the round ends before `flushing` is even
+	// set, and clearing it there left a finished round in place for good, so nothing was ever delivered again
+	flushing ??= deliverAll().finally(() => {
 		flushing = null
-	})()
+	})
 	return flushing
+}
+
+async function deliverAll() {
+	// The one being delivered is taken by its place: `report` may drop the oldest meanwhile
+	for (let item = pending.at(0); item && (await deliver(item)); item = pending.at(0)) {
+		const i = pending.indexOf(item)
+		if (i >= 0) pending.splice(i, 1)
+	}
+	if (pending.length) log(pending.length, 'result(s) wait for the hosting')
 }
 
 /** Report people's results of a battle to the hosting (now, and again later while it does not answer). */

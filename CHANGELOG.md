@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.2
+
+### Patch Changes
+
+- Network battles now count in your statistics: their results were never saved before
+
 ## 0.10.1
 
 Network battles play smoothly on a slow connection, and the garage has a livelier scene and clearer buttons.
