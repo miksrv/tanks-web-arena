@@ -48,6 +48,8 @@ export interface HudFrame {
 	roundLeft: number
 	showScores: boolean
 	locked: boolean
+	/** The battle is over, its result shown: nothing to start or resume (no «Коснитесь экрана» (Tap the screen) under it). */
+	ended: boolean
 	/**
 	 * The gun can fire: the reticle and the gun's circle are drawn (only in the battle: not during the count before it,
 	 * nor once it is over, nor while the camera flies in).
@@ -263,7 +265,7 @@ export class Hud {
 		this.sixthTimer = f.player.alive ? Math.max(0, this.sixthTimer - f.dt) : 0
 		show($('sixth'), this.sixthTimer > 0)
 		// In the room the mouse is free for its buttons: nothing asks for it
-		const askForLock = !f.locked && !this.garage.isOpen && !this.room.isOpen
+		const askForLock = !f.locked && !f.ended && !this.garage.isOpen && !this.room.isOpen
 		show($('hint'), askForLock)
 		if (askForLock)
 			setHtml(
