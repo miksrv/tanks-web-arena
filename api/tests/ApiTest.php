@@ -2,6 +2,9 @@
 
 namespace Tests;
 
+use App\Enums\BattleMode;
+use App\Enums\BattleOutcome;
+use App\Libraries\Identity;
 use App\Libraries\Signer;
 use CodeIgniter\I18n\Time;
 use CodeIgniter\Test\CIUnitTestCase;
@@ -555,5 +558,179 @@ final class ApiTest extends CIUnitTestCase
 
         $this->later(600);
         $this->assertSame(1, $this->json($this->reportOffline($player, [$this->offlineBattle('n1', 600, 300)]))['kept']);
+    }
+
+    public function testWhereAPlayerIsSeenFromIsWrittenDown(): void
+    {
+        service('superglobals')->setServer('REMOTE_ADDR', '203.0.113.7');
+        $player = $this->json($this->withHeaders(['User-Agent' => 'Firefox/140é' . str_repeat('x', 300)])->post('v1/players'));
+        $agent  = 'Firefox/140' . str_repeat('x', 244);
+        $from   = fn (string $agent): static => $this->withHeaders(['Authorization' => "Bearer {$player['id']}.{$player['token']}", 'User-Agent' => $agent]);
+        $seen   = ['ip' => '203.0.113.7', 'user_agent' => $agent, 'seen_at' => Time::now()->getTimestamp()];
+        $this->seeInDatabase('players', ['id' => $player['id']] + $seen);
+        $this->seeInDatabase('sessions', ['player_id' => $player['id']] + $seen);
+
+        // The same browser a little later: nothing is written
+        $this->later(60);
+        $from($agent)->get('v1/records')->assertStatus(200);
+        $this->seeInDatabase('players', ['id' => $player['id']] + $seen);
+
+        // After a while, or from elsewhere, it is
+        $this->later(3600);
+        $from($agent)->get('v1/records');
+        $this->seeInDatabase('sessions', ['player_id' => $player['id'], 'seen_at' => Time::now()->getTimestamp()]);
+
+        service('superglobals')->setServer('REMOTE_ADDR', '2001:db8::1');
+        $from('Safari/19')->get('v1/records');
+        $this->seeInDatabase('players', ['id' => $player['id'], 'ip' => '2001:db8::1', 'user_agent' => 'Safari/19']);
+        service('superglobals')->unsetServer('REMOTE_ADDR');
+    }
+
+    public function testABannedPlayerIsRefusedEverywhere(): void
+    {
+        $player = $this->signUp();
+        $this->register($player);
+        db_connect()->table('players')->where('id', $player['id'])->update(['status' => 'banned']);
+
+        $refused = $this->as($player)->get('v1/records');
+        $refused->assertStatus(403);
+        $this->assertSame('banned', $this->json($refused)['error']);
+        $this->as($player)->post('v1/tickets')->assertStatus(403);
+        $this->assertSame('banned', $this->json($this->signIn('Ivan_1943', 'secret-7'))['error']);
+
+        // Nor does the ranked server's word about them count
+        $now    = Time::now()->getTimestamp();
+        $result = ['at' => $now, 'battle' => 'b-1', 'mode' => 'standard', 'started' => $now - 300, 'rows' => [$this->facts(['player' => $player['id'], 'vehicle' => 'is2'])]];
+        $this->assertSame(0, $this->json($this->signed('v1/results', $result))['stored']);
+    }
+
+    public function testEveryModeAndOutcomeOfTheGameIsKeptAndAnUnknownOneIsNone(): void
+    {
+        $player = $this->signUp();
+        $now    = Time::now()->getTimestamp();
+        $send   = fn (string $battle, string $mode, string $outcome): int => $this->json($this->signed('v1/results', [
+            'at' => $now, 'battle' => $battle, 'mode' => $mode, 'started' => $now - 300,
+            'rows' => [$this->facts(['player' => $player['id'], 'vehicle' => 'is2', 'outcome' => $outcome])],
+        ]))['stored'];
+
+        // The columns take every word the enums have (a word missing from the migration would be refused here)
+        foreach (BattleMode::cases() as $i => $mode) {
+            $this->assertSame(1, $send("m-{$i}", $mode->value, 'destroyed'));
+        }
+
+        foreach (BattleOutcome::cases() as $i => $outcome) {
+            $this->assertSame(1, $send("o-{$i}", 'standard', $outcome->value));
+        }
+        $this->seeNumRecords(count(BattleMode::cases()) + count(BattleOutcome::cases()), 'battles', ['source' => 'server']);
+
+        // A newer game's mode: the battle is kept, without it
+        $this->assertSame(1, $send('new', 'dogfight', 'landed'));
+        $this->seeInDatabase('battles', ['battle_id' => 'new', 'mode' => null, 'outcome' => null, 'result' => 1]);
+    }
+
+    public function testAPlayerDeletedTakesTheirBattlesAndSessionsAlong(): void
+    {
+        $player = $this->signUp();
+        $this->playBattle($player, 'tiger');
+
+        db_connect()->table('players')->where('id', $player['id'])->delete();
+        $this->dontSeeInDatabase('battles', ['player_id' => $player['id']]);
+        $this->dontSeeInDatabase('sessions', ['player_id' => $player['id']]);
+    }
+
+    public function testNobodyFloodsTheApi(): void
+    {
+        config(Game::class)->calls = 3;
+        $this->get('v1/server')->assertStatus(200);
+        $this->get('v1/server')->assertStatus(200);
+        $this->get('v1/server')->assertStatus(200);
+
+        $refused = $this->get('v1/server');
+        $refused->assertStatus(429);
+        $this->assertSame('too many', $this->json($refused)['error']);
+        $this->assertGreaterThan(0, (int) $refused->response()->getHeaderLine('Retry-After'));
+
+        // The ranked server's results all come from one address: they are not counted
+        $now = Time::now()->getTimestamp();
+        $this->signed('v1/results', ['at' => $now, 'battle' => 'b-1', 'rows' => []])->assertStatus(200);
+    }
+
+    public function testBattlesAreOpenedAtTheirOwnPace(): void
+    {
+        config(Game::class)->reports = 2;
+        $player = $this->signUp();
+        $open   = fn (): TestResponse => $this->as($player)->withBodyFormat('json')->post('v1/battles', ['vehicle' => 'tiger']);
+
+        $open()->assertStatus(201);
+        $open()->assertStatus(201);
+        $open()->assertStatus(429);
+        // Other calls go on
+        $this->as($player)->get('v1/records')->assertStatus(200);
+    }
+
+    public function testPasswordsOfOneNameAreTriedAtAHumanPaceFromAnywhere(): void
+    {
+        config(Game::class)->nameTries = 2;
+        $player = $this->signUp();
+        $this->register($player);
+
+        foreach (['198.51.100.1', '198.51.100.2'] as $address) {
+            service('superglobals')->setServer('REMOTE_ADDR', $address);
+            $this->signIn('Ivan_1943', 'wrong')->assertStatus(403);
+        }
+        service('superglobals')->setServer('REMOTE_ADDR', '198.51.100.3');
+        $this->signIn('IVAN_1943', 'secret-7')->assertStatus(429);
+        // Another name is not held up by it
+        $this->signIn('nobody', 'secret-7')->assertStatus(403);
+        service('superglobals')->unsetServer('REMOTE_ADDR');
+    }
+
+    public function testARequestTooLongIsRefusedUnread(): void
+    {
+        $player = $this->signUp();
+        $this->as($player)->withBody(str_repeat('x', config(Game::class)->maxBody + 1))->post('v1/battles')->assertStatus(413);
+    }
+
+    public function testAPlayerIsSignedInOnOnlySoManyBrowsers(): void
+    {
+        config(Game::class)->maxSessions = 2;
+        $first = $this->signUp();
+        $this->register($first);
+
+        $this->later(10);
+        $second = $this->json($this->signIn('Ivan_1943', 'secret-7'));
+        $this->later(20);
+        $third = $this->json($this->signIn('Ivan_1943', 'secret-7'));
+
+        // The longest unseen is the one signed out
+        $this->as($first)->get('v1/records')->assertStatus(401);
+        $this->as($second)->get('v1/records')->assertStatus(200);
+        $this->as($third)->get('v1/records')->assertStatus(200);
+    }
+
+    public function testAnswersCarryNoHintsForABrowser(): void
+    {
+        $answer = $this->get('v1/server')->response();
+        $this->assertSame('nosniff', $answer->getHeaderLine('X-Content-Type-Options'));
+        $this->assertSame('', $answer->getHeaderLine('Debugbar-Time'));
+    }
+
+    public function testAnAddressIsTheOneOurProxySawNotTheOneTheCallerWrote(): void
+    {
+        $game    = config(Game::class);
+        $request = service('request');
+        $request->setGlobal('server', ['REMOTE_ADDR' => '10.0.0.1'] + $request->getServer());
+        $request->setHeader('X-Forwarded-For', '1.2.3.4, 203.0.113.7, 10.0.0.1');
+
+        try {
+            // No proxy named: the header is anyone's word
+            $this->assertSame('10.0.0.1', Identity::address($request));
+            // Ours named: the last address that is not ours, whatever the caller put before it
+            $game->proxies = '10.0.0.1';
+            $this->assertSame('203.0.113.7', Identity::address($request));
+        } finally {
+            $game->proxies = '';
+            $request->removeHeader('X-Forwarded-For');
+        }
     }
 }

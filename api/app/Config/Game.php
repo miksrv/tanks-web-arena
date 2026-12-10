@@ -6,7 +6,7 @@ use CodeIgniter\Config\BaseConfig;
 
 /**
  * The game's own settings. What differs between installations comes from `.env` (`game.server`, `game.secret`,
- * `game.origins`); the limits are the same everywhere.
+ * `game.origins`, `game.proxies`); the limits are the same everywhere.
  */
 class Game extends BaseConfig
 {
@@ -18,6 +18,26 @@ class Game extends BaseConfig
 
     /** Sites that may call the API from a browser, comma-separated (the game served from another host). */
     public string $origins = '';
+
+    /**
+     * Addresses of the proxies the API stands behind, comma-separated ('' = none: a request comes straight from its
+     * browser). A request from one of them is taken to come from the last address of its `X-Forwarded-For` (`Identity::address`). Without it
+     * every player behind the proxy would share one address, and one pace limit.
+     */
+    public string $proxies = '';
+
+    /** The longest request body taken, bytes (an offline report of 20 battles is about 8 KB). */
+    public int $maxBody = 65536;
+
+    /** Calls of any kind one address may make, and in how many seconds (the ranked server's results are not counted). */
+    public int $calls = 240;
+
+    public int $callsWindow = 60;
+
+    /** Battles one address may open or report (an offline report is one), and in how many seconds. */
+    public int $reports = 30;
+
+    public int $reportsWindow = 60;
 
     /** The shortest battle that is recorded, s (a shorter one is dropped: nothing can be decided that fast). */
     public int $minBattle = 20;
@@ -65,6 +85,17 @@ class Game extends BaseConfig
     public int $signIns = 10;
 
     public int $signInsWindow = 60;
+
+    /** Passwords that may be tried on one account's name, from any address, and in how many seconds. */
+    public int $nameTries = 20;
+
+    public int $nameTriesWindow = 900;
+
+    /** Browsers a player may be signed in on at once: one more signs the longest unseen one out. */
+    public int $maxSessions = 10;
+
+    /** Where and when a player was last seen is written down no more often than this, s (or when it changes). */
+    public int $seenEvery = 600;
 
     /**
      * The numbers of a battle and the most each may be.

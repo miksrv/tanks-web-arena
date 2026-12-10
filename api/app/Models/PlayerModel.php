@@ -7,7 +7,8 @@ use CodeIgniter\Model;
 /**
  * Players. One is made on a browser's first visit and is a guest: an id, and a token the browser keeps (in
  * `sessions`). A guest may register on the same record, a name and a password, so nothing they have earned is lost,
- * and then sign in to it from other browsers.
+ * and then sign in to it from other browsers. `status` (`PlayerStatus`) says whether the player may use the API;
+ * `ip`, `user_agent` and `seen_at` where they were last seen from (`Identity::seen`).
  */
 class PlayerModel extends Model
 {
@@ -17,19 +18,22 @@ class PlayerModel extends Model
     protected $returnType       = 'array';
     protected $allowedFields    = [
         'id', 'created_at', 'name', 'name_key', 'email', 'password_hash', 'registered_at', 'offline_until',
+        'ip', 'user_agent', 'seen_at',
     ];
 
     /**
      * A new guest.
      *
+     * @param array{ip: string, user_agent: string|null} $from where the browser is (`Identity::trace`)
+     *
      * @return array{id: string, token: string} for the browser to keep
      */
-    public function enroll(int $now): array
+    public function enroll(int $now, array $from): array
     {
         $id = bin2hex(random_bytes(16));
-        $this->insert(['id' => $id, 'created_at' => $now]);
+        $this->insert(['id' => $id, 'created_at' => $now, 'seen_at' => $now] + $from);
 
-        return ['id' => $id, 'token' => model(SessionModel::class)->issue($id, $now)];
+        return ['id' => $id, 'token' => model(SessionModel::class)->issue($id, $now, $from)];
     }
 
     /**

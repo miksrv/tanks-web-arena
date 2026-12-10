@@ -85,3 +85,8 @@
 
 # Sites that may call the API from a browser, comma-separated (only needed when the game is served from another host).
 # game.origins = 'https://tanks.miksoft.pro'
+
+# Addresses of the proxies the API stands behind, comma-separated (empty: none). Needed only when every player's `ip`
+# in the database comes out the same: that is the proxy's address, and they would all share one pace limit. A request
+# from a proxy named here is taken to come from the last address in its X-Forwarded-For (the one the proxy added).
+# game.proxies = '127.0.0.1'

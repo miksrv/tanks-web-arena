@@ -89,7 +89,10 @@ Discussed on 2026-12-04. Today an account keeps the player's progress; later, pr
 42. Signing in from another browser: its guest's battles move to the account and the guest is deleted, so nothing is lost there either. A battle both had (one network battle in two browsers) is kept once.
 43. A player may be signed in on several browsers at once. Signing out forgets only this browser, which then plays as a new guest.
 44. A registered player sees their name and the date they registered, and may change their email or password (with the password in use). A new password signs every other browser out.
-45. Passwords are stored only as bcrypt hashes; sign-ins are limited to 10 a minute per address.
+45. Passwords are stored only as bcrypt hashes; sign-ins are limited to 10 a minute per address, and to 20 in 15 minutes on one name from any address.
+46. A player is signed in on at most 10 browsers: one more signs the longest unseen out.
+47. The API keeps where a player and each of their browsers were last seen from (the address, the browser's name, the time), to tell one's own guest from a stranger's. A player can be banned by hand in the database: the API then refuses them, and none of their battles is stored.
+48. Nobody floods the API: every call counts against its address's pace (240 a minute, fewer for sign-ups, sign-ins and battle reports; `api/README.md`, Limits). A report refused for that waits in the browser and is sent again, like one the API did not answer.
 
 ## 7. Later, not now
 
@@ -118,7 +121,7 @@ Discussed on 2026-12-04. Today an account keeps the player's progress; later, pr
 | Ranked server | `server/` | Node, one WebSocket port. Runs a battle 30 times a second, sends each player what their side sees, reports results to the API. |
 | API           | `api/`    | PHP (CodeIgniter 4). Players, battles, the ranked server's address. Its calls are listed in [api/README.md](../api/README.md). |
 
-The database changes only through migrations (`api/app/Database/Migrations/`). Today it has `players` (id; for a registered one the name, email, password hash; how far its offline battles have been reported), `sessions` (a token hash per browser the player is in) and `battles` (one row per player and battle, with its source).
+The database changes only through migrations (`api/app/Database/Migrations/`). Today it has `players` (id; for a registered one the name, email, password hash; how far its offline battles have been reported; its status; where it was last seen from), `sessions` (a token hash per browser the player is in, and where that browser was last seen from) and `battles` (one row per player and battle, with its source). Sessions and battles go with their player (foreign keys); a battle's source, mode and outcome and a player's status are ENUMs (`api/app/Enums/`).
 
 Trust between the parts:
 
@@ -130,7 +133,7 @@ Trust between the parts:
 
 | Requirements | State                                                                           |
 | ------------ | ------------------------------------------------------------------------------- |
-| 1–17, 19–41  | built                                                                           |
+| 1–17, 19–48  | built                                                                           |
 | 12           | results wait in the server's memory: a stop hands them over, a crash loses them |
 | 29           | built for vehicles; shots of unseen enemies are still sent                      |
 

@@ -27,6 +27,7 @@ const REFUSAL: Record<string, () => string> = {
 	'wrong name or password': () => t('profile.refusal.wrongNameOrPassword'),
 	'wrong password': () => t('profile.refusal.wrongPassword'),
 	'too many': () => t('profile.refusal.tooMany'),
+	banned: () => t('profile.refusal.banned'),
 	registered: () => t('profile.refusal.registered'),
 	guest: () => t('profile.refusal.guest'),
 	'': () => t('profile.refusal.noAnswer'),

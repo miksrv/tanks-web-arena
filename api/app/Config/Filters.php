@@ -2,6 +2,7 @@
 
 namespace Config;
 
+use App\Filters\BodyFilter;
 use App\Filters\PlayerFilter;
 use App\Filters\SignedFilter;
 use App\Filters\ThrottleFilter;
@@ -10,6 +11,7 @@ use CodeIgniter\Filters\Cors;
 use CodeIgniter\Filters\ForceHTTPS;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\PerformanceMetrics;
+use CodeIgniter\Filters\SecureHeaders;
 
 class Filters extends BaseFilters
 {
@@ -17,15 +19,19 @@ class Filters extends BaseFilters
      * @var array<string, class-string|list<class-string>>
      */
     public array $aliases = [
+        // No request body longer than `Game::$maxBody`
+        'body'        => BodyFilter::class,
         'cors'        => Cors::class,
         'forcehttps'  => ForceHTTPS::class,
         'pagecache'   => PageCache::class,
         'performance' => PerformanceMetrics::class,
         // A known player: `Authorization: Bearer <id>.<token>`
         'player'      => PlayerFilter::class,
+        'secureheaders' => SecureHeaders::class,
         // The ranked server: signed with the shared secret
         'signed'      => SignedFilter::class,
-        // At a human pace: `throttle:signUps` (new players), `throttle:signIns` (passwords tried)
+        // One address gets only so many calls in a while: `throttle` (calls of any kind), `throttle:signUps` (new
+        // players), `throttle:signIns` (passwords tried), `throttle:reports` (battles opened and reported)
         'throttle'    => ThrottleFilter::class,
     ];
 
@@ -38,13 +44,15 @@ class Filters extends BaseFilters
     ];
 
     /**
-     * The game may be served from another host than the API: every call answers that host's preflight.
+     * The game may be served from another host than the API: every call answers that host's preflight. No call is
+     * longer than a report can be, and no address floods the API: every call but the ranked server's results (which
+     * all come from one address, signed) counts against its pace.
      *
      * @var array<string, array<string, array<string, string>>>|array<string, list<string>>
      */
     public array $globals = [
-        'before' => ['cors'],
-        'after'  => ['cors'],
+        'before' => ['cors', 'body', 'throttle' => ['except' => 'v1/results']],
+        'after'  => ['cors', 'secureheaders'],
     ];
 
     /**

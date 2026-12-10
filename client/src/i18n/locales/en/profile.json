@@ -42,6 +42,7 @@
     "wrongNameOrPassword": "Wrong name or password.",
     "wrongPassword": "Wrong current password.",
     "tooMany": "Too many attempts. Wait a minute.",
+    "banned": "This account is banned.",
     "registered": "This browser is already signed in.",
     "guest": "This browser has signed out. Sign in again.",
     "noAnswer": "The game server is not answering. Try again later.",

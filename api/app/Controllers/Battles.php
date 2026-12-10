@@ -2,6 +2,9 @@
 
 namespace App\Controllers;
 
+use App\Enums\BattleMode;
+use App\Enums\BattleOutcome;
+use App\Enums\BattleSource;
 use App\Libraries\BattleFacts;
 use App\Models\BattleModel;
 use App\Models\PlayerModel;
@@ -33,7 +36,7 @@ class Battles extends BaseController
         $battle = model(BattleModel::class)->open(
             $this->playerId(),
             $vehicle,
-            BattleFacts::word($in['mode'] ?? '', 16),
+            BattleMode::of($in['mode'] ?? null),
             $this->now(),
             $this->game(),
         );
@@ -47,7 +50,8 @@ class Battles extends BaseController
         $battles = model(BattleModel::class);
         $player  = $this->playerId();
         $game    = $this->game();
-        $started = $battles->openedAt($player, BattleFacts::word($battle, 40));
+        $battle  = BattleFacts::word($battle, 40);
+        $started = $battles->openedAt($player, $battle);
 
         if ($started === null) {
             return $this->refuse(409, 'no such open battle');
@@ -134,7 +138,7 @@ class Battles extends BaseController
                 $stored = $battles->record([
                     'battle_id'  => $claim['id'],
                     'player_id'  => $player,
-                    'source'     => BattleModel::OFFLINE,
+                    'source'     => BattleSource::Offline->value,
                     'vehicle'    => $claim['vehicle'],
                     'mode'       => $claim['mode'],
                     'started_at' => $started,
@@ -165,7 +169,7 @@ class Battles extends BaseController
      *
      * @param array<string, mixed> $item
      *
-     * @return array{span: array{0: int, 1: int}, battle: string, id: string, vehicle: string, mode: string, facts: array<string, int|string>}|null
+     * @return array{span: array{0: int, 1: int}, battle: string, id: string, vehicle: string, mode: string|null, facts: array<string, int|string|null>}|null
      */
     private function claim(array $item, string $player, int $from, int $now, BattleModel $battles): ?array
     {
@@ -211,7 +215,7 @@ class Battles extends BaseController
             'battle'  => $battle,
             'id'      => $id,
             'vehicle' => $vehicle,
-            'mode'    => BattleFacts::word($item['mode'] ?? '', 16),
+            'mode'    => BattleMode::of($item['mode'] ?? null),
             'facts'   => $facts,
         ];
     }
@@ -220,7 +224,7 @@ class Battles extends BaseController
      * A battle that claims anything must have lasted long enough to be fought, and no battle lasts for hours; leaving
      * is a loss however soon it comes.
      *
-     * @param array<string, int|string> $facts
+     * @param array<string, int|string|null> $facts
      */
     private static function longEnough(array $facts, int $lasted, Game $game): bool
     {
@@ -228,15 +232,15 @@ class Battles extends BaseController
             return false;
         }
 
-        return $facts['outcome'] === 'left' || $lasted >= $game->minBattle;
+        return $facts['outcome'] === BattleOutcome::Left->value || $lasted >= $game->minBattle;
     }
 
     /**
      * The numbers no more than a battle of that length can bring.
      *
-     * @param array<string, int|string> $facts
+     * @param array<string, int|string|null> $facts
      *
-     * @return array<string, int|string>
+     * @return array<string, int|string|null>
      */
     private static function inTime(array $facts, int $lasted, Game $game): array
     {

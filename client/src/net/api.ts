@@ -31,8 +31,11 @@ interface Answer<T> {
 
 const NO_ANSWER = { status: 0, data: null, error: '' }
 
-/** No answer came, or a fault of the hosting's: the request may be made again later. */
-const unanswered = (answer: Answer<unknown>) => answer.status === 0 || answer.status >= 500
+/**
+ * No answer came, a fault of the hosting's, or too many calls from this address for now (429): the request may be
+ * made again later.
+ */
+const unanswered = (answer: Answer<unknown>) => answer.status === 0 || answer.status >= 500 || answer.status === 429
 
 /** What a call answers when the hosting is out of reach. */
 export const OFFLINE = 'offline'
