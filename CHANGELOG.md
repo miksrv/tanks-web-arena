@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10.0
+
+Every sound remade from real recordings, a battlefield that sounds alive, and phones played on their side.
+
+### Minor Changes
+
+- Guns, ricochets, hits and engines remade from real recordings: each gun and chassis sounds its own
+- Heavy shells whistle in before they land: howitzers, rocket launchers and the Sturmtiger
+- A shell going through armour, striking a house, landing in water or felling a tree each has its sound
+- A tank going up booms, louder for a heavy one, with a second blast when its ammunition goes
+- Rain on rainy maps, winter wind on winter ones, birds singing in the warm seasons
+- Rocket launchers fire their salvo over 5–6 seconds, one rocket after another
+- Burning wrecks crackle, the turret hums as it turns, and a click tells you the gun is loaded
+- The radio crackles when a teammate or you give a quick command
+- Phones: played held on their side, with a screen asking to turn the phone when held upright
+- Touch controls: the stick drives in eight directions, buttons light up while pressed
+- The kill feed speaks of you as "you": "You destroyed…" and "… destroyed you"
+
 ## 0.9.0
 
 The game speaks English, installs as an app, opens on a sunset battlefield with music, and six new vehicles join.
