@@ -218,8 +218,15 @@
 			 * --team-blue. The garage and the dialogs follow the same rules.
 			 */
 			#hud {
+				z-index: 1; /* its own stack, so the names over the tanks can lie under every panel and button */
 				font-family: var(--hud-font);
 				font-stretch: var(--hud-stretch);
+			}
+			/* names, signal marks and pop-ups belong to the scene: under the panels, the cards and the touch buttons */
+			#labels {
+				position: absolute;
+				inset: 0;
+				z-index: -1;
 			}
 			.panel {
 				background: var(--hud-bg);
@@ -2972,8 +2979,11 @@
 			#touch .tbtn[hidden] {
 				display: none;
 			}
-			#touch .tbtn:active {
+			/* pressed (`.down`, set by touch.ts: Safari shows :active late or not at all under a held finger) */
+			#touch .tbtn:active,
+			#touch .tbtn.down {
 				border-color: var(--khaki);
+				background: rgba(216, 194, 122, 0.16);
 			}
 			#touch .tbtn svg {
 				width: 22px;
@@ -3077,32 +3087,156 @@
 			#touch.paused .corner .tbtn:not([data-full]) {
 				display: none;
 			}
-			/* a phone on its side: no room over the minimap, the buttons stand to the left of it, over the shells */
+			/*
+			 * A phone on its side (a screen under 520px high): the battle's panels shrink, the minimap with them, and
+			 * the trigger and the sight stand on the right above the minimap, where the right thumb rests; the shells
+			 * move beside the minimap, clear of the vehicle panel.
+			 */
 			@media (max-height: 520px) {
+				#top,
+				#status,
+				#ammoRow {
+					zoom: 0.7;
+				}
+				#feed,
+				#log,
+				#ribbons {
+					zoom: 0.8;
+				}
+				#status {
+					left: calc(env(safe-area-inset-left, 0px) / 0.7 + 14px);
+				}
+				#ammoRow {
+					left: auto;
+					right: calc(env(safe-area-inset-right, 0px) / 0.7 + 214px);
+					transform: none;
+				}
+				#mapWrap {
+					right: calc(env(safe-area-inset-right, 0px) + 10px);
+					bottom: 10px;
+					padding: 4px;
+					--pick: calc(100vh - 150px);
+				}
+				#minimap {
+					width: 120px;
+					height: 120px;
+				}
+				/* under the top bar: beside it there is no room for a line */
+				#feed {
+					right: calc(env(safe-area-inset-right, 0px) / 0.8 + 14px);
+					top: 52px;
+				}
+				#log {
+					top: 64px;
+				}
 				#touch {
-					--beside-map: calc(var(--safe-r) + 262px);
+					--col: calc(var(--safe-r) + 10px);
 				}
 				#touch .fire {
-					right: var(--beside-map);
-					bottom: 64px;
+					right: calc(var(--col) + 22px);
+					bottom: 150px;
+					width: 84px;
+					height: 84px;
 				}
 				#touch .zoom {
-					right: calc(var(--beside-map) + 108px);
-					bottom: 82px;
+					right: calc(var(--col) + 118px);
+					bottom: 164px;
+					width: 56px;
+					height: 56px;
 				}
 				#touch .signal {
-					right: var(--beside-map);
-					bottom: 172px;
+					right: calc(var(--col) + 118px);
+					bottom: 232px;
+					height: 40px;
 				}
 				#touch .next,
 				#touch .leave {
-					right: var(--beside-map);
+					right: var(--col);
+					height: 44px;
 				}
 				#touch .next {
-					bottom: 120px;
+					bottom: 204px;
 				}
 				#touch .leave {
-					bottom: 64px;
+					bottom: 150px;
+				}
+				#touch .corner {
+					top: 8px;
+					gap: 6px;
+				}
+				#touch .corner .tbtn {
+					width: 40px;
+					height: 40px;
+				}
+				#touch .stick {
+					bottom: 170px;
+				}
+				body.touch #ping {
+					top: 54px;
+				}
+				body.touch #fps {
+					top: 70px;
+				}
+				/* the cards over the battle; the centre one a little left and narrower, clear of the buttons on the right */
+				#center,
+				#result,
+				#radial {
+					zoom: 0.7;
+				}
+				#center {
+					left: 42%;
+					max-width: 460px;
+				}
+				#scores {
+					zoom: 0.75;
+					top: 60px;
+					min-width: 540px;
+				}
+				#scores td,
+				#scores th {
+					padding: 1px 8px;
+				}
+				/* the place to come back on: the map as large as the screen allows, its caption smaller */
+				#mapWrap.pick {
+					bottom: 8px;
+					--pick: calc(100vh - 124px);
+				}
+				#spawnPick {
+					font-size: 12px;
+				}
+				#spawnPick .keys {
+					margin: 4px 0 2px;
+				}
+				/* the garage: the same columns, smaller; the left one scrolls to the vehicle's card */
+				#garage .gbar,
+				#garage .gleft,
+				#garage .ggo {
+					zoom: 0.7;
+				}
+				#garage .gbar {
+					padding-left: calc(env(safe-area-inset-left, 0px) / 0.7 + 20px);
+					padding-right: calc(env(safe-area-inset-right, 0px) / 0.7 + 20px);
+				}
+				#garage .gleft {
+					left: calc(env(safe-area-inset-left, 0px) / 0.7 + 20px);
+					bottom: 14px;
+					overflow-y: auto;
+					overscroll-behavior: contain;
+					scrollbar-width: none;
+				}
+				#garage .ggo {
+					right: calc(env(safe-area-inset-right, 0px) / 0.7 + 20px);
+				}
+				/* dialogs use the whole screen */
+				.modal {
+					padding: 8px max(8px, env(safe-area-inset-right, 0px)) 8px max(8px, env(safe-area-inset-left, 0px));
+				}
+				.modal .sheet {
+					padding: 14px 18px;
+				}
+				.modal-x {
+					top: 8px;
+					right: 10px;
 				}
 			}
 			/* what a key does is not said where there are no keys: the buttons are on the screen */
@@ -3125,9 +3259,148 @@
 				pointer-events: auto;
 				touch-action: none;
 			}
+			/* a finger's tile: larger, its key letter gone, and it takes a touch a little beyond its edge */
+			body.touch #consum {
+				gap: 8px;
+			}
+			body.touch #consum span {
+				width: 38px;
+				height: 34px;
+			}
+			body.touch #consum svg {
+				left: 9px;
+				top: 7px;
+				width: 19px;
+				height: 19px;
+			}
+			body.touch #consum span::after {
+				content: '';
+				position: absolute;
+				inset: -10px -4px;
+			}
+			body.touch #consum kbd,
+			body.touch #ammo .chip kbd {
+				display: none;
+			}
+			/* the garage and the dialogs under a finger: no double-tap zoom, no grey flash, no text picked by a long press */
+			body.touch {
+				touch-action: manipulation;
+				-webkit-tap-highlight-color: transparent;
+				-webkit-user-select: none;
+				user-select: none;
+				-webkit-touch-callout: none;
+			}
+			body.touch input {
+				-webkit-user-select: text;
+				user-select: text;
+			}
 			/* The loading screen's lines wait for their language (the script at the top) */
-			.i18n-wait #loader [data-i18n] {
+			.i18n-wait #loader [data-i18n],
+			.i18n-wait #rotate [data-i18n] {
 				visibility: hidden;
+			}
+			/*
+			 * A phone held upright: the game is played on its side, so the whole page is covered by a request to turn
+			 * it (and how to install the game). CSS alone shows it, from the first paint; client/src/orientation.ts
+			 * picks the install hint and pauses the battle.
+			 */
+			#rotate {
+				display: none;
+			}
+			@media (hover: none) and (pointer: coarse) and (orientation: portrait) and (max-width: 600px) {
+				#rotate {
+					position: fixed;
+					inset: 0;
+					z-index: 200;
+					display: flex;
+					flex-direction: column;
+					align-items: center;
+					justify-content: center;
+					gap: 12px;
+					padding: max(24px, env(safe-area-inset-top)) 28px max(24px, env(safe-area-inset-bottom));
+					background: radial-gradient(ellipse at center, #1a211c 0%, #0e1210 70%);
+					color: var(--ink);
+					font-family: var(--hud-font);
+					font-stretch: var(--hud-stretch);
+					text-align: center;
+					user-select: none;
+				}
+			}
+			#rotate h2 {
+				margin: 0;
+				font-size: 26px;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--khaki);
+			}
+			#rotate p {
+				max-width: 320px;
+				margin: 0;
+				font-size: 15px;
+				line-height: 1.4;
+			}
+			#rotate .dim {
+				font-size: 13px;
+				color: var(--dim);
+			}
+			#rotate .phone {
+				width: 84px;
+				height: 84px;
+				margin-bottom: 6px;
+				color: var(--khaki);
+				animation: rotate-phone 2.4s ease-in-out infinite;
+			}
+			@keyframes rotate-phone {
+				0%,
+				25% {
+					transform: rotate(0deg);
+				}
+				55%,
+				100% {
+					transform: rotate(-90deg);
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				#rotate .phone {
+					animation: none;
+					transform: rotate(-90deg);
+				}
+			}
+			#rotate .install {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 10px;
+				margin-top: 18px;
+				padding: 14px 16px;
+				background: var(--hud-bg);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius);
+			}
+			#rotate .install[hidden],
+			#rotate .how {
+				display: none;
+			}
+			#rotate[data-platform='ios'] .how.ios,
+			#rotate[data-platform='other'] .how.other {
+				display: block;
+			}
+			/* the browser's own offer to install: the button says it all */
+			#rotate .btn:not([hidden]) ~ .how {
+				display: none;
+			}
+			#rotate .btn {
+				padding: 9px 18px;
+				font-family: inherit;
+				font-size: 14px;
+				font-weight: bold;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--on-accent);
+				background: var(--khaki);
+				border: 1px solid var(--khaki);
+				border-radius: var(--hud-radius-s);
+				cursor: pointer;
 			}
 		</style>
 	</head>
@@ -3138,6 +3411,29 @@
 			<div class="sub" data-i18n="page.tagline">Танковые бои 7×7 · СССР против Германии</div>
 			<div class="bar"></div>
 			<div class="msg" id="loaderMsg" data-i18n="page.loading">Загрузка…</div>
+		</div>
+		<div id="rotate" data-platform="other">
+			<svg class="phone" viewBox="0 0 48 48" aria-hidden="true">
+				<rect x="15" y="4" width="18" height="40" rx="3" fill="none" stroke="currentColor" stroke-width="2.5" />
+				<path d="M21,39 H27" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+			</svg>
+			<h2 data-i18n="page.rotate.title">Поверните телефон</h2>
+			<p data-i18n="page.rotate.text">В игру играют, держа телефон горизонтально.</p>
+			<p class="dim" data-i18n="page.rotate.lock">Если экран не поворачивается, выключите блокировку поворота.</p>
+			<div class="install" id="rotateInstall">
+				<p data-i18n="page.rotate.installWhy">
+					Установите игру, чтобы она шла на весь экран, без панелей браузера.
+				</p>
+				<button class="btn" id="rotateInstallBtn" data-i18n="page.garage.install" hidden>
+					Установить игру
+				</button>
+				<p class="dim how ios" data-i18n="page.rotate.installIos">
+					В Safari: кнопка «Поделиться», затем «На экран „Домой“».
+				</p>
+				<p class="dim how other" data-i18n="page.rotate.installOther">
+					В меню браузера: «Установить приложение» или «Добавить на главный экран».
+				</p>
+			</div>
 		</div>
 		<div id="hud">
 			<div id="hit"></div>

@@ -262,7 +262,7 @@ export const TOUCH = {
 	look: 1.6, // a finger's drag, px → the mouse's px (the camera's own sensitivity does the rest)
 	stickArea: 0.4, // share of the screen's width from the left where a touch takes the drive stick
 	stickRadius: 60, // px: the stick's travel
-	stickDead: 0.3, // share of the travel before a direction counts as pressed
+	stickDead: 0.3, // share of the travel before the stick counts as pushed (then one of eight 45° sectors)
 	tapTime: 0.25, // s: a touch shorter than this, that barely moved, is a tap
 	tapMove: 12, // px
 }

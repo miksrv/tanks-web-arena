@@ -20,27 +20,29 @@ export function registerServiceWorker() {
 }
 
 /**
- * The «Установить» (Install) button: shown only while the browser offers to install the game (Chrome, Edge, Android;
+ * The «Установить» (Install) buttons (the garage's, the one on the «Поверните телефон» (Turn your phone) screen): shown only while the browser offers to install the game (Chrome, Edge, Android;
  * Safari has no such offer, its own «На экран Домой» (Add to Home Screen) does it), hidden once it is installed.
  */
-export function wireInstallButton(btn: HTMLElement) {
-	btn.hidden = true
+export function wireInstallButton(...btns: HTMLElement[]) {
+	const show = (on: boolean) => btns.forEach((b) => (b.hidden = !on))
+	show(false)
 	let offer: InstallPrompt | undefined
 	window.addEventListener('beforeinstallprompt', (e) => {
 		e.preventDefault() // no mini-infobar of the browser's own: the button is the offer
 		offer = e as InstallPrompt
-		btn.hidden = installed()
+		show(!installed())
 	})
 	window.addEventListener('appinstalled', () => {
 		offer = undefined
-		btn.hidden = true
+		show(false)
 	})
-	btn.addEventListener('click', () => {
+	const click = () => {
 		if (!offer) return
 		const shown = offer
 		// An offer is shown only once; the browser makes a new one later if this one is declined
 		offer = undefined
-		btn.hidden = true
+		show(false)
 		void shown.prompt()
-	})
+	}
+	for (const b of btns) b.addEventListener('click', click)
 }

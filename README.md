@@ -82,7 +82,7 @@ Everywhere but Skirmish knocked-out tanks come back in waves while their side's 
 | Space / Enter   | after your tank is lost: next ally / leave the battle (a defeat)                        |
 | Esc             | pause and release the mouse; click to continue, or leave the battle (a defeat)          |
 
-On a tablet or a phone held on its side: a stick under the left thumb, a swipe on the right to aim, buttons for fire, the sight and team signals; shells and consumables are tapped on their icons.
+On a tablet or a phone held on its side (held upright, a phone asks to be turned): a stick under the left thumb, a swipe on the right to aim, buttons for fire, the sight and team signals; shells and consumables are tapped on their icons.
 
 ## How it is made
 

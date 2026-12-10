@@ -1,4 +1,5 @@
 import { t } from './i18n'
+import { lockLandscape } from './orientation'
 
 /** Safari before 16.4 (and iPadOS's older versions) has the Fullscreen API only with the `webkit` prefix. */
 type FullscreenDoc = Document & {
@@ -31,7 +32,8 @@ export function toggleFullscreen() {
 		return
 	}
 	const el = document.documentElement as FullscreenEl
-	if (el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined)
+	// A phone is then held on its side (Android only; iOS has no full screen for a page)
+	if (el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).then(lockLandscape, () => undefined)
 	else el.webkitRequestFullscreen?.()
 }
 
