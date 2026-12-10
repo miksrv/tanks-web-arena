@@ -10,6 +10,13 @@ const SNAP_DIST = 4
 const EASE = 15
 /** Inputs kept for the replay at most (two seconds): with no snapshot that long the oldest are given up. */
 const KEEP = TICK_RATE * 2
+/**
+ * s of steps made up after a long frame at most (as long as the server holds the controls: `INPUT_HOLD`). The steps
+ * follow the real clock, not the frame's clamped one: the server takes one a step of its own, and a browser that took
+ * fewer would be driving a slower vehicle than the server's.
+ */
+const CATCH_UP = 0.5
+const clock = () => performance.now() / 1000
 
 /** What driving changes on the vehicle: the state a snapshot gives, and the one a step leaves. */
 interface Drive {
@@ -65,6 +72,8 @@ export class Predictor {
 	private seq = 0
 	/** s of the current step gone (the next input goes out when it is full). */
 	private acc = 0
+	/** The real clock at the last frame (0: none yet). */
+	private last = 0
 	/** The vehicle as the last two steps left it; null while not predicting. */
 	private prev: Drive | null = null
 	private cur: Drive | null = null
@@ -86,7 +95,9 @@ export class Predictor {
 		const t = this.tank
 		if (!drive) this.stop()
 		else if (!this.cur) this.start()
-		this.acc += dt
+		const real = clock()
+		this.acc += this.last ? Math.min(CATCH_UP, real - this.last) : dt
+		this.last = real
 		while (this.acc >= STEP) {
 			this.acc -= STEP
 			const n = ++this.seq

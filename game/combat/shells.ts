@@ -1,11 +1,12 @@
 import * as THREE from 'three'
-import { COMBAT, CREW, GRAVITY, HE_FRAG, MORTAR, ZONES, type CrewRole, type FragKind } from '../config'
+import { COMBAT, GRAVITY, HE_FRAG, MORTAR, ZONES, type CrewRole, type FragKind } from '../config'
 import type { Station } from '../match/stations'
 import type { Structure } from '../world/buildings'
 import type { ShotParams, Tank, WorldRefs } from '../tank/tank'
-import { hitBoxes, skirted, trackGuard, testShell, type HitResult, type ShellSpec } from './armor'
+import { hitBoxes, skirted, testShell, type HitResult, type ShellSpec } from './armor'
 import { HOWITZER } from './ballistics'
 import { dropFromFallen } from './bridgeFall'
+import { rollFragments, tallyHit } from './hitDice'
 
 export interface Shell {
 	/** Its number in the battle (an online battle names the shell in what it sends about it). */
@@ -37,6 +38,8 @@ export interface Shell {
 	ghost: boolean
 	/** Not drawn, no trail: it only waits for the server to say where it landed (`ShellLook`). */
 	hidden: boolean
+	/** s the shooter's view was behind when they fired: the vehicles it may strike are judged that far back. */
+	lag: number
 }
 
 /**
@@ -48,6 +51,8 @@ export interface ShellLook {
 	quiet?: boolean
 	ghost?: boolean
 	hidden?: boolean
+	/** The ranked server: s a person's view was behind when they fired (`Shells.rewind`). */
+	lag?: number
 }
 
 export interface Impact {
@@ -106,6 +111,8 @@ interface Contact {
 	station?: Station
 	/** The index of the building's collider it struck (`Buildings.shellHit` names the structure). */
 	wall?: number
+	/** `hit` is rolled already (null: the boxes were met, no plate). */
+	rolled?: boolean
 }
 
 /** Shells in flight: segment-swept each frame against tanks (alive or wrecked), buildings, rocks, trees and the ground. */
@@ -121,6 +128,11 @@ export class Shells {
 	onSplash?: (target: Tank, by: Tank, hit: SplashHit) => void
 	/** A puff of the smoke trail behind a rocket mortar round. */
 	onTrail?: (x: number, y: number, z: number) => void
+	/**
+	 * The ranked server's lag compensation: `fn` run with every vehicle but `owner` put back `lag` seconds, where
+	 * the person who fired saw them (a shell with no `lag` is judged as things are).
+	 */
+	rewind?: <T>(lag: number, owner: Tank, fn: () => T) => T
 	/** Debug counters for balancing. */
 	stats = { fired: 0, tank: 0, wreck: 0, building: 0, ground: 0, pen: 0, nonpen: 0, ricochet: 0, expired: 0 }
 	/**
@@ -165,6 +177,7 @@ export class Shells {
 			from: p.breech,
 			ghost: !!look.ghost,
 			hidden: !!look.hidden,
+			lag: look.lag ?? 0,
 		})
 		if (!look.quiet) this.onFire?.(owner, p)
 	}
@@ -200,7 +213,7 @@ export class Shells {
 			s.vy -= s.gravity * dt
 			s.life -= dt
 			s.dist += Math.hypot(bx - s.x, by - s.y, bz - s.z)
-			const c = this.passive && !s.ghost ? null : this.sweep(s, w, ax, ay, az, bx, by, bz)
+			const c = this.passive && !s.ghost ? null : this.contact(s, w, ax, ay, az, bx, by, bz)
 			if (!c) {
 				s.x = bx
 				s.y = by
@@ -222,6 +235,31 @@ export class Shells {
 		this.writeTracers()
 	}
 
+	/**
+	 * What the shell meets on the step a → b, and how it strikes a live tank (rolled here, with the tank where the
+	 * shooter saw it: `rewind`); what that does is left to `resolve`, with every vehicle where it is.
+	 */
+	private contact(
+		s: Shell,
+		w: WorldRefs,
+		ax: number,
+		ay: number,
+		az: number,
+		bx: number,
+		by: number,
+		bz: number,
+	): Contact | null {
+		const find = () => {
+			const c = this.sweep(s, w, ax, ay, az, bx, by, bz)
+			if (!s.ghost && c?.kind === 'tank' && c.tank) {
+				c.hit = testShell(c.tank, ax, ay, az, bx, by, bz, s.spec)
+				c.rolled = true
+			}
+			return c
+		}
+		return s.lag > 0 && this.rewind ? this.rewind(s.lag, s.owner, find) : find()
+	}
+
 	/** The shell meets `c` on the step a → b: the hit, the impact and the splash. */
 	private resolve(
 		s: Shell,
@@ -235,7 +273,7 @@ export class Shells {
 		bz: number,
 	) {
 		// Only the tank actually hit rolls for penetration, damage and modules
-		if (c.kind === 'tank' && c.tank && !c.hit) c.hit = testShell(c.tank, ax, ay, az, bx, by, bz, s.spec)
+		if (c.kind === 'tank' && c.tank && !c.rolled) c.hit = testShell(c.tank, ax, ay, az, bx, by, bz, s.spec)
 		this.count(c)
 		if (c.kind === 'tank' && c.tank && c.hit) this.applyHit(s, c.tank, c.hit)
 		const x = ax + (bx - ax) * c.t
@@ -362,7 +400,7 @@ export class Shells {
 			return
 		}
 		if (s.he && !hit.penetrated && !hit.ricochet) this.fragments(s, target, hit)
-		this.tally(s, target, hit)
+		tallyHit(s, target, hit)
 		if (hit.damage > 0 || hit.frag) {
 			if (hit.tracked && target.tracked <= 0) target.tracked = COMBAT.trackRepair
 			if (hit.fire && target.burning <= 0) target.burning = COMBAT.fireTime
@@ -382,24 +420,6 @@ export class Shells {
 			target.tracked = COMBAT.trackRepair
 		}
 		this.onTankHit?.(target, s.owner, hit, s.spec)
-	}
-
-	/** The shooter's and the target's battle stats for a direct hit. */
-	private tally(s: Shell, target: Tank, hit: HitResult) {
-		const by = s.owner.stats
-		const enemy = s.owner.team !== target.team
-		if (enemy && hit.penetrated) {
-			by.pens++
-			if (Math.hypot(target.pos.x - s.owner.pos.x, target.pos.z - s.owner.pos.z) >= COMBAT.longShot) by.longPens++
-			if (hit.fire && target.burning <= 0) by.fires++
-		}
-		if (enemy && (hit.penetrated || hit.frag) && (hit.crew || hit.ammoRack || hit.gunHit || hit.engine || hit.ring))
-			by.crits++
-		if (enemy && hit.tracked && target.tracked <= 0) by.tracks++
-		if (enemy && !hit.penetrated && hit.part !== 'tracks' && hit.damage < s.spec.dmg) {
-			target.stats.blocked += s.spec.dmg - hit.damage
-			target.stats.blockedHits++
-		}
 	}
 
 	/**
@@ -471,26 +491,4 @@ export class Shells {
 		g.setDrawRange(0, k * 2)
 		;(g.attributes.position as THREE.BufferAttribute).needsUpdate = true
 	}
-}
-
-/**
- * Dice for HE fragments on `t` at `k` (1 at the centre of the blast) of their full chances: a track that is whole, a
- * turret ring not jammed yet, one man and maybe another one beside him (open-topped vehicles take far more, those
- * with Schürzen less, and their tracks less often too).
- */
-function rollFragments(t: Tank, f: (typeof HE_FRAG.kinds)[FragKind], k: number, trackK: number) {
-	const guard = skirted(t) ? ZONES.screenGuard : 1
-	const tracked = t.tracked <= 0 && Math.random() < f.track * k * trackK * trackGuard(t)
-	const ring = t.def.shape.turret && t.ringDamaged <= 0 && Math.random() < f.ring * k * guard
-	const open = (t.def.shape.openTop ? CREW.openTopSplash : 1) * guard
-	const crew: CrewRole[] = []
-	if (Math.random() < Math.min(HE_FRAG.maxCrew, f.crew * k * open)) {
-		const seats = t.crew.seats
-		const first = seats[Math.floor(Math.random() * seats.length)]
-		crew.push(first)
-		const rest = seats.filter((r) => r !== first)
-		if (rest.length && Math.random() < Math.min(HE_FRAG.maxCrew, f.crew2 * k * open))
-			crew.push(rest[Math.floor(Math.random() * rest.length)])
-	}
-	return { tracked, ring, crew }
 }

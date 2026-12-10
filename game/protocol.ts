@@ -300,7 +300,11 @@ export type ClientMsg =
 			aim: [number, number, number]
 			narrow: number
 	  }
-	| { t: 'fire' }
+	/**
+	 * The trigger. `view`: the battle's clock of the snapshot the browser was drawing (a newer browser says it), so
+	 * the server judges the shell against the vehicles where the player saw them.
+	 */
+	| { t: 'fire'; view?: number }
 	/** In the room before the battle: the player is ready. */
 	| { t: 'ready' }
 	| { t: 'ammo'; id: AmmoId }

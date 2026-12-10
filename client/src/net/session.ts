@@ -150,7 +150,8 @@ export class OnlineSession {
 	 * ends at what it meets. What it hit is the server's to say; its shell for this shot comes back quiet and unseen.
 	 */
 	fire(shells: Shells) {
-		this.link.send({ t: 'fire' })
+		// The battle's clock of what is drawn: the server judges the shell against the vehicles as the player sees them
+		this.link.send({ t: 'fire', view: Math.round((now() - INTERP_DELAY - this.offset) * 1000) / 1000 })
 		const p = this.player
 		if (!this.predictor.active || p.def.gun.salvo) return
 		const shot = p.fire()
