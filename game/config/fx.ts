@@ -10,6 +10,12 @@ export const AUDIO_FX = {
 	// The battle's own sounds past `from` m fall further, to `to` × at `full` m and beyond: the fight far off is a
 	// background, and the war beyond the map, the birds and the wind are heard over it (they are not dimmed)
 	far: { from: 150, full: 420, to: 0.4 },
+	/**
+	 * At most this many one-shot sounds (shots, bursts, hits, ricochets, the world's) at once: a big fight or a salvo
+	 * would pile up dozens. A new one past it pushes out the quietest playing if it is louder, else it is not heard;
+	 * the one pushed out fades over `cut` s.
+	 */
+	voices: { max: 24, cut: 0.03 },
 	airFar: 0.08, // air absorption: lowpass at the edge of a sound's reach, as a fraction of the near cutoff
 	silent: 0.0001, // floor for exponential envelopes (they cannot reach zero)
 	floor: 38, // Hz: everything below is cut from the mix (unheard, it only takes headroom)
@@ -162,6 +168,9 @@ export const TANK_VIEW = {
  * the centre); the arms reach the same length, so the ends show all three stripes.
  */
 export const BALKENKREUZ = { edge: 0.417, rim: 0.35, core: 0.25 }
+
+/** The Soviet star: red, outlined in yellow. The red star's size as a share of the whole marking, and the outline's colour. */
+export const RED_STAR = { core: 0.78, edge: '#e8c04a' }
 
 /** A camouflage colour sprayed over the base coat. */
 export interface PaintSpots {

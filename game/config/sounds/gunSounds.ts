@@ -1,14 +1,13 @@
-import { CANNONS } from './cannons'
-import { LAUNCHES } from './launches'
-import { SHOTS } from './shots'
 import type { GunSound, ShotRecipe, ShotTake } from './types'
 
 // Every gun's shot. The sound belongs to the gun, not the vehicle: a vehicle given another gun sounds like that gun.
 // A gun takes the recording of its own calibre, else the nearest, scaled to its calibre. A new gun: add it here
 // (the type checker asks for every gun of `GUNS` and every one-off gun's factory call), listen to it on the board.
 
-/** The measured sets the guns take their recordings from (`scripts/shot-recipe.mjs`). */
-export const SHOT_SETS: readonly ShotRecipe[] = [CANNONS, LAUNCHES, SHOTS]
+/** The measured sets the guns take their recordings from, by their `refs` (`BANK.guns`, `scripts/shot-recipe.mjs`). */
+const CANNONS = { refs: 'Tank_Cannons' }
+const LAUNCHES = { refs: 'Launches' }
+const SHOTS = { refs: 'Shots' }
 
 const cannon = (label: string, caliber: number, from: number): GunSound => ({
 	label,
@@ -61,9 +60,12 @@ export const GUN_SOUNDS = {
 
 export type GunSoundId = keyof typeof GUN_SOUNDS
 
-/** The measured shot a gun's sound is made from (before it is scaled to the gun's calibre); null: none. */
-export function gunTake(sound: GunSound): ShotTake | null {
+/**
+ * The measured shot a gun's sound is made from (before it is scaled to the gun's calibre), out of `sets` (the sound
+ * bank's `guns`); null: none.
+ */
+export function gunTake(sound: GunSound, sets: readonly ShotRecipe[]): ShotTake | null {
 	if (!sound.file) return null
-	const set = SHOT_SETS.find((s) => s.refs === sound.refs)
+	const set = sets.find((s) => s.refs === sound.refs)
 	return set?.shots.find((s) => s.file === sound.file) ?? null
 }

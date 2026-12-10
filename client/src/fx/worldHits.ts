@@ -1,6 +1,6 @@
 import { ARMOR_HIT_SOUND, FALL_SOUND, WALL_HIT_SOUND, WATER_HIT_SOUND } from '@game/config'
 import { type At, type Place, rateOf } from './place'
-import type { MakeQueue } from './shotSound'
+import { bankTakes, type MakeQueue } from './shotSound'
 import { TakePlayer } from './takePlayer'
 
 /**
@@ -17,12 +17,12 @@ export class WorldHits {
 
 	constructor(ctx: AudioContext, out: AudioNode, place: Place, queue: MakeQueue) {
 		const A = ARMOR_HIT_SOUND
-		const take = (file: string) => A.set.shots.filter((s) => s.file === file)
+		const take = (file: string) => () => bankTakes(A.set)?.filter((s) => s.file === file) ?? null
 		this.ap = new TakePlayer(ctx, out, take(A.ap), place, queue)
 		this.he = new TakePlayer(ctx, out, take(A.he), place, queue)
-		this.wall = new TakePlayer(ctx, out, WALL_HIT_SOUND.set.shots, place, queue)
-		this.fall = new TakePlayer(ctx, out, FALL_SOUND.set.shots, place, queue)
-		this.water = new TakePlayer(ctx, out, WATER_HIT_SOUND.set.shots, place, queue)
+		this.wall = new TakePlayer(ctx, out, () => bankTakes(WALL_HIT_SOUND.set), place, queue)
+		this.fall = new TakePlayer(ctx, out, () => bankTakes(FALL_SOUND.set), place, queue)
+		this.water = new TakePlayer(ctx, out, () => bankTakes(WATER_HIT_SOUND.set), place, queue)
 	}
 
 	/** A shell of `caliber` mm goes through a vehicle's armour at `at`: an HE one (`he`) or an AP one. */

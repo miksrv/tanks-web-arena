@@ -1,5 +1,5 @@
 import type { BedSound } from '@game/config'
-import { makerBuffer, type MakeQueue, ShotMaker } from './shotSound'
+import { lazyRecipe, makerBuffer, type MakeQueue, ShotMaker } from './shotSound'
 
 /** s ahead the next recording is laid on the context's clock (the calls come with the frames). */
 const AHEAD = 0.5
@@ -7,7 +7,7 @@ const AHEAD = 0.5
 /**
  * A bed of the weather or the season (`BedSound`: the rain, the winter), heard everywhere on the map: one of its
  * measured recordings at random after another, each fading in over the last seconds of the one before. Its recordings
- * are made only when it is first wanted (a map without rain never makes the rain), off the main thread.
+ * are loaded and made only when it is first wanted (a map without rain never fetches the rain), off the main thread.
  */
 export class WeatherBed {
 	private made: (ShotMaker | AudioBuffer)[] | null = null
@@ -16,8 +16,8 @@ export class WeatherBed {
 	/** When, on the context's clock, the next recording comes in (0: as soon as it is wanted). */
 	private next = 0
 	private last = -1
-	/** dB RMS every recording is brought to: the set's mean (they were recorded at levels 8 to 10 dB apart). */
-	private readonly rms: number
+	/** × each recording's level: brought to the set's mean RMS (they were recorded at levels 8 to 10 dB apart). */
+	private levels: number[] = []
 
 	constructor(
 		private readonly ctx: AudioContext,
@@ -28,8 +28,6 @@ export class WeatherBed {
 		this.gain = ctx.createGain()
 		this.gain.gain.value = 0
 		this.gain.connect(out)
-		const takes = spec.set.shots
-		this.rms = takes.reduce((a, s) => a + s.rms, 0) / Math.max(1, takes.length)
 	}
 
 	/** Heard or not: call it as often as the frames come (it lays the next recording when the time comes). */
@@ -38,13 +36,8 @@ export class WeatherBed {
 		if (on !== this.on) {
 			this.on = on
 			this.gain.gain.setTargetAtTime(on ? this.spec.level : 0, t, this.spec.glide)
-			if (on && !this.made)
-				this.made = this.spec.set.shots.map((take) => {
-					const maker = new ShotMaker(take, this.ctx.sampleRate)
-					this.queue.add(maker)
-					return maker
-				})
 		}
+		if (on && !this.made) this.make()
 		if (!on) {
 			// Gone quiet: what is laid dies away with the gain, and the next time it starts afresh
 			if (this.next && t > this.next) this.next = 0
@@ -53,6 +46,19 @@ export class WeatherBed {
 		if (this.next && t < this.next - AHEAD) return
 		const i = this.pick()
 		if (i >= 0) this.lay(i, Math.max(t, this.next))
+	}
+
+	/** Its recordings set to be made, once their recipe has come (`lazyRecipe`; until then the bed is silent). */
+	private make() {
+		const takes = lazyRecipe(this.spec.load)?.shots
+		if (!takes) return
+		const mean = takes.reduce((a, s) => a + s.rms, 0) / Math.max(1, takes.length)
+		this.levels = takes.map((s) => Math.pow(10, (mean - s.rms) / 20))
+		this.made = takes.map((take) => {
+			const maker = new ShotMaker(take, this.ctx.sampleRate)
+			this.queue.add(maker)
+			return maker
+		})
 	}
 
 	/**
@@ -78,7 +84,7 @@ export class WeatherBed {
 		const buf = this.made?.[i]
 		if (!(buf instanceof AudioBuffer)) return
 		const { trim, seam } = this.spec
-		const level = Math.pow(10, (this.rms - this.spec.set.shots[i].rms) / 20)
+		const level = this.levels[i]
 		const cut = Math.min(trim, buf.duration / 4)
 		const length = buf.duration - 2 * cut
 		const fade = Math.min(seam, length / 3)

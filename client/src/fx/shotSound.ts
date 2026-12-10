@@ -5,7 +5,12 @@ import {
 	SHOT_HEAD,
 	SHOT_SOUND,
 	shotTimes,
+	type BankSet,
 	type GunSoundId,
+	type LazyRecipe,
+	loadSoundBank,
+	type SoundBank,
+	type ShotRecipe,
 	type ShotTake,
 } from '@game/config'
 import { ShotMaker } from './shotMaker'
@@ -77,13 +82,58 @@ export function scaleShot(take: ShotTake, caliber: number): ShotTake {
 	return { ...take, file: `${take.file}@${caliber}mm`, caliber, length, head, env, ...(tones && { tones }) }
 }
 
+let bank: SoundBank | null = null
+let asked = false
+/** s between two tries for a chunk that did not come (offline, not cached): the callers ask every frame. */
+const RETRY = 5
+let bankFailed = -Infinity
+const clock = () => performance.now() / 1000
+const waiting: (() => void)[] = []
+
+/**
+ * The sound bank (`loadSoundBank`): null until it has come; the first call starts it coming (the sound starting
+ * does, in the garage). One that failed is asked for again at a call `RETRY` s later.
+ */
+export function soundBank(): SoundBank | null {
+	if (!bank && !asked && clock() - bankFailed > RETRY) {
+		asked = true
+		loadSoundBank().then(
+			(got) => {
+				bank = got
+				for (const f of waiting.splice(0)) f()
+			},
+			() => {
+				asked = false
+				bankFailed = clock()
+			},
+		)
+	}
+	return bank
+}
+
+/** `f` once the sound bank has come (now if it has). */
+export function whenSoundBank(f: () => void) {
+	if (soundBank()) f()
+	else waiting.push(f)
+}
+
+/** The measured shots of a set of the sound bank (`BankSet`): null until the bank has come. */
+export function bankTakes(set: BankSet): readonly ShotTake[] | null {
+	return soundBank()?.[set].shots ?? null
+}
+
 const takes = new Map<GunSoundId, ShotTake | null>()
 
-/** The shot of a gun (`GUN_SOUNDS`), as numbers: its recording's, scaled to its calibre. Null: it has none. */
+/**
+ * The shot of a gun (`GUN_SOUNDS`), as numbers: its recording's, scaled to its calibre. Null: it has none, or the
+ * sound bank has not come yet (`soundBank`).
+ */
 export function gunShot(id: GunSoundId): ShotTake | null {
+	const sets = soundBank()?.guns
+	if (!sets) return null
 	if (!takes.has(id)) {
 		const sound = GUN_SOUNDS[id]
-		const take = gunTake(sound)
+		const take = gunTake(sound, sets)
 		takes.set(id, take && scaleShot(take, sound.caliber))
 	}
 	return takes.get(id) ?? null
@@ -151,6 +201,28 @@ export class MakeQueue {
 		while (this.queue.length && performance.now() < until) if (this.queue[0].step()) this.queue.shift()
 		if (this.queue.length) this.timer = globalThis.setTimeout(() => this.work(), 16)
 	}
+}
+
+/** The lazy recipes asked for: null while one is coming. */
+const loaded = new Map<LazyRecipe, ShotRecipe | null>()
+const failed = new Map<LazyRecipe, number>()
+
+/**
+ * A recipe loaded when first wanted (`LazyRecipe`): null until it has come; the first call starts it coming. One that
+ * failed (offline, not yet cached) is asked for again at a call `RETRY` s later.
+ */
+export function lazyRecipe(load: LazyRecipe): ShotRecipe | null {
+	if (!loaded.has(load) && clock() - (failed.get(load) ?? -Infinity) > RETRY) {
+		loaded.set(load, null)
+		load().then(
+			(recipe) => loaded.set(load, recipe),
+			() => {
+				loaded.delete(load)
+				failed.set(load, clock())
+			},
+		)
+	}
+	return loaded.get(load) ?? null
 }
 
 /** The made shot as a buffer of `ctx`. */

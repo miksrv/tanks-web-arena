@@ -1,14 +1,15 @@
 import { FIRE_SOUND } from '@game/config'
 import { airCutoff, type At, type Place } from './place'
-import { type MakeQueue, ShotMaker } from './shotSound'
+import { lazyRecipe, type MakeQueue, ShotMaker } from './shotSound'
 
 /**
- * The nearest burning vehicle's fire (`FIRE_SOUND`): the measured recording made once off the main thread, its steady
+ * The nearest burning vehicle's fire (`FIRE_SOUND`): the measured recording loaded at the first fire and made once off
+ * the main thread, its steady
  * middle turned into a seamless loop, one voice that follows the nearest fire's distance and side. Once started the
  * loop runs on, silent between fires (a loop stopped and started again would be heard twice while it dies away).
  */
 export class FireSound {
-	private maker: ShotMaker | null
+	private maker: ShotMaker | null = null
 	private loop: AudioBuffer | null = null
 	private src: AudioBufferSourceNode | null = null
 	private readonly gain: GainNode
@@ -21,9 +22,6 @@ export class FireSound {
 		private readonly place: Place,
 		private readonly queue: MakeQueue,
 	) {
-		const take = FIRE_SOUND.set.shots[0]
-		this.maker = take ? new ShotMaker(take, ctx.sampleRate) : null
-		if (this.maker) queue.add(this.maker)
 		this.air = ctx.createBiquadFilter()
 		this.air.type = 'lowpass'
 		this.gain = ctx.createGain()
@@ -34,8 +32,15 @@ export class FireSound {
 
 	/** The loop: the recording without `trim` s at each end, its last `seam` s crossfaded into its first. */
 	private made(): AudioBuffer | null {
-		// Not before it is made (never made on the spot: a stall); the fire is heard a moment later
-		if (this.loop || !this.maker?.done) return this.loop
+		// Not before it is loaded and made (never made on the spot: a stall); the fire is heard a moment later
+		if (this.loop) return this.loop
+		if (!this.maker) {
+			const take = lazyRecipe(FIRE_SOUND.load)?.shots[0]
+			if (!take) return null
+			this.maker = new ShotMaker(take, this.ctx.sampleRate)
+			this.queue.add(this.maker)
+		}
+		if (!this.maker.done) return null
 		const x = this.queue.finish(this.ctx, this.maker).getChannelData(0)
 		this.maker = null
 		const sr = this.ctx.sampleRate

@@ -1,3 +1,4 @@
+import type { BANK } from './bank'
 // Sounds kept as recipes: numbers measured off a reference recording (`scripts/sound-recipe.mjs`) that the client
 // builds the sound from (`client/src/fx/recipeSound.ts`). No recording reaches the game.
 
@@ -147,6 +148,21 @@ export interface ShotTone {
 	/** Its level at each point, dB of full scale: the amplitude of a sine. */
 	level: number[]
 }
+
+/**
+ * A recipe loaded only when it is first wanted, a chunk of its own (`import()`): the long beds of the weather and the
+ * season and the birds, which most battles never play, stay out of the first download.
+ */
+export type LazyRecipe = () => Promise<ShotRecipe>
+
+/** The sound bank: the battle's measured one-shots, a chunk loaded once the sound starts (`loadSoundBank`). */
+export type SoundBank = typeof BANK
+
+/** A set of the sound bank, by its key (`BANK`). */
+export type BankSet = Exclude<keyof SoundBank, 'guns'>
+
+/** The sound bank, fetched (`BANK`): a chunk of its own. */
+export const loadSoundBank = (): Promise<SoundBank> => import('./bank').then((m) => m.BANK)
 
 /** The shots of a set of recordings. */
 export interface ShotRecipe {

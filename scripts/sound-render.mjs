@@ -5,7 +5,7 @@
 // move with their squeaks, as the game plays them. How the copies are compared: `scripts/sound-recipes.md`.
 //
 //   node scripts/sound-render.mjs small-tanks /tmp/copies [--loops 3] [--plain] [--rate 48000]
-//   node scripts/sound-render.mjs Tank_Cannons /tmp/cannons     (a set of measured shots, as measured: `SHOT_SETS`,
+//   node scripts/sound-render.mjs Tank_Cannons /tmp/cannons     (a set of measured shots, as measured: `BANK.guns`,
 //                                                              and every one-shot of `game/config/worldSound.ts`:
 //                                                              ricochets, hits, the radio, the weather… by its refs)
 //   node scripts/sound-render.mjs guns /tmp/guns                (every gun's shot as the game plays it: `GUN_SOUNDS`)
@@ -39,7 +39,7 @@ const vite = await createServer({
 try {
 	const {
 		MOVE_SETS,
-		SHOT_SETS,
+		loadSoundBank,
 		GUN_SOUNDS,
 		RICOCHET_SOUND,
 		INCOMING_SOUND,
@@ -56,7 +56,10 @@ try {
 		WATER_HIT_SOUND,
 	} = await vite.ssrLoadModule('@game/config')
 	const { takeBuffer } = await vite.ssrLoadModule('/src/fx/recipeSound.ts')
-	const { gunShot, shotBuffer } = await vite.ssrLoadModule('/src/fx/shotSound.ts')
+	const { gunShot, shotBuffer, whenSoundBank } = await vite.ssrLoadModule('/src/fx/shotSound.ts')
+	// The measured one-shots are in the sound bank, a chunk the game fetches: here, at once
+	const bank = await loadSoundBank()
+	await new Promise((ready) => whenSoundBank(ready))
 	// Enough of a context for the recipes' code: it only asks for buffers
 	const ctx = {
 		sampleRate: RATE,
@@ -94,21 +97,21 @@ try {
 		: null
 	// Every set measured off this folder (several may share one: the radio, the hits, the fire)
 	const sets = [
-		...SHOT_SETS,
-		RICOCHET_SOUND.set,
-		INCOMING_SOUND.set,
-		HIT_SOUND.hard.set,
-		HIT_SOUND.soft.set,
-		RADIO_SOUND.set,
-		ARMOR_HIT_SOUND.set,
-		WALL_HIT_SOUND.set,
-		FALL_SOUND.set,
-		FIRE_SOUND.set,
-		RAIN_SOUND.set,
-		WINTER_SOUND.set,
-		BIRDSONG_SOUND.set,
-		RELOADED_SOUND.set,
-		WATER_HIT_SOUND.set,
+		...bank.guns,
+		bank[RICOCHET_SOUND.set],
+		bank[INCOMING_SOUND.set],
+		bank[HIT_SOUND.hard.set],
+		bank[HIT_SOUND.soft.set],
+		bank[RADIO_SOUND.set],
+		bank[ARMOR_HIT_SOUND.set],
+		bank[WALL_HIT_SOUND.set],
+		bank[FALL_SOUND.set],
+		await FIRE_SOUND.load(),
+		await RAIN_SOUND.load(),
+		await WINTER_SOUND.load(),
+		await BIRDSONG_SOUND.load(),
+		bank[RELOADED_SOUND.set],
+		bank[WATER_HIT_SOUND.set],
 	].filter((s) => s.refs === refs)
 	const shots = sets.length ? { refs, shots: sets.flatMap((s) => s.shots) } : null
 	if (refs === 'guns') {
@@ -120,16 +123,15 @@ try {
 		for (const shot of shots.shots) write('shot', shot.file, shotBuffer(ctx, shot).getChannelData(0))
 	} else if (!recipe) {
 		throw new Error(
-			`no recipe in MOVE_SETS, SHOT_SETS or the sounds of worldSound.ts has refs '${refs}', and it is not 'guns'`,
+			`no recipe in MOVE_SETS, the sound bank or the sounds of worldSound.ts has refs '${refs}', and it is not 'guns'`,
 		)
 	} else {
 		for (const kind of ['run', 'idle']) {
 			for (const take of recipe[kind]) {
 				const squeaks = kind === 'run' && !plain ? (recipe.squeaks ?? null) : null
 				const one = takeBuffer(ctx, take, squeaks).getChannelData(0)
-				const times = take.env ? 1 : loops
-				const pcm = new Float32Array(one.length * times)
-				for (let i = 0; i < times; i++) pcm.set(one, i * one.length)
+				const pcm = new Float32Array(one.length * loops)
+				for (let i = 0; i < loops; i++) pcm.set(one, i * one.length)
 				write(kind, take.file, pcm)
 			}
 		}

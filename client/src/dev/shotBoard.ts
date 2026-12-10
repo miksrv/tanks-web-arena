@@ -8,6 +8,7 @@ import {
 	type GunDef,
 	type GunSoundId,
 	type HitKind,
+	type SoundBank,
 } from '@game/config'
 import { gunShot, shotBuffer } from '../fx/shotSound'
 import { playBuffer, type BoardUi } from './squeakBoard'
@@ -25,14 +26,18 @@ function gunOf(id: GunSoundId): GunDef | null {
 	return Object.values(TANKS).find((d) => d.gun.sound === id)?.gun ?? null
 }
 
-export function buildShots({ heading, row, button }: Pick<BoardUi, 'heading' | 'row' | 'button'>, game: BoardGame) {
+export function buildShots(
+	bank: SoundBank,
+	{ heading, row, button }: Pick<BoardUi, 'heading' | 'row' | 'button'>,
+	game: BoardGame,
+) {
 	heading(
 		'Орудия: выстрел и попадание',
 		'Каждое орудие игры, как в игре. «Выстрел»: его выстрел из рецепта (орудие без записи своего калибра звучит пересчитанной записью ближайшего). «Попадание»: разрыв его снаряда, где он упал или попал (не рикошет), на расстоянии, выбранном вверху: у САУ, РСЗО и «Штурмтигра» тяжёлый (Hard), у танков обычный (Soft), случайный из четырёх и пересчитанный под калибр. Удар по броне и по зданию звучит под ним отдельно (раздел ниже).',
 	)
 	for (const id of Object.keys(GUN_SOUNDS) as GunSoundId[]) {
 		const sound = GUN_SOUNDS[id]
-		const take = gunTake(sound)
+		const take = gunTake(sound, bank.guns)
 		// A recording of another calibre: the gun has none of its own, its copy is that one scaled
 		const other = take?.caliber && take.caliber !== sound.caliber ? take.caliber : null
 		const from = other ? `, пересчитано из ${other} мм` : ''
@@ -48,8 +53,8 @@ export function buildShots({ heading, row, button }: Pick<BoardUi, 'heading' | '
 }
 
 /** The board's section of ricochets: every measured one (`RICOCHET_SOUND.set`). */
-export function buildRicochets({ heading, row, button }: Pick<BoardUi, 'heading' | 'row' | 'button'>) {
-	const set = RICOCHET_SOUND.set
+export function buildRicochets(bank: SoundBank, { heading, row, button }: Pick<BoardUi, 'heading' | 'row' | 'button'>) {
+	const set = bank[RICOCHET_SOUND.set]
 	heading(
 		'Рикошеты: звуки',
 		'Каждый рикошет из рецепта: шум удара и тона, с которыми снаряд уходит. В игре выбирается случайный (не тот же дважды подряд), высота немного разная и ниже у крупного снаряда.',
@@ -69,9 +74,9 @@ export function buildRicochets({ heading, row, button }: Pick<BoardUi, 'heading'
  * The board's section of shells coming down: every measured whistle (`INCOMING_SOUND.set`), ending where the shell
  * lands.
  */
-export function buildIncoming({ heading, row, button }: Pick<BoardUi, 'heading' | 'row' | 'button'>) {
+export function buildIncoming(bank: SoundBank, { heading, row, button }: Pick<BoardUi, 'heading' | 'row' | 'button'>) {
 	const I = INCOMING_SOUND
-	const set = I.set
+	const set = bank[I.set]
 	heading(
 		'Подлёт снарядов: звуки',
 		'Свист снаряда перед падением: только у САУ, РСЗО и «Штурмтигра». В игре слышен лишь вблизи места, где снаряд проходит ближе всего (обычно где он падает), и кончается в миг падения.',
