@@ -3,7 +3,19 @@ import { BotBrain } from '@game/ai/bot'
 import { TeamTactics } from '@game/ai/team'
 import { CameraRig } from '../camera'
 import { Shells } from '@game/combat/shells'
-import { AMBIENCE, BREAKTHROUGH, CAMERA, GRASS, HUD, MATCH, RENDER, TANKS, WEATHER } from '@game/config'
+import {
+	AMBIENCE,
+	birdsongShare,
+	BREAKTHROUGH,
+	CAMERA,
+	GRASS,
+	HUD,
+	INCOMING_SOUND,
+	MATCH,
+	RENDER,
+	TANKS,
+	WEATHER,
+} from '@game/config'
 import { Ambience } from '../fx/ambience'
 import { ArtyView } from '../fx/artyView'
 import { Audio } from '../fx/audio'
@@ -29,6 +41,7 @@ import { resupplyAll, type Resupply } from '@game/tank/ammo'
 import { type Tank, type WorldRefs } from '@game/tank/tank'
 import { zonesFor } from '@game/match/capture'
 import { CombatFeedback } from './combatFeedback'
+import { IncomingShells } from './incoming'
 import { Match, departDelay } from '@game/match/match'
 import { BattleReport } from './battleReport'
 import { awardMedals } from '@game/match/medals'
@@ -74,6 +87,11 @@ export class Game {
 	]
 	private readonly artyView = new ArtyView()
 	private readonly shells = new Shells()
+	/** The whistles of shells coming down near the listener. */
+	private readonly incoming = new IncomingShells(
+		(kind, at, until) => this.audio.incoming(kind, at, until),
+		(kind) => INCOMING_SOUND[kind].reach,
+	)
 	private readonly spotting = new Spotting()
 	private readonly match = new Match()
 	private readonly resolution: AdaptiveResolution
@@ -222,6 +240,8 @@ export class Game {
 		const { terrain, props, buildings, works } = this.map
 		this.env.applyMap(terrain.season, terrain.weather)
 		this.birds.setMap(props, (x, z) => terrain.height(x, z), terrain.season, terrain.weather)
+		// A tree or a pole coming down, run over or shot (online too: the server's word fells it here)
+		props.onFell = (t) => this.audio.treeFall(t, t.s)
 		this.precip.setWeather(terrain.weather)
 		this.shade.uShadeMap.value = this.map.shade
 		terrain.mesh.traverse((o) => {
@@ -675,6 +695,7 @@ export class Game {
 		// Heard where the rest of the sound is (`Audio.listen`): at the tank, not at an artillery view's camera
 		const ear = this.controller.cameraTarget(this.player).pos
 		this.ambience.update(dt, ear, this.map.terrain, this.tanks, this.shells.list)
+		this.incoming.update(this.shells.list, ear, (x, z) => this.map.terrain.height(x, z))
 		// Visibility: enemies are drawn only while the team sees them, and so are their dust, exhaust and fire
 		for (const t of this.tanks) t.view.group.visible = Spotting.visibleTo(this.player.team, t, this.time)
 		const { terrain } = this.map
@@ -706,6 +727,8 @@ export class Game {
 		const { weather } = this.map.terrain
 		this.audio.rain(!garage && weather === 'rain' ? 0.1 : 0) // the garage is silent
 		this.audio.wind(garage ? 0 : AMBIENCE.wind.level * (AMBIENCE.wind.weather[weather] ?? 0.5))
+		this.audio.winter(!garage && this.map.terrain.season === 'winter')
+		this.audio.birds(garage ? 0 : birdsongShare(this.map.terrain.season, weather))
 		// The garage draws its own scene: the battle scene is neither updated nor drawn behind it
 		if (!garage) this.drawScene(dt, paused, camTarget)
 		const fighting = this.match.phase === 'countdown' || this.match.phase === 'battle'
@@ -720,7 +743,8 @@ export class Game {
 			roundLeft: this.match.roundLeft,
 			showScores: this.input.down('Tab'),
 			locked: this.input.locked,
-			armed: this.match.phase !== 'result' && !this.rig.flying,
+			// The reticle comes with the controls: once the count is over, not while it runs
+			armed: this.match.phase === 'battle' && !this.rig.flying,
 			mode: rig.mode,
 			freeLook: player.alive && this.controller.freeLook,
 			artyBlocked: this.artyView.blocked,
@@ -747,7 +771,7 @@ export class Game {
 		// renderer (a shot brings its own tank's up to date, see `launch`)
 		player.view.group.updateMatrixWorld()
 		this.artyView.update(
-			rig.mode === 'arty' && player.alive && this.match.phase !== 'result',
+			rig.mode === 'arty' && player.alive && this.match.phase === 'battle',
 			player,
 			rig,
 			world,
