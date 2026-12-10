@@ -21,7 +21,7 @@ import { Crew, freshStats } from './crew'
 import { drive } from './drive'
 import { launch, layGun, updateBloom } from './gunnery'
 import { HullRock } from './hullRock'
-import { hullPose, type HullPose } from './suspension'
+import { rockWreck, settleWreck, updatePose } from './pose'
 import { SupportLedger } from './support'
 import { TankView } from './tankView'
 import type { ShotParams, WorldRefs } from './types'
@@ -29,16 +29,13 @@ import type { ShotParams, WorldRefs } from './types'
 export type { ShotParams, WorldRefs } from './types'
 
 const { clamp } = THREE.MathUtils
-/** Scratch pose for `updatePose` (every tank, every frame). */
-const poseTmp: HullPose = { pitch: 0, roll: 0, y: 0 }
-/** m: a wreck this far above the ground under it has lost its footing (a fallen bridge) and comes down. */
-const WRECK_DROP = 0.5
 
 let nextUid = 0
 
 /**
  * A vehicle: its state, modules and consumables, ammunition and firing. Driving is in `drive.ts`, laying the gun,
- * the reticle bloom and the shot itself in `gunnery.ts`, collisions in `collisions.ts`.
+ * the reticle bloom and the shot itself in `gunnery.ts`, collisions in `collisions.ts`, the hull's pose on the ground
+ * in `pose.ts`.
  */
 export class Tank {
 	/** Creation order; pairwise effects (ramming) are resolved once, by the lower uid. */
@@ -313,7 +310,7 @@ export class Tank {
 		this.view.setWreck(false)
 		this.view.group.visible = true
 		this.rock.reset()
-		this.updatePose(terrain)
+		updatePose(this, terrain)
 	}
 
 	dispose() {
@@ -435,8 +432,8 @@ export class Tank {
 	update(dt: number, w: WorldRefs) {
 		this.view.update(dt)
 		if (!this.alive) {
-			this.settleWreck(w.terrain)
-			if (this.rock.active) this.rockWreck(dt)
+			settleWreck(this, w.terrain)
+			if (this.rock.active) rockWreck(this, dt)
 			placeBoxes(this)
 			return
 		}
@@ -449,7 +446,7 @@ export class Tank {
 		this.view.spin(this.speed * dt - swing, this.speed * dt + swing)
 		layGun(this, dt)
 		updateBloom(this, dt)
-		this.updatePose(w.terrain, dt)
+		updatePose(this, w.terrain, dt)
 		placeBoxes(this)
 	}
 
@@ -477,29 +474,12 @@ export class Tank {
 			const swing = this.yawRate * dt * this.def.shape.hullW * SUSPENSION.trackInset
 			this.view.spin(this.speed * dt - swing, this.speed * dt + swing)
 			this.aimDist = Math.hypot(this.aimTarget.x - this.pos.x, this.aimTarget.z - this.pos.z)
-			this.updatePose(terrain, dt)
+			updatePose(this, terrain, dt)
 		} else {
-			this.settleWreck(terrain)
-			if (this.rock.active) this.rockWreck(dt)
+			settleWreck(this, terrain)
+			if (this.rock.active) rockWreck(this, dt)
 		}
 		placeBoxes(this)
-	}
-
-	/** A wreck whose ground went from under it (a bridge brought down) comes down onto what is below. */
-	private settleWreck(t: Terrain) {
-		const s = this.def.shape
-		const pose = hullPose(t, this.pos.x, this.pos.z, this.fx, this.fz, s.hullL, s.hullW, poseTmp)
-		if (pose.y > this.pos.y - WRECK_DROP) return
-		this.pos.y = pose.y
-		this.pitch = pose.pitch
-		this.roll = pose.roll
-		this.placeView()
-	}
-
-	/** A wreck still rocks out the blast that killed it. */
-	private rockWreck(dt: number) {
-		this.rock.update(dt, 0, 0)
-		this.placeView()
 	}
 
 	/** Reload, repairs and fire damage. Returns true when the fire destroyed the tank. */
@@ -516,23 +496,6 @@ export class Tank {
 		if (this.burning <= 0) return false
 		this.burning = Math.max(0, this.burning - dt)
 		return this.damage(COMBAT.fireDps * dt, this.lastHitBy, false)
-	}
-
-	/** Hull pitch, roll and height on the terrain, eased in, and the model's transform. */
-	private updatePose(t: Terrain, dt = 1 / 60) {
-		const s = this.def.shape
-		const pose = hullPose(t, this.pos.x, this.pos.z, this.fx, this.fz, s.hullL, s.hullW, poseTmp)
-		const k = Math.min(1, DRIVE.poseSmoothing * dt)
-		this.pitch += (pose.pitch - this.pitch) * k
-		this.roll += (pose.roll - this.roll) * k
-		this.pos.y = pose.y
-		this.rock.update(dt, this.speed, this.yawRate)
-		this.placeView()
-		this.view.setTurret(this.turretYaw, this.gunPitch)
-	}
-
-	private placeView() {
-		this.view.place(this.pos, this.pitch, this.yaw, this.roll, this.rock.pitch, this.rock.roll)
 	}
 
 	/**

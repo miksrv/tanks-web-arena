@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { AMMO_LOAD, BOT_AI, BOTS, STATION, type BattleMode } from '../config'
+import { BOT_AI, BOTS, type BattleMode } from '../config'
 import type { Shells } from '../combat/shells'
 import { wrapAngle } from '../core/math'
 import { Spotting } from '../match/spotting'
@@ -7,14 +7,17 @@ import type { Tank, WorldRefs } from '../tank/tank'
 import { Avoidance } from './avoidance'
 import { Fighter } from './fight'
 import { BotGunner, type HoldFire } from './gunner'
+import { BotKits } from './kits'
 import { gunHasLos } from './lineOfFire'
 import { vantage } from './positions'
 import { createRoleAi, type Bot, type Frame, type RoleAi } from './roles'
-import { overFallenBridge, routeAcross, whereToRestock } from './routes'
+import { overFallenBridge, routeAcross } from './routes'
+import { spotAside, spotToward } from './shifts'
 import { claimSpot, driveToSpot, faceToward, friendSpots, occupied, reverseTo, steerTo } from './steering'
 import { inReach, nearestEnemyDist, pickTarget, stationOpen, stationTarget, stationWanted } from './targeting'
 import { inZone, type CaptureZone } from '../match/capture'
 import type { Station } from '../match/stations'
+import { BotSupply } from './supply'
 import { spotInZone, type TeamTactics } from './team'
 import type { BotMode, DriveCommand, Pt } from './types'
 
@@ -37,6 +40,8 @@ export class BotBrain implements Bot {
 	readonly fighter: Fighter
 	private readonly role: RoleAi
 	private readonly avoidance: Avoidance
+	private readonly kits: BotKits
+	private readonly supply: BotSupply
 	/** This frame's drive command and role frame, reused (every bot, every frame). */
 	private readonly cmd: DriveCommand = { throttle: 0, steer: 0 }
 	private readonly frame: Frame = {
@@ -58,10 +63,6 @@ export class BotBrain implements Bot {
 	/** s left of backing away from an unseen attacker, hull toward the blow. */
 	private evadeTimer = 0
 	private evadeFrom: Pt = { x: 0, z: 0 }
-	/** Game time at which the pending repair / extinguishing happens. */
-	private repairAt: number | null = null
-	private extinguishAt: number | null = null
-	private medkitAt: number | null = null
 	/** This bot's place among the team's hunters (each searches its own sector). */
 	private slot = 0
 	private slots = 1
@@ -70,18 +71,6 @@ export class BotBrain implements Bot {
 	private now = 0
 	/** The base circle this bot is on its way to take (or taking), until a fight or a retreat takes over. */
 	private captureZone: CaptureZone | null = null
-	/** Driving back to the base for shells, or taking them on there. */
-	private restocking = false
-	/** The base or the circle the bot went to restock at (as `restockAt` gave it). */
-	private restockAt: Pt | null = null
-	/** The station of a top-up (`BOT_AI.core.topUpBelow`; null: none, or a restock in earnest), s of it left at the station, and no other before this time. */
-	private topUp: Station | null = null
-	private topUpLeft = 0
-	private noTopUpUntil = 0
-	/** s at a station waiting for a repair that the enemy's fire keeps from starting. */
-	private repairStall = 0
-	/** Gave a repair up (`repairStall`): not off to a station for one again before this time. */
-	private noRepairUntil = 0
 	/** The enemy station being shelled (`stationToShell`), and s until the next look for one. */
 	private station: Station | null = null
 	private stationCheck = 0
@@ -102,6 +91,15 @@ export class BotBrain implements Bot {
 		this.gunner = new BotGunner(tank, this.skill)
 		this.fighter = new Fighter(tank, this.gunner, this.bold)
 		this.role = createRoleAi(tank, battle)
+		this.kits = new BotKits(tank, this.skill)
+		this.supply = new BotSupply(this, {
+			replan: (w) => {
+				const p = this.role.plan(w, this)
+				this.mode = p.mode
+				this.setPath(p.path, p.holdSpot)
+			},
+			backOut: () => (this.backOutUntil = this.now + BOT_AI.core.backOut),
+		})
 	}
 
 	/** Pick the target again on the next step (a call to the artillery). */
@@ -160,17 +158,13 @@ export class BotBrain implements Bot {
 		this.target = null
 		this.captureZone = this.defendZone = null
 		this.orderUntil = -Infinity
-		this.repairAt = this.extinguishAt = this.medkitAt = null
+		this.kits.reset()
 		this.gunner.resetRound()
 		this.evadeTimer = 0
 		this.fighter.reset()
 		this.avoidance.reset()
-		this.restocking = false
+		this.supply.reset()
 		this.backOutUntil = 0
-		this.topUp = null
-		this.noTopUpUntil = 0
-		this.repairStall = 0
-		this.noRepairUntil = 0
 		this.station = null
 		this.stationCheck = 0
 		this.fellBack = false
@@ -189,7 +183,7 @@ export class BotBrain implements Bot {
 		this.fighter.tick(dt)
 		this.avoidance.tick(dt)
 		this.updateTarget(w, time)
-		this.useConsumables(time)
+		this.kits.update(time)
 		// By the hit counter, not by hit points: fire damage per frame grows with the frame time
 		const hurt = me.hits !== this.lastHits
 		this.lastHits = me.hits
@@ -197,7 +191,7 @@ export class BotBrain implements Bot {
 		const enemyNear = nearestEnemyDist(w, me, time)
 		if (this.mode === 'advance' && this.pathDone) this.mode = this.holdSpot ? 'hold' : 'engage'
 		const was = this.mode
-		const resupplying = this.resupply(w, dt, enemyNear)
+		const resupplying = this.supply.update(w, dt, enemyNear, time)
 		if (!resupplying) {
 			const f = this.frame
 			f.w = w
@@ -338,7 +332,7 @@ export class BotBrain implements Bot {
 
 	/** On its way to (or standing at) its own base for shells. */
 	get resupplying() {
-		return this.restocking
+		return this.supply.restocking
 	}
 
 	/** On the way to a base circle or in it. */
@@ -376,118 +370,6 @@ export class BotBrain implements Bot {
 	}
 
 	// ---------------------------------------------------------------- decisions
-
-	/**
-	 * Nearly out of shells or badly hurt (not hunting the last enemy, on an objective or an order): off to a supply
-	 * station where `whereToRestock` says, then the role plans anew. True while that is what the bot is doing.
-	 */
-	private resupply(w: WorldRefs, dt: number, enemyNear: number): boolean {
-		const me = this.tank
-		const busy = this.onObjective || this.defending
-		if (this.restocking && this.topUp) return this.toppingUp(w, dt, enemyNear, busy)
-		if (this.restocking) {
-			// Sent elsewhere on the way (a capture, a base to defend, an order), or the last enemy turned up: that first
-			if (busy || (this.hunting && me.ammoShare > 0)) {
-				this.restocking = false
-				return false
-			}
-			// Stocked up but under fire at the station, so the repair never starts: back to the fight after a while
-			const stalled = me.ammoShare >= BOT_AI.core.resupplyDone && this.repairBlocked(w)
-			this.repairStall = stalled ? this.repairStall + dt : 0
-			const short =
-				(me.ammoShare < BOT_AI.core.resupplyDone || me.hpFrac < BOT_AI.core.resupplyDone) &&
-				this.repairStall < BOT_AI.core.repairGiveUp
-			if (this.repairStall >= BOT_AI.core.repairGiveUp) this.noRepairUntil = this.now + BOT_AI.core.repairRetry
-			const rear = this.restockAt && short ? whereToRestock(w, me) : null
-			if (rear) {
-				// The circle it was heading for has changed hands: shells are somewhere else now
-				if (rear !== this.restockAt) this.restockTo(w, rear)
-				return true
-			}
-			this.restocking = false
-			const p = this.role.plan(w, this)
-			this.mode = p.mode
-			this.setPath(p.path, p.holdSpot)
-			return false
-		}
-		// A bold bot fights on at a health that sends a cautious one off for a repair
-		const repairBelow = BOT_AI.core.repairBelow * (1 - BOTS.temper.hurt * this.bold)
-		const low = me.ammoShare < AMMO_LOAD.lowShare || (me.hpFrac < repairBelow && this.now >= this.noRepairUntil)
-		if (this.hunting || busy) return false
-		if (!low) return this.startTopUp(w, enemyNear)
-		const rear = whereToRestock(w, me)
-		if (!rear) return false
-		this.restocking = true
-		this.topUp = null
-		this.repairStall = 0
-		this.restockTo(w, rear)
-		this.backOutUntil = this.now + BOT_AI.core.backOut
-		return true
-	}
-
-	/** Nothing to hurry for (no enemy in sight) and a station of its side near: off to top up (`topUpBelow`). */
-	private startTopUp(w: WorldRefs, enemyNear: number): boolean {
-		const me = this.tank
-		const cfg = BOT_AI.core
-		if (enemyNear !== Infinity || this.now < this.noTopUpUntil) return false
-		if (me.ammoShare >= cfg.topUpBelow && me.hpFrac >= cfg.topUpBelow) return false
-		const s = w.stations?.nearest(me.team, me.pos)
-		if (!s || Math.hypot(s.x - me.pos.x, s.z - me.pos.z) > cfg.topUpReach) return false
-		this.restocking = true
-		this.topUp = s
-		this.topUpLeft = cfg.topUpStay
-		this.noTopUpUntil = this.now + cfg.topUpRetry
-		this.restockTo(w, s)
-		return true
-	}
-
-	/** On a top-up: on to the station, then up to `topUpStay` s there, unless an enemy shows or the bot is needed. */
-	private toppingUp(w: WorldRefs, dt: number, enemyNear: number, busy: boolean): boolean {
-		const me = this.tank
-		const st = w.stations
-		if (st?.serving(me)) this.topUpLeft -= dt
-		const full = me.ammoShare >= 1 && me.hpFrac >= 1
-		const gone = !st || !this.topUp || !st.working(this.topUp) || st.owner(this.topUp) !== me.team
-		if (enemyNear === Infinity && !busy && !this.hunting && !full && !gone && this.topUpLeft > 0) return true
-		this.restocking = false
-		this.topUp = null
-		const p = this.role.plan(w, this)
-		this.mode = p.mode
-		this.setPath(p.path, p.holdSpot)
-		return false
-	}
-
-	/** At a station of its side, but taking damage too often for the repair to begin (`STATION.repairCalm`). */
-	private repairBlocked(w: WorldRefs): boolean {
-		const st = w.stations
-		return !!st && !!st.serving(this.tank) && st.calmOf(this.tank) < STATION.repairCalm
-	}
-
-	private restockTo(w: WorldRefs, rear: Pt) {
-		this.restockAt = rear
-		this.goTo(w, w.terrain.findSpot(rear.x, rear.z, BOT_AI.core.resupplySpot))
-	}
-
-	/** A human-like moment to notice the broken track or the fire before reaching for the kit. */
-	private consumableDelay([min, max]: readonly [number, number]) {
-		return (min + Math.random() * (max - min)) * (1.3 - this.skill)
-	}
-
-	private useConsumables(time: number) {
-		const me = this.tank
-		if ((me.tracked > 0 || me.engineDamaged > 0) && me.repairKit) {
-			this.repairAt ??= time + this.consumableDelay(BOTS.repairDelay)
-			if (time >= this.repairAt) me.useRepairKit()
-		} else this.repairAt = null
-		if (me.burning > 0 && me.extinguisher) {
-			this.extinguishAt ??= time + this.consumableDelay(BOTS.extinguishDelay)
-			if (time >= this.extinguishAt) me.useExtinguisher()
-		} else this.extinguishAt = null
-		if (me.crew.any && me.crew.medkit) {
-			this.medkitAt ??= time + this.consumableDelay(BOTS.medkitDelay)
-			if (time >= this.medkitAt) me.crew.treat()
-		} else this.medkitAt = null
-	}
 
 	/** Re-pick the target periodically, and at once when it dies or drops out of sight. */
 	private updateTarget(w: WorldRefs, time: number) {
@@ -530,15 +412,7 @@ export class BotBrain implements Bot {
 		const t = this.target
 		if (this.mode !== 'hold' || !t || !this.holdSpot || me.def.gun.howitzer || this.holdingCircle) return
 		if (this.fighter.blind <= BOT_AI.core.holdBlindShift) return
-		const dx = t.pos.x - me.pos.x
-		const dz = t.pos.z - me.pos.z
-		const l = Math.hypot(dx, dz) || 1
-		const around = { x: me.pos.x + (dx / l) * 25, z: me.pos.z + (dz / l) * 25 }
-		this.holdSpot = vantage(w, around, 20, {
-			watch: { x: t.pos.x, y: t.pos.y + 1.5, z: t.pos.z },
-			bushes: me.def.role === 'td' || me.def.role === 'light',
-			avoid: friendSpots(w, me),
-		})
+		this.holdSpot = spotToward(w, me, t)
 		this.gunner.noLosTimer = this.gunner.elevTimer = 0
 	}
 
@@ -559,29 +433,9 @@ export class BotBrain implements Bot {
 			this.evadeTimer = BOT_AI.core.evadeTime
 			this.evadeFrom = { x: by.pos.x, z: by.pos.z }
 			// The spot is known to the enemy: once backed out, hold another one off to the side, not the same one again
-			if (this.mode === 'hold' && this.holdSpot && !this.defending && !this.onObjective) this.shiftAside(w, by)
+			if (this.mode === 'hold' && this.holdSpot && !this.defending && !this.onObjective)
+				this.holdSpot = spotAside(w, me, by, this.holdSpot)
 		}
-	}
-
-	/** A new spot to hold `hitShift` m to a random side of the line from `from`, a little further back. */
-	private shiftAside(w: WorldRefs, from: Tank) {
-		const me = this.tank
-		const old = this.holdSpot
-		const dx = me.pos.x - from.pos.x
-		const dz = me.pos.z - from.pos.z
-		const l = Math.hypot(dx, dz) || 1
-		const side = (Math.random() < 0.5 ? 1 : -1) * BOT_AI.core.hitShift
-		const around = {
-			x: me.pos.x + (-dz / l) * side + (dx / l) * 10,
-			z: me.pos.z + (dx / l) * side + (dz / l) * 10,
-		}
-		const avoid = friendSpots(w, me)
-		if (old) avoid.push(old)
-		this.holdSpot = vantage(w, around, 15, {
-			watch: { x: from.pos.x, y: from.pos.y + 1.5, z: from.pos.z },
-			bushes: me.def.role === 'td' || me.def.role === 'light',
-			avoid,
-		})
 	}
 
 	// ---------------------------------------------------------------- driving
