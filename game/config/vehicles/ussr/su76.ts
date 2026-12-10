@@ -17,7 +17,7 @@ export const su76: TankDef = {
 	accel: 4.5,
 	hullTurn: 1.0,
 	turretTurn: 0.5,
-	gun: howitzer(76, 40, 250, 5.5, 0.55, 3.4, 4, 0.26, 0.436), // ZiS-3Sh: up to +25°
+	gun: howitzer('zis3sh', 76, 40, 250, 5.5, 0.55, 3.4, 4, 0.26, 0.436), // ZiS-3Sh: up to +25°
 	armor: { front: 35, side: 15, rear: 15, top: 10, tFront: 35, tSide: 15, tRear: 15 },
 	viewRange: 300,
 	camo: 0.26,

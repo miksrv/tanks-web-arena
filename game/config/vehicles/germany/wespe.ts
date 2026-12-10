@@ -20,7 +20,7 @@ export const wespe: TankDef = {
 	accel: 4.5,
 	hullTurn: 1.0,
 	turretTurn: 0.45,
-	gun: howitzer(105, 45, 380, 10, 0.6, 4, 5, 0.3, 0.733), // leFH 18/2: up to +42°
+	gun: howitzer('lefh18', 105, 45, 380, 10, 0.6, 4, 5, 0.3, 0.733), // leFH 18/2: up to +42°
 	armor: { front: 30, side: 15, rear: 10, top: 5, tFront: 20, tSide: 10, tRear: 10 },
 	viewRange: 300,
 	camo: 0.24,

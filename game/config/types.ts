@@ -1,3 +1,4 @@
+import type { GunSoundId } from './sounds/gunSounds'
 // Shared data types of the vehicle and ammunition tables.
 
 import type { EngineId } from './sound'
@@ -7,6 +8,8 @@ export type Role = 'light' | 'medium' | 'heavy' | 'td' | 'spg'
 export type AmmoId = 'ap' | 'apcr' | 'he'
 
 export interface GunDef {
+	/** Its shot (`GUN_SOUNDS`): the gun's, wherever it is mounted. */
+	sound: GunSoundId
 	caliber: number // mm, cosmetic + overmatch
 	pen: number // mm at 100 m with the stock shell
 	dmg: number // hp per penetrating hit

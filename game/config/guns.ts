@@ -1,13 +1,15 @@
+import type { GunSoundId } from './sounds/gunSounds'
 import type { GunDef } from './types'
 
 /** What a gun's barrel and shell give wherever it is mounted: the rest (loading, laying, traverse) is the vehicle's. */
 export interface Ballistics {
+	sound: GunSoundId // its shot: the gun's key in `GUNS` (`GUN_SOUNDS`)
 	caliber: number // mm
 	pen: number // mm at 100 m with the stock shell
 	dmg: number // hp per penetrating hit
 	shellSpeed: number // m/s
 }
-const gun = (caliber: number, pen: number, dmg: number, shellSpeed: number): Ballistics => ({
+const gun = (caliber: number, pen: number, dmg: number, shellSpeed: number): Omit<Ballistics, 'sound'> => ({
 	caliber,
 	pen,
 	dmg,
@@ -19,7 +21,7 @@ const gun = (caliber: number, pen: number, dmg: number, shellSpeed: number): Bal
  * StuG III and the captured KV-1) is balanced here once. Howitzers, rocket launchers and the rocket mortar are one of
  * a kind and keep their numbers in their vehicle's file.
  */
-export const GUNS = {
+const BARRELS = {
 	// USSR and Lend-Lease
 	tnsh: gun(20, 35, 14, 815), // 20 mm TNSh: T-60
 	k20: gun(45, 62, 55, 760), // 45 mm 20-K: T-70, BT-7
@@ -44,7 +46,12 @@ export const GUNS = {
 	pak43: gun(88, 200, 245, 1000), // 8.8 cm Pak 43 L/71: Nashorn, Ferdinand
 	pak36r: gun(76, 125, 140, 740), // 7.62 cm Pak 36(r): Marder III
 	stuh42: gun(105, 64, 380, 470), // 10.5 cm StuH 42
-} satisfies Record<string, Ballistics>
+} satisfies Partial<Record<GunSoundId, Omit<Ballistics, 'sound'>>>
+
+/** Each gun with its shot: the sound of the same name (`GUN_SOUNDS`). */
+export const GUNS = Object.fromEntries(
+	Object.entries(BARRELS).map(([key, b]) => [key, { ...b, sound: key as GunSoundId }]),
+) as Record<keyof typeof BARRELS, Ballistics>
 
 // Gun factories: each vehicle picks one, names its gun and fills in how the vehicle handles it.
 
@@ -72,6 +79,7 @@ export const casemateGun = (
 	elevMax: 0.25,
 })
 export const howitzer = (
+	sound: GunSoundId,
 	caliber: number,
 	pen: number,
 	dmg: number,
@@ -83,6 +91,7 @@ export const howitzer = (
 	/** rad: the gun's real elevation limit; a closer target than the lobbed arc allows gets a flatter one */
 	elev: number,
 ): GunDef => ({
+	sound,
 	caliber,
 	pen,
 	dmg,
@@ -97,6 +106,7 @@ export const howitzer = (
 	splash,
 })
 export const rockets = (
+	sound: GunSoundId,
 	caliber: number,
 	dmg: number,
 	reload: number,
@@ -107,7 +117,10 @@ export const rockets = (
 	salvo: number,
 	/** rad: the launcher's real elevation limit */
 	elev: number,
+	/** s from the first rocket of a salvo to the last (set for play, 2026-12-09: shorter than the real ones) */
+	salvoTime: number,
 ): GunDef => ({
+	sound,
 	caliber,
 	pen: 30,
 	dmg,
@@ -121,11 +134,12 @@ export const rockets = (
 	howitzer: true,
 	splash,
 	salvo,
-	salvoInterval: 0.1,
+	salvoInterval: salvo > 1 ? salvoTime / (salvo - 1) : salvoTime, // one rocket: no interval to speak of
 	bloomShot: 0.15,
 })
 /** Rocket mortar: a slow rocket-assisted HE shell with a huge blast, fired directly; a handful of rounds. */
 export const rocketMortar = (
+	sound: GunSoundId,
 	caliber: number,
 	pen: number,
 	dmg: number,
@@ -137,7 +151,7 @@ export const rocketMortar = (
 	arc: number,
 	rounds: number,
 ): GunDef => ({
-	...casemateGun(gun(caliber, pen, dmg, shellSpeed), reload, dispersion, aimTime, arc),
+	...casemateGun({ ...gun(caliber, pen, dmg, shellSpeed), sound }, reload, dispersion, aimTime, arc),
 	elevMin: -0.05,
 	elevMax: 0.4,
 	mortar: true,
