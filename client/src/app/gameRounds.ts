@@ -5,7 +5,7 @@ import { ONLINE, type ServerMsg } from '@game/protocol'
 import { OnlineSession } from '../net/session'
 import { resupplyAll } from '@game/tank/ammo'
 import { awardMedals } from '@game/match/medals'
-import { COLOR, countdownHtml, joinedHtml, roomCardHtml, resultHtml, scoreParts } from './messages'
+import { COLOR, countdownHtml, joinedHtml, resultHtml, roomBriefHtml, scoreParts } from './messages'
 import { t } from '../i18n'
 import { Spotting } from '@game/match/spotting'
 import { afterPaint, disposeMap, generateMap } from './world'
@@ -92,12 +92,15 @@ export abstract class GameRounds extends GameSetup {
 			signal: (ev) => this.signals.receive(ev, this.tanks, this.world.zones, this.time),
 		})
 		this.signals.age(this.time)
-		hud.room.update(session.room, this.tanks, session.you)
+		hud.room.update(session.room, this.tanks, session.you, () => {
+			const perSide = this.tanks.filter((tank) => tank.team === this.player.team).length
+			return roomBriefHtml(match, this.map.terrain, this.player, perSide)
+		})
 		hud.setPing(session.ping)
 		if (session.room && this.input.justPressed('Enter')) hud.room.onReady?.() // as the button: ready, and the mouse locked
 		const { room } = session
-		if (room) hud.center(roomCardHtml(match, this.map.terrain, this.player))
-		else if (was === 'countdown' && match.phase === 'battle') hud.center('')
+		// The room's panel tells what the battle is: no card behind it
+		if (room || (was === 'countdown' && match.phase === 'battle')) hud.center('')
 		else if (match.phase === 'countdown') hud.center(countdownHtml(match, this.map.terrain, this.player))
 		// The flight over the field once the server's count is on (not in the room, not when joining a battle under way)
 		if (this.introPending && !room && match.phase !== 'countdown') {
@@ -127,7 +130,7 @@ export abstract class GameRounds extends GameSetup {
 	private endOnline() {
 		this.online?.close()
 		this.online = null
-		this.hud.room.update(null, [], -1)
+		this.hud.room.update(null, [], -1, () => '')
 		this.hud.setPing(null)
 		// Shells still in flight were the server's: here they would start hitting things on their own
 		this.shells.list.length = 0

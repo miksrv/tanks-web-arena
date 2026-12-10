@@ -1,5 +1,8 @@
 {
-  "sound": { "off": "Sound off (M)", "on": "Sound on (M)" },
+  "sound": {
+    "off": "Sound off (M)",
+    "on": "Sound on (M)"
+  },
   "hint": {
     "pause": "Paused",
     "resumeMouse": "Click the screen to continue",
@@ -8,7 +11,11 @@
     "startTouch": "Tap the screen to start"
   },
   "ping": "Ping {{ms}} ms",
-  "fps": { "scale": "scale {{v}}", "shells": "shells {{n}}", "particles": "particles {{n}}" },
+  "fps": {
+    "scale": "scale {{v}}",
+    "shells": "shells {{n}}",
+    "particles": "particles {{n}}"
+  },
   "meters": "{{n}} m",
   "aim": {
     "mm": "{{n}} mm",
@@ -29,7 +36,11 @@
     "ammoLow": "ammo running low",
     "ammoLowStation": "ammo running low: restock at your supply station"
   },
-  "radial": { "release": "Release Q", "commands": "Commands", "hint": "move the mouse" },
+  "radial": {
+    "release": "Release Q",
+    "commands": "Commands",
+    "hint": "move the mouse"
+  },
   "ribbons": {
     "kill": "Destroyed",
     "pen": "Penetration",
@@ -70,8 +81,8 @@
     "blocked": "enemy in the circle: waiting for allies to clear it",
     "back": "back in {{s}} s",
     "backAt": "back in {{s}} s: <b>{{place}}</b>",
-    "keys": "Mouse or number: choose · Space: fold the map · Enter: end the battle",
-    "foldedKeys": "Click or 1–{{n}}: the map · Space: next ally",
+    "keys": "Click or number: choose a point · Cursor at the screen's edge: move the map · Space: watch an ally · Enter: end the battle",
+    "foldedKeys": "Click or 1–{{n}}: back to the map · Space: next ally",
     "end": "Enter: end the battle"
   },
   "scores": {

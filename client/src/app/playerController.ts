@@ -5,9 +5,10 @@ import type { Audio } from '../fx/audio'
 import type { Hud } from '../hud'
 import type { Input } from '../input'
 import type { Tank } from '@game/tank/tank'
-import { respawnFoldedHtml } from '../hud/respawnPick'
+import { respawnFoldedHtml } from '../hud/spawnMap'
 import type { RespawnTicket } from '@game/match/reserves'
 import type { Phase } from '@game/match/match'
+import type { Terrain } from '@game/world/terrain'
 import { COLOR, spectateHtml, respawnHtml, wreckHtml } from './messages'
 import { Spotting } from '@game/match/spotting'
 import { t } from '../i18n'
@@ -26,7 +27,10 @@ export interface RemoteControls {
 
 /**
  * Keyboard and mouse → the player's tank, camera modes and consumables; after death a few seconds on the player's
- * own wreck, then spectating teammates (Enter leaves the battle).
+ * own wreck, then spectating teammates (Enter leaves the battle). In a mode with a choice of where to come back the
+ * camera rises from the wreck to the map of places high over the field (`SpawnMap`): keys, the pointer or a tap pick
+ * one, Space goes down to a teammate's battle and a click or a key back up; every change of view glides, and so does
+ * the way down to the tank once it is back.
  */
 export class PlayerController {
 	/** The teammate the camera follows once the player is dead. */
@@ -45,8 +49,12 @@ export class PlayerController {
 	private aimArmed = false
 	/** A mode with returns: the wait of the player's knocked-out tank for its return (null: it stays a wreck). */
 	respawn: RespawnTicket | null = null
-	/** The map of places to come back on is unfolded (Space folds it to watch the battle, a click or a number opens it). */
-	private pickOpen = true
+	/** The player is down in a mode with a choice of where to come back: on the wreck, on the map, or with a teammate. */
+	private view: 'wreck' | 'map' | 'ally' = 'wreck'
+	/** The open place under the map's pointer (index in the ticket), −1 for none. */
+	private over = -1
+	/** The battle's field (the map's heights and the sides' bases), as of the last frame. */
+	private terrain: Terrain | null = null
 	/** A team signal was picked on the ring, with what the reticle was on when it opened. */
 	onSignal: ((s: Signal, aim: SignalAim) => void) | null = null
 	/** The ring opens: its labels for this aim (null: no signals here, the ring stays shut). */
@@ -67,21 +75,32 @@ export class PlayerController {
 		private readonly hud: Hud,
 		private readonly audio: Audio,
 		private readonly shells: Shells,
-	) {}
+	) {
+		hud.spawnMap.onPick = (i) => this.respawn?.choose(i)
+		// A finger drags the field: it follows the finger (the mouse moves the view the other way)
+		hud.spawnMap.onDrag = (dx, dy) => rig.overview.drag(-dx, -dy, rig.camera)
+		// The map lies over the touch controls: a paused battle comes back on a touch of it too
+		hud.spawnMap.onTouch = () => {
+			if (!input.locked) input.lock()
+		}
+	}
 
 	resetRound() {
 		this.spectating = null
 		this.wreckView = 0
 		this.dead = false
+		this.view = 'wreck'
+		this.over = -1
 		this.respawn = null
 		this.queuedShot = this.loading = this.seen = this.aimArmed = false
 	}
 
-	/** A mode with returns: the player's tank is back, the camera with it. */
+	/** A mode with returns: the player's tank is back, the camera glides down to it from wherever it was. */
 	respawned(player: Tank) {
 		this.resetRound()
 		this.rig.setMode('chase', player)
 		this.rig.snap(player.yaw, CAMERA.pitch)
+		this.rig.glide(CAMERA.glide.back)
 		this.hud.center('')
 	}
 
@@ -91,7 +110,8 @@ export class PlayerController {
 	}
 
 	/** `dt` is the simulation step: 0 while the battle is paused. */
-	update(player: Tank, tanks: Tank[], phase: Phase, time: number, dt: number) {
+	update(player: Tank, tanks: Tank[], phase: Phase, time: number, dt: number, terrain: Terrain) {
+		this.terrain = terrain
 		this.globalKeys()
 		this.wreckWatch(player, phase, dt)
 		this.sixthSense(player, time)
@@ -104,7 +124,7 @@ export class PlayerController {
 		if (!player.alive) {
 			this.queuedShot = false
 			if (phase === 'result') this.rig.turn(0, 0, 0, null)
-			else this.spectate(player, tanks, phase === 'battle' && this.pickInput())
+			else this.spectate(player, tanks, phase, dt)
 			if (phase === 'battle' && this.input.justPressed('Enter')) this.onLeave?.()
 			return
 		}
@@ -157,29 +177,40 @@ export class PlayerController {
 
 	/**
 	 * The player's tank is knocked out: the camera stays on the wreck while the centre panel counts down, then goes to
-	 * a teammate. The count stops with the battle (the result screen takes the centre).
+	 * a teammate, or with a choice of where to come back up to the map of places. The count stops with the battle (the
+	 * result screen takes the centre).
 	 */
 	private wreckWatch(player: Tank, phase: Phase, dt: number) {
-		// With a choice of where to come back, the enlarged map takes the place of the centre messages
-		const choice = !player.alive && phase === 'battle' && this.respawn?.options.length ? this.respawn : null
-		const pick = this.pickOpen ? choice : null
-		this.hud.respawnPick(pick)
+		const choice = this.choice(player, phase)
+		const onMap = choice !== null && this.view === 'map'
+		// The captured mouse moves a cursor over the places; a finger or a free mouse taps them
+		const aiming = this.input.locked && !this.input.touch
+		// The places come up once the camera is up there, not on the way (the HUD draws them, after the camera's move)
+		this.over = this.hud.spawnMap.update(
+			onMap && !this.rig.gliding ? choice : null,
+			aiming ? this.input.mouseDx : null,
+			this.input.mouseDy,
+		)
 		if (player.alive) return
 		if (!this.dead) {
 			this.dead = true
 			this.wreckView = MATCH.wreckView
-			this.pickOpen = true
-		}
-		if (pick) {
-			this.wreckView -= dt
-			this.hud.center('')
-			return
+			this.view = 'wreck'
 		}
 		if (choice) {
-			// Folded: the battle is in view, the slim line keeps the count and the way back to the map
 			this.wreckView -= dt
-			this.hud.centerSlim(respawnFoldedHtml(choice))
+			if (this.view === 'wreck' && this.wreckView <= 0) this.toMap(choice, player)
+			if (this.view === 'wreck') this.hud.center(respawnHtml(choice.timer, false, choice.nowhere))
+			else if (this.view === 'map') this.hud.center('')
+			// With a teammate: the slim line keeps the count and the way back to the map
+			else this.hud.centerSlim(respawnFoldedHtml(choice))
 			return
+		}
+		// No choice (any more): off the map, down to a teammate; not once the battle is over (the camera is the
+		// result's: it rises over the field)
+		if (this.view === 'map') {
+			if (phase === 'battle') this.toAlly()
+			else this.view = 'wreck'
 		}
 		const wait = this.respawn?.timer ?? null
 		const blocked = !!this.respawn?.nowhere
@@ -195,6 +226,51 @@ export class PlayerController {
 			else this.hud.centerSlim(respawnHtml(wait, true, blocked))
 		} else if (this.wreckView > 0) this.hud.center(wreckHtml(this.wreckView))
 		else this.hud.centerSlim(spectateHtml())
+	}
+
+	/** The wait for the return with places to choose from; null without a choice (or alive, or not in the battle). */
+	private choice(player: Tank, phase: Phase): RespawnTicket | null {
+		return !player.alive && phase === 'battle' && this.respawn?.options.length ? this.respawn : null
+	}
+
+	/**
+	 * Up to the map of places: the camera glides high over the field, over the middle of the places and the wreck (as
+	 * near as the map's edge lets it), the side's way to the enemy up the screen.
+	 */
+	private toMap(choice: RespawnTicket, player: Tank) {
+		const xs = [player.pos.x, ...choice.options.map((o) => o.x)]
+		const zs = [player.pos.z, ...choice.options.map((o) => o.z)]
+		const x = (Math.min(...xs) + Math.max(...xs)) / 2
+		const z = (Math.min(...zs) + Math.max(...zs)) / 2
+		const bases = this.terrain?.bases
+		const own = bases?.[player.team]
+		const foe = bases?.[1 - player.team]
+		const yaw = own && foe ? Math.atan2(foe.x - own.x, foe.z - own.z) : this.rig.yaw
+		this.wreckView = 0 // the look at the wreck is over: Space goes to a teammate at once
+		this.rig.glide(CAMERA.glide.map)
+		this.rig.overview.frame(x, z, yaw, this.rig.camera)
+		this.rig.setMode('overview', null)
+		this.view = 'map'
+	}
+
+	/**
+	 * The map of places moves with the cursor at the screen's edge: on by as much as the mouse goes past the edge,
+	 * and on at `overview.pan` while the cursor stays near it.
+	 */
+	private panMap(dt: number) {
+		const { rig } = this
+		const [px, py] = this.hud.spawnMap.push()
+		if (px || py) rig.overview.drag(px, py, rig.camera)
+		const [ex, ey] = this.hud.spawnMap.edge()
+		const step = CAMERA.overview.pan * dt
+		if (ex || ey) rig.overview.pan(ex * step, -ey * step, rig.camera)
+	}
+
+	/** Down from the map to a teammate's battle. */
+	private toAlly() {
+		this.rig.glide(CAMERA.glide.ally)
+		this.rig.setMode('spectate', null)
+		this.view = 'ally'
 	}
 
 	/** Right button held: look around while the gun stays laid where it was. */
@@ -229,37 +305,43 @@ export class PlayerController {
 	}
 
 	/**
-	 * The unfolded map of places to come back on: the mouse moves its pointer, a click or a number chooses, Space folds
-	 * the map to watch the battle; folded, a click or a number brings it back. True while the map has the mouse.
+	 * The dead player's view: a teammate's battle (Space: the next one), or the map of places to come back on (a key,
+	 * the pointer and a click pick one; Space goes down to a teammate, a click or a key there brings the map back).
 	 */
-	private pickInput(): boolean {
-		const { input, respawn } = this
-		if (!respawn?.options.length) return false
-		respawn.options.forEach((_, i) => {
-			if (!input.justPressed(`Digit${i + 1}`)) return
-			respawn.choose(i)
-			this.pickOpen = true
-		})
-		if (!this.pickOpen) {
-			if (input.leftClicked) this.pickOpen = true
-			return false
-		}
-		const over = this.hud.pickPointer(input.mouseDx, input.mouseDy)
-		if (input.leftClicked && over >= 0) respawn.choose(over)
-		if (input.justPressed('Space')) this.pickOpen = false
-		return true
-	}
-
-	/** `picking`: the map of places to come back on has the mouse and Space. */
-	private spectate(player: Tank, tanks: Tank[], picking: boolean) {
+	private spectate(player: Tank, tanks: Tank[], phase: Phase, dt: number) {
+		const { input, rig } = this
 		const allies = tanks.filter((t) => t.team === player.team && t.alive)
-		if (!this.spectating?.alive) this.spectating = allies[0] ?? null
-		if (!picking && this.wreckView <= 0 && this.input.justPressed('Space') && allies.length) {
+		if (!this.spectating?.alive) {
+			const next = allies[0] ?? null
+			// The teammate watched is knocked out: on to the next one, gliding
+			if (this.spectating && next && rig.mode === 'spectate' && this.wreckView <= 0) rig.glide(CAMERA.glide.next)
+			this.spectating = next
+		}
+		const choice = this.choice(player, phase)
+		if (choice) {
+			choice.options.forEach((_, i) => {
+				if (!input.justPressed(`Digit${i + 1}`)) return
+				choice.choose(i)
+				if (this.view !== 'map') this.toMap(choice, player)
+			})
+			if (this.view === 'map') {
+				if (!rig.gliding) this.panMap(dt)
+				if (input.leftClicked && this.over >= 0) choice.choose(this.over)
+				if (input.justPressed('Space') && allies.length) this.toAlly()
+				return
+			}
+			if (this.view === 'ally' && input.leftClicked) {
+				this.toMap(choice, player)
+				return
+			}
+		}
+		if (this.wreckView <= 0 && input.justPressed('Space') && allies.length) {
 			const i = this.spectating ? allies.indexOf(this.spectating) : -1
+			rig.glide(CAMERA.glide.next)
 			this.spectating = allies[(i + 1) % allies.length]
 		}
-		if (this.rig.mode !== 'spectate') this.rig.setMode('spectate', player)
-		this.rig.turn(picking ? 0 : this.input.mouseDx, picking ? 0 : this.input.mouseDy, this.input.wheel, null)
+		if (rig.mode !== 'spectate') rig.setMode('spectate', player)
+		rig.turn(input.mouseDx, input.mouseDy, input.wheel, null)
 	}
 
 	private cameraModeKeys(player: Tank) {

@@ -3,30 +3,37 @@ import type { RoomSnap } from '@game/protocol'
 import { t } from '../i18n'
 import { tankName, vehicleName } from '../i18n/names'
 import { $, setHtml, setText, show } from './dom'
+import { Minimap } from './minimap'
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 /**
- * The room before a network battle, over the map the people already stand on: who is here, on which vehicle, who is
- * ready; «Готов» (Ready) and «Выйти» (Leave). The battle begins when everyone is ready, or a minute after the first
- * one was.
+ * The room before a network battle, over the map the people already stand on: the battle it gathers for (the map's
+ * picture with the side's vehicles, the map, the mode and the task), who is here, on which vehicle, who is ready;
+ * «Готов» (Ready) and «Выйти» (Leave). The battle begins when everyone is ready, or a minute after the first one was.
  */
 export class RoomPanel {
 	onReady: (() => void) | null = null
 	onLeave: (() => void) | null = null
 	isOpen = false
+	/** The map in the panel: the live minimap's drawing, the whole battlefield (drawn by the HUD while the room is open). */
+	readonly map = new Minimap($('roomMap') as HTMLCanvasElement)
 
 	constructor() {
 		$('roomReady').onclick = () => this.onReady?.()
 		$('roomLeave').onclick = () => this.onLeave?.()
 	}
 
-	/** `room`: the server's word on the room (null: there is none, the panel is hidden); `me`: the player's seat. */
-	update(room: RoomSnap | null, tanks: readonly Tank[], me: number) {
+	/**
+	 * `room`: the server's word on the room (null: there is none, the panel is hidden); `me`: the player's seat;
+	 * `brief`: the battle's card (asked for only while the room is open).
+	 */
+	update(room: RoomSnap | null, tanks: readonly Tank[], me: number, brief: () => string) {
 		this.isOpen = room !== null
 		show($('room'), this.isOpen, 'flex')
 		if (!room) return
+		setHtml($('roomBrief'), brief())
 		const rows = room.people.map((seat) => {
 			const tank = tanks.at(seat)
 			if (!tank) return ''

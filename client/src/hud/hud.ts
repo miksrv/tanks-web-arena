@@ -1,7 +1,6 @@
 import type * as THREE from 'three'
 import type { CameraRig, CamMode } from '../camera'
 import { HUD } from '@game/config'
-import type { RespawnTicket } from '@game/match/reserves'
 import type { Records } from '../app/records'
 import type { Resupply } from '@game/tank/ammo'
 import type { Tank, WorldRefs } from '@game/tank/tank'
@@ -15,7 +14,7 @@ import { Garage } from './garage'
 import { RoomPanel } from './room'
 import { Minimap, bakeMinimap } from './minimap'
 import { Modal } from './modal'
-import { respawnPickHtml } from './respawnPick'
+import { SpawnMap } from './spawnMap'
 import { Notifications } from './notifications'
 import { Reticle } from './reticle'
 import { Ribbons } from './ribbons'
@@ -55,6 +54,11 @@ export interface HudFrame {
 	 * nor once it is over, nor while the camera flies in).
 	 */
 	armed: boolean
+	/**
+	 * Before the player has the controls (the room, the count, the camera's flight down to the tank): no HUD but the
+	 * card in the middle and the dialogs; it comes in once control is handed over.
+	 */
+	prelude: boolean
 	mode: CamMode
 	/** The gun is held while the player looks around. */
 	freeLook: boolean
@@ -94,8 +98,12 @@ export class Hud {
 	private readonly top = new TopBar()
 	/** The room before a network battle. */
 	readonly room = new RoomPanel()
+	/** A mode with a choice of where to come back: the places over the camera's view high above the field. */
+	readonly spawnMap = new SpawnMap()
 	showFps = false
 	private sixthTimer = 0
+	/** The HUD is held back before the battle (`HudFrame.prelude`). */
+	private prelude = false
 	private centerTimer = 0
 	private centerLater = ''
 	/** The «Завершить бой» (Leave the battle) button was clicked. */
@@ -206,19 +214,7 @@ export class Hud {
 	}
 	setMap(c: HTMLCanvasElement) {
 		this.minimap.setBackdrop(c)
-	}
-	/**
-	 * A mode with returns: while the player waits to come back, the map grows to the middle of the screen and shows where
-	 * (keys 1…: the base and the points); null puts it back in its corner.
-	 */
-	respawnPick(pick: RespawnTicket | null) {
-		this.minimap.pick = pick
-		setClass($('mapWrap'), pick ? 'panel pick' : 'panel')
-		if (pick) setHtml($('spawnPick'), respawnPickHtml(pick))
-	}
-	/** Move the pointer of the unfolded map by the mouse; the place under it (index in the ticket) or -1. */
-	pickPointer(dx: number, dy: number): number {
-		return this.minimap.movePointer(dx, dy)
+		this.room.map.setBackdrop(c)
 	}
 
 	// ---------------------------------------------------------------- messages
@@ -253,6 +249,7 @@ export class Hud {
 
 	// ---------------------------------------------------------------- per frame
 	update(f: HudFrame) {
+		if (f.prelude !== this.prelude) $('hud').classList.toggle('prelude', (this.prelude = f.prelude))
 		this.status.update(f.dt, f.player, f.resupplying, restockWhere(f.world, f.player.team))
 		this.top.update(f.tanks, f.roundLeft, f.front, f.world.zones)
 		this.ribbons.update(f.dt, f.player)
@@ -281,7 +278,10 @@ export class Hud {
 		this.labels.update(f.player, f.tanks, f.rig.camera, f.time)
 		this.signalMarks.update(f.player, f.rig.camera, f.world.terrain)
 		this.notifications.update(f.dt, f.rig.camera)
+		this.spawnMap.draw(f.rig.camera, f.world.terrain)
 		this.minimap.update(f.dt, f.player, f.tanks, f.world.zones, f.time, f.world.terrain.crossings)
+		if (this.room.isOpen)
+			this.room.map.update(f.dt, f.player, f.tanks, f.world.zones, f.time, f.world.terrain.crossings)
 		this.scoreboard.update(f.dt, f.showScores, f.tanks, f.player)
 		this.updateFps(f.stats)
 	}
