@@ -122,7 +122,7 @@ export class TitleScene {
 				view.turret.position.set(3.4, 0.5, -1.2)
 				view.turret.rotation.set(0.35, 1.1, Math.PI - 0.25)
 			}
-			view.group.traverse((o) => (o.castShadow = o.receiveShadow = true))
+			view.group.traverse((o) => (o.castShadow = o.receiveShadow = o !== view.contact))
 			this.scene.add(view.group)
 			return view
 		})
@@ -138,7 +138,7 @@ export class TitleScene {
 		}
 		const view = (this.view = showcaseModel(def, 'autumn'))
 		this.stand(view, 0, 0, C.heading)
-		view.group.traverse((o) => (o.castShadow = o.receiveShadow = true))
+		view.group.traverse((o) => (o.castShadow = o.receiveShadow = o !== view.contact))
 		this.scene.add(view.group)
 		this.renderer.shadowMap.needsUpdate = true
 	}
