@@ -1,7 +1,37 @@
-import { AMBIENCE, AUDIO_FX, GUN_SOUND, MUSIC, type EngineId, type FarGun } from '@game/config'
+import {
+	AMBIENCE,
+	AUDIO_FX,
+	GUN_SOUND,
+	moveSoundOf,
+	MUSIC,
+	RADIO_SOUND,
+	RAIN_SOUND,
+	RELOADED_SOUND,
+	TANK_BLAST_SOUND,
+	SOUND_REBUILD,
+	type EngineId,
+	type FarGun,
+	type GunSoundId,
+	type HitKind,
+	type KeptSound,
+	type Role,
+	WINTER_SOUND,
+} from '@game/config'
 import { driveCurve, makeImpulse, makeNoise } from './audioBuffers'
 import { Beds, type BedId } from './beds'
-import { EngineMix, type EngineSource } from './engineMix'
+import { EngineMix, type EngineSource, type Voices } from './engineMix'
+import { EngineSound } from './engineSound'
+import { GunShots } from './gunShots'
+import { MoveSound } from './moveSound'
+import { HitSounds } from './hitSounds'
+import { IncomingSound, type IncomingKind } from './incomingSound'
+import { Ricochets } from './ricochets'
+import { TakePlayer } from './takePlayer'
+import { WorldHits } from './worldHits'
+import { FireSound } from './fireSound'
+import { WeatherBed } from './weatherBed'
+import { BirdSong } from './birdSong'
+import { MakeQueue } from './shotSound'
 import { saveSettings, settings } from '../settings'
 import { Music } from './music'
 import type { EngineState, NoiseKind } from './engineSound'
@@ -73,6 +103,14 @@ export class Audio {
 	private buffers: Record<NoiseKind, AudioBuffer> | null = null
 	private master: GainNode | null = null
 	private mix: GainNode | null = null
+	/**
+	 * Where every old sound goes, to the mix: silent while the sounds are made anew (`SOUND_REBUILD`). The world's
+	 * one-shots are not even made then (`voice`).
+	 */
+	private legacy: GainNode | null = null
+	/** Where the old sounds kept (`SOUND_REBUILD.kept`) go, to the mix, with a reverb of their own. */
+	private kept: GainNode | null = null
+	private keptReverb: ConvolverNode | null = null
 	/** Where the sounds of the world go: the soft clipper before the mix. */
 	private punch: GainNode | null = null
 	/** The engines, the rain and the wind: pushed down for a moment by the player's own gun (`duckBed`). */
@@ -85,6 +123,28 @@ export class Audio {
 	private windGain: GainNode | null = null
 	private beds: Beds | null = null
 	private lastRocket = -Infinity
+	/** The guns' shots, from their recipes (silent with the old sounds on: they have their own). */
+	private guns: GunShots | null = null
+	/** Ricochets, from their recipes (silent with the old sounds on, likewise). */
+	private ricochets: Ricochets | null = null
+	/** The radio opening for a quick command, from its recipe (likewise), and when it last did. */
+	private radioTakes: TakePlayer | null = null
+	/** The gun loaded again, from its recipe (likewise). */
+	private reloadTakes: TakePlayer | null = null
+	private lastRadio = -Infinity
+	/** Where shells land or strike, from their recipes (likewise). */
+	private hits: HitSounds | null = null
+	/** Shells striking armour and buildings, trees coming down, from their recipes (likewise). */
+	private worldHits: WorldHits | null = null
+	/** The nearest burning vehicle's fire, from its recipe (likewise). */
+	private fireSound: FireSound | null = null
+	/** The rain and the winter, from their recipes (likewise). */
+	private rainBed: WeatherBed | null = null
+	private winterBed: WeatherBed | null = null
+	/** Birds singing around, from their recipes (likewise). */
+	private birdSong: BirdSong | null = null
+	/** The whistles of shells coming down, from their recipes (likewise). */
+	private incomingSound: IncomingSound | null = null
 	private windLevel = 0
 	/** The aircraft overhead, while a flight is on. */
 	private flight: Flight | null = null
@@ -151,6 +211,9 @@ export class Audio {
 		this.mix = ctx.createGain()
 		this.mix.gain.value = MIX * this.worldLevel
 		this.mix.connect(floor)
+		this.legacy = ctx.createGain()
+		this.legacy.gain.value = SOUND_REBUILD.legacy ? 1 : 0
+		this.legacy.connect(this.mix)
 		// The world's sounds: scaled into the clipper's range → soft clipper → back up → mix
 		this.punch = ctx.createGain()
 		this.punch.gain.value = drive.pre
@@ -159,18 +222,68 @@ export class Audio {
 		clip.oversample = '2x'
 		const post = ctx.createGain()
 		post.gain.value = drive.post
-		this.punch.connect(clip).connect(post).connect(this.mix)
+		this.punch.connect(clip).connect(post).connect(this.legacy)
 		this.reverb = ctx.createConvolver()
 		this.reverb.buffer = makeImpulse(ctx, 2.6)
 		const wet = ctx.createGain()
 		wet.gain.value = 0.55
-		this.reverb.connect(wet).connect(this.mix)
+		this.reverb.connect(wet).connect(this.legacy)
+		// The old sounds kept: heard whatever the rest of the old sounds do, through a reverb of their own (the shared one
+		// carries the old sounds' tails, silent with them)
+		this.kept = ctx.createGain()
+		this.kept.connect(this.mix)
+		this.keptReverb = ctx.createConvolver()
+		this.keptReverb.buffer = this.reverb.buffer
+		const keptWet = ctx.createGain()
+		keptWet.gain.value = wet.gain.value
+		this.keptReverb.connect(keptWet).connect(this.kept)
 		this.bed = ctx.createGain()
 		this.bed.connect(this.mix)
-		this.engines = new EngineMix(ctx, this.bed, this.buffers, (at, reach) => this.place(at, reach))
-		this.startRain(ctx, this.bed, this.buffers.white)
-		this.startWind(ctx, this.bed, this.buffers.brown)
-		this.beds = new Beds(ctx, this.bed, this.buffers)
+		// The old beds (rain, wind, the country around) are silent with the rest of the old sounds
+		const oldBed = ctx.createGain()
+		oldBed.gain.value = SOUND_REBUILD.legacy ? 1 : 0
+		oldBed.connect(this.bed)
+		const buffers = this.buffers
+		const voices: Voices = SOUND_REBUILD.legacy
+			? { of: (v) => v.engine, make: (key, out) => new EngineSound(ctx, out, buffers, key as EngineId) }
+			: {
+					// One voice per class and chassis (`moveSoundOf`)
+					of: (v) => moveSoundOf(v.role, v.engine)?.key ?? null,
+					make: (key, out) => {
+						const [role, engine] = key.split(':') as [Role, EngineId]
+						const recipe = moveSoundOf(role, engine)?.recipe ?? {
+							refs: '',
+							run: [],
+							idle: [],
+						}
+						return new MoveSound(ctx, out, key, recipe)
+					},
+				}
+		this.engines = new EngineMix(ctx, this.bed, voices, (at, reach) => this.place(at, reach))
+		if (!SOUND_REBUILD.legacy) {
+			const queue = new MakeQueue()
+			const place = (at: SoundAt, reach: number) => this.place(at, reach)
+			this.guns = new GunShots(ctx, this.mix, place, () => this.duckBed(), queue)
+			this.ricochets = new Ricochets(ctx, this.mix, place, queue)
+			this.incomingSound = new IncomingSound(ctx, this.mix, place, queue)
+			this.hits = new HitSounds(ctx, this.mix, place, queue)
+			this.worldHits = new WorldHits(ctx, this.mix, place, queue)
+			this.fireSound = new FireSound(ctx, this.mix, place, queue)
+			this.rainBed = new WeatherBed(ctx, this.mix, RAIN_SOUND, queue)
+			this.winterBed = new WeatherBed(ctx, this.mix, WINTER_SOUND, queue)
+			this.birdSong = new BirdSong(ctx, this.mix, place, queue)
+			const radio = ctx.createGain()
+			radio.gain.value = RADIO_SOUND.level
+			radio.connect(this.mix)
+			this.radioTakes = new TakePlayer(ctx, radio, RADIO_SOUND.set.shots, place, queue)
+			this.reloadTakes = new TakePlayer(ctx, this.mix, RELOADED_SOUND.set.shots, place, queue)
+		}
+		// The old beds run all the time: not made at all while they are silent
+		if (SOUND_REBUILD.legacy) {
+			this.startRain(ctx, oldBed, this.buffers.white)
+			this.startWind(ctx, oldBed, this.buffers.brown)
+			this.beds = new Beds(ctx, oldBed, this.buffers)
+		}
 	}
 
 	/** Rain on the hull and the field around: band-limited noise, always running, faded in by `rain()`. */
@@ -192,6 +305,8 @@ export class Audio {
 
 	/** Rain hiss on (0…1 level) or off for this map. */
 	rain(level: number) {
+		// The new sound (`RAIN_SOUND`): on or off, at its own level
+		this.rainBed?.set(level > 0 && !this.muted)
 		if (level === this.rainLevel) return
 		this.rainLevel = level
 		if (this.ctx && this.rainGain) this.rainGain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.5)
@@ -238,6 +353,16 @@ export class Audio {
 	}
 
 	/** The wind on (0…1 level) or off. */
+	/** Birds singing around the listener, × `share` (0: none), called with the frames (`BIRDSONG_SOUND`). */
+	birds(share: number) {
+		this.birdSong?.update(this.muted ? 0 : share, this.ear)
+	}
+
+	/** A winter map: the winter's bed (`WINTER_SOUND`), called with the frames. */
+	winter(on: boolean) {
+		this.winterBed?.set(on && !this.muted)
+	}
+
 	wind(level: number) {
 		if (level === this.windLevel) return
 		this.windLevel = level
@@ -246,6 +371,11 @@ export class Audio {
 
 	/** The nearest vehicle on fire, at `at` (`strength` 0…1: a wreck only smoulders), or `null` for none. */
 	fire(at: { x: number; z: number } | null, strength = 1) {
+		if (this.fireSound) {
+			// The new sound (`FIRE_SOUND`)
+			if (!this.muted || !at) this.fireSound.set(at, strength)
+			return
+		}
 		this.setBed(at, 'fire', AMBIENCE.fire.reach, AMBIENCE.fire.level * strength)
 	}
 
@@ -283,11 +413,16 @@ export class Audio {
 	/**
 	 * Entry chain for a world sound at `at` heard up to `reach` metres: air absorption (distant sounds lose
 	 * their crack), panning, and a reverb send that grows with distance. `null` when it is too far to hear.
-	 * `clean`: past the soft clipper (the faint sounds of the war beyond the map).
+	 * `clean`: past the soft clipper (the faint sounds of the war beyond the map). `kept`: an old sound the user kept
+	 * (`SOUND_REBUILD.kept`): heard with the old sounds off, past the clipper, through its own reverb.
 	 */
-	private voice(at: SoundAt, reach: number, travels = false, clean = false): Voice | null {
-		if (!this.ctx || !this.mix || !this.punch || !this.reverb || this.muted) return null
+	private voice(at: SoundAt, reach: number, travels = false, clean = false, kept?: KeptSound): Voice | null {
+		const keep = kept !== undefined && SOUND_REBUILD.kept.includes(kept)
+		if (!this.ctx || !this.legacy || !this.punch || !this.reverb || this.muted) return null
+		if (!SOUND_REBUILD.legacy && !keep) return null
 		const ctx = this.ctx
+		const out = keep && this.kept ? this.kept : clean ? this.legacy : this.punch
+		const reverb = keep && this.keptReverb ? this.keptReverb : this.reverb
 		const [v, pan, d] = this.place(at, reach, !clean)
 		if (v <= 0.01) return null
 		const far = Math.min(1, d / reach)
@@ -296,9 +431,9 @@ export class Audio {
 		air.frequency.value = 16000 * Math.pow(airFar, Math.sqrt(far))
 		const send = ctx.createGain()
 		const chain: AudioNode[] = [air, send]
-		air.connect(this.panned(ctx, clean ? this.mix : this.punch, pan, chain))
+		air.connect(this.panned(ctx, out, pan, chain))
 		send.gain.value = 0.15 + 0.6 * far
-		air.connect(send).connect(this.reverb)
+		air.connect(send).connect(reverb)
 		// Sound takes its time over the field: the flash comes first, the report after it
 		const lag = travels ? Math.min(GUN_SOUND.maxLag, d / GUN_SOUND.sound) : 0
 		return chainVoice({ node: air, v, far, lag: lag < 0.05 ? 0 : lag, chain, layers: 0 })
@@ -642,7 +777,54 @@ export class Audio {
 		if (!at) this.duckBed(0.6)
 	}
 
-	hit(at: SoundAt, penetrated: boolean, ricochet: boolean) {
+	/** A shell of a gun of `kind` and `caliber` mm lands or strikes at `at` (`HIT_SOUND`). */
+	shellHit(kind: HitKind, caliber: number, at: SoundAt) {
+		if (!this.muted) this.hits?.play(kind, caliber, at)
+	}
+
+	/**
+	 * A vehicle of `size` (about 0.6…1.6) goes up at `at` (`TANK_BLAST_SOUND`): a burst, and its ammunition going up
+	 * after it when `rack`.
+	 */
+	tankBlast(at: SoundAt, size: number, rack: boolean) {
+		if (this.muted || !this.hits) return
+		const B = TANK_BLAST_SOUND
+		this.hits.play('soft', B.caliber * size, at)
+		const hits = this.hits
+		if (rack) setTimeout(() => hits.play('hard', B.rack * size, at), B.rackAfter * 1000)
+	}
+
+	/** A shell of `caliber` mm strikes a building or a bridge at `at`, whatever the shell (`WALL_HIT_SOUND`). */
+	buildingHit(caliber: number, at: SoundAt) {
+		if (!this.muted) this.worldHits?.building(at, caliber)
+	}
+
+	/** A shell of `caliber` mm comes down in water at `at` (`WATER_HIT_SOUND`). */
+	waterHit(caliber: number, at: SoundAt) {
+		if (!this.muted) this.worldHits?.splash(at, caliber)
+	}
+
+	/** A tree or a pole of scale `scale` comes down at `at` (`FALL_SOUND`). */
+	treeFall(at: SoundAt, scale: number) {
+		if (!this.muted) this.worldHits?.felled(at, scale)
+	}
+
+	/** A shell of `kind` gets to `at` in `until` s, near the listener: its whistle, ending then (`INCOMING_SOUND`). */
+	incoming(kind: IncomingKind, at: SoundAt, until: number) {
+		if (!this.muted) this.incomingSound?.play(kind, at, until)
+	}
+
+	/** A shell of `caliber` mm strikes armour at `at`. */
+	hit(at: SoundAt, penetrated: boolean, ricochet: boolean, caliber: number, he = false, hard = false) {
+		if (!this.muted) {
+			// The new sounds (`ARMOR_HIT_SOUND`): a howitzer's, a rocket's or the Sturmtiger's (`hard`) only bursts
+			// (`shellHit`), even when it glanced off; a tank's shell that went in, its blow, AP or HE; one that glanced off
+			// or that the armour held, a ricochet's clang
+			if (hard) {
+				// Only its burst (`shellHit`), glanced off or not
+			} else if (penetrated && !ricochet) this.worldHits?.armour(at, caliber, he)
+			else this.ricochets?.play(at, caliber)
+		}
 		const s = this.voice(at, 600)
 		if (!s) return
 		const v = s.v
@@ -956,7 +1138,7 @@ export class Audio {
 
 	/** A flock of birds leaving its cover: a flurry of wing beats. */
 	wings(at: SoundAt) {
-		const s = this.voice(at, 200, false, true)
+		const s = this.voice(at, 200, false, true, 'wings')
 		if (!s) return
 		const n = 9 + Math.floor(Math.random() * 6)
 		for (let i = 0; i < n; i++) {
@@ -978,7 +1160,7 @@ export class Audio {
 	 * (`lag` s). `level` 0…1.
 	 */
 	farGun(at: { x: number; z: number }, level: number, lag: number) {
-		const s = this.voice(at, Math.hypot(at.x - this.ear.x, at.z - this.ear.z) * 1.4, false, true)
+		const s = this.voice(at, Math.hypot(at.x - this.ear.x, at.z - this.ear.z) * 1.4, false, true, 'farGun')
 		if (!s) return
 		s.lag = lag
 		const size = 0.8 + Math.random() * 0.6
@@ -1017,7 +1199,7 @@ export class Audio {
 
 	/** A machine gun far beyond the map, at `at`: a burst of `rounds` dull taps, `rate` a second. `level` 0…1. */
 	farBurst(at: { x: number; z: number }, level: number, gun: FarGun) {
-		const s = this.voice(at, Math.hypot(at.x - this.ear.x, at.z - this.ear.z) * 1.6, false, true)
+		const s = this.voice(at, Math.hypot(at.x - this.ear.x, at.z - this.ear.z) * 1.6, false, true, 'farBurst')
 		if (!s) return
 		const pick = ([lo, hi]: readonly [number, number]) => lo + Math.random() * (hi - lo)
 		const tone = pick(gun.tone)
@@ -1072,9 +1254,14 @@ export class Audio {
 			setTimeout(() => f.pan.disconnect(), 3000)
 			return
 		}
-		if (!this.ctx || !this.mix || !this.reverb || !this.buffers || this.muted) return
+		if (!this.ctx || !this.legacy || !this.reverb || !this.buffers || this.muted) return
 		const ctx = this.ctx
-		const f = this.flight ?? this.startFlight(ctx, this.mix, this.reverb, this.buffers.brown)
+		// Kept (`SOUND_REBUILD.kept`): through the kept sounds' own way out and reverb
+		const kept = SOUND_REBUILD.kept.includes('drone') && this.kept && this.keptReverb
+		const out = kept ? this.kept : this.legacy
+		const reverb = kept ? this.keptReverb : this.reverb
+		if (!out || !reverb) return
+		const f = this.flight ?? this.startFlight(ctx, out, reverb, this.buffers.brown)
 		const [, side] = this.place(state, F.reach)
 		const d = Math.hypot(state.x - this.ear.x, state.z - this.ear.z, state.height)
 		const v = Math.max(0, 1 - d / F.reach)
@@ -1122,7 +1309,13 @@ export class Audio {
 
 	/** The gun is loaded again: the breech block slams shut. */
 	reloaded() {
-		const out = this.mix
+		if (this.reloadTakes) {
+			// The new sound (`RELOADED_SOUND`), in the player's own tank
+			const R = RELOADED_SOUND
+			if (!this.muted) this.reloadTakes.play(null, 1, R.level, 1 + R.vary * (Math.random() * 2 - 1))
+			return
+		}
+		const out = this.legacy
 		if (!out) return
 		// Three ways it goes, as no loader does it twice alike: one slam; the round rammed home, then the slam; a
 		// slam with the lock clicking after it
@@ -1202,9 +1395,19 @@ export class Audio {
 		this.partial(s, 0, from * vary, g * 0.35, time, W.pitch[1] / from, 'sine', time * 0.85)
 	}
 
-	/** The radio opens for a word from the side: the key's click, a breath of static, the click of it closing. */
+	/**
+	 * The radio opens for a word from the side: the measured chatter (`RADIO_SOUND`); with the old sounds on, the
+	 * key's click, a breath of static, the click of it closing.
+	 */
 	radio() {
-		const out = this.mix
+		if (this.radioTakes) {
+			// The new sound (`RADIO_SOUND`): in the player's own tank, once for a burst of signals
+			if (!this.ctx || this.muted || this.ctx.currentTime - this.lastRadio < RADIO_SOUND.gap) return
+			this.lastRadio = this.ctx.currentTime
+			this.radioTakes.play(null, 1, 1, 1)
+			return
+		}
+		const out = this.legacy
 		if (!out) return
 		const len = 0.16 + Math.random() * 0.14
 		const band = 1500 + Math.random() * 900
@@ -1236,7 +1439,7 @@ export class Audio {
 	 * tearing of a dressing, the extinguisher a long hiss.
 	 */
 	kit(kind: 'repair' | 'medkit' | 'extinguisher') {
-		const out = this.mix
+		const out = this.legacy
 		if (!out) return
 		if (kind === 'extinguisher') {
 			this.noise(out, 'white', {
@@ -1308,21 +1511,21 @@ export class Audio {
 
 	/** The reticle has converged: a soft, high double tick. */
 	aimed() {
-		const out = this.mix
+		const out = this.legacy
 		if (!out) return
 		this.partial(out, 0, 1480, 0.035, 0.05)
 		this.partial(out, 0.06, 1980, 0.03, 0.07)
 	}
 	/** A dry mechanical tick: ammo switch, gun not ready. */
 	click() {
-		const out = this.mix
+		const out = this.legacy
 		if (!out) return
 		this.noise(out, 'white', { gain: 0.16, dur: 0.025, type: 'bandpass', freq: 2400, q: 3, attack: 0.001 })
 		this.noise(out, 'brown', { gain: 0.2, dur: 0.04, type: 'lowpass', freq: 500, attack: 0.001 })
 	}
 	/** "Sixth sense": the enemy has just spotted the player. A low, soft bell. */
 	spotted() {
-		const out = this.mix
+		const out = this.legacy
 		if (!out) return
 		this.partial(out, 0, 392, 0.1, 0.9, 1, 'sine', 0.01)
 		this.partial(out, 0, 392 * 2.01, 0.035, 0.5, 1, 'sine', 0.01)
@@ -1330,11 +1533,11 @@ export class Audio {
 	}
 	/** The player's tank is on fire: two pulses of a muffled buzzer. */
 	alarm() {
-		if (!this.ctx || !this.mix || this.muted) return
+		if (!this.ctx || !this.legacy || this.muted) return
 		const lp = this.ctx.createBiquadFilter()
 		lp.type = 'lowpass'
 		lp.frequency.value = 900
-		lp.connect(this.mix)
+		lp.connect(this.legacy)
 		const buzzer = chainVoice({ node: lp, v: 1, far: 0, lag: 0, chain: [lp], layers: 0 })
 		for (const d of [0, 0.2]) {
 			this.partial(buzzer, d, 220, 0.12, 0.15, 1, 'square', 0.01)
@@ -1342,9 +1545,19 @@ export class Audio {
 		}
 	}
 
-	/** Per frame: the listener's own engine, in the voice of `id`. */
-	engine(id: EngineId, state: EngineState) {
-		if (!this.muted) this.engines?.own(id, state)
+	/** A gun in the battle: its shot is made ahead of its first (`GunShots.prepare`). */
+	prepareGun(id: GunSoundId) {
+		this.guns?.prepare(id)
+	}
+
+	/** A gun (`GunDef.sound`) of `caliber` mm goes off at `at`; `salvo`: one rocket of a salvo. */
+	gun(id: GunSoundId, caliber: number, at: SoundAt, salvo = false) {
+		if (!this.muted) this.guns?.fire(id, caliber, at, salvo)
+	}
+
+	/** Per frame: the listener's own engine and running gear, in its vehicle's voice. */
+	engine(vehicle: { engine: EngineId; role: Role }, state: EngineState) {
+		if (!this.muted) this.engines?.own(vehicle, state)
 	}
 
 	/** Per frame: the other vehicles whose engines may be heard around the listener. */
