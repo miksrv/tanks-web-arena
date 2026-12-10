@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.1
+
+Network battles play smoothly on a slow connection, and the garage has a livelier scene and clearer buttons.
+
+### Patch Changes
+
+- Network battles: your tank no longer jerks on a slow connection, a long frame or a switched tab
+- Network battles: a shell hits the enemy where you saw it when you fired, up to about 400 ms of ping
+- Garage: "Network game" comes first, "Local game" under it, each with an icon and a line
+- Garage scene: a large village with a church, a stone bridge, tall smoke over the fires, clouds
+- The Soviet flag has its hammer and sickle and hangs from its pole; red stars are outlined in yellow
+- Rocket launchers hit harder: BM-13 Katyusha 155 a rocket, Panzerwerfer 42 240
+- The game opens faster: the battle's sounds load after the garage is shown
+- Network battles: the camera waits high over the field while players get ready
+- iPhone on its side: panels reach the screen's edge on the side without the notch
+
 ## 0.10.0
 
 Every sound remade from real recordings, a battlefield that sounds alive, and phones played on their side.

@@ -1,5 +1,6 @@
 import {
 	ENGINES,
+	loadSoundBank,
 	MOVE_SETS,
 	MOVE_SOUNDS,
 	moveSoundOf,
@@ -164,7 +165,7 @@ function frame(now: number) {
 
 // ---- The board
 
-function build() {
+async function build() {
 	el('h1', 'Стальной фронт: звуки', board)
 	el(
 		'p',
@@ -206,9 +207,11 @@ function build() {
 
 	buildMoves()
 	buildRefs()
-	buildShots({ heading, row, button }, { shellHit: (kind, caliber) => audio.shellHit(kind, caliber, at()) })
-	buildRicochets({ heading, row, button })
-	buildIncoming({ heading, row, button })
+	// The guns' shots, the ricochets and the whistles are in the sound bank: the board waits for it (the game does not)
+	const bank = await loadSoundBank()
+	buildShots(bank, { heading, row, button }, { shellHit: (kind, caliber) => audio.shellHit(kind, caliber, at()) })
+	buildRicochets(bank, { heading, row, button })
+	buildIncoming(bank, { heading, row, button })
 	buildSqueaks({ heading, row, button, playBuffer })
 	buildWorldHits({ heading, row, button }, audio)
 	buildCuesNew({ heading, row, button }, audio)
@@ -406,5 +409,5 @@ function report(): string {
 	return parts.join('\n')
 }
 
-build()
+void build()
 requestAnimationFrame(frame)

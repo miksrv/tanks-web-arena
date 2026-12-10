@@ -89,6 +89,9 @@ function soundRefs(): Plugin {
 	}
 }
 
+/** Subsets of the typeface left out of the installed game's files (`serviceWorker`). */
+const UNKEPT_FONTS = /^assets\/roboto-(greek|greek-ext|vietnamese|math|symbols|cyrillic-ext)-/
+
 /**
  * The service worker of the installed game (`src/pwa/sw.ts`), built to `/sw.js`: a name of its own, outside `assets/`,
  * since the browser checks that address for a new worker. The list of what it keeps (every file of the build, the
@@ -105,7 +108,9 @@ function serviceWorker(): Plugin {
 			this.emitFile({ type: 'chunk', id: resolve(import.meta.dirname, 'src/pwa/sw.ts'), fileName: SW })
 		},
 		generateBundle(_options, bundle) {
-			const built = Object.keys(bundle).filter((f) => f !== SW && f !== 'index.html')
+			// The typeface's scripts the game never writes in (Greek, Vietnamese, maths, symbols, rare Cyrillic: ~210 KB)
+			// are not kept: online the browser fetches one if a name needs it, offline the system's typeface stands in
+			const built = Object.keys(bundle).filter((f) => f !== SW && f !== 'index.html' && !UNKEPT_FONTS.test(f))
 			const icons = readdirSync(resolve(PUBLIC, 'icons')).map((f) => `icons/${f}`)
 			const files = ['/', '/manifest.webmanifest', ...[...built, ...icons].sort().map((f) => `/${f}`)]
 			const version = `${pkg.version}-${createHash('sha256').update(files.join()).digest('hex').slice(0, 10)}`

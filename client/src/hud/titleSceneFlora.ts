@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { TITLE_SCENE, type TreeSpecies } from '@game/config'
 import { mulberry32 } from '@game/core/noise'
 import { crownColor, crownGeometry, SPECIES } from '@game/world/props/species'
-import { onHill, riverZ, roadZ, type Height } from './titleSceneBuild'
+import { onHill, riverZ, roadZ, streetOff, type Height } from './titleSceneBuild'
 
 // The woods and the grass of the main screen's scene (`titleSceneBuild.ts`)
 
@@ -27,10 +27,10 @@ export function woods(height: Height): THREE.Group {
 		onHill(x, z) > 0.05 ||
 		Math.abs(z - riverZ(x)) < G.river.half + 14 ||
 		Math.abs(z - roadZ(x)) < 5 ||
-		Math.hypot(x - S.villageLook.church.x, z - S.villageLook.church.z) < 16 ||
-		S.village.some(([vx, vz]) => Math.hypot(x - vx, z - vz) < 45) ||
-		// Nothing between the river and the village: the village is seen from the hill
-		(Math.abs(x - 25) < 160 && z > -400 && z < riverZ(x)) ||
+		streetOff(x, z) < 6 ||
+		Math.hypot(x - S.villageLook.church.x, z - S.villageLook.church.z) < 24 ||
+		// Trees stand among the houses, not on them
+		S.village.some(([vx, vz]) => Math.hypot(x - vx, z - vz) < 10) ||
 		S.wrecks.some((w) => Math.hypot(x - w.x, z - w.z) < 10)
 	const plant = (x: number, z: number) => {
 		if (clear(x, z)) return
@@ -51,6 +51,8 @@ export function woods(height: Height): THREE.Group {
 			plant(gx + Math.cos(a) * d * 1.4, gz + Math.sin(a) * d * 0.8)
 		}
 	}
+	const vt = S.villageTrees
+	for (let i = 0; i < vt.n; i++) plant(vt.x[0] + rnd() * (vt.x[1] - vt.x[0]), vt.z[0] + rnd() * (vt.z[1] - vt.z[0]))
 	for (const w of S.woods) {
 		for (let i = 0; i < w.n; i++) {
 			plant(w.x[0] + rnd() * (w.x[1] - w.x[0]), w.z[0] + rnd() * (w.z[1] - w.z[0]))

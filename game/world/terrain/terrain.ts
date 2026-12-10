@@ -17,13 +17,14 @@ import {
 	type Weather,
 } from '../../config'
 import { Simplex2D, mulberry32 } from '../../core/noise'
+import { bakeGround } from './bake'
 import { baseBankAt, baseLevel, padAt } from './bank'
 import { MapLayout, type LayoutTarget } from './layout'
 import { buildTerrainMesh, buildWaterMesh, groundPaint } from './mesh'
 import { Railway } from './railway'
 import { axisAngle, placeBases } from './bases'
 import { hillAt, inGroveCircle } from './points'
-import { bakeRelief, cellSize, sampleClamped, settleSlopes } from './relief'
+import { bakeRelief, sampleClamped } from './relief'
 import { crossingPath, deckAt, nearCrossing, onBridgeRamp, River } from './river'
 import { RoadNetwork } from './roadNetwork'
 import { inPlace, inWood, inYard } from './patch'
@@ -188,7 +189,7 @@ export class Terrain implements LayoutTarget {
 		new MapLayout(this).run()
 		for (const b of this.bunkers) b.ground = this.heightAnalytic(b.x, b.z, false)
 		this.padsReady = true
-		this.bake()
+		bakeGround(this)
 		this.paint = groundPaint(this)
 		this.mesh = buildTerrainMesh(this, this.paint.colors)
 		this.water = buildWaterMesh(this.season, this.archetype === 'swamp')
@@ -412,49 +413,6 @@ export class Terrain implements LayoutTarget {
 		if (!inGroveCircle(this.neutrals, x, z)) for (const f of this.forests) if (inWood(f, x, z)) return 'forest'
 		const zone = this.noise.fbm(x * 0.006 + 11, z * 0.006 - 5, 2)
 		return zone > this.zoneCut ? 'field' : 'meadow'
-	}
-
-	private bake() {
-		const each = (visit: (k: number, x: number, z: number) => void) => {
-			for (let j = 0; j < TERRAIN_RES; j++)
-				for (let i = 0; i < TERRAIN_RES; i++)
-					visit(j * TERRAIN_RES + i, -WORLD_HALF + i * cellSize(), -WORLD_HALF + j * cellSize())
-		}
-		each((k, x, z) => (this.heights[k] = this.heightAnalytic(x, z)))
-		this.finishGround(each)
-		each((k, x, z) => (this.biomes[k] = BIOME_ID.indexOf(this.biomeAnalytic(x, z, this.heights[k]))))
-	}
-
-	/**
-	 * The last pass over the baked heights (`TERRAIN_GEN.roadBed`, `featureSlope`): a level bed under every road,
-	 * so a road along a hillside does not lean with it, then no slope left that a vehicle cannot climb.
-	 */
-	private finishGround(each: (visit: (k: number, x: number, z: number) => void) => void) {
-		const G = TERRAIN_GEN
-		const natural = this.heights.slice()
-		const fixed = new Uint8Array(natural.length)
-		const on: Point = { x: 0, z: 0 }
-		const rim = WORLD_HALF - WORLD.mountainBand - cellSize()
-		each((k, x, z) => {
-			const h = natural[k]
-			// What keeps its shape: the mountains, a bridge and its ramps, the railway's bank, a bunker's pad
-			const built =
-				Math.max(Math.abs(x), Math.abs(z)) > rim ||
-				nearCrossing(this.crossings, x, z) ||
-				(this.railway !== null && Math.abs(this.railway.shape(h, x, z, this.routeDist(x, z)) - h) > 0.05) ||
-				this.bunkers.some((b) => Math.hypot(b.x - x, b.z - z) < G.bunkerPad.blend)
-			if (built) {
-				fixed[k] = 1
-				return
-			}
-			if (h < WATER_LEVEL + 1) return // a causeway or a ford: the road is laid there already
-			const d = this.roads.closest(x, z, on)
-			if (d >= G.roadBed[1]) return
-			const bed = sampleClamped(natural, on.x, on.z)
-			this.heights[k] = bed + (h - bed) * smoothstep(d, G.roadBed[0], G.roadBed[1])
-			if (d < G.roadBed[0]) fixed[k] = 1
-		})
-		settleSlopes(this.heights, G.featureSlope, G.featurePasses, fixed)
 	}
 
 	// ---------------------------------------------------------------- queries

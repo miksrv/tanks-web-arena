@@ -62,6 +62,8 @@ export class CameraRig {
 	/** The flight before a battle (`CAMERA.intro`): seconds left of it, and its length. */
 	private introLeft = 0
 	private introTotal = 0
+	/** Held at the flight's start (`holdIntro`: a network battle's room, until the count) rather than flying. */
+	private introHeld = false
 	private readonly introLook = new THREE.Vector3()
 	/** The flight after a battle (`CAMERA.outro`): seconds into it, −1 when it is not on. */
 	private outroAt = -1
@@ -259,6 +261,7 @@ export class CameraRig {
 		this.pitch = pitch
 		this.initialized = false
 		this.introLeft = 0
+		this.introHeld = false
 		this.outroAt = -1
 		this.shake = 0
 		for (const k of this.kicks) k.reset()
@@ -269,9 +272,19 @@ export class CameraRig {
 		return this.introLeft > 0 && this.mode === 'chase'
 	}
 
-	/** Fly in from high over the field for `seconds` (the count before a battle). */
+	/** Fly in from high over the field for `seconds` (the count before a battle); 0: straight to the tank. */
 	intro(seconds: number) {
+		this.introHeld = false
 		this.introLeft = this.introTotal = Math.max(0, seconds)
+	}
+
+	/**
+	 * Stay high over the field where the flight before a battle starts (a network battle's room, while the people
+	 * get ready), until `intro` sets it going from there.
+	 */
+	holdIntro() {
+		this.introHeld = true
+		this.introLeft = this.introTotal = 1
 	}
 
 	/** The battle is over: the camera leaves the tank, up and back over the field (from whatever view it was in). */
@@ -279,6 +292,7 @@ export class CameraRig {
 		if (this.outroAt >= 0) return
 		if (this.mode !== 'chase') this.setMode('chase', tank)
 		this.introLeft = 0
+		this.introHeld = false
 		this.outroAt = 0
 	}
 
@@ -349,7 +363,7 @@ export class CameraRig {
 		}
 		this.look.copy(this.pos).add(this.dir)
 		if (this.introLeft > 0 && this.mode === 'chase') {
-			this.introLeft = Math.max(0, this.introLeft - dt)
+			if (!this.introHeld) this.introLeft = Math.max(0, this.introLeft - dt)
 			this.flyIn(t, w)
 		}
 		if (this.outroAt >= 0 && this.mode === 'chase') {

@@ -1,6 +1,7 @@
 import { INCOMING_SOUND } from '@game/config'
 import type { Shell } from '@game/combat/shells'
 import type { IncomingKind } from '../fx/incomingSound'
+import { bankTakes } from '../fx/shotSound'
 
 /** m over the ground the listener's ear is. */
 const EAR = 2
@@ -23,7 +24,8 @@ function kindOf(s: Shell): IncomingKind | null {
  */
 export class IncomingShells {
 	private readonly done = new WeakSet<Shell>()
-	private readonly ahead = Math.max(...INCOMING_SOUND.set.shots.map((t) => t.length)) * (1 + INCOMING_SOUND.vary)
+	/** s looked ahead: the longest whistle, once the sound bank has come (none is heard before). */
+	private ahead = 0
 
 	constructor(
 		private readonly play: (kind: IncomingKind, at: { x: number; z: number }, until: number) => void,
@@ -31,6 +33,11 @@ export class IncomingShells {
 	) {}
 
 	update(shells: readonly Shell[], ear: { x: number; z: number }, height: (x: number, z: number) => number) {
+		if (!this.ahead) {
+			const takes = bankTakes(INCOMING_SOUND.set)
+			if (!takes) return
+			this.ahead = Math.max(...takes.map((t) => t.length)) * (1 + INCOMING_SOUND.vary)
+		}
 		const ey = height(ear.x, ear.z) + EAR
 		for (const s of shells) {
 			if (s.ghost || this.done.has(s)) continue

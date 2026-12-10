@@ -1,6 +1,6 @@
 import { HIT_SOUND, type HitKind } from '@game/config'
 import type { At, Place } from './place'
-import type { MakeQueue } from './shotSound'
+import { bankTakes, type MakeQueue } from './shotSound'
 import { TakePlayer } from './takePlayer'
 
 // Where a shell lands or strikes, played from the recipes of its kind (`HIT_SOUND`): one at random, made for the
@@ -14,8 +14,8 @@ export class HitSounds {
 		out.gain.value = HIT_SOUND.level
 		out.connect(mix)
 		this.takes = {
-			hard: new TakePlayer(ctx, out, HIT_SOUND.hard.set.shots, place, queue),
-			soft: new TakePlayer(ctx, out, HIT_SOUND.soft.set.shots, place, queue),
+			hard: new TakePlayer(ctx, out, () => bankTakes(HIT_SOUND.hard.set), place, queue),
+			soft: new TakePlayer(ctx, out, () => bankTakes(HIT_SOUND.soft.set), place, queue),
 		}
 	}
 

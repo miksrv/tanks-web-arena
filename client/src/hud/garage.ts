@@ -40,7 +40,7 @@ export class Garage {
 	/** Map and battle mode for the next battles. */
 	readonly choice: MapChoice = loadChoice()
 	onGo: (() => void) | null = null
-	/** «Сетевой бой» (Network battle) was clicked: a battle on the ranked server, a new one or the one running. */
+	/** «Сетевая игра» (Network game) was clicked: a battle on the ranked server, a new one or the one running. */
 	onNet: (() => void) | null = null
 	/** The player's battle history; the vehicle's card shows its numbers only for a vehicle that has fought. */
 	records: Records = {}
@@ -105,7 +105,7 @@ export class Garage {
 			if (!this.isOpen || this.covered || Modal.anyOpen()) return
 			if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.step(-1)
 			else if (e.code === 'ArrowRight' || e.code === 'KeyD') this.step(1)
-			// Enter on a focused button is that button's click, not «В бой» (To battle)
+			// Enter on a focused button is that button's click, not «Локальная игра» (Local game)
 			else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) this.onGo?.()
 		})
 		// The scene follows the window at once; the portraits (a render each) are redrawn once the size settles
@@ -116,6 +116,10 @@ export class Garage {
 			clearTimeout(resizeTimer)
 			resizeTimer = window.setTimeout(() => this.isOpen && this.drawAll(), HUD.garage.resizeDelay * 1000)
 		})
+		// …and its own boxes: a phone's browser may say «resize» before the page has its new size (an installed game
+		// starting, a phone turned on its side), which left the scene squeezed into the old one until the next resize
+		const settled = new ResizeObserver(() => this.isOpen && this.fit())
+		for (const id of ['garageScene', 'garageLeft', 'garageBar']) settled.observe($(id))
 	}
 
 	get isOpen() {
@@ -178,9 +182,9 @@ export class Garage {
 	}
 
 	/**
-	 * The ranked server's state on «Сетевой бой» (Network battle), the twin of «В бой!» (To battle, always a battle
-	 * here in the browser): its second line says what a click will do. Out of reach, the button is disabled, and
-	 * «В бой!» needs no line of its own: it is the only way in.
+	 * The ranked server's state on «Сетевая игра» (Network game), the button over «Локальная игра» (Local game, always
+	 * a battle here in the browser): its second line says what a click will do. Out of reach, the button is disabled
+	 * and the local game is the only way in.
 	 */
 	setServer(status: ServerStatus | null, ping: number | null = null) {
 		this.checking = false
@@ -209,7 +213,6 @@ export class Garage {
 		// The dot: green, a click starts a battle or joins the gathering; amber, a battle is on (with or without room)
 		btn.classList.toggle('free', !!this.server && (!battle || battle.waiting))
 		btn.classList.toggle('busy', !!battle && !battle.waiting)
-		$('goText').textContent = this.server ? t('garage.server.local') : ''
 		$('netText').textContent = this.serverLine()
 	}
 
@@ -317,7 +320,7 @@ export class Garage {
 		list.innerHTML = ''
 		this.cards.clear()
 		for (const id of tanksOf(this.nation)) {
-			// Not a button: Enter must stay «В бой» (To battle) after a click on a card
+			// Not a button: Enter must stay «Локальная игра» (Local game) after a click on a card
 			const el = document.createElement('div')
 			el.className = 'tank'
 			const canvas = document.createElement('canvas')

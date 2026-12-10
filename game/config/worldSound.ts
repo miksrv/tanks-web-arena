@@ -1,18 +1,4 @@
-import { HARD_HITS } from './sounds/hardHits'
-import { INCOMING } from './sounds/incoming'
-import { ARMOR_HITS } from './sounds/armorHits'
-import { BIRDSONG } from './sounds/birdsong'
-import { BUILDING_HITS } from './sounds/buildingHits'
-import { FIRE } from './sounds/fire'
-import { RADIO } from './sounds/radio'
-import { RAIN } from './sounds/rain'
-import { RELOADED } from './sounds/reloaded'
-import { RICOCHETS } from './sounds/ricochets'
-import { SOFT_HITS } from './sounds/softHits'
-import { TREE_FALLS } from './sounds/treeFalls'
-import { WATER_HITS } from './sounds/waterHits'
-import type { ShotRecipe } from './sounds/types'
-import { WINTER } from './sounds/winter'
+import type { BankSet, LazyRecipe } from './sounds/types'
 import type { GunDef } from './types'
 
 // The sounds of a battle's shells and of the world around it, made from the user's recordings: ricochets, shells
@@ -24,13 +10,13 @@ import type { GunDef } from './types'
  * chatter (`set`, `Radar03_loop.wav`), heard in the player's own tank as loud as `level`, never again within `gap` s
  * (a burst of signals is one opening of the radio).
  */
-export const RADIO_SOUND = { set: RADIO, level: 0.5, gap: 0.6 }
+export const RADIO_SOUND = { set: 'radio' as BankSet, level: 0.5, gap: 0.6 }
 
 /**
  * The player's gun loaded again (`Audio.reloaded`, for a reload of `CONTROLS.reloadCueMin` s or more): the user's
  * recording (`bmbreal4.wav`, 2026-12-10), heard in the player's own tank, × `level`, ± `vary` in pitch.
  */
-export const RELOADED_SOUND = { set: RELOADED, level: 1.4, vary: 0.04 } // level 0.6 until 2026-12-10: barely heard
+export const RELOADED_SOUND = { set: 'reloaded' as BankSet, level: 1.4, vary: 0.04 } // level 0.6 until 2026-12-10: barely heard
 
 /**
  * The whistle of a shell coming down (`client/src/app/incoming.ts`), only for fire that is not direct: an SPG's
@@ -41,7 +27,7 @@ export const RELOADED_SOUND = { set: RELOADED, level: 1.4, vary: 0.04 } // level
  * `voices` are heard at once (a salvo).
  */
 export const INCOMING_SOUND = {
-	set: INCOMING,
+	set: 'incoming' as BankSet,
 	shell: {
 		files: ['messilesTr01.wav', 'messilesTr02.wav', 'messilesTr03.wav', 'cannonTr08.wav'],
 		reach: 70,
@@ -60,7 +46,7 @@ export const INCOMING_SOUND = {
  * clang.
  */
 export const ARMOR_HIT_SOUND = {
-	set: ARMOR_HITS,
+	set: 'armourHits' as BankSet,
 	ap: 'armorhit1.wav',
 	he: 'armorhit2.wav',
 	reach: 300,
@@ -85,7 +71,7 @@ export const TANK_BLAST_SOUND = { caliber: 100, rack: 150, rackAfter: 0.12 }
  * within `rate`) and a little different each time (± `vary`). An HE shell's burst (`HIT_SOUND`) comes over it.
  */
 export const WALL_HIT_SOUND = {
-	set: BUILDING_HITS,
+	set: 'buildingHits' as BankSet,
 	reach: 400,
 	level: 0.6,
 	caliber: 76,
@@ -99,7 +85,7 @@ export const WALL_HIT_SOUND = {
  * instead of its burst (`HIT_SOUND`), up to `reach` m, lower for a bigger shell, as `WALL_HIT_SOUND`.
  */
 export const WATER_HIT_SOUND = {
-	set: WATER_HITS,
+	set: 'waterHits' as BankSet,
 	reach: 500,
 	level: 0.6,
 	caliber: 76,
@@ -113,7 +99,7 @@ export const WATER_HIT_SOUND = {
  * `reach` m; a bigger tree lower (× its scale ^ −`pitch`, within `rate`), ± `vary`.
  */
 export const FALL_SOUND = {
-	set: TREE_FALLS,
+	set: 'treeFalls' as BankSet,
 	reach: 250,
 	level: 0.7,
 	pitch: 0.3,
@@ -122,19 +108,26 @@ export const FALL_SOUND = {
 }
 
 /**
- * A burning vehicle's fire, the nearest one (`Ambience`): the measured recording (`set`, 15.6 s) made into a loop
+ * A burning vehicle's fire, the nearest one (`Ambience`): the measured recording (`load`, 15.6 s) made into a loop
  * of its steady middle (`trim` s off each end, the seam crossfaded over `seam` s), heard up to `reach` m, × `level`
  * and the fire's strength; `glide` s to follow the nearest fire's distance and side.
  */
-export const FIRE_SOUND = { set: FIRE, reach: 90, level: 0.7, trim: 1, seam: 0.6, glide: 0.3 }
+export const FIRE_SOUND = {
+	load: (() => import('./sounds/fire').then((m) => m.FIRE)) as LazyRecipe,
+	reach: 90,
+	level: 0.7,
+	trim: 1,
+	seam: 0.6,
+	glide: 0.3,
+}
 
 /**
- * A bed of the weather or the season, heard everywhere on the map (`WeatherBed`): the measured recordings (`set`), one
+ * A bed of the weather or the season, heard everywhere on the map (`WeatherBed`): the measured recordings (`load`), one
  * at random after another (never the same twice running), each without `trim` s at its ends, the next coming in over
  * the last `seam` s of the one before, each brought to the set's mean RMS; × `level`, `glide` s to come and go.
  */
 export interface BedSound {
-	set: ShotRecipe
+	load: LazyRecipe
 	level: number
 	trim: number
 	seam: number
@@ -142,7 +135,13 @@ export interface BedSound {
 }
 
 /** The rain, on a map where it rains (the user's recordings, 2026-12-10). */
-export const RAIN_SOUND: BedSound = { set: RAIN, level: 0.35, trim: 0.4, seam: 1, glide: 1.5 }
+export const RAIN_SOUND: BedSound = {
+	load: () => import('./sounds/rain').then((m) => m.RAIN),
+	level: 0.35,
+	trim: 0.4,
+	seam: 1,
+	glide: 1.5,
+}
 
 /**
  * Birds singing around the listener (`BirdSong`), the user's recordings of single calls (2026-12-10): in spring,
@@ -151,7 +150,7 @@ export const RAIN_SOUND: BedSound = { set: RAIN, level: 0.35, trim: 0.4, seam: 1
  * set's mean RMS, ± `vary` in pitch; in fog (`fog`) the calls come `fog.gap` × as seldom and × `fog.level` as loud.
  */
 export const BIRDSONG_SOUND = {
-	set: BIRDSONG,
+	load: (() => import('./sounds/birdsong').then((m) => m.BIRDSONG)) as LazyRecipe,
 	seasons: ['spring', 'summer', 'autumn'] as readonly string[],
 	quiet: ['rain', 'snow'] as readonly string[],
 	gap: [2, 7] as const,
@@ -170,7 +169,13 @@ export function birdsongShare(season: string, weather: string): number {
 }
 
 /** The winter's wind and stillness, on a winter map, whatever its weather (likewise). */
-export const WINTER_SOUND: BedSound = { set: WINTER, level: 0.5, trim: 1, seam: 2.5, glide: 2 }
+export const WINTER_SOUND: BedSound = {
+	load: () => import('./sounds/winter').then((m) => m.WINTER),
+	level: 0.5,
+	trim: 1,
+	seam: 2.5,
+	glide: 2,
+}
 
 /**
  * How a ricochet is heard (`Audio.hit`): one of the measured ones (`set`) at random, never the same twice running,
@@ -178,7 +183,7 @@ export const WINTER_SOUND: BedSound = { set: WINTER, level: 0.5, trim: 1, seam: 
  * × (`refCaliber` / calibre)^`caliberPitch`, a heavier one whirring off lower, kept within `pitchRange`.
  */
 export const RICOCHET_SOUND = {
-	set: RICOCHETS,
+	set: 'ricochets' as BankSet,
 	reach: 120, // m: closer than the engines (`ENGINE_MIX.reach`), which are closer than the shots (`SHOT_SOUND.reach`)
 	level: 0.8,
 	vary: 0.08,
@@ -203,8 +208,8 @@ export function hitKind(gun: Pick<GunDef, 'howitzer' | 'salvo' | 'mortar'>): Hit
  * `level` × the size of the gun (`size`, as `SHOT_SOUND.size`).
  */
 export const HIT_SOUND = {
-	hard: { set: HARD_HITS, caliber: 150 },
-	soft: { set: SOFT_HITS, caliber: 76 },
+	hard: { set: 'hardHits' as BankSet, caliber: 150 },
+	soft: { set: 'softHits' as BankSet, caliber: 76 },
 	reach: 600, // m: closer than the shots, farther than the engines
 	level: 0.6, // 1 until the playtest of 2026-12-09, likewise
 	size: [0.55, 85] as const,

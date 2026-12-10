@@ -1,47 +1,60 @@
-import { GUN_SOUND, type ShotTake } from '@game/config'
-import { airCutoff, type At, type Place } from './place'
-import { type MakeQueue, ShotMaker } from './shotSound'
+import type { ShotTake } from '@game/config'
+import { airCutoff, type At, type Place, playOnce } from './place'
+import { type MakeQueue, ShotMaker, whenSoundBank } from './shotSound'
 
 /**
- * A few measured one-shots of one kind (`ShotTake`: ricochets, hits), all made between frames as the battle starts
- * (`MakeQueue`), then one at random each time, never the same twice running: placed on the map, darker and later
- * with distance (it comes at the speed of sound).
+ * A few measured one-shots of one kind (`ShotTake`: ricochets, hits), all made off the main thread as soon as they
+ * are there (`MakeQueue`), then one at random each time, never the same twice running: placed on the map, darker and
+ * later with distance (it comes at the speed of sound). Given as a call, they are asked for until they come (the
+ * sound bank, `bankTakes`): silent until then.
  */
 export class TakePlayer {
-	private readonly made: (ShotMaker | AudioBuffer)[]
+	private made: (ShotMaker | AudioBuffer)[] | null = null
 	private last = -1
 
 	constructor(
 		private readonly ctx: AudioContext,
 		private readonly out: AudioNode,
-		takes: readonly ShotTake[],
+		private readonly takes: readonly ShotTake[] | (() => readonly ShotTake[] | null),
 		/** Level, pan and distance of a sound at `at` heard up to `reach` m (`Audio.place`). */
 		private readonly place: Place,
 		private readonly queue: MakeQueue,
 	) {
+		// Set to be made as soon as they are there, not at the first one played (made on the spot, a stall)
+		if (typeof takes === 'function') whenSoundBank(() => this.all())
+		else this.all()
+	}
+
+	/** Them all, set to be made once they are there: none until then. */
+	private all(): (ShotMaker | AudioBuffer)[] {
+		if (this.made) return this.made
+		const takes = typeof this.takes === 'function' ? this.takes() : this.takes
+		if (!takes) return []
 		this.made = takes.map((take) => {
-			const maker = new ShotMaker(take, ctx.sampleRate)
-			queue.add(maker)
+			const maker = new ShotMaker(take, this.ctx.sampleRate)
+			this.queue.add(maker)
 			return maker
 		})
+		return this.made
 	}
 
 	private buffer(i: number): AudioBuffer {
-		const got = this.made[i]
+		const made = this.all()
+		const got = made[i]
 		if (!(got instanceof ShotMaker)) return got
 		const buf = this.queue.finish(this.ctx, got)
-		this.made[i] = buf
+		made[i] = buf
 		return buf
 	}
 
 	private isReady(i: number): boolean {
-		const got = this.made[i]
+		const got = this.all()[i]
 		return !(got instanceof ShotMaker) || got.done
 	}
 
 	/** Some of them are made already. */
 	ready(): boolean {
-		return this.made.some((_, i) => this.isReady(i))
+		return this.all().some((_, i) => this.isReady(i))
 	}
 
 	/**
@@ -49,7 +62,7 @@ export class TakePlayer {
 	 * stall); when none is made yet, any.
 	 */
 	choose(): number {
-		const n = this.made.length
+		const n = this.all().length
 		const ready: number[] = []
 		for (let i = 0; i < n; i++) if (i !== this.last && this.isReady(i)) ready.push(i)
 		if (ready.length) return ready[Math.floor(Math.random() * ready.length)]
@@ -62,31 +75,11 @@ export class TakePlayer {
 	 * and shorter).
 	 */
 	play(at: At, reach: number, level: number, rate: number, take = this.choose()) {
-		if (!this.made.length) return
+		if (!this.all().length) return
 		const [v, pan, d] = this.place(at, reach)
 		if (v <= 0.01) return
 		const i = take
 		this.last = i
-		const { ctx } = this
-		const src = ctx.createBufferSource()
-		src.buffer = this.buffer(i)
-		src.playbackRate.value = rate
-		const air = ctx.createBiquadFilter()
-		air.type = 'lowpass'
-		air.frequency.value = airCutoff(d, reach)
-		const gain = ctx.createGain()
-		gain.gain.value = v * level
-		const nodes: AudioNode[] = [src, air, gain]
-		src.connect(air).connect(gain)
-		if (Math.abs(pan) < 0.01) gain.connect(this.out)
-		else {
-			const p = ctx.createStereoPanner()
-			p.pan.value = pan
-			gain.connect(p).connect(this.out)
-			nodes.push(p)
-		}
-		src.onended = () => nodes.forEach((x) => x.disconnect())
-		const lag = Math.min(GUN_SOUND.maxLag, d / GUN_SOUND.sound)
-		src.start(ctx.currentTime + (lag < 0.05 ? 0 : lag))
+		playOnce(this.ctx, this.out, this.buffer(i), { rate, level: v * level, pan, cutoff: airCutoff(d, reach), d })
 	}
 }

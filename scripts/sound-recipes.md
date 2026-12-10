@@ -87,23 +87,23 @@ The user deletes the recordings from `sound-refs/<set>/`. Nothing in the game ne
 
 The shot belongs to the gun, not the vehicle (`GunDef.sound`): a vehicle given another gun sounds like that gun.
 
-| File                                           | What it is                                                                                 |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `scripts/shot-recipe.mjs`                      | Measures a folder of shots into a recipe (`ShotRecipe`)                                    |
-| `scripts/shot-compare.mjs`                     | Recordings beside rendered copies in numbers: RMS, peak, band levels, the first 60 ms      |
-| `game/config/sounds/cannons.ts`, `launches.ts` | The measured sets (generated; `CANNONS`, `LAUNCHES`)                                       |
-| `game/config/sounds/gunSounds.ts`              | `GUN_SOUNDS`: per gun, the recording and the calibre; `SHOT_SETS`                          |
-| `game/config/guns.ts`                          | `GUNS` keys are the gun sound ids; `howitzer`, `rockets`, `rocketMortar` take the id first |
-| `game/config/sound.ts`                         | `SHOT_SOUND`: reach, level, loudness by calibre, salvo level, scaling exponents            |
-| `client/src/fx/shotSound.ts`                   | `ShotMaker` (builds a shot step by step), `scaleShot`, `gunShot(id)`, `shotBuffer`         |
-| `client/src/fx/gunShots.ts`                    | Plays shots in the game: made between frames as soon as a gun is in the battle, then fired |
-| `client/src/dev/shotBoard.ts`                  | Board section «Выстрелы: образцы и копии», one row per gun                                 |
+| File                                           | What it is                                                                                     |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `scripts/shot-recipe.mjs`                      | Measures a folder of shots into a recipe (`ShotRecipe`)                                        |
+| `scripts/shot-compare.mjs`                     | Recordings beside rendered copies in numbers: RMS, peak, band levels, the first 60 ms          |
+| `game/config/sounds/cannons.ts`, `launches.ts` | The measured sets (generated; `CANNONS`, `LAUNCHES`)                                           |
+| `game/config/sounds/gunSounds.ts`              | `GUN_SOUNDS`: per gun, the recording and the calibre (the sets: `BANK.guns`, `sounds/bank.ts`) |
+| `game/config/guns.ts`                          | `GUNS` keys are the gun sound ids; `howitzer`, `rockets`, `rocketMortar` take the id first     |
+| `game/config/sound.ts`                         | `SHOT_SOUND`: reach, level, loudness by calibre, salvo level, scaling exponents                |
+| `client/src/fx/shotSound.ts`                   | `ShotMaker` (builds a shot step by step), `scaleShot`, `gunShot(id)`, `shotBuffer`             |
+| `client/src/fx/gunShots.ts`                    | Plays shots in the game: made between frames as soon as a gun is in the battle, then fired     |
+| `client/src/dev/shotBoard.ts`                  | Board section «Выстрелы: образцы и копии», one row per gun                                     |
 
 ### A new gun
 
 1. Add it to `GUNS` (or give its factory call a new id) and to `GUN_SOUNDS`: the type checker asks for every one.
 2. In `GUN_SOUNDS` pick the recording of its calibre, else the nearest (`cannon(label, caliber, recordingCaliber)`): a recording of another calibre is scaled to the gun (`scaleShot`: × (gun / recording)^0.5 as long and the spectrum × (gun / recording)^0.5 lower). Rocket launchers use `launch(label, caliber, file)` and are not scaled.
-3. A recording that is not measured yet: put the folder under `sound-refs/`, `node scripts/shot-recipe.mjs sound-refs/<folder> <EXPORT> ['regular expression of file names to keep'] > game/config/sounds/<name>.ts`, add the export to `SHOT_SETS`. The sets now: `node scripts/shot-recipe.mjs sound-refs/Tank_Cannons CANNONS 'TCannon|katusha'` `node scripts/shot-recipe.mjs sound-refs/Launches LAUNCHES Nibelwerfer` and `node scripts/shot-recipe.mjs sound-refs/Shots SHOTS '^300mm'` (the Sturmtiger).
+3. A recording that is not measured yet: put the folder under `sound-refs/`, `node scripts/shot-recipe.mjs sound-refs/<folder> <EXPORT> ['regular expression of file names to keep'] > game/config/sounds/<name>.ts`, add the export to `BANK.guns` (`game/config/sounds/bank.ts`) and its `refs` beside `GUN_SOUNDS`. The sets now: `node scripts/shot-recipe.mjs sound-refs/Tank_Cannons CANNONS 'TCannon|katusha'` `node scripts/shot-recipe.mjs sound-refs/Launches LAUNCHES Nibelwerfer` and `node scripts/shot-recipe.mjs sound-refs/Shots SHOTS '^300mm'` (the Sturmtiger).
 4. Listen on the board, compare by numbers (below), then in the game.
 
 ### Method
@@ -181,6 +181,6 @@ A shell in water (`explwaterfar1.wav`, `WATER_HIT_SOUND`, with tones, 2026-12-10
 
 ### Weather beds
 
-The rain (`rain01`…`rain05.wav`, `RAIN_SOUND`) on a map where it rains and the winter (`winter/*.wav`, `WINTER_SOUND`) on a winter map, 2026-12-10: measured with `shot-recipe.mjs` (no tones) and played by `client/src/fx/weatherBed.ts`, one recording at random after another, the ends trimmed and the next fading in over the last seconds of the one before. The recipes are made only when the map needs them. Each recording is brought to its set's mean RMS (they were 8 to 10 dB apart). Birds singing (`sound-refs/Ambient/*.wav`, single calls of 0.3 to 2.2 s, measured with `--tones`; `BIRDSONG_SOUND`, `client/src/fx/birdSong.ts`): in spring, summer and autumn with no rain or snow, a call every 2 to 7 s somewhere 25 to 110 m around the listener; in fog 2.5 × as seldom and half as loud (`birdsongShare`).
+The rain (`rain01`…`rain05.wav`, `RAIN_SOUND`) on a map where it rains and the winter (`winter/*.wav`, `WINTER_SOUND`) on a winter map, 2026-12-10: measured with `shot-recipe.mjs` (no tones) and played by `client/src/fx/weatherBed.ts`, one recording at random after another, the ends trimmed and the next fading in over the last seconds of the one before. The recipes are fetched (each a chunk of its own: `LazyRecipe`, `lazyRecipe` in `client/src/fx/shotSound.ts`) and made only when the map needs them; the birds and the fire likewise. Every other one-shot recipe is in the sound bank (`game/config/sounds/bank.ts`, `BankSet` keys in the configs, `soundBank`/`bankTakes` in `shotSound.ts`): one chunk fetched after the page; a new one-shot set goes there. Each recording is brought to its set's mean RMS (they were 8 to 10 dB apart). Birds singing (`sound-refs/Ambient/*.wav`, single calls of 0.3 to 2.2 s, measured with `--tones`; `BIRDSONG_SOUND`, `client/src/fx/birdSong.ts`): in spring, summer and autumn with no rain or snow, a call every 2 to 7 s somewhere 25 to 110 m around the listener; in fog 2.5 × as seldom and half as loud (`birdsongShare`).
 
 - Measured: levels and bands of every copy within ~1 dB of its recording; the pulsing of 1.5–6 kHz in `Medium` 2–6 dB under the recordings even with the squeaks (it was 6–12 without).

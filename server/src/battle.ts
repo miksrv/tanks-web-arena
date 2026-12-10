@@ -31,17 +31,19 @@ import {
 	type Snapshot,
 	type TankResult,
 } from '@game/protocol'
-import { resupply, type Resupply } from '@game/tank/ammo'
+import { resupply } from '@game/tank/ammo'
 import type { ShotTotals } from '@game/tank/crew'
 import { Tank, type WorldRefs } from '@game/tank/tank'
 import type { Props } from '@game/world/props'
 import type { Terrain } from '@game/world/terrain'
 import type { BattleInfo, PlayerRow, Ticket } from './api'
+import { hookEvents } from './events'
+import { PoseHistory, lagOf } from './rewind'
 import { Room } from './room'
+import { INPUT_HOLD, newSeat, nextInput, queueInput, unit, type Seat } from './seat'
 import { BattleSignals } from './signals'
 import {
 	AIM_LIMIT,
-	ammoId,
 	fallenTrees,
 	finite,
 	isAmmo,
@@ -54,51 +56,6 @@ import {
 	r3,
 	tankSnap,
 } from './snap'
-
-/** A person in the battle: their seat, how to reach them and what they last asked of their vehicle. */
-interface Seat {
-	tank: number
-	name: string
-	/** Who they are on the hosting (null: a guest, nothing is recorded for them). */
-	player: string | null
-	send: (msg: ServerMsg) => void
-	/** The controls the vehicle is driven on now (the last input acted on). */
-	input: Input | null
-	/** Inputs come in, not yet acted on: one a step, in order. */
-	inputs: Input[]
-	/** The battle's clock when the last input came. */
-	inputAt: number
-	/** `n` of `input` (0: none yet), sent back in the snapshot (`OwnSnap.ack`). */
-	ack: number
-	/** Commands waiting for the next step. */
-	queue: ClientMsg[]
-	/** Taking on shells at the base, as of the last step. */
-	resupply: Resupply
-}
-
-type Input = Extract<ClientMsg, { t: 'input' }>
-
-/**
- * The controls a person's vehicle is driven on this step: one input a step, in the order sent (the browser drives
- * its vehicle on the same ones ahead of us), the last one again while none waits.
- */
-function nextInput(seat: Seat): Input | null {
-	const next = seat.inputs.shift()
-	if (next) {
-		seat.input = next
-		if (finite(next.n) && next.n > seat.ack) seat.ack = next.n
-	}
-	return seat.input
-}
-
-const unit = (v: unknown) => (finite(v) ? Math.max(-1, Math.min(1, v)) : 0)
-/**
- * Inputs waiting at most: a browser sends one a step, the network delivers them in bursts. The vehicle is driven on
- * one a step, so a longer queue would hold its controls back; the oldest beyond it are dropped.
- */
-const INPUT_BACKLOG = 4
-/** s a person's controls hold without news from them: after that the vehicle stops (a hidden tab, a stalled network). */
-const INPUT_HOLD = 0.5
 
 /**
  * One battle, simulated here from start to finish with the game's own systems: the same step as the browser's
@@ -113,6 +70,7 @@ export class Battle {
 	private readonly tanks: Tank[]
 	private readonly match = new Match()
 	private readonly shells = new Shells()
+	private readonly history: PoseHistory
 	private readonly spotting = new Spotting()
 	private bots: BotBrain[] = []
 	private readonly tactics: TeamTactics[]
@@ -123,6 +81,8 @@ export class Battle {
 	/** Each side's team signals: the people's from the ring, the bots' own. */
 	private readonly signals = new BattleSignals()
 	private time = 0
+	/** The battle's clock at the end of the step being taken (the vehicles' places of a snapshot are stamped so). */
+	private stepEnd = 0
 	/**
 	 * The room before the battle: people gather on the map and say when they are ready. Null once the battle has
 	 * begun (with its countdown).
@@ -178,7 +138,10 @@ export class Battle {
 			for (const tac of this.tactics) tac.extend(BREAKTHROUGH.sectorTime)
 			for (const b of this.bots) if (b.tank.alive) this.brief(b)
 		}
-		this.hookEvents()
+		// A person's shell meets the vehicles where they saw them when they fired
+		this.history = new PoseHistory(this.tanks, this.shells, () => this.stepEnd)
+		// Everything the browsers draw and count comes from these hooks
+		this.onDead = hookEvents(this.shells, this.tanks, this.shooting, (e) => this.events.push(e))
 	}
 
 	// ---------------------------------------------------------------- people
@@ -224,18 +187,7 @@ export class Battle {
 		const name = who?.name ?? guestName(n)
 		// Back after leaving: the loss is recorded and stays, this time they play as a guest does
 		const player = who && !this.counted.has(who.player) ? who.player : null
-		const seat: Seat = {
-			tank: i,
-			name,
-			player,
-			send,
-			input: null,
-			inputs: [],
-			inputAt: 0,
-			ack: 0,
-			queue: [],
-			resupply: null,
-		}
+		const seat = newSeat(i, name, player, send)
 		this.seats.set(i, seat)
 		this.bots = this.bots.filter((b) => this.tanks.includes(b.tank) && b.tank !== tank)
 		tank.isPlayer = true
@@ -307,9 +259,7 @@ export class Battle {
 		const seat = this.seats.get(seatNo)
 		if (!seat) return
 		if (msg.t === 'input') {
-			seat.inputs.push(msg)
-			if (seat.inputs.length > INPUT_BACKLOG) seat.inputs.shift()
-			seat.inputAt = this.time
+			queueInput(seat, msg, this.time)
 		} else if (msg.t === 'ready') this.room?.setReady(seatNo)
 		else if (seat.queue.length < 16) seat.queue.push(msg)
 	}
@@ -342,58 +292,6 @@ export class Battle {
 		b.plan(this.world, this.tactics[b.tank.team], mates.indexOf(b), mates.length, wait, this.time)
 	}
 
-	/** Everything the browsers draw and count comes from these hooks. */
-	private hookEvents() {
-		const no = (t: Tank | null) => (t ? this.tanks.indexOf(t) : -1)
-		const { shells } = this
-		shells.onFire = (owner, p) => {
-			const id = shells.list[shells.list.length - 1].id
-			const shooter = this.shooting[no(owner)] as ShotTotals | undefined
-			if (shooter) shooter.shots++
-			this.events.push({
-				e: 'fire',
-				id,
-				by: no(owner),
-				o: [r2(p.origin.x), r2(p.origin.y), r2(p.origin.z)],
-				d: [p.dir.x, p.dir.y, p.dir.z],
-				speed: p.speed,
-				ammo: ammoId(p.ammo),
-				pen: p.pen,
-				dmg: p.dmg,
-				caliber: p.caliber,
-				splash: p.splash,
-				howitzer: p.howitzer,
-				rocket: p.rocket,
-				shock: p.shock,
-			})
-		}
-		shells.onTankHit = (target, by, hit, spec) => {
-			const shooter = this.shooting[no(by)] as ShotTotals | undefined
-			if (shooter && by.team !== target.team) {
-				shooter.hits++
-				if (hit.penetrated) shooter.pens++
-			}
-			this.events.push({ e: 'hit', target: no(target), by: no(by), hit: { ...hit }, ammo: ammoId(spec.ammo) })
-		}
-		shells.onImpact = (imp, by, id) =>
-			this.events.push({
-				e: 'impact',
-				id,
-				by: no(by),
-				x: r2(imp.x),
-				y: r2(imp.y),
-				z: r2(imp.z),
-				he: imp.he,
-				splash: imp.splash,
-				shock: imp.shock,
-				fell: r2(imp.fell),
-				solid: imp.solid,
-				wall: imp.wall,
-			})
-		shells.onSplash = (target, by, hit) => this.events.push({ e: 'splash', target: no(target), by: no(by), ...hit })
-		this.onDead = (t, by) => this.events.push({ e: 'dead', tank: no(t), by: no(by), detonated: t.detonated })
-	}
-
 	/** The world is this battle's from here on: the vehicles' losses told to it. */
 	private enter() {
 		Tank.onDestroyed = this.onDead
@@ -409,6 +307,7 @@ export class Battle {
 		if (this.over) return
 		this.enter()
 		const { match, tanks, world, shells } = this
+		this.stepEnd = this.time + dt
 		// While people gather, the battle's clock (its countdown first) stands
 		if (!this.room) match.update(dt, tanks, this.terrain)
 		else if (this.room.wait(dt, [...this.seats.keys()])) this.room = null
@@ -429,14 +328,15 @@ export class Battle {
 				if (seat) seat.resupply = at
 			})
 		}
-		for (const t of tanks) {
+		tanks.forEach((t, i) => {
 			const s = t.salvoTick(dt)
-			if (s) shells.fire(t, s)
-		}
+			if (s) shells.fire(t, s, undefined, { lag: this.seats.get(i)?.lag ?? 0 })
+		})
 		shells.update(dt, world)
 		this.spotting.update(dt, world, this.time)
 		this.props.update(dt)
 		this.time += dt
+		this.history.record(this.time)
 		const events = this.events
 		this.events = []
 		// Each side hears only its own signals
@@ -467,7 +367,7 @@ export class Battle {
 	private control(seat: Seat) {
 		const t = this.tanks[seat.tank]
 		const battle = this.match.phase === 'battle'
-		const input = nextInput(seat)
+		const input = nextInput(seat, battle && t.alive)
 		if (input && t.alive) {
 			// Controls are a wish of this moment: with no word from the person the vehicle is not driven on
 			const held = battle && this.time - seat.inputAt <= INPUT_HOLD
@@ -483,7 +383,8 @@ export class Battle {
 			else if (!t.alive) continue
 			else if (msg.t === 'fire' && battle) {
 				const shot = t.fire()
-				if (shot) this.shells.fire(t, shot)
+				seat.lag = lagOf(msg.view, this.time)
+				if (shot) this.shells.fire(t, shot, undefined, { lag: seat.lag })
 			} else if (msg.t === 'ammo' && isAmmo(msg.id)) t.setAmmo(msg.id)
 			else if (msg.t === 'signal' && battle)
 				this.signals.receive(t, msg, this.world, this.tactics[t.team], this.bots, this.time)

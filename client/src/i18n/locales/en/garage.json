@@ -24,7 +24,6 @@
     }
   },
   "server": {
-    "local": "Local game with bots",
     "down": "Server unavailable",
     "free": "Server is free{{ping}}",
     "full": "Battle on · no seats on this side{{ping}}",

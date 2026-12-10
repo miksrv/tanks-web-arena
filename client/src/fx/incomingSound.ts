@@ -1,12 +1,12 @@
 import { INCOMING_SOUND, type ShotTake } from '@game/config'
 import { airCutoff, type At, type Place } from './place'
-import { type MakeQueue, ShotMaker } from './shotSound'
+import { bankTakes, type MakeQueue, ShotMaker, whenSoundBank } from './shotSound'
 
 /** Which whistle a shell coming down has (`INCOMING_SOUND`). */
 export type IncomingKind = 'shell' | 'rocket'
 
-// The whistles of shells coming down, played from their recipes (`INCOMING_SOUND.set`): every one made between frames
-// as the battle starts (`MakeQueue`), then one of its kind at random, never the same twice running, timed to end as
+// The whistles of shells coming down, played from their recipes (`INCOMING_SOUND.set`, in the sound bank): every one
+// made off the main thread once the bank has come (`MakeQueue`), then one of its kind at random, never the same twice running, timed to end as
 // the shell gets where it is heard from.
 
 interface Take {
@@ -15,7 +15,7 @@ interface Take {
 }
 
 export class IncomingSound {
-	private readonly takes: Record<IncomingKind, Take[]>
+	private takes: Record<IncomingKind, Take[]> | null = null
 	private readonly last: Record<IncomingKind, number> = { shell: -1, rocket: -1 }
 	private playing = 0
 	private readonly out: GainNode
@@ -29,16 +29,25 @@ export class IncomingSound {
 	) {
 		this.out = ctx.createGain()
 		this.out.connect(mix)
-		const I = INCOMING_SOUND
+		// Set to be made as soon as the bank has come, not at the first whistle (made on the spot, a stall)
+		whenSoundBank(() => this.all())
+	}
+
+	/** The whistles of each kind, set to be made once the sound bank has come: null until then. */
+	private all(): Record<IncomingKind, Take[]> | null {
+		if (this.takes) return this.takes
+		const shots = bankTakes(INCOMING_SOUND.set)
+		if (!shots) return null
 		const takesOf = (files: readonly string[]) =>
-			I.set.shots
+			shots
 				.filter((take) => files.includes(take.file))
 				.map((take) => {
-					const made = new ShotMaker(take, ctx.sampleRate)
-					queue.add(made)
+					const made = new ShotMaker(take, this.ctx.sampleRate)
+					this.queue.add(made)
 					return { take, made }
 				})
-		this.takes = { shell: takesOf(I.shell.files), rocket: takesOf(I.rocket.files) }
+		this.takes = { shell: takesOf(INCOMING_SOUND.shell.files), rocket: takesOf(INCOMING_SOUND.rocket.files) }
+		return this.takes
 	}
 
 	private buffer(t: Take): AudioBuffer {
@@ -49,7 +58,7 @@ export class IncomingSound {
 	/** A shell of `kind` gets to `at` in `until` s: its whistle, ending then. */
 	play(kind: IncomingKind, at: At, until: number) {
 		const I = INCOMING_SOUND
-		const takes = this.takes[kind]
+		const takes = this.all()?.[kind] ?? []
 		const n = takes.length
 		if (!n || this.playing >= I.voices) return
 		const [v, pan, d] = this.place(at, I[kind].reach)
