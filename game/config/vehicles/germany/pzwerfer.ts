@@ -18,7 +18,7 @@ export const pzwerfer: TankDef = {
 	accel: 4.5,
 	hullTurn: 1.0,
 	turretTurn: 0.4,
-	gun: rockets('nebelwerfer', 150, 200, 32, 1.5, 4.8, 7, 0.22, 10, 0.785, 6.3), // tubes up to +45°, 10 rockets in 6.3 s
+	gun: rockets('nebelwerfer', 150, 240, 32, 1.5, 4.8, 7, 0.22, 10, 0.785, 6.3), // tubes up to +45°, 10 rockets in 6.3 s
 	armor: { front: 10, side: 8, rear: 8, top: 8, tFront: 8, tSide: 8, tRear: 8 },
 	viewRange: 320,
 	camo: 0.22,
