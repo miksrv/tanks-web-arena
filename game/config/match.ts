@@ -17,7 +17,8 @@ export const MATCH = {
 	teamSize: 7,
 	roundTime: 360, // s
 	countdown: 9, // s before tanks may move (the camera flies in over the field meanwhile: `CAMERA.intro`)
-	resultTime: 14, // s showing the result before the next round
+	resultTime: 8, // s showing the result over the field before the battle's summary
+	resultCountdown: 5, // s of it counted down on screen, the last (after the outcome and why have come in)
 	wreckView: 4, // s the camera stays on the player's own wreck before it goes to a teammate
 	composition: { light: 1, medium: 2, heavy: 2, td: 1, spg: 1 } as Record<Role, number>,
 	ratingSpread: 1.5, // bots' vehicles are rated within this of the player's (the nearest when none is)
@@ -77,10 +78,36 @@ export const BOT_NAMES: Record<Nation, string[]> = {
 	],
 }
 
-/** Battle medals in a mode with returns (the other thresholds are in `medals.ts`, scaled to a 7 × 7 skirmish). */
+/** Battle medals: what each asks (`game/match/medals.ts` gives them). */
 export const MEDALS = {
+	// What each medal asks of one battle (a mode with returns asks `returnsScale` times as much)
+	kolobanov: 3, // enemies still standing when the player was the side's last vehicle, and won
+	warrior: 3, // enemies knocked out
+	mainCaliber: 1000, // damage, and the most in the battle
+	sniper: 4, // penetrations from COMBAT.longShot metres or more
+	scout: 4, // enemies spotted
+	support: 800, // damage allies dealt to enemies the player was spotting
+	steelWall: 1200, // damage the armour stopped…
+	steelWallHits: 6, // …in this many hits at least
+	invader: 50, // capture points earned in a base taken
+	defender: 40, // capture points knocked off the enemy's capture
+	critMaster: 4, // module and crew criticals
+	shoulder: 3, // enemies this tank damaged that someone else knocked out
 	returnsScale: 2, // × every count: kills, damage, spots, blocked… (tanks come back, and so do the targets)
 	returnsCapture: 150, // capture points for «Захватчик» (Invader): a point and a half taken alone
+}
+
+/**
+ * The medals of a career («Охотник» (Hunter) and the rest, `careerMedals` in `game/match/medals.ts`): each is given
+ * again every time the total of all the player's battles grows by this much.
+ */
+export const CAREER_MEDALS = {
+	hunter: 100, // enemies knocked out
+	victor: 20, // battles won
+	veteran: 50, // battles fought
+	devastator: 100_000, // damage dealt
+	ironclad: 20_000, // damage the armour stopped
+	marksman: 500, // penetrations
 }
 
 /** Team signals: the Q ring menu of the players, and the bots' own calls (`game/ai/comms.ts`). */
