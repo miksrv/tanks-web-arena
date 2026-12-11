@@ -207,8 +207,11 @@ const RED_PRIMER = '#70402f' // the German red oxide primer under the paint
 export const PAINTS = {
 	/** Plain protective green 4BO: the factory coat. */
 	ussr_green: { base: USSR_4BO },
-	/** 4BO with large patches of dark brown 6K. */
-	ussr_two_tone: { base: USSR_4BO, spots: [{ color: USSR_6K, cover: 0.3, cells: 2, soft: 0.02 }] },
+	/**
+	 * 4BO with patches of dark brown 6K, about a metre across: larger ones (2 m) covered a whole turret, and the same
+	 * one on every vehicle, as the pattern lies on all of them alike.
+	 */
+	ussr_two_tone: { base: USSR_4BO, spots: [{ color: USSR_6K, cover: 0.3, cells: 4, soft: 0.02 }] },
 	/** 4BO with dark brown 6K and yellow earth 7K. */
 	ussr_three_tone: {
 		base: USSR_4BO,

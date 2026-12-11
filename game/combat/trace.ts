@@ -22,7 +22,8 @@ export function traceShot(
 	const step = Math.max(0.004, 7 / speed) // ≈ 7 m per segment
 	if (from !== origin) {
 		for (const tk of w.tanks) {
-			if (tk === self || !tk.view.group.visible || !tk.nearSegment(from.x, from.z, origin.x, origin.z)) continue
+			if (tk === self || !tk.view.group.visible || !tk.nearSegment(from.x, from.z, origin.x, origin.z, true))
+				continue
 			const h = hitBoxes(tk, from.x, from.y, from.z, origin.x, origin.y, origin.z)
 			if (h) {
 				out.set(h.x, h.y, h.z)
@@ -42,7 +43,7 @@ export function traceShot(
 		const by = origin.y + dir.y * speed * t - 0.5 * gravity * t * t
 		const bz = origin.z + vz * t
 		for (const tk of w.tanks) {
-			if (tk === self || !tk.view.group.visible || !tk.nearSegment(ax, az, bx, bz)) continue
+			if (tk === self || !tk.view.group.visible || !tk.nearSegment(ax, az, bx, bz, true)) continue
 			const h = hitBoxes(tk, ax, ay, az, bx, by, bz)
 			if (h) {
 				out.set(h.x, h.y, h.z)

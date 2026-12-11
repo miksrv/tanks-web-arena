@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { TANK_LOOK, TANK_PAINT, type OutlinePoint, type PaintSeason, type ShapeDef } from '../../config'
+import { TANK_LOOK, TANK_PAINT, ZONES, type OutlinePoint, type PaintSeason, type ShapeDef } from '../../config'
 import { IDENTITY } from '../../core/math'
 import { MergedGeometryBuilder, placeEuler, type Painter } from '../../core/geometryBuilder'
 import { markEdges } from './shading'
@@ -105,13 +105,44 @@ export function weatherPainter(season: PaintSeason, seed: number, yBase = 0): Pa
 	}
 }
 
+/** A detail drawn on a plate that the armour knows too (`ZONES`): the driver's hatch, the bow machine gun, spare track links, the engine deck. */
+export type SpotZone = 'visor' | 'mg' | 'links' | 'deck'
+
+/**
+ * Where such a detail lies on a face of its part's hit box, in the part's own frame (m): `a` and `b` are across and
+ * up on the front and the rear, along and up on a side, across and along on the roof. `side`: which side plate
+ * (+1 = the left), both when left out.
+ */
+export interface ArmorSpot {
+	zone: SpotZone
+	face: 'front' | 'rear' | 'side' | 'top'
+	side?: 1 | -1
+	a0: number
+	a1: number
+	b0: number
+	b1: number
+}
+
 /**
  * Merged-geometry builder with the primitives a tank is made of. `camo` marks a painted part: it takes the paint
  * texture and the weathering; the rest keeps its plain colour.
  */
 export class TankBuilder extends MergedGeometryBuilder {
+	/** The details drawn so far that the armour knows too: what is drawn is what is hit. */
+	readonly spots: ArmorSpot[] = []
+
 	constructor(paint?: Painter) {
 		super(paint, { boxUv: true, paintMask: true })
+	}
+
+	/**
+	 * A detail of `zone` on `face`, centred at (`a`, `b`) and `da` × `db` in size (see `ArmorSpot` for the axes), no
+	 * smaller than `ZONES.spotMin` either way: a slit is drawn thinner than a shell can be aimed.
+	 */
+	spot(zone: SpotZone, face: ArmorSpot['face'], a: number, b: number, da: number, db: number, side?: 1 | -1) {
+		const ha = Math.max(da, ZONES.spotMin) / 2
+		const hb = Math.max(db, ZONES.spotMin) / 2
+		this.spots.push({ zone, face, side, a0: a - ha, a1: a + ha, b0: b - hb, b1: b + hb })
 	}
 
 	box(

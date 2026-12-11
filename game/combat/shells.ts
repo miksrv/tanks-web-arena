@@ -317,7 +317,7 @@ export class Shells {
 		best: Contact | null,
 	): Contact | null {
 		for (const t of w.tanks) {
-			if (t === s.owner || !t.nearSegment(ax, az, bx, bz)) continue
+			if (t === s.owner || !t.nearSegment(ax, az, bx, bz, true)) continue
 			const h = hitBoxes(t, ax, ay, az, bx, by, bz)
 			if (h && h.t < (best?.t ?? 2)) best = { t: h.t, kind: t.alive ? 'tank' : 'wreck', tank: t, hit: null }
 		}
@@ -428,7 +428,8 @@ export class Shells {
 	 */
 	private fragments(s: Shell, target: Tank, hit: HitResult) {
 		const f = HE_FRAG.kinds[s.frag]
-		if (!f.direct || (f.roof && hit.damage <= 0)) return
+		// A burst on the barrel is far from the crew and the tracks
+		if (!f.direct || (f.roof && hit.damage <= 0) || hit.part === 'gun') return
 		const fx = rollFragments(target, f, 1, hit.part === 'turret' ? HE_FRAG.turretTrack : 1)
 		hit.tracked ||= fx.tracked
 		hit.ring ||= fx.ring

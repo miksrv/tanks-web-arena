@@ -20,7 +20,7 @@ export function castAim(
 	const ey = o.y + d.y * maxD
 	const ez = o.z + d.z * maxD
 	for (const t of w.tanks) {
-		if (t === self || !t.view.group.visible || !t.nearSegment(o.x, o.z, ex, ez)) continue
+		if (t === self || !t.view.group.visible || !t.nearSegment(o.x, o.z, ex, ez, true)) continue
 		const h = hitBoxes(t, o.x, o.y, o.z, ex, ey, ez)
 		if (h && h.t * maxD < bestT) {
 			bestT = h.t * maxD

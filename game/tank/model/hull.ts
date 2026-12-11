@@ -35,6 +35,7 @@ function engineDeck(
 ) {
 	const len = z1 - z0
 	const zc = (z0 + z1) / 2
+	b.spot('deck', 'top', 0, zc, w, len)
 	const box = (
 		bw: number,
 		bh: number,
@@ -253,16 +254,26 @@ function frontPlate({ b, d, base, nation, halfAt }: HullParts) {
 		const kv = look.bowMg === 'left' || look.visorMiddle
 		const flip = look.driverRight ? -1 : 1
 		const vx = kv ? 0 : flip * hw * 0.45
+		// How tall a part lying along the plate stands (the armour's spots are told by height)
+		const rise = Math.cos(front.lean)
 		if (look.roofHatches) {
 			// nothing but the machine gun
 		} else if (nation === 'ussr' && front.lean < -0.45 && !kv) {
-			on(Math.min(0.62, hw * 0.6), 0.5, 0.05, base, hw * 0.4, true)
+			const w = Math.min(0.62, hw * 0.6)
+			on(w, 0.5, 0.05, base, hw * 0.4, true)
 			on(0.3, 0.05, 0.05, C.steel, hw * 0.4, false, 0.03)
+			b.spot('visor', 'front', hw * 0.4, y, w, 0.5 * rise)
 		} else {
-			on(Math.min(0.44, hw * 0.5), 0.17, 0.07, base, vx, true)
+			const w = Math.min(0.44, hw * 0.5)
+			on(w, 0.17, 0.07, base, vx, true)
 			on(Math.min(0.3, hw * 0.36), 0.035, 0.02, C.window, vx, false, 0.06)
+			b.spot('visor', 'front', vx, y, w, 0.17 * rise)
 		}
-		if (look.bowMg) bowMachineGun(b, base, front, y, (look.bowMg === 'left' ? 1 : -flip) * hw * 0.48)
+		if (look.bowMg) {
+			const mx = (look.bowMg === 'left' ? 1 : -flip) * hw * 0.48
+			bowMachineGun(b, base, front, y, mx)
+			b.spot('mg', 'front', mx, y, 0.28, 0.28)
+		}
 	}
 	const hlY = y0 + sideH * 0.35
 	const hlZ = outlineEdgeAt(outline, hlY, 1) + 0.04
@@ -275,6 +286,7 @@ function frontPlate({ b, d, base, nation, halfAt }: HullParts) {
 		const z = outlineEdgeAt(outline, ly, 1)
 		const h = Math.min(0.5, sideH * 0.55)
 		for (let i = 0; i < 4; i++) b.box(0.32, h, 0.08, C.track, (i - 1.5) * 0.36, ly, z + 0.03, false, 0, 0.25)
+		b.spot('links', 'front', 0, ly, 1.4, h * Math.cos(0.25))
 	}
 }
 

@@ -1,13 +1,22 @@
 import * as THREE from 'three'
-import { COMBAT, CREW, ZONES, type AmmoDef, type ArmorDef, type CrewRole } from '../config'
+import { COMBAT, CREW, ZONES, type AmmoDef, type ArmorDef, type CrewRole, type ShapeDef } from '../config'
 import { AXIS_Y } from '../core/math'
 import type { OBB } from '../world/obb'
 import type { Tank } from '../tank/tank'
+import type { ArmorSpot, SpotZone } from '../tank/model/builder'
+import { barrelHit, barrelStrike } from './barrel'
+import { clipHull } from './hullClip'
+import { roundAngle } from './roundTurret'
 
 export type Face = 'front' | 'side' | 'rear' | 'top'
-export type Part = 'hull' | 'turret' | 'tracks'
-/** A spot inside a part with its own armour: the lower front plate, the gun mantlet, the cupola, Schürzen. */
-export type Zone = 'lower' | 'mantlet' | 'cupola' | 'screen' | null
+/** What a shell strikes: `gun` is the barrel itself, ahead of its mount. */
+export type Part = 'hull' | 'turret' | 'tracks' | 'gun'
+/**
+ * A spot inside a part with its own armour: the lower front plate, the gun mantlet, the cupola, Schürzen, the turret
+ * ring's band, and the details the model draws on the plates (`SpotZone`: the driver's hatch, the bow machine gun,
+ * spare track links, the engine deck).
+ */
+export type Zone = 'lower' | 'mantlet' | 'cupola' | 'screen' | 'ring' | SpotZone | null
 
 export interface ShellSpec {
 	pen: number
@@ -28,7 +37,7 @@ export interface BoxHit {
 	lx: number
 	ly: number
 	lz: number
-	part: 'hull' | 'turret' | 'cupola'
+	part: 'hull' | 'turret' | 'cupola' | 'gun'
 	/** World normal of the struck face. */
 	nx: number
 	ny: number
@@ -80,77 +89,6 @@ function hullForward(t: Tank) {
 
 const PARTS = ['hull', 'turret', 'cupola', 'bay'] as const
 const BOX_OF = { hull: 'hullBox', turret: 'turretBox', cupola: 'cupolaBox', bay: 'bayBox' } as const
-
-/** m between the samples of a shell's path through the air inside the hull box, and how far past the segment it is followed. */
-const CLIP_STEP = 0.06
-const CLIP_PAST = 4
-/** Slope of the hull's top line (m per m, falling toward the nose) from which it is a front plate, not a deck… */
-const FRONT_SLOPE = 0.12
-/** …and rising toward the nose from which it is the rear plate, not a deck sloping down to the tail. */
-const REAR_SLOPE = 0.6
-
-/**
- * The hull box is as high as the hull roof from end to end, but the hull is not: a low nose, a glacis, a stepped front
- * deck leave air inside it. A shell entering the box at `t` over the hull's top line (`TankView.hullTopAt`) flies on
- * through that air: to the plate it then meets (its parameter returned, the plate's normal in `n`: a glacis or a
- * superstructure's front plate counts as the front, a deck as the roof), or out of the box (−1). Armour is given
- * against a vertical plate, so a sloped front plate keeps the box's level normal. The path is followed a little past
- * the segment's end: the next segment would start inside the box and miss it.
- */
-function clipHull(
-	tank: Tank,
-	ax: number,
-	ay: number,
-	az: number,
-	bx: number,
-	by: number,
-	bz: number,
-	t: number,
-	n: { x: number; y: number; z: number },
-): number {
-	const view = tank.view
-	if (!view.silhouette.tops) return t
-	const box = tank.hullBox
-	const p = tank.pos
-	const dx = bx - ax
-	const dy = by - ay
-	const dz = bz - az
-	const len = Math.hypot(dx, dy, dz) || 1
-	// Height of the path over the hull's top line at parameter s (negative: inside the hull), or NaN out of the box
-	const over = (s: number) => {
-		const x = ax + dx * s
-		const z = az + dz * s
-		const y = ay + dy * s
-		if (y < box.y0 - 0.01 || !box.contains(x, z, 0.01)) return NaN
-		return y - p.y - view.hullTopAt((x - p.x) * tank.fx + (z - p.z) * tank.fz)
-	}
-	if (!(over(t) > 0.01)) return t
-	const step = CLIP_STEP / len
-	let lo = t
-	for (let s = t + step; s <= 1 + CLIP_PAST / len; s += step) {
-		const o = over(s)
-		if (Number.isNaN(o)) return -1
-		if (o > 0) {
-			lo = s
-			continue
-		}
-		let hi = s
-		for (let i = 0; i < 4; i++) {
-			const m = (lo + hi) / 2
-			if (over(m) > 0) lo = m
-			else hi = m
-		}
-		// Which plate: by the slope of the top line there, unless the shell comes down on it from above
-		const z = (ax + dx * hi - p.x) * tank.fx + (az + dz * hi - p.z) * tank.fz
-		const slope = (view.hullTopAt(z + 0.08) - view.hullTopAt(z - 0.08)) / 0.16
-		const dir = dy / len > -0.7 ? (slope < -FRONT_SLOPE ? 1 : slope > REAR_SLOPE ? -1 : 0) : 0
-		n.x = dir * tank.fx
-		n.y = dir ? 0 : 1
-		n.z = dir * tank.fz
-		return hi
-	}
-	return -1
-}
 
 const la = new THREE.Vector3()
 const lb = new THREE.Vector3()
@@ -216,6 +154,13 @@ function hitLevel(tank: Tank, ax: number, ay: number, az: number, bx: number, by
 		part = p === 'bay' ? 'turret' : p
 		;({ x: nx, y: ny, z: nz } = n)
 	}
+	// The barrel stands out of the boxes: a shell that meets it first goes no further
+	const tb = barrelHit(tank, ax, ay, az, bx, by, bz)
+	if (tb >= 0 && (best < 0 || tb < best)) {
+		best = tb
+		part = 'gun'
+		nx = ny = nz = 0
+	}
 	if (best < 0) return null
 	const x = ax + (bx - ax) * best
 	const y = ay + (by - ay) * best
@@ -266,6 +211,9 @@ export interface Plate {
 
 export function plateAt(tank: Tank, h: BoxHit): Plate {
 	const a = tank.def.armor
+	// The barrel has no plate: the turret front stands in for what HE bursting on it meets
+	if (h.part === 'gun')
+		return { part: 'gun', face: 'front', zone: null, nominal: a.tFront, engine: false, ring: false }
 	const face = faceOf(tank, h)
 	if (h.part === 'cupola') {
 		const nominal = face === 'top' ? a.top : a.tSide * ZONES.cupola
@@ -280,25 +228,45 @@ export const skirted = (t: Tank) => !!t.def.shape.hullLook.skirts || !!t.def.sha
 /** × the chance to break a track: Schürzen over the upper run keep shells and fragments off much of it. */
 export const trackGuard = (t: Tank) => (t.def.shape.hullLook.skirts ? ZONES.screenTrack : 1)
 
+/**
+ * The detail drawn at a point of a face (`ArmorSpot`: `a` and `b` as its face reads them; `across` tells the side
+ * plate), or null.
+ */
+function spotAt(spots: readonly ArmorSpot[], face: Face, a: number, b: number, across: number): SpotZone | null {
+	for (const s of spots) {
+		if (s.face !== face || a < s.a0 || a > s.a1 || b < s.b0 || b > s.b1) continue
+		if (s.side && s.side * across < 0) continue
+		return s.zone
+	}
+	return null
+}
+
+/** A point of the turret's (casemate's) front plate, `across` and `up` in its box, is on the gun mantlet. */
+function onMantlet(s: ShapeDef, across: number, up: number): boolean {
+	const look = s.gunLook
+	if (!look || look.mantlet === 'none') return false
+	const mountY = s.tH * (s.turretLook?.mountY ?? (s.turret ? 0.5 : 0.55)) // as the model mounts the gun
+	// A casemate's gun may stand off the centre line (`TurretLook.x`: ISU-152, StuG III); a turret's box moves with it
+	const gunX = s.turret ? 0 : (s.turretLook?.x ?? 0)
+	const half = (s.tW * (look.mantletW ?? ZONES.mantletW)) / 2
+	return Math.abs(across - gunX) < half && Math.abs(up - mountY) < s.tH * ZONES.mantletBand
+}
+
 /** Turret (or casemate): the mantlet in the middle of the front, Schürzen around it, the ring low down. */
 function turretPlate(tank: Tank, h: BoxHit, face: Face): Plate {
 	const a = tank.def.armor
 	const s = tank.def.shape
 	const p = localPoint(tank.turretBox, h.lx, h.ly, h.lz)
-	const look = s.gunLook
-	const mountY = s.tH * (s.turretLook?.mountY ?? (s.turret ? 0.5 : 0.55)) // as the model mounts the gun
-	// A casemate's gun may stand off the centre line (`TurretLook.x`: ISU-152, StuG III); a turret's box moves with it
-	const gunX = s.turret ? 0 : (s.turretLook?.x ?? 0)
-	const mantlet =
-		face === 'front' &&
-		!!look &&
-		look.mantlet !== 'none' &&
-		Math.abs(p.across - gunX) < (s.tW * (look.mantletW ?? ZONES.mantletW)) / 2 &&
-		Math.abs(p.up - mountY) < s.tH * ZONES.mantletBand
+	const mantlet = face === 'front' && onMantlet(s, p.across, p.up)
 	const screen = !!s.turretLook?.skirts && (face === 'side' || face === 'rear')
-	const zone: Zone = mantlet ? 'mantlet' : screen ? 'screen' : null
-	const nominal = plateArmor(a, 'turret', face) * (mantlet ? ZONES.mantlet : 1)
 	const ring = s.turret && face !== 'top' && p.up < s.tH * COMBAT.ringShare
+	// The ring itself: the narrow band at the turret's foot, where the plate is thinner and the ring right behind it
+	const band = ring && p.up < Math.max(ZONES.ringBandMin, s.tH * ZONES.ringBand)
+	// Spare links hung on a rotating turret's sides (a casemate's details are the hull's)
+	const spot = s.turret && face === 'side' ? spotAt(tank.view.spots.turret, face, p.along, p.up, p.across) : null
+	const zone: Zone = mantlet ? 'mantlet' : screen ? 'screen' : band ? 'ring' : spot
+	const k = zone === 'mantlet' ? ZONES.mantlet : zone === 'ring' ? ZONES.ring : 1
+	const nominal = plateArmor(a, 'turret', face) * k + (zone === 'links' ? ZONES.links : 0)
 	return { part: 'turret', face, zone, nominal, engine: false, ring }
 }
 
@@ -312,12 +280,22 @@ function hullPlate(tank: Tank, h: BoxHit, face: Face): Plate {
 	// Running gear: low side hits
 	const tracks = face === 'side' && p.up < s.trackH + ZONES.trackMargin
 	const screen = !!s.hullLook.skirts && face === 'side'
-	const zone: Zone = lower ? 'lower' : screen ? 'screen' : null
-	const nominal = lower ? (a.lowerFront ?? a.front * ZONES.lowerFront) : plateArmor(a, 'hull', face)
 	// `along` is from the box's middle, which may lie off the hull's origin
 	const sil = tank.view.silhouette
 	const along = p.along + (sil.z0 + sil.z1) / 2
-	const engine = face === 'rear' || (face === 'side' && along < s.hullL * (COMBAT.engineShare - 0.5))
+	// What the model drew there: across and up on the front and rear, along and up on a side, across and along on the roof
+	const sa = face === 'side' ? along : p.across
+	const sb = face === 'top' ? along : p.up
+	const spot = tracks ? null : spotAt(tank.view.spots.hull, face, sa, sb, p.across)
+	const links = spot === 'links'
+	// Links hang over whatever plate is there; a hatch or a machine gun is told only on the upper plate
+	const zone: Zone = links ? 'links' : lower ? 'lower' : (spot ?? (screen ? 'screen' : null))
+	const plate = lower ? (a.lowerFront ?? a.front * ZONES.lowerFront) : plateArmor(a, 'hull', face)
+	const k = zone === 'visor' ? ZONES.visor : zone === 'mg' ? ZONES.mg : 1
+	const nominal = plate * k + (links ? ZONES.links : 0)
+	// The engine: behind the rear plate and the rear of the sides, and under its deck from above
+	const engine =
+		face === 'rear' || (face === 'side' && along < s.hullL * (COMBAT.engineShare - 0.5)) || zone === 'deck'
 	return { part: tracks ? 'tracks' : 'hull', face, zone, nominal, engine, ring: false }
 }
 
@@ -337,9 +315,13 @@ function slopeArmor(nominal: number, angle: number, shell: ShellSpec) {
 /** Armour a shell along (dx, dy, dz) meets at a box hit, without dice: a Schürzen plate adds to it against AP. */
 export function armorAt(tank: Tank, h: BoxHit, dx: number, dy: number, dz: number, shell: ShellSpec) {
 	const plate = plateAt(tank, h)
+	if (plate.part === 'gun') return { ...plate, ricochet: false, effective: plate.nominal, angle: 0, blocked: false }
 	const len = Math.hypot(dx, dy, dz) || 1
 	const cosA = Math.min(1, Math.abs((dx * h.nx + dy * h.ny + dz * h.nz) / len))
-	const slope = slopeArmor(plate.nominal, Math.acos(cosA), shell)
+	let angle = Math.acos(cosA)
+	const round = h.part === 'turret' && plate.face !== 'top' && tank.def.shape.turret
+	if (round && tank.def.shape.turretLook?.kind === 'round') angle = roundAngle(tank.turretBox, h, dx, dz, len, angle)
+	const slope = slopeArmor(plate.nominal, angle, shell)
 	const screened = plate.zone === 'screen' && !slope.ricochet
 	const effective = slope.effective + (screened && !shell.ammo.he ? ZONES.screen : 0)
 	// HE bursts on the screen and never goes through
@@ -353,17 +335,24 @@ const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)]
 /** Who sits behind the struck plate: the turret crew, the driver up front, driver and loader along the sides. */
 function crewBehind(part: Part, face: Face, zone: Zone): readonly CrewRole[] {
 	if (zone === 'cupola') return ['commander']
+	if (zone === 'visor') return ['driver']
 	if (part === 'turret') return ['commander', 'gunner', 'loader']
-	if (part === 'tracks' || face === 'rear') return []
+	if (part === 'tracks' || face === 'rear' || zone === 'deck') return []
 	if (face === 'front') return ['driver']
 	if (face === 'top') return ['commander', 'gunner', 'loader', 'driver']
 	return ['driver', 'loader']
 }
 
-/** Chance a penetration wounds a man behind the plate: most behind the cupola, less behind a screen. */
+/** Chance a penetration wounds a man behind the plate: most behind the cupola or the driver's hatch, less behind a screen. */
 function woundChance(zone: Zone) {
-	return zone === 'cupola' ? ZONES.cupolaWound : CREW.hitChance * (zone === 'screen' ? ZONES.screenGuard : 1)
+	if (zone === 'cupola') return ZONES.cupolaWound
+	if (zone === 'visor') return ZONES.visorWound
+	return CREW.hitChance * (zone === 'screen' ? ZONES.screenGuard : 1)
 }
+
+/** A shell through the ring's own band jams it far more often than one through the turret's foot above it, and does more. */
+const ringJam = (zone: Zone) => (zone === 'ring' ? ZONES.ringJam : COMBAT.ringChance)
+const ringDamage = (zone: Zone) => (zone === 'ring' ? ZONES.ringDamage : 1)
 
 /** The rack sits low along the hull sides and in the turret bustle. */
 function rackRoll(part: Part, face: Face, zone: Zone): HitResult['ammoRack'] {
@@ -389,11 +378,12 @@ export function testShell(
 	const h = hitBoxes(tank, ax, ay, az, bx, by, bz)
 	if (!h) return null
 	const plate = armorAt(tank, h, bx - ax, by - ay, bz - az, shell)
+	if (plate.part === 'gun') return barrelStrike(tank, h, plate.nominal, shell, roll(COMBAT.dmgRng))
 	const { part, face, zone, nominal, ricochet, effective, angle, blocked } = plate
 	const pen = shell.pen * roll(COMBAT.penRng)
 	const penetrated = !ricochet && !blocked && pen >= effective
 	let damage = 0
-	if (penetrated) damage = shell.dmg * roll(COMBAT.dmgRng)
+	if (penetrated) damage = shell.dmg * roll(COMBAT.dmgRng) * ringDamage(zone)
 	else if (shell.ammo.he && !ricochet) {
 		const raw = shell.dmg * COMBAT.heNonPenFactor * roll(COMBAT.dmgRng) - effective * COMBAT.heArmorFactor
 		damage = Math.max(0, raw) * (blocked ? ZONES.screenHe : 1)
@@ -406,7 +396,7 @@ export function testShell(
 	const engineHit = penetrated && plate.engine
 	const fire = engineHit && Math.random() < COMBAT.engineFireChance
 	const engine = engineHit && !fire && Math.random() < COMBAT.engineHitChance
-	const ring = penetrated && plate.ring && Math.random() < COMBAT.ringChance
+	const ring = penetrated && plate.ring && Math.random() < ringJam(zone)
 	// The mantlet is the gun's own shield; the cupola sits above it and has nothing to do with it
 	const gunChance = GUN_CHANCE[String(zone)] ?? COMBAT.gunDamageChance
 	const gunHit = penetrated && part === 'turret' && face === 'front' && Math.random() < gunChance
@@ -481,6 +471,8 @@ export function aimedArmor(me: Tank, t: Tank, from: Point, at: Point) {
 
 /** Reticle colour class from the plate under the reticle (see `aimedArmor`). */
 export function plateClass(me: Tank, plate: NonNullable<ReturnType<typeof aimedArmor>>): 'green' | 'orange' | 'red' {
+	// The barrel: the shell stops there, the gun may be damaged
+	if (plate.part === 'gun') return 'orange'
 	if (plate.ricochet || plate.blocked) return me.ammoDef.he && !plate.ricochet ? 'orange' : 'red'
 	const p = me.ammoDef.he ? (me.shellPen >= plate.effective ? 1 : 0.5) : penChance(me.shellPen, plate.effective)
 	return p > 0.7 ? 'green' : p > 0.3 ? 'orange' : 'red'

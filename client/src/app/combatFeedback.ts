@@ -211,7 +211,7 @@ export class CombatFeedback {
 					? onLeft
 						? 'trackL'
 						: 'trackR'
-					: hit.part === 'turret'
+					: hit.part === 'turret' || hit.part === 'gun'
 						? 'turret'
 						: hit.face === 'side'
 							? onLeft

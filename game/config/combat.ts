@@ -149,6 +149,30 @@ export const ZONES = {
 	screenGuard: 0.55,
 	screenTrack: 0.5, // × the chance a hit or HE fragments break the track of a vehicle with Schürzen over it
 	screenSplash: 0.8, // × the blast damage of HE bursting beside a vehicle with Schürzen
+	// The details drawn on the plates (`ArmorSpot`: the model puts each where it draws it)
+	visor: 0.8, // × the plate at the driver's hatch or visor…
+	visorWound: 0.6, // …and the chance a shell through it wounds the driver
+	mg: 0.8, // × the plate at the bow machine gun's ball mount
+	links: 12, // mm that spare track links hung on a plate add to it
+	// The turret ring itself: a narrow band at the foot of a rotating turret, under the wider one (`COMBAT.ringShare`)
+	ringBand: 0.14, // share of the turret height…
+	ringBandMin: 0.1, // …and no lower than this, m
+	ring: 0.85, // × the turret plate there
+	ringJam: 0.7, // chance a shell through it jams the ring (`COMBAT.ringChance` above the band)
+	ringDamage: 1.15, // × the damage of a shell through it
+	/**
+	 * A round (cast) turret is not the box it is hit by: how far its plates turn away from a shell that strikes off
+	 * its middle, between the box's flat face (0) and a true cylinder (1). A shell at the edge glances off; one from
+	 * a corner no longer meets a slanted face.
+	 */
+	roundTurret: 0.5,
+	// The barrel: a shell that strikes it goes no further and may damage the gun, by its calibre against the gun's
+	barrelFrom: 0.45, // m ahead of the trunnions the barrel is struck from (the mantlet's own up to there)
+	barrelMin: 1, // m: a shorter barrel is not struck apart from its mount
+	barrelPad: 0.03, // m over the drawn radius: a shell is not a point
+	barrelSlack: 0.2, // m past the muzzle a shell's path is still looked at for the barrel
+	spotMin: 0.3, // m: the smallest a spot (a hatch, a machine gun) is across; a slit is drawn thinner than a shell is aimed
+	barrelChanceMin: 0.25, // the least chance, however small the shell
 }
 
 /** Rounds carried: enough for `fireTime` seconds of steady fire, within limits; topped up at a supply station of the side (`STATION`). */
@@ -212,6 +236,11 @@ export const DRIVE = {
 	spawnBloom: 2, // reticle bloom at the start of a round
 	bloomSettle: 3, // the bloom shrinks by this share per aim time
 	/**
+	 * A tank destroyer lying in wait: its hull still for `time[1]` s, the dispersion circle is `dispersion` of its
+	 * size (it closes in from `time[0]` s on). Driving or turning the hull opens it again (`Tank.moving`).
+	 */
+	tdStill: { time: [4, 5] as const, dispersion: 0.9 },
+	/**
 	 * Trees against a hull. A vehicle lighter than `minMass` (the light tanks and the light self-propelled guns) fells
 	 * none: a trunk is a wall to it. A heavier one fells a tree it hits at `knock` m/s or faster (× the tree's scale)
 	 * and loses speed at once: it keeps `kept[0]` of it at `minMass`, `kept[1]` at `fullMass` and above. So a wood is
@@ -221,6 +250,18 @@ export const DRIVE = {
 }
 // Ground speed per surface lives in TERRAIN_GEN.biomeSpeed (worldgen.ts).
 
+/**
+ * The gun sight (`TankDef.sight`: the vehicle's own magnification). A tank has the one picture; a tank destroyer
+ * steps it up with the wheel, and that is what the class is for: the long shot. Looking through it the crew sees a
+ * narrower sector and a little farther, more so with each step.
+ */
+export const SIGHT = {
+	steps: { light: 1, medium: 1, heavy: 1, td: 3, spg: 1 } as Record<Role, number>,
+	zoom: [1, 2, 4], // × the vehicle's magnification, by step
+	sector: [0.4, 0.25, 0.15], // × the view sector, by step
+	range: [1.1, 1.18, 1.25], // × the view range, by step (never past the weather's haze)
+}
+
 export const SPOTTING = {
 	interval: 0.3, // s between spotting checks
 	/**
@@ -229,7 +270,6 @@ export const SPOTTING = {
 	 * (`viewSector`: a commander's cupola widens it, a cramped two-man turret narrows it).
 	 */
 	sector: { light: 64, medium: 54, heavy: 50, td: 44, spg: 40 } as Record<Role, number>,
-	sniperSector: 0.4, // × the sector while the player looks through the gun sight
 	minRange: 50, // always seen inside this, whichever way the crew looks; a tank in a bush is seen only inside this or after its own shot
 	bushCamo: 0.35, // concealment bonus standing in a bush
 	bareBushCamo: 0.06, // …in a winter bush (bare rods): next to nothing, and it does not keep the tank unseen beyond minRange

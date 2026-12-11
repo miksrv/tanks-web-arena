@@ -232,6 +232,7 @@ function turret(tb: TankBuilder, s: ShapeDef, base: THREE.Color): GunMount {
 				for (let i = 0; i < 3; i++)
 					tb.box(0.06, 0.1, 0.55, C.track, side * (tw / 2 + 0.03), th * 0.42 + i * 0.12, z)
 		}
+		tb.spot('links', 'side', -0.15, th * 0.42 + 0.12, 1.15, 0.34)
 	}
 	return { y: mountY, z: front - 0.05 }
 }
