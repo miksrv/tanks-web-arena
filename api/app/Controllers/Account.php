@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\Identity;
+use App\Libraries\Names;
 use App\Models\PlayerModel;
 use App\Models\SessionModel;
 use CodeIgniter\Database\Exceptions\DatabaseException;
@@ -34,8 +35,9 @@ class Account extends BaseController
         if (PlayerModel::account($this->player()) !== null) {
             return $this->refuse(409, 'registered');
         }
-        if (! $this->nameFits($name)) {
-            return $this->refuse(422, 'bad name');
+        $problem = Names::problem($name);
+        if ($problem !== null) {
+            return $this->refuse(422, $problem);
         }
         if (! $this->passwordFits($in['password'] ?? null)) {
             return $this->refuse(422, 'bad password');
@@ -43,7 +45,7 @@ class Account extends BaseController
         if ($email === false) {
             return $this->refuse(422, 'bad email');
         }
-        if ($players->byName($name) !== null) {
+        if ($players->nameTaken($name)) {
             return $this->refuse(409, 'name taken');
         }
         if ($email !== null && $players->emailTaken($email)) {
@@ -54,53 +56,74 @@ class Account extends BaseController
             $players->register($this->playerId(), $name, $in['password'], $email, $this->now());
         } catch (DatabaseException) {
             // Taken by another in the same moment: the unique index refused it
-            return $this->refuse(409, $players->byName($name) !== null ? 'name taken' : 'email taken');
+            return $this->refuse(409, $players->nameTaken($name) ? 'name taken' : 'email taken');
         }
 
         return $this->answer(['account' => PlayerModel::account($this->player())], 201);
     }
 
     /**
-     * PATCH v1/account `{current, password?, email?}`: a new password or email, with the password in use. A new
-     * password signs the player out of every other browser.
+     * PATCH v1/account `{displayName?, current?, password?, email?}`: a new name in the game, and/or a new password
+     * or email with the password in use (all checked first: one refused, nothing changes). The name in the game needs
+     * no password, but changes only once in a while (`Config\Game::$displayNameEvery`: `too soon` with `renameAt`).
+     * A new password signs the player out of every other browser.
      */
     public function update(): ResponseInterface
     {
         $players = model(PlayerModel::class);
         $player  = $this->player();
         $in      = $this->input();
+        $secret  = array_key_exists('password', $in) || array_key_exists('email', $in);
 
         if (PlayerModel::account($player) === null) {
             return $this->refuse(409, 'guest');
         }
-        if (! PlayerModel::passwordFits($player, (string) ($in['current'] ?? ''))) {
-            return $this->refuse(403, 'wrong password');
-        }
-        if (array_key_exists('password', $in) && ! $this->passwordFits($in['password'])) {
-            return $this->refuse(422, 'bad password');
-        }
-        if (array_key_exists('email', $in)) {
-            $email = $this->email($in['email']);
-            if ($email === false) {
-                return $this->refuse(422, 'bad email');
+        // Everything is checked before anything changes: a refusal leaves the account as it was
+        if ($secret) {
+            if (! PlayerModel::passwordFits($player, (string) ($in['current'] ?? ''))) {
+                return $this->refuse(403, 'wrong password');
             }
-            if ($email !== null && $players->emailTaken($email, $player['id'])) {
-                return $this->refuse(409, 'email taken');
+            if (array_key_exists('password', $in) && ! $this->passwordFits($in['password'])) {
+                return $this->refuse(422, 'bad password');
+            }
+            if (array_key_exists('email', $in)) {
+                $email = $this->email($in['email']);
+                if ($email === false) {
+                    return $this->refuse(422, 'bad email');
+                }
+                if ($email !== null && $players->emailTaken($email, $player['id'])) {
+                    return $this->refuse(409, 'email taken');
+                }
             }
         }
-        // The new email, the new password and the other browsers signed out: all of it or nothing
+        // The new name, the new email, the new password and the other browsers signed out: all of it or nothing
         $db = db_connect();
-        $db->transStart();
-        if (array_key_exists('email', $in)) {
-            $players->update($player['id'], ['email' => $email ?? null]);
+        $db->transBegin();
+        $refusal = null;
+
+        try {
+            if (array_key_exists('displayName', $in)) {
+                $refusal = $this->renaming($player, trim((string) $in['displayName']));
+            }
+            if ($refusal === null && array_key_exists('email', $in)) {
+                $players->update($player['id'], ['email' => $email ?? null]);
+            }
+            if ($refusal === null && array_key_exists('password', $in)) {
+                $players->setPassword($player['id'], $in['password']);
+                /** @var Identity $identity */
+                $identity = service('identity');
+                model(SessionModel::class)->dropOthers($player['id'], (int) $identity->sessionId);
+            }
+        } catch (DatabaseException) {
+            $refusal = $this->refuse(409, 'email taken'); // taken by another in the same moment
         }
-        if (array_key_exists('password', $in)) {
-            $players->setPassword($player['id'], $in['password']);
-            /** @var Identity $identity */
-            $identity = service('identity');
-            model(SessionModel::class)->dropOthers($player['id'], (int) $identity->sessionId);
+        if ($refusal !== null) {
+            $db->transRollback();
+            $db->resetTransStatus();
+
+            return $refusal;
         }
-        $db->transComplete();
+        $db->transCommit();
 
         return $this->answer(['account' => PlayerModel::account($this->player())]);
     }
@@ -111,15 +134,36 @@ class Account extends BaseController
         return model(PlayerModel::class)->find($this->playerId());
     }
 
-    private function nameFits(string $name): bool
+    /**
+     * Give `$player` the name in the game `$name`; the refusal when it may not be (the same name: nothing to do).
+     *
+     * @param array<string, mixed> $player
+     */
+    private function renaming(array $player, string $name): ?ResponseInterface
     {
-        $game   = $this->game();
-        $length = mb_strlen($name, 'UTF-8');
+        if ($name === ($player['display_name'] ?? $player['name'])) {
+            return null;
+        }
+        $problem = Names::problem($name);
+        if ($problem !== null) {
+            return $this->refuse(422, $problem);
+        }
+        $at = PlayerModel::account($player)['renameAt'];
+        if ($at > $this->now()) {
+            return $this->answer(['error' => 'too soon', 'renameAt' => $at], 429);
+        }
+        $players = model(PlayerModel::class);
+        if ($players->nameTaken($name, $player['id'])) {
+            return $this->refuse(409, 'name taken');
+        }
 
-        // Compared in lower case: a few letters grow there («İ» is two), and the key must fit its column too
-        $key = mb_strlen(PlayerModel::nameKey($name), 'UTF-8');
+        try {
+            $players->rename($player['id'], $name, $this->now());
+        } catch (DatabaseException) {
+            return $this->refuse(409, 'name taken'); // taken by another in the same moment
+        }
 
-        return $length >= $game->nameMin && $key <= $game->nameMax && preg_match('/^[\p{L}\p{N}_-]+$/u', $name) === 1;
+        return null;
     }
 
     private function passwordFits(mixed $password): bool

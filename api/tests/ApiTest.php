@@ -230,13 +230,28 @@ final class ApiTest extends CIUnitTestCase
 
         // A guest's carries no name
         $this->assertSame([$player['id'], (string) $expires, ''], array_slice($parts, 0, 3));
-        $this->assertTrue(Signer::valid("{$parts[0]}.{$parts[1]}.{$parts[2]}", $parts[3], self::SECRET));
+        // No battles yet: no experience
+        $this->assertSame('0', $parts[3]);
+        $this->assertTrue(Signer::valid("{$parts[0]}.{$parts[1]}.{$parts[2]}.{$parts[3]}", $parts[4], self::SECRET));
 
         // An account's carries its name, for the others in the battle
         $this->register($player)->assertStatus(201);
         $parts = explode('.', $this->json($this->as($player)->post('v1/tickets'))['ticket']);
         $this->assertSame('Ivan_1943', $parts[2]);
-        $this->assertTrue(Signer::valid("{$parts[0]}.{$parts[1]}.{$parts[2]}", $parts[3], self::SECRET));
+        $this->assertTrue(Signer::valid("{$parts[0]}.{$parts[1]}.{$parts[2]}.{$parts[3]}", $parts[4], self::SECRET));
+    }
+
+    public function testATicketCarriesTheScoreOfFinishedBattles(): void
+    {
+        $player = $this->signUp();
+        $battle = $this->json($this->as($player)->withBodyFormat('json')->post('v1/battles', ['vehicle' => 'tiger']))['battle'];
+
+        // A battle still open brings nothing
+        $this->assertSame('0', explode('.', $this->json($this->as($player)->post('v1/tickets'))['ticket'])[3]);
+
+        $this->later(300);
+        $this->as($player)->withBodyFormat('json')->put("v1/battles/{$battle}", $this->facts())->assertOK();
+        $this->assertSame('2100', explode('.', $this->json($this->as($player)->post('v1/tickets'))['ticket'])[3]);
     }
     private function register(array $player, string $name = 'Ivan_1943', string $password = 'secret-7'): TestResponse
     {
@@ -289,6 +304,107 @@ final class ApiTest extends CIUnitTestCase
 
         // Case does not make another name
         $this->register($second, 'ТАНКИСТ')->assertStatus(409);
+    }
+
+    public function testReservedNamesAreRefusedHoweverTheyAreDressed(): void
+    {
+        $player = $this->signUp();
+        foreach (['admin', 'Adm1n_Ivan', 'xX-ADMIN-Xx', 'Модератор', 'Админ', 'Аdmin', 'mod', 'Support_1', 'SteelFront'] as $name) {
+            $this->assertSame('reserved name', $this->json($this->register($player, $name))['error'], $name);
+        }
+        // (the sign-ups tried so far are forgotten first)
+        Services::injectMock('cache', new MockCache());
+        Services::resetSingle('throttler');
+        // A letter of another alphabet, or one with a mark over it, would pass for a plain one: no such names
+        foreach (['Αdmin', 'Ádmin', 'Ａｄｍｉｎ', 'Suppört'] as $name) {
+            $this->assertSame('bad name', $this->json($this->register($player, $name))['error'], $name);
+        }
+        // A whole-name word is refused only as the whole name (the sign-ins tried so far are forgotten first)
+        Services::injectMock('cache', new MockCache());
+        Services::resetSingle('throttler');
+        $this->register($player, 'Modest')->assertStatus(201);
+        $this->as($player)->withBodyFormat('json')->patch('v1/account', ['displayName' => 'Gamemaster'])->assertStatus(422);
+    }
+
+    public function testTheNameInTheGameChangesOnlyOnceAMonth(): void
+    {
+        $player = $this->signUp();
+        $this->register($player)->assertStatus(201);
+        $account = $this->json($this->as($player)->get('v1/account'))['account'];
+        $this->assertSame(['Ivan_1943', 'Ivan_1943', 0], [$account['name'], $account['displayName'], $account['renameAt']]);
+
+        // No password needed; the first change at once
+        $renamed = $this->as($player)->withBodyFormat('json')->patch('v1/account', ['displayName' => 'Tiger_Ace']);
+        $renamed->assertStatus(200);
+        $this->assertSame('Tiger_Ace', $this->json($renamed)['account']['displayName']);
+        $this->assertSame('Ivan_1943', $this->json($renamed)['account']['name']);
+        // The others in a battle see it
+        $this->assertSame('Tiger_Ace', explode('.', $this->json($this->as($player)->post('v1/tickets'))['ticket'])[2]);
+        // Still signed in to by the old one
+        $this->signIn('Ivan_1943', 'secret-7')->assertStatus(201);
+
+        $month = config(Game::class)->displayNameEvery;
+        $again = $this->as($player)->withBodyFormat('json')->patch('v1/account', ['displayName' => 'Panzer_Ace']);
+        $again->assertStatus(429);
+        $this->assertSame(Time::now()->getTimestamp() + $month, $this->json($again)['renameAt']);
+        // The same name again is nothing to refuse
+        $this->as($player)->withBodyFormat('json')->patch('v1/account', ['displayName' => 'Tiger_Ace'])->assertStatus(200);
+
+        $this->later($month);
+        $this->as($player)->withBodyFormat('json')->patch('v1/account', ['displayName' => 'Panzer_Ace'])->assertStatus(200);
+    }
+
+    public function testOneSaveChangesTheNameAndTheEmailOrNothing(): void
+    {
+        $player = $this->signUp();
+        $this->register($player)->assertStatus(201);
+
+        // A wrong password refuses all of it: the name stays
+        $this->as($player)->withBodyFormat('json')
+            ->patch('v1/account', ['displayName' => 'Tiger_Ace', 'email' => 'ivan@example.com', 'current' => 'nope'])
+            ->assertStatus(403);
+        $this->assertSame('Ivan_1943', $this->json($this->as($player)->get('v1/account'))['account']['displayName']);
+
+        $both = $this->as($player)->withBodyFormat('json')
+            ->patch('v1/account', ['displayName' => 'Tiger_Ace', 'email' => 'ivan@example.com', 'current' => 'secret-7']);
+        $both->assertStatus(200);
+        $this->assertSame(['Tiger_Ace', 'ivan@example.com'], [$this->json($both)['account']['displayName'], $this->json($both)['account']['email']]);
+    }
+
+    public function testANameIsOnePlayersWhicheverOfTheTwoItIs(): void
+    {
+        $first  = $this->signUp();
+        $second = $this->signUp();
+        $this->register($first)->assertStatus(201);
+        $this->as($first)->withBodyFormat('json')->patch('v1/account', ['displayName' => 'Tiger_Ace'])->assertStatus(200);
+
+        // Another's sign-in name or name in the game, in any case, is taken either way
+        $this->register($second, 'tiger_ace')->assertStatus(409);
+        $this->register($second, 'Pavel')->assertStatus(201);
+        $this->as($second)->withBodyFormat('json')->patch('v1/account', ['displayName' => 'IVAN_1943'])->assertStatus(409);
+        $this->as($second)->withBodyFormat('json')->patch('v1/account', ['displayName' => 'TIGER_ACE'])->assertStatus(409);
+        // One's own sign-in name may be one's name in the game again
+        $this->as($first)->withBodyFormat('json')->patch('v1/account', ['displayName' => 'ivan_1943'])->assertStatus(429);
+    }
+
+    public function testAPlayersPageIsOpenToAnyone(): void
+    {
+        $player = $this->signUp();
+        $this->playBattle($player);
+        $this->register($player, 'Танкист')->assertStatus(201);
+
+        // Anyone, by the sign-in name in any case
+        $page = $this->json($this->get('v1/players/' . rawurlencode('танкист')));
+        $this->assertSame(['name' => 'Танкист', 'displayName' => 'Танкист', 'registeredAt' => Time::now()->getTimestamp()], $page['player']);
+        $this->assertSame(1, $page['records']['tiger']['battles']);
+        $this->assertArrayNotHasKey('email', $page['player']);
+
+        // Nobody, a guest (by their id) and a banned player have no page
+        $this->get('v1/players/nobody')->assertStatus(404);
+        $guest = $this->signUp();
+        $this->get('v1/players/' . $guest['id'])->assertStatus(404);
+        db_connect()->table('players')->where('id', $player['id'])->update(['status' => 'banned']);
+        $this->get('v1/players/' . rawurlencode('Танкист'))->assertStatus(404);
     }
 
     public function testSigningInElsewhereBringsTheGuestsBattlesAlong(): void
