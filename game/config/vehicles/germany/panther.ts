@@ -20,6 +20,7 @@ export const panther: TankDef = {
 	gun: turretGun(GUNS.kwk42, 4.5, 0.3, 2.0),
 	armor: { front: 135, side: 45, rear: 40, top: 20, tFront: 100, tSide: 45, tRear: 45 },
 	viewRange: 390,
+	sight: 4.2,
 	viewSector: 60,
 	camo: 0.1,
 	shape: {

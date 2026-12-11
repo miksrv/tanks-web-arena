@@ -23,6 +23,7 @@ export const sturmtiger: TankDef = {
 	gun: rocketMortar('rw61', 380, 170, 1050, 20, 0.85, 4.2, 180, 8, 0.17, 10),
 	armor: { front: 150, side: 82, rear: 82, top: 40, tFront: 200, tSide: 82, tRear: 82, lowerFront: 100 },
 	viewRange: 330,
+	sight: 2.8,
 	camo: 0.04,
 	shape: {
 		...TIGER_CHASSIS,

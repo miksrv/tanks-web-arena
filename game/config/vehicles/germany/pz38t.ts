@@ -24,6 +24,7 @@ export const pz38t: TankDef = {
 	gun: turretGun(GUNS.kwk38t, 1.9, 0.4, 1.5),
 	armor: { front: 50, side: 30, rear: 20, top: 10, tFront: 50, tSide: 30, tRear: 25 },
 	viewRange: 390,
+	sight: 3.2,
 	viewSector: 62,
 	camo: 0.3,
 	shape: {

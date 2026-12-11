@@ -22,6 +22,7 @@ export const bt7: TankDef = {
 	gun: turretGun(GUNS.k20, 2.4, 0.44, 1.7),
 	armor: { front: 22, side: 15, rear: 15, top: 10, tFront: 20, tSide: 15, tRear: 15 },
 	viewRange: 380,
+	sight: 3.0,
 	viewSector: 56,
 	camo: 0.26,
 	shape: {

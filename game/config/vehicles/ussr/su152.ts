@@ -22,6 +22,7 @@ export const su152: TankDef = {
 	gun: { ...casemateGun(GUNS.ml20, 16, 0.55, 3.4, 0.17), splash: 5 },
 	armor: { front: 75, side: 60, rear: 60, top: 25, tFront: 75, tSide: 60, tRear: 60 },
 	viewRange: 340,
+	sight: 3.2,
 	camo: 0.2,
 	shape: {
 		...KV_SPG_HULL,

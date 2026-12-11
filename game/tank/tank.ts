@@ -20,6 +20,7 @@ import { resolveCollisions, resolvePredicted } from './collisions'
 import { Crew, freshStats } from './crew'
 import { drive } from './drive'
 import { launch, layGun, updateBloom } from './gunnery'
+import { laid, viewHalf, viewRange } from './sight'
 import { HullRock } from './hullRock'
 import { rockWreck, settleWreck, updatePose } from './pose'
 import { SupportLedger } from './support'
@@ -58,8 +59,8 @@ export class Tank {
 	stillTime = 0
 	/** World point the gun is laid on. */
 	aimTarget = new THREE.Vector3()
-	/** × the view sector: under 1 while the player looks through the gun sight. */
-	lookNarrow = 1
+	/** The step of the gun sight the player looks through (`SIGHT`, from 1); 0 out of it, and for a bot. */
+	sightStep = 0
 	aimDist = 100
 	/** The hull rocking on its springs (looks only). */
 	readonly rock = new HullRock()
@@ -100,6 +101,8 @@ export class Tank {
 	/** The map's weather: its multiplier on the view range, and how far the crew sees at most (m, `hazeSight`). */
 	viewMult = 1
 	viewCap = Infinity
+	/** The level of the person's rank (`standingOf`), for the badge before their name; 0: none known, or a bot. */
+	level = 0
 	human = false // online: a person drives it (the score table and the name over the tank mark it, and the browser's own player)
 	kills = 0
 	damageDealt = 0
@@ -180,9 +183,12 @@ export class Tank {
 	get shellDmg() {
 		return this.def.gun.dmg * this.ammoDef.dmgMult
 	}
-	/** View range now: the vehicle's, the weather's share of it, no farther than the haze, less with the commander wounded. */
+	/**
+	 * View range now: the vehicle's, the weather's share of it, farther through the gun sight, no farther than the
+	 * haze, less with the commander wounded.
+	 */
 	get viewRange() {
-		return Math.min(this.def.viewRange * this.viewMult, this.viewCap) * this.crew.view
+		return viewRange(this)
 	}
 	/** Where the crew looks (rad, world): along the turret, the player's too (the camera turns faster than it). */
 	get viewYaw() {
@@ -190,7 +196,7 @@ export class Tank {
 	}
 	/** Half of the view sector now, rad: the vehicle's, narrower through the gun sight. */
 	get viewHalf() {
-		return (((this.def.viewSector ?? SPOTTING.sector[this.def.role]) * Math.PI) / 360) * this.lookNarrow
+		return viewHalf(this)
 	}
 	/** Is the point inside the view sector (the range is the caller's business)? */
 	looksAt(x: number, z: number): boolean {
@@ -203,12 +209,7 @@ export class Tank {
 	}
 	/** Radius of the dispersion circle in metres at 100 m. */
 	get reticle() {
-		return (
-			this.def.gun.dispersion *
-			(1 + this.bloom) *
-			(this.gunDamaged > 0 ? COMBAT.gunDamageDispersion : 1) *
-			this.crew.aim
-		)
+		return laid(this) * (1 + this.bloom) * (this.gunDamaged > 0 ? COMBAT.gunDamageDispersion : 1) * this.crew.aim
 	}
 	/** Convergence for the dispersion circle's colour: green once aimed, yellow while settling, red wide open. */
 	get aimClass(): 'green' | 'yellow' | 'red' {
@@ -269,13 +270,18 @@ export class Tank {
 		return out.set(this.pos.x, this.pos.y + this.view.hullTop + this.def.shape.tH * 0.6, this.pos.z)
 	}
 
+	/** The hull drives or turns (a creep or a nudge of the tracks is neither). */
+	get moving(): boolean {
+		return Math.abs(this.speed) > 0.5 || Math.abs(this.yawRate) > 0.1
+	}
+
 	/** Concealment 0..1 at this moment. */
 	camo(props: Props, terrain: Terrain): number {
 		let c = this.def.camo
 		if (props.bushAt(this.pos.x, this.pos.z))
 			c += terrain.season === 'winter' ? SPOTTING.bareBushCamo : SPOTTING.bushCamo
 		else if (terrain.biome(this.pos.x, this.pos.z) === 'forest') c += SPOTTING.forestCamo
-		if (Math.abs(this.speed) > 0.5 || Math.abs(this.yawRate) > 0.1) c -= SPOTTING.movingPenalty[this.def.role]
+		if (this.moving) c -= SPOTTING.movingPenalty[this.def.role]
 		if (this.camoFire > 0) c -= SPOTTING.firePenalty * Math.min(1, this.camoFire)
 		return clamp(c, 0, 0.9)
 	}
@@ -440,7 +446,7 @@ export class Tank {
 		}
 		if (this.tickModules(dt)) return
 		drive(this, dt, w.terrain)
-		this.stillTime = Math.abs(this.speed) < 0.5 ? this.stillTime + dt : 0
+		this.stillTime = this.moving ? 0 : this.stillTime + dt
 		resolveCollisions(this, w, dt)
 		// The outer track of a turn runs further than the inner one (+yaw turns left, +x is the left side)
 		const swing = this.yawRate * dt * this.def.shape.hullW * SUSPENSION.trackInset
@@ -475,6 +481,8 @@ export class Tank {
 			const swing = this.yawRate * dt * this.def.shape.hullW * SUSPENSION.trackInset
 			this.view.spin(this.speed * dt - swing, this.speed * dt + swing)
 			this.aimDist = Math.hypot(this.aimTarget.x - this.pos.x, this.aimTarget.z - this.pos.z)
+			// Counted here as the server counts it, for the circle the player sees (`laid`)
+			this.stillTime = this.moving ? 0 : this.stillTime + dt
 			updatePose(this, terrain, dt)
 		} else {
 			settleWreck(this, terrain)
@@ -510,9 +518,12 @@ export class Tank {
 		this.rock.shove((dx * this.fz - dz * this.fx) / l, (dx * this.fx + dz * this.fz) / l, peak)
 	}
 
-	/** Cheap pre-filter: does the ground-plane segment pass within reach of this tank? */
-	nearSegment(ax: number, az: number, bx: number, bz: number): boolean {
-		const r = this.def.shape.hullL * 0.7
+	/**
+	 * Cheap pre-filter: does the ground-plane segment pass within reach of this tank? Round the hull, or (`barrel`,
+	 * for what may strike the gun: a shell, the reticle's line) as far as the muzzle.
+	 */
+	nearSegment(ax: number, az: number, bx: number, bz: number, barrel = false): boolean {
+		const r = Math.max(this.def.shape.hullL * 0.7, barrel ? this.view.barrelReach : 0)
 		const dx = bx - ax
 		const dz = bz - az
 		const l2 = dx * dx + dz * dz || 1

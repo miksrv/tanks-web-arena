@@ -177,7 +177,6 @@ export const CAMERA = {
 	maxDistance: 32,
 	height: 2.4, // m: how far above the hull the chase camera rides (low: the view of a man standing behind the tank)
 	pitch: 0.14, // rad down at the start of a battle
-	sniperFov: [16, 8, 4], // deg zoom steps
 	fov: 55,
 	artyHeight: [90, 520, 260] as const, // artillery view: distance from the aim point, min, max, default (wheel zooms)
 	/**
@@ -196,7 +195,7 @@ export const CAMERA = {
 	},
 	artyFov: 45,
 	sensitivity: 0.0022, // rad per mouse pixel
-	sniperSensitivity: [0.35, 0.18, 0.09], // × per sniper zoom step
+	sniperSensitivity: 0.022, // × per degree of the gun sight's field of view (the picture moves alike at any zoom)
 	aimRange: 900, // m the reticle ray reaches…
 	sniperAimRange: 1500, // …and in the sniper view
 	wheelNotch: 90, // wheel pixels per notch (a mouse click is ~100; see `Input`)
