@@ -19,6 +19,10 @@ export function sideEngineDeck(b: TankBuilder, base: THREE.Color, d: HullDims, w
 	const tRear = s.tZ - s.tL / 2
 	const at = (z: number) => outlineTopAt(d.outline, z)
 	const tilt = (z: number) => -Math.atan((at(z + 0.05) - at(z - 0.05)) / 0.1)
+	// The engine lies along that side of the roof, beside the turret and on to the tail
+	const rear = Math.min(...d.outline.map(([z]) => z))
+	const frontEnd = s.tZ + s.tL * 0.6
+	b.spot('deck', 'top', side * w * 0.3, (rear + frontEnd) / 2, w * 0.4, frontEnd - rear)
 	if (eng.louvres) {
 		// A long intake between the turret and the hull edge: a raised frame, the mesh and the slats across it
 		const gw = w * 0.3
@@ -86,6 +90,7 @@ export function driverCab(b: TankBuilder, base: THREE.Color, d: HullDims, cab: N
 	const py = y0 + (top - y0) * 0.55
 	const pz = front - lean * 0.55 + 0.03
 	b.box(0.26, 0.13, 0.05, base, 0, py, pz, true, 0, -a)
+	b.spot('visor', 'front', 0, py, 0.26, 0.13)
 	b.box(0.18, 0.025, 0.02, C.window, 0, py + 0.01, pz + 0.03, false, 0, -a)
 	// The driver's hatch on the cab roof, its hinge toward the turret
 	const hl = Math.min(0.42, cab.len * 0.7)
@@ -247,6 +252,7 @@ export function sideLinks(b: TankBuilder, d: HullDims, len: number) {
 	for (const y of [d.top - 0.12, d.top - 0.28])
 		for (let i = 0; i < n; i++)
 			b.box(0.05, 0.14, pitch - 0.04, C.track, xAt(y), y, rear + (i + 0.5) * pitch, false, 0, 0, lean)
+	b.spot('links', 'side', rear + len / 2, d.top - 0.2, len, 0.3, 1)
 }
 
 /**

@@ -1,13 +1,19 @@
 import * as THREE from 'three'
 import type { Tank, WorldRefs } from '@game/tank/tank'
 import { CAMERA, HOWITZER } from '@game/config'
+import { sightSteps, sightZoom } from '@game/tank/sight'
 import { Spring } from '@game/core/spring'
 import { howitzerSolve } from '@game/combat/ballistics'
 import { castAim, tankAt } from './cameraAim'
 import { CameraGlide } from './cameraGlide'
 import { Overview } from './cameraOverview'
+import { viewport } from './viewport'
 
 const S = CAMERA.shake
+
+/** Field of view (degrees) of a sight magnifying `zoom` times: the chase view's picture that many times larger. */
+const sightFov = (zoom: number) =>
+	THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(CAMERA.fov / 2)) / zoom))
 const kickSpring = () => new Spring(S.kickFrequency, S.kickDamping)
 
 /** A smooth tremble in −1..1: three sines that never line up, so it does not read as a hum. */
@@ -31,7 +37,10 @@ export class CameraRig {
 	yaw = 0 // orbit heading (world), forward = (sin, 0, cos)
 	pitch = CAMERA.pitch // positive = looking down
 	distance = CAMERA.distance
+	/** The step of the gun sight looked through, from 0 (`sightFovs`). */
 	zoomLevel = 0
+	/** Field of view of each step of the driven vehicle's gun sight, degrees. */
+	private sightFovs = [sightFov(1)]
 	aimPoint = new THREE.Vector3()
 	aimedTank: Tank | null = null
 	artyPoint = new THREE.Vector3()
@@ -76,7 +85,7 @@ export class CameraRig {
 
 	constructor() {
 		this.camera = // Far enough for the clouds in the far corner of their square (`CLOUDS.puffs.span`) from anywhere on the map
-			this.camera = new THREE.PerspectiveCamera(CAMERA.fov, window.innerWidth / window.innerHeight, 0.5, 3000)
+			this.camera = new THREE.PerspectiveCamera(CAMERA.fov, viewport.w / viewport.h, 0.5, 3000)
 	}
 	resize(w: number, h: number) {
 		this.camera.aspect = w / h
@@ -130,15 +139,16 @@ export class CameraRig {
 			}
 			return
 		}
-		const sens = this.sensitivity * (this.mode === 'sniper' ? CAMERA.sniperSensitivity[this.zoomLevel] : 1)
 		const sniper = this.mode === 'sniper'
+		const sens = this.sensitivity * (sniper ? CAMERA.sniperSensitivity * this.sightFovs[this.zoomLevel] : 1)
 		this.yaw -= dx * sens
 		this.pitch = THREE.MathUtils.clamp(this.pitch + dy * sens, sniper ? -0.3 : -0.15, sniper ? 0.35 : 1.2)
 		if (sniper) {
-			// Wheel notches step the zoom; one more notch out at the widest returns to the chase view
+			// Wheel notches step the zoom (a tank destroyer's sight has steps); one more notch out at the widest
+			// returns to the chase view
 			if (notches > 0 && this.zoomLevel === 0) this.switchByWheel('chase', tank)
 			else if (notches) {
-				this.zoomLevel = THREE.MathUtils.clamp(this.zoomLevel - notches, 0, CAMERA.sniperFov.length - 1)
+				this.zoomLevel = THREE.MathUtils.clamp(this.zoomLevel - notches, 0, this.sightFovs.length - 1)
 			}
 			return
 		}
@@ -158,7 +168,7 @@ export class CameraRig {
 	 */
 	private dragArtyPoint(dx: number, dy: number) {
 		// Screen right is (−cos yaw, sin yaw) for a camera looking along (sin yaw, cos yaw); screen up is forward
-		const k = (2 * this.artyRange() * Math.tan((this.camera.fov * Math.PI) / 360)) / window.innerHeight
+		const k = (2 * this.artyRange() * Math.tan((this.camera.fov * Math.PI) / 360)) / viewport.h
 		const kf = k / Math.max(0.3, Math.sin(this.artyElev))
 		this.artyPoint.x += -dx * Math.cos(this.yaw) * k - dy * Math.sin(this.yaw) * kf
 		this.artyPoint.z += dx * Math.sin(this.yaw) * k - dy * Math.cos(this.yaw) * kf
@@ -242,6 +252,13 @@ export class CameraRig {
 		this.wheelLockUntil = performance.now() + CAMERA.wheelModeLockMs
 	}
 
+	/** One step further into the gun sight (a tank destroyer's has several); false at the last one, or out of it. */
+	stepIn(): boolean {
+		if (this.mode !== 'sniper' || this.zoomLevel >= this.sightFovs.length - 1) return false
+		this.zoomLevel++
+		return true
+	}
+
 	setMode(m: CamMode, tank: Tank | null) {
 		if (m === 'arty' && tank) {
 			this.artyPoint.copy(tank.aimTarget)
@@ -251,13 +268,17 @@ export class CameraRig {
 		if (this.mode === 'arty' && m !== 'arty') this.distance = CAMERA.distance
 		if (m === 'sniper') {
 			this.zoomLevel = 0
+			const def = tank?.def.sight ? tank.def : null
+			this.sightFovs = def
+				? Array.from({ length: sightSteps(def) }, (_, i) => sightFov(sightZoom(def, i + 1)))
+				: [sightFov(1)]
 			this.pitch = THREE.MathUtils.clamp(this.pitch, -0.3, 0.35)
 		}
 		if (m === 'chase') this.distance = Math.max(this.distance, CAMERA.distance * 0.8)
 		// The gun sight or the satellite view ends the flight before a battle
 		if (m !== 'chase') this.introLeft = 0
 		this.mode = m
-		this.camera.fov = m === 'sniper' ? CAMERA.sniperFov[this.zoomLevel] : m === 'arty' ? CAMERA.artyFov : CAMERA.fov
+		this.camera.fov = m === 'sniper' ? this.sightFovs[this.zoomLevel] : m === 'arty' ? CAMERA.artyFov : CAMERA.fov
 		this.camera.updateProjectionMatrix()
 	}
 
@@ -325,7 +346,7 @@ export class CameraRig {
 
 	update(dt: number, target: Tank, w: WorldRefs) {
 		if (this.mode === 'sniper') {
-			const f = CAMERA.sniperFov[this.zoomLevel]
+			const f = this.sightFovs[this.zoomLevel]
 			if (this.camera.fov !== f) {
 				this.camera.fov = f
 				this.camera.updateProjectionMatrix()

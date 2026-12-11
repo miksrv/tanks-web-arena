@@ -22,6 +22,7 @@ export const ferdinand: TankDef = {
 	gun: casemateGun(GUNS.pak43, 7.2, 0.3, 2.3, 0.24),
 	armor: { front: 200, side: 80, rear: 80, top: 30, tFront: 200, tSide: 80, tRear: 80 },
 	viewRange: 350,
+	sight: 4.4,
 	camo: 0.05,
 	shape: {
 		hullL: 6.8,

@@ -22,6 +22,7 @@ export const isu152: TankDef = {
 	gun: { ...casemateGun(GUNS.ml20, 14.5, 0.5, 3.2, 0.17), splash: 5 },
 	armor: { front: 120, side: 90, rear: 60, top: 30, tFront: 120, tSide: 90, tRear: 60 },
 	viewRange: 340,
+	sight: 3.4,
 	camo: 0.12,
 	shape: {
 		...IS_HULL,

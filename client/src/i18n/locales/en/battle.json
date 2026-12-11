@@ -5,9 +5,11 @@
     "penetration": "Penetration: −{{damage}} ({{place}}, {{armor}} mm)",
     "he": "HE: −{{damage}}",
     "noPen": "Non-penetration: {{armor}} mm at {{angle}}°",
+    "barrel": "Hit the barrel",
     "takenRicochet": "Ricochet: {{place}}",
     "takenPen": "Penetrated ({{place}}): −{{damage}} ({{vehicle}})",
     "takenNoPen": "Not penetrated: {{place}} ({{vehicle}})",
+    "takenBarrel": "Barrel hit ({{vehicle}})",
     "miss": "Miss"
   },
   "wound": {
@@ -104,9 +106,10 @@
     "win": "Victory!",
     "loss": "Defeat",
     "draw": "Draw",
-    "numbers": "Score {{score}} · destroyed {{kills}} · damage {{damage}}"
+    "next": "Enter: battle summary",
+    "back_one": "Back to the battle results in {{count}} second",
+    "back_other": "Back to the battle results in {{count}} seconds"
   },
-  "scoreParts": "Score {{score}}: damage {{damage}} · assisted {{assist}} · penetrations {{pens}} · destroyed {{kills}} · support {{support}}",
   "taken": {
     "pointOurs": "Point {{point}} taken",
     "pointTheirs": "The enemy took point {{point}}",
@@ -143,22 +146,5 @@
     "returnInBig": "Returning in",
     "nextAlly": "Space — next ally",
     "watching": "Spectating"
-  },
-  "report": {
-    "totals": "shots {{shots}} · hits {{hits}} ({{hitShare}}) · penetrations {{pens}} ({{penShare}}) · damage {{dealt}} · received {{taken}}",
-    "dealt": "Dealt",
-    "taken": "Received",
-    "target": "Target",
-    "shooter": "Shooter",
-    "none": "nothing",
-    "col": {
-      "hits": "hits",
-      "pens": "pens",
-      "ricochets": "ricoch.",
-      "blocked": "blocked",
-      "crits": "crits",
-      "damage": "damage",
-      "where": "where"
-    }
   }
 }

@@ -2,8 +2,10 @@ import { AMBIENCE, birdsongShare, CAMERA, MATCH, RENDER } from '@game/config'
 import { ONLINE } from '@game/protocol'
 import { FpsCounter, FramePacer } from '../render/framePacer'
 import { freezeShadows, onPixelRatioChange } from '../render/renderer'
+import { onViewport, viewport } from '../viewport'
 import { playEngines } from './engineAudio'
 import type { PlayerController } from './playerController'
+import { sampleBattle } from './sampleBattle'
 import { exposeOnWindow } from './testHooks'
 import { GameRounds } from './gameRounds'
 
@@ -23,8 +25,10 @@ export class Game extends GameRounds {
 		this.lobby.onFree = () => setTimeout(() => void this.records.load(1), ONLINE.recordsAfter * 1000)
 		this.records.onChange = () => this.hud.recordsChanged()
 		// Signed in or out: the history to show is another player's
-		this.hud.profile.onChange = () => void this.records.load(1)
+		this.hud.stats.account.onChange = () => void this.records.load(1)
 		this.loadMap()
+		// `import.meta.env.DEV` first: the build leaves the made-up battle out
+		if (import.meta.env.DEV && this.opts.debrief) this.hud.setBattle(sampleBattle(this.opts.debrief))
 		this.hud.showGarage(true)
 		this.input.overlay = true
 		this.composeTeams()
@@ -34,9 +38,9 @@ export class Game extends GameRounds {
 		// the first battle frame does not upload them all at once
 		this.drawScene(0, false, this.controller.cameraTarget(this.player))
 		this.exposeDebugHandles()
-		window.addEventListener('resize', () => {
-			this.renderer.setSize(window.innerWidth, window.innerHeight)
-			this.rig.resize(window.innerWidth, window.innerHeight)
+		onViewport((w, h) => {
+			this.renderer.setSize(w, h, false) // the canvas itself fills the page (`.battle-view`)
+			this.rig.resize(w, h)
 		})
 		// A battle is lost with its page: the browser asks before a reload, a closed tab or a link away from it.
 		// Not in an automated run (`?autostart`), where nobody is there to answer
@@ -179,7 +183,7 @@ export class Game extends GameRounds {
 		this.env.update(dt, overhead, at)
 		freezeShadows(this.renderer, paused)
 		// Point sizes are in drawing-buffer pixels: scale by the render pixel ratio so particles keep their size
-		const bufferHeight = window.innerHeight * this.renderer.getPixelRatio()
+		const bufferHeight = viewport.h * this.renderer.getPixelRatio()
 		this.particles.setScale(bufferHeight, rig.camera.fov)
 		this.precip.setScale(bufferHeight, rig.camera.fov)
 		this.precip.update(dt, rig.camera, overhead)

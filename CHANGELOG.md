@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.11.0
+
+A statistics page with a battle summary, player ranks and medals, tank destroyers as snipers, and finer armour.
+
+### Minor Changes
+
+- Statistics: one page with your totals, every vehicle's record and your medals
+- Battle summary: the score counts up line by line, with records, medals and the exchange of hits
+- Ranks: 8 ranks from Private to Colonel, 30 levels, earned with battle score; the badge stands by your name
+- Medals have pictures, and career medals are given for totals: kills, wins, battles, damage
+- Player pages: a registered player's statistics have an address, `/player/<name>`, open to anyone
+- Accounts: a display name apart from the sign-in name
+- Tank destroyers are snipers: only they step the sight's zoom, and standing still tightens the aim
+- Every vehicle has its own sight magnification, shown in the garage
+- Armour: new zones: turret ring, driver's hatch, bow machine gun, spare track links, engine deck
+- Round turrets glance shells off near the edge; a shell on the barrel stops there and may damage the gun
+- Bots aim at weak spots, and play a little better against a side with people when they have none
+- The end of a battle shows only the outcome over the field; Enter goes on to the summary
+- A new red star icon and a brass title
+
 ## 0.10.3
 
 A map to choose where you come back, a railway with bridges and tunnels, and vehicles with shaded, worn paint.

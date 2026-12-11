@@ -21,6 +21,7 @@ export const su85: TankDef = {
 	gun: casemateGun(GUNS.d5, 5.2, 0.35, 2.0, 0.17),
 	armor: { front: 75, side: 45, rear: 45, top: 20, tFront: 75, tSide: 45, tRear: 45 },
 	viewRange: 360,
+	sight: 4.0,
 	camo: 0.31,
 	shape: {
 		...T34_SPG_HULL,

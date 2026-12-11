@@ -21,6 +21,7 @@ export const luchs: TankDef = {
 	gun: turretGun(GUNS.kwk38, 2.7, 0.39, 1.5),
 	armor: { front: 35, side: 25, rear: 20, top: 15, tFront: 35, tSide: 25, tRear: 20 },
 	viewRange: 410,
+	sight: 3.4,
 	viewSector: 70,
 	camo: 0.26,
 	shape: {

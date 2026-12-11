@@ -23,6 +23,7 @@ export const stug3: TankDef = {
 	gun: casemateGun(GUNS.kwk40, 4.0, 0.32, 1.8, 0.18),
 	armor: { front: 95, side: 35, rear: 30, top: 18, tFront: 95, tSide: 35, tRear: 30 },
 	viewRange: 370,
+	sight: 4.2,
 	camo: 0.32,
 	shape: {
 		...PZ3_CHASSIS,

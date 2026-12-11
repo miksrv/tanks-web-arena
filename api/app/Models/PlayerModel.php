@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Libraries\Names;
 use CodeIgniter\Model;
+use Config\Game;
 
 /**
  * Players. One is made on a browser's first visit and is a guest: an id, and a token the browser keeps (in
@@ -17,8 +19,8 @@ class PlayerModel extends Model
     protected $useAutoIncrement = false;
     protected $returnType       = 'array';
     protected $allowedFields    = [
-        'id', 'created_at', 'name', 'name_key', 'email', 'password_hash', 'registered_at', 'offline_until',
-        'ip', 'user_agent', 'seen_at',
+        'id', 'created_at', 'name', 'name_key', 'display_name', 'display_key', 'display_changed_at', 'email',
+        'password_hash', 'registered_at', 'offline_until', 'ip', 'user_agent', 'seen_at',
     ];
 
     /**
@@ -63,12 +65,31 @@ class PlayerModel extends Model
     /** How names are compared: case does not make a name another. */
     public static function nameKey(string $name): string
     {
-        return mb_strtolower($name, 'UTF-8');
+        return Names::key($name);
     }
 
+    /** The registered player who signs in with `$name` (their page's address). */
     public function byName(string $name): ?array
     {
         return $this->where('name_key', self::nameKey($name))->first();
+    }
+
+    /**
+     * Someone other than `$except` has `$name`, as the name they sign in with or as their name in the game: a name
+     * is one player's, whichever of the two it is.
+     */
+    public function nameTaken(string $name, string $except = ''): bool
+    {
+        $key = self::nameKey($name);
+
+        return $this->groupStart()->where('name_key', $key)->orWhere('display_key', $key)->groupEnd()
+            ->where('id !=', $except)->countAllResults() > 0;
+    }
+
+    /** A new name in the game for the player `$id`. */
+    public function rename(string $id, string $name, int $now): void
+    {
+        $this->update($id, ['display_name' => $name, 'display_key' => self::nameKey($name), 'display_changed_at' => $now]);
     }
 
     public function emailTaken(string $email, string $except = ''): bool
@@ -82,6 +103,8 @@ class PlayerModel extends Model
         $this->update($id, [
             'name'          => $name,
             'name_key'      => self::nameKey($name),
+            'display_name'  => $name,
+            'display_key'   => self::nameKey($name),
             'email'         => $email,
             'password_hash' => password_hash($password, PASSWORD_BCRYPT),
             'registered_at' => $now,
@@ -100,19 +123,48 @@ class PlayerModel extends Model
     }
 
     /**
-     * What the player's browser is told about their account; null for a guest.
+     * What the player's browser is told about their account; null for a guest. `renameAt`: when the name in the game
+     * may be changed again (Unix s; 0: now).
      *
      * @param array<string, mixed>|null $player
      *
-     * @return array{name: string, email: string, registeredAt: int}|null
+     * @return array{name: string, displayName: string, email: string, registeredAt: int, renameAt: int}|null
      */
     public static function account(?array $player): ?array
     {
         if ($player === null || $player['registered_at'] === null) {
             return null;
         }
+        $changed = $player['display_changed_at'] ?? null;
 
-        return ['name' => $player['name'], 'email' => $player['email'] ?? '', 'registeredAt' => (int) $player['registered_at']];
+        return [
+            'name'         => $player['name'],
+            'displayName'  => $player['display_name'] ?? $player['name'],
+            'email'        => $player['email'] ?? '',
+            'registeredAt' => (int) $player['registered_at'],
+            'renameAt'     => $changed === null ? 0 : (int) $changed + config(Game::class)->displayNameEvery,
+        ];
+    }
+
+    /**
+     * What anyone is shown of a registered player on their page: the names and since when. Null for a guest or a
+     * banned player (they have no page).
+     *
+     * @param array<string, mixed>|null $player
+     *
+     * @return array{name: string, displayName: string, registeredAt: int}|null
+     */
+    public static function card(?array $player): ?array
+    {
+        if ($player === null || $player['registered_at'] === null || ($player['status'] ?? 'active') !== 'active') {
+            return null;
+        }
+
+        return [
+            'name'         => $player['name'],
+            'displayName'  => $player['display_name'] ?? $player['name'],
+            'registeredAt' => (int) $player['registered_at'],
+        ];
     }
 
     /**

@@ -23,6 +23,7 @@ export const nashorn: TankDef = {
 	gun: casemateGun(GUNS.pak43, 7.5, 0.3, 2.1, 0.26),
 	armor: { front: 30, side: 20, rear: 20, top: 5, tFront: 15, tSide: 10, tRear: 10 },
 	viewRange: 380,
+	sight: 4.6,
 	camo: 0.3,
 	shape: {
 		...GW34_CHASSIS,

@@ -132,6 +132,14 @@ class BattleModel extends Model
         }
     }
 
+    /** The experience of the player's rank: the scores of their finished battles, summed (`game/match/rank.ts`). */
+    public function experience(string $player): int
+    {
+        $row = $this->builder()->selectSum('score', 'xp')->where(['player_id' => $player, 'ended_at !=' => null])->get()->getRowArray();
+
+        return (int) ($row['xp'] ?? 0);
+    }
+
     /**
      * The player's totals on each vehicle, in the shape the game shows (`TankRecord` in client/src/app/records.ts).
      *

@@ -244,8 +244,10 @@ export const AMBIENCE = {
 		level: [0.24, 0.48] as const, // [0.15, 0.3] until 2026-12-10: the user wanted them louder
 	},
 	bursts: {
-		every: [5, 16] as const, // s between far machine-gun bursts
-		level: [0.072, 0.144] as const, // [0.045, 0.09] until 2026-12-10, likewise
+		every: [12, 40] as const, // s between far machine-gun bursts ([5, 16] until 2026-12-10: too often once heard)
+		// [0.045, 0.09], then [0.072, 0.144] on 2026-12-10: the user still never heard them
+		level: [0.18, 0.36] as const,
+		reach: 2, // × the gun's distance it is heard to (1.6 until then): a larger one brings it nearer, louder and clearer
 		// The machine guns heard, as recordings of far bursts show them (2026-12-08): a slow heavy one that thuds, a
 		// medium one, and a fast one that tears. `share` of the bursts, rounds a second, rounds, the tap's pitch, Hz
 		guns: [

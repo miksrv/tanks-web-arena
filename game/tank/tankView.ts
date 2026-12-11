@@ -9,10 +9,11 @@ import {
 	type PaintId,
 	type PaintSeason,
 	type TankDef,
+	ZONES,
 } from '../config'
 import { battlePaint } from './paint'
 import { AXIS_X, AXIS_Y } from '../core/math'
-import { C, TankBuilder, hullDims, outlineTopAt, weatherPainter } from './model/builder'
+import { C, TankBuilder, hullDims, outlineTopAt, weatherPainter, type ArmorSpot } from './model/builder'
 import { buildGun } from './model/gun'
 import { buildHull } from './model/hull'
 import { addMarkings } from './model/markings'
@@ -52,6 +53,29 @@ export class TankView {
 	readonly turretY: number
 	/** The hull's hit box along the hull and its top line (`hullSilhouette`). */
 	readonly silhouette: HullSilhouette
+	/**
+	 * The details the armour knows (`ArmorSpot`), as the model drew them: on the hull, in its frame (the origin on
+	 * the ground under its centre), and on a rotating turret, in the turret's (its ring).
+	 */
+	readonly spots: { hull: readonly ArmorSpot[]; turret: readonly ArmorSpot[] }
+	/**
+	 * The barrel as shells meet it (`barrelHit` in `combat/armor.ts`), null when it is not struck apart from its mount
+	 * (a short one, a rocket launcher): the turret's pivot in the hull's frame (`px`, `py`, `pz`), the trunnions in the
+	 * turret's (`gy` up, `gz` forward), the bore `y` over them, struck `from` … `to` m along it within `r` m.
+	 */
+	readonly barrelLine: {
+		px: number
+		py: number
+		pz: number
+		gy: number
+		gz: number
+		y: number
+		from: number
+		to: number
+		r: number
+	} | null
+	/** m from the vehicle's middle to past the muzzle: how near a shell's path must come to be tried on the barrel. */
+	readonly barrelReach: number
 	/** The soft shade on the ground under the hull; none where nothing is drawn. */
 	contact: THREE.Mesh | null = null
 	private readonly material: THREE.MeshStandardMaterial
@@ -143,6 +167,25 @@ export class TankView {
 			this.gun.position.set(0, mount.y - dims.top, 0)
 		}
 		this.turretHome.copy(this.turret.position)
+		this.spots = { hull: body.spots, turret: turret.spots }
+		const m = this.muzzleLocal
+		const struck = !s.launcher && m.z - ZONES.barrelFrom >= ZONES.barrelMin
+		this.barrelLine = struck
+			? {
+					px: this.turret.position.x,
+					py: this.turret.position.y,
+					pz: this.turret.position.z,
+					gy: this.gun.position.y,
+					gz: this.gun.position.z,
+					y: m.y,
+					from: ZONES.barrelFrom,
+					to: m.z,
+					// A little over the drawn radius: a shell is not a point
+					r: s.gunR + ZONES.barrelPad,
+				}
+			: null
+		const line = this.barrelLine
+		this.barrelReach = line ? Math.hypot(line.px, line.pz) + line.gz + line.to + ZONES.barrelSlack : 0
 		this.turret.add(this.gun)
 		this.barrel = this.mesh(gun)
 		this.gun.add(this.barrel)

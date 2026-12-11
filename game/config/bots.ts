@@ -1,6 +1,14 @@
 export const BOTS = {
 	skillMin: 0.2,
 	skillMax: 0.85,
+	/**
+	 * Bots with no person on their side, facing a side that has people, are this much more skilled for each person
+	 * there, no more than `rivalEdgeMax` (and never over `skillTop`): a person outplays a bot, and the side without
+	 * one makes up for it.
+	 */
+	rivalEdge: 0.1,
+	rivalEdgeMax: 0.3,
+	skillTop: 0.95,
 	aimErrorMax: 1.6, // m at skill 0 (×(1 − skill))
 	/** Reticle bloom a bot fires at: aimBloomMax − aimBloomSkill × skill (skill 0.2 → 0.65, 0.85 → 0.33). */
 	aimBloomMax: 0.75,
@@ -12,6 +20,8 @@ export const BOTS = {
 	extinguishDelay: [1, 3] as const,
 	medkitDelay: [3, 8] as const,
 	engageRange: 330,
+	/** A tank destroyer is the long gun: it takes targets from farther, lays finer and waits for a closer circle. */
+	td: { reach: 1.2, aimError: 0.7, settle: 0.85 },
 	retreatHp: 0.28,
 	/** A target with no more health than our shot's damage × margin is worth ×score of its distance: finish it. */
 	oneShotMargin: 0.9,
@@ -163,7 +173,7 @@ export const BOT_AI = {
 	},
 	/** The gunfight: firing positions and cover. */
 	fight: {
-		idealRange: { light: 150, medium: 170, td: 230, heavy: 120, spg: 120 }, // m, preferred engagement distance by class
+		idealRange: { light: 150, medium: 170, td: 270, heavy: 120, spg: 120 }, // m, preferred engagement distance by class
 		closeIn: 0.7, // late in the battle the preferred range shrinks to this share
 		tooClose: 50, // m inside the preferred range: all but heavies back off to open it
 		firePosInterval: 9, // s between re-picks of a firing position…

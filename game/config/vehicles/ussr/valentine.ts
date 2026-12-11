@@ -22,6 +22,7 @@ export const valentine: TankDef = {
 	gun: turretGun(GUNS.qf2, 2.0, 0.36, 1.5),
 	armor: { front: 60, side: 60, rear: 55, top: 15, tFront: 65, tSide: 60, tRear: 60 },
 	viewRange: 360,
+	sight: 3.2,
 	viewSector: 48,
 	camo: 0.24,
 	shape: {

@@ -6,3 +6,6 @@ server/.env
 
 # Reference recordings the sound recipes are measured off (scripts/sound-recipe.mjs): never in the repository
 sound-refs/
+
+# The painted sources of the medals' pictures (scripts/medal-icons.mjs): large, not kept
+scripts/medals/

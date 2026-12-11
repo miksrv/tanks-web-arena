@@ -18,9 +18,10 @@ function hullForward(t: Tank) {
 
 const distXZ = (a: Tank, b: Tank) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)
 
-/** How far a bot looks for targets: nearly the whole map for artillery. */
+/** How far a bot looks for targets: nearly the whole map for artillery, farther than a tank for a tank destroyer. */
 export function reachOf(me: Tank): number {
-	return me.def.gun.howitzer ? HOWITZER.maxRange * BOT_AI.gunner.artyMaxReach : BOTS.engageRange
+	if (me.def.gun.howitzer) return HOWITZER.maxRange * BOT_AI.gunner.artyMaxReach
+	return BOTS.engageRange * (me.def.role === 'td' ? BOTS.td.reach : 1)
 }
 
 /** Within the distances `me` fires at: artillery also has a minimum range. */

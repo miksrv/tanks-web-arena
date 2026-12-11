@@ -21,6 +21,7 @@ export const kv1r: TankDef = {
 	gun: turretGun(GUNS.kwk40, 4.4, 0.38, 2.3),
 	armor: { front: 95, side: 75, rear: 70, top: 30, tFront: 95, tSide: 75, tRear: 75 },
 	viewRange: 350,
+	sight: 3.4,
 	viewSector: 52,
 	camo: 0.07,
 	// The Soviet KV-1 as it was captured: its hull, turret and gun mount; the German gun and cupola

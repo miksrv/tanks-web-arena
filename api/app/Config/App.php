@@ -81,7 +81,8 @@ class App extends BaseConfig
     | DO NOT CHANGE THIS UNLESS YOU FULLY UNDERSTAND THE REPERCUSSIONS!!
     |
     */
-    public string $permittedURIChars = 'a-z 0-9~%.:_\-';
+    // Letters and digits of any alphabet too: a player's page is called by their name (`v1/players/Танкист`)
+    public string $permittedURIChars = 'a-z 0-9~%.:_\-\p{L}\p{N}';
 
     /**
      * --------------------------------------------------------------------------

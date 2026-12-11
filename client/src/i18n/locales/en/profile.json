@@ -3,7 +3,6 @@
     "signIn": "Sign in",
     "profile": "Profile",
     "signInTitle": "Register and sign in",
-    "heading": "Account",
     "signInTab": "Sign in",
     "registerTab": "Register",
     "registerNote": "You can play without registering. Registering keeps your progress: every battle played in this browser stays yours, and you can play on from any device.",
@@ -23,14 +22,18 @@
     "signOutNote": "Your progress stays in the account. In this browser you will play as a new guest.",
     "signOut": "Sign out",
     "saved": "Saved.",
-    "registered": "Done: your progress is saved in the account.",
-    "signedIn": "Signed in as {{name}}."
+    "nameHint": "You sign in with this name, and it becomes the address of your page. It cannot be changed later; your name in the game can.",
+    "displayName": "Name in the game",
+    "renameNote": "Other players see it in battle and on your page. It can be changed once every {{days}} days.",
+    "renameAt": "You can change your name again on {{date}}.",
+    "login": "Sign-in name and page address: <b>{{name}}</b>",
+    "currentHint": "Needed only to change your email or password."
   },
   "refusal": {
     "noName": "Enter a name.",
     "shortName": "The name is too short: at least {{min}} characters.",
     "longName": "The name is too long: at most {{max}} characters.",
-    "badName": "A name may only have letters, digits, «_» and «-», no spaces.",
+    "badName": "A name may only have Latin and Cyrillic letters, digits, «_» and «-», no spaces.",
     "noPassword": "Enter a password.",
     "shortPassword": "The password is too short: at least {{min}} characters.",
     "badPassword": "Password: {{min}} to {{max}} characters.",
@@ -46,7 +49,9 @@
     "registered": "This browser is already signed in.",
     "guest": "This browser has signed out. Sign in again.",
     "noAnswer": "The game server is not answering. Try again later.",
-    "other": "Something went wrong. Try again."
+    "other": "Something went wrong. Try again.",
+    "reservedName": "This name cannot be taken: choose another.",
+    "tooSoon": "Your name in the game can be changed once every 30 days."
   },
   "stats": {
     "none": "No battles yet: statistics appear after your first battle.",
@@ -58,39 +63,62 @@
     "summary": {
       "battles": "battles",
       "wins": "victories",
-      "avgScore": "avg. score",
-      "avgDamage": "avg. damage",
       "kills": "destroyed",
-      "vehicles": "vehicles played"
+      "accuracy": "accuracy",
+      "medals": "medals"
     },
+    "best": "Best battle",
+    "bestDamage": "Damage",
+    "bestKills": "Destroyed",
+    "bestScore": "Score",
+    "mostPlayed": "Most battles",
+    "byClass": "Classes",
+    "byNation": "Sides",
+    "winShare": "{{share}} won",
+    "medals": "Medals",
+    "medalsWon": "{{won}} of {{all}}",
+    "vehicles": "Vehicles",
     "table": {
       "vehicle": "Vehicle",
       "battles": "Battles",
       "wins": "Wins",
-      "avgScore": "Avg. score",
-      "avgDamage": "Avg. dmg",
-      "killsPerBattle": "Kills / battle",
+      "kills": "Kills",
       "accuracy": "Accuracy",
-      "bestDamage": "Top damage"
+      "bestDamage": "Top damage",
+      "medals": "Medals"
     },
     "detail": {
       "lastBattle": "last battle {{date}}",
       "battles": "Battles",
-      "battlesNote": "wins {{wins}} ({{share}}) · losses {{losses}} · draws {{draws}}",
-      "score": "Score per battle",
-      "scoreNote": "support {{support}} · best {{best}}",
-      "damage": "Damage per battle",
-      "damageNote": "best {{best}} · total {{total}}",
+      "battlesNote": "losses {{losses}} · draws {{draws}}",
       "kills": "Destroyed",
       "killsNote": "per battle {{perBattle}} · best {{best}}",
-      "taken": "Received per battle",
-      "takenNote": "blocked {{blocked}}",
-      "spots": "Spotted per battle",
+      "damage": "Damage dealt",
+      "damageNote": "best in a battle {{best}}",
+      "score": "Best score",
+      "scoreNote": "support in total {{support}}",
+      "taken": "Damage received",
+      "takenNote": "blocked by armour {{blocked}}",
+      "spots": "Spotted",
       "spotsNote": "assisted damage {{assist}}",
       "accuracy": "Accuracy",
       "accuracyNote": "shots {{shots}} · hits {{hits}}",
       "pens": "Penetrations",
-      "pensNote": "penetrated {{pens}}"
-    }
+      "pensNote": "penetrated {{pens}}",
+      "wins": "Wins",
+      "winsNote": "{{wins}} of {{battles}} battles"
+    },
+    "vehicleCount_one": "{{count}} vehicle",
+    "vehicleCount_other": "{{count}} vehicles"
+  },
+  "card": {
+    "copy": "Copy link",
+    "copied": "Link copied."
+  },
+  "rank": {
+    "level": "Level {{n}}",
+    "progress": "Experience: {{into}} / {{need}}",
+    "top": "The highest rank",
+    "left": "Left: {{n}}"
   }
 }

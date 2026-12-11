@@ -1,4 +1,4 @@
-import { AMMO, AMMO_IDS, CAMERA, CONTROLS, DRIVE, MATCH, SPOTTING, type AmmoId } from '@game/config'
+import { AMMO, AMMO_IDS, CAMERA, CONTROLS, DRIVE, MATCH, type AmmoId } from '@game/config'
 import type { CameraRig } from '../camera'
 import type { Shells } from '@game/combat/shells'
 import type { Audio } from '../fx/audio'
@@ -142,7 +142,7 @@ export class PlayerController {
 		}
 		if (!this.freeLook && !count) player.aimTarget.copy(this.rig.aimPoint)
 		// The crew looks along the turret (Tank.viewYaw), not the camera; the gun sight narrows the sector
-		player.lookNarrow = this.rig.mode === 'sniper' ? SPOTTING.sniperSector : 1
+		player.sightStep = this.rig.mode === 'sniper' ? this.rig.zoomLevel + 1 : 0
 		this.consumables(player)
 		this.ammoKeys(player)
 		if (!menu) this.trigger(player, phase)
@@ -348,7 +348,8 @@ export class PlayerController {
 		const { input, rig } = this
 		if (!input.justPressed('ShiftLeft') && !input.justPressed('ShiftRight')) return
 		if (player.def.gun.howitzer) rig.setMode(rig.mode === 'arty' ? 'chase' : 'arty', player)
-		else rig.setMode(rig.mode === 'sniper' ? 'chase' : 'sniper', player)
+		// No wheel under a finger: the sight's button goes through a tank destroyer's steps before it leaves the sight
+		else if (!(input.touch && rig.stepIn())) rig.setMode(rig.mode === 'sniper' ? 'chase' : 'sniper', player)
 	}
 
 	private drive(player: Tank, phase: Phase) {

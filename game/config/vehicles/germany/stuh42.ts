@@ -22,6 +22,7 @@ export const stuh42: TankDef = {
 	gun: { ...casemateGun(GUNS.stuh42, 9, 0.5, 2.6, 0.18), derp: true, splash: 4 },
 	armor: { front: 80, side: 30, rear: 30, top: 16, tFront: 80, tSide: 30, tRear: 30 },
 	viewRange: 360,
+	sight: 3.6,
 	camo: 0.3,
 	shape: {
 		...stug3.shape,

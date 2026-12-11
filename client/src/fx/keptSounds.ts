@@ -62,7 +62,8 @@ export function farGun(o: LegacySound, at: { x: number; z: number }, level: numb
 
 /** A machine gun far beyond the map, at `at`: a burst of `rounds` dull taps, `rate` a second. `level` 0…1. */
 export function farBurst(o: LegacySound, at: { x: number; z: number }, level: number, gun: FarGun) {
-	const s = o.voice(at, Math.hypot(at.x - o.ear.x, at.z - o.ear.z) * 1.6, false, true, 'farBurst')
+	const reach = Math.hypot(at.x - o.ear.x, at.z - o.ear.z) * AMBIENCE.bursts.reach
+	const s = o.voice(at, reach, false, true, 'farBurst')
 	if (!s) return
 	const pick = ([lo, hi]: readonly [number, number]) => lo + Math.random() * (hi - lo)
 	const tone = pick(gun.tone)

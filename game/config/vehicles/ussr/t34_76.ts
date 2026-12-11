@@ -20,6 +20,7 @@ export const t34_76: TankDef = {
 	gun: turretGun(GUNS.f34, 3.9, 0.4, 2.0),
 	armor: { front: 95, side: 55, rear: 45, top: 20, tFront: 70, tSide: 60, tRear: 50 },
 	viewRange: 370,
+	sight: 3.3,
 	viewSector: 46,
 	camo: 0.18,
 	shape: {

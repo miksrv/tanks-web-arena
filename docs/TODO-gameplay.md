@@ -125,6 +125,23 @@ The user's idea of 2026-12-08, for later. A player saves up points in the battle
 
 Open questions: what the points are earned for and the price, whether the enemy hears or sees the aircraft coming, whether bots call it and run from it, the modes it is allowed in.
 
+## 12. Module damage: calibre, and two levels
+
+An idea of 2026-12-10, not started. Today a module hit is the zone plus one roll, the same for every gun, and its effect passes by itself (`docs/mechanics/combat.md`, Modules).
+
+**Step 1: the roll depends on the calibre and the armour.** A 20 mm autocannon through the side should not jam a Tiger's turret ring as easily as an 85 mm. One formula in `testShell` (`game/combat/armor.ts`), no new state, no protocol change. The track stays nearly as easy for everyone: knocking it off is the light tanks' work.
+
+**Step 2: damaged and knocked out.** Three states of a module: whole, damaged (yellow), knocked out (red).
+
+- Damaged does not pass by itself: a small penalty (5–10 %, no more: a damaged tank must not snowball into a lost one) and the module is knocked out more easily by the next hit. Only a supply station (or coming back into the battle) makes it whole.
+- Knocked out is today's strong effect (track off, ring jammed, gun scattering). It ends by its timer or with the repair kit, and leaves the module damaged, not whole.
+- A small calibre against thick armour seldom knocks a module out at once but damages it, and that raises everyone's chance to knock it out: a light tank prepares the target for its side (fits the support score and the «Плечом к плечу» (Shoulder to shoulder) medal).
+- For the track, engine, gun, turret ring and ammo rack; the crew and fire keep their own rules and consumables.
+
+What it takes: the modules' states in the snapshots (a new protocol version, the server updated), bots (damaged modules as one more, weak reason to visit a station; not all at once), the status panel (with the colours the design system already has), translations, the docs. Headless bot battles before and after each step: the win share and damage by class must stay where they are.
+
+Open: whether the repair kit only hurries the timer (the mild draft above), or a knocked out module waits for the kit or a station with no timer at all (harsher; the kit and the station matter more).
+
 ## Not decided
 
 - **Events on the map** (reinforcements, weather changing mid-battle, a supply crate in the middle): needs more thought, not planned yet.

@@ -2,10 +2,10 @@ import type { Tank } from '@game/tank/tank'
 import type { RoomSnap } from '@game/protocol'
 import { t } from '../i18n'
 import { tankName, vehicleName } from '../i18n/names'
-import { $, setHtml, setText, show } from './dom'
+import { $, escape, setHtml, setText, show } from './dom'
 import { Minimap } from './minimap'
+import { whoMark } from './scoreboard'
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 /**
@@ -41,7 +41,7 @@ export class RoomPanel {
 			const side = tank.team === 0 ? 'ussr' : 'germany'
 			return (
 				`<li class="${ready ? 'ready' : ''}${seat === me ? ' me' : ''}"><i class="${side}"></i>` +
-				`<b>${esc(tankName(tank.name))}</b><span>${esc(vehicleName(tank.def))}</span>` +
+				`<b>${whoMark(false, tank.level)}${escape(tankName(tank.name))}</b><span>${escape(vehicleName(tank.def))}</span>` +
 				`<em>${ready ? t('garage.room.ready') : t('garage.room.notReady')}</em></li>`
 			)
 		})

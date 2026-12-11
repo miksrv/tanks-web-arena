@@ -11,6 +11,7 @@ import {
 	type SeasonId,
 	type Weather,
 } from '@game/config'
+import type { SampleBattle } from './sampleBattle'
 
 /**
  * Test hooks read from the URL:
@@ -21,8 +22,12 @@ import {
  * - `&view=top` puts the satellite camera over the map centre (screenshots of the whole map)
  * - `&debug` logs the match state every 5 s to the console
  * - `&lang=en` shows the game in that language for this visit (`client/src/i18n`), whatever the settings say
+ * - `?debrief` (`=loss`, `=draw`) opens the garage with the summary of a made-up battle over it (`sampleBattle.ts`)
  *
  * A round or speed override makes the run a test: its battles stay out of the history.
+ *
+ * Only on the dev server (`npm run dev`): the build reads none of them (every option at its default) and puts no
+ * handle on `window`. (`?lang=` is not a test hook: `client/src/i18n` reads it in the build too.)
  */
 export interface TestOptions {
 	autostart: boolean
@@ -37,10 +42,12 @@ export interface TestOptions {
 	mode: BattleMode | null
 	archetype: Archetype | null
 	season: SeasonId | null
+	/** A made-up battle's summary to show over the garage on load. */
+	debrief: SampleBattle | null
 }
 
 export function readTestOptions(search = location.search): TestOptions {
-	const params = new URLSearchParams(search)
+	const params = new URLSearchParams(import.meta.env.DEV ? search : '')
 	// A positive finite number, or null (drops `?speed=abc`, `?round=-1`, `?round=Infinity`)
 	const positive = (name: string) => {
 		const v = params.has(name) ? Number(params.get(name)) : NaN
@@ -71,10 +78,12 @@ export function readTestOptions(search = location.search): TestOptions {
 		mode: oneOf<BattleMode>('mode', BATTLE_MODES),
 		archetype: key<Archetype>('map', ARCHETYPES),
 		season: oneOf<SeasonId>('season', SEASONS),
+		debrief: params.has('debrief') ? (oneOf<SampleBattle>('debrief', ['loss', 'draw']) ?? 'win') : null,
 	}
 }
 
-/** Puts a debugging handle on `window` (for the browser console and automated tests). */
+/** Puts a debugging handle on `window` (for the browser console and automated tests), on the dev server only. */
 export function exposeOnWindow(name: string, value: unknown) {
+	if (!import.meta.env.DEV) return
 	;(window as unknown as Record<string, unknown>)[name] = value
 }

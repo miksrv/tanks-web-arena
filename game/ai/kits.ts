@@ -11,7 +11,7 @@ export class BotKits {
 
 	constructor(
 		private readonly tank: Tank,
-		private readonly skill: number,
+		public skill: number,
 	) {}
 
 	reset() {

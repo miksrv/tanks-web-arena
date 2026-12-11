@@ -92,7 +92,7 @@ export const HUD = {
 		hitFlash: 0.35, // s
 	},
 	garage: {
-		statMax: { hp: 1400, speed: 16, pen: 200, dmg: 2100, armor: 200 }, // bar scale maxima of the selected vehicle's numbers
+		statMax: { hp: 1400, speed: 16, pen: 200, dmg: 2100, armor: 200, sight: 20 }, // bar scale maxima of the selected vehicle's numbers
 		minGap: 420, // px beside the garage's left column the vehicle needs; in a narrower window it stands behind it
 		resizeDelay: 0.15, // s: the vehicle portraits are redrawn once the window has stopped changing size
 	},

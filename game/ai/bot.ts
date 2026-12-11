@@ -29,7 +29,7 @@ const { clamp } = THREE.MathUtils
  * (`roles/`: light, medium, heavy, td, spg), asked every frame through `RoleAi`.
  */
 export class BotBrain implements Bot {
-	readonly skill: number
+	skill: number
 	/** Its temperament (`BOTS.temper`): −1 cautious, 0 steady, +1 aggressive. */
 	readonly bold: number
 	mode: BotMode = 'advance'
@@ -40,7 +40,7 @@ export class BotBrain implements Bot {
 	readonly fighter: Fighter
 	private readonly role: RoleAi
 	private readonly avoidance: Avoidance
-	private readonly kits: BotKits
+	readonly kits: BotKits
 	private readonly supply: BotSupply
 	/** This frame's drive command and role frame, reused (every bot, every frame). */
 	private readonly cmd: DriveCommand = { throttle: 0, steer: 0 }
@@ -79,12 +79,15 @@ export class BotBrain implements Bot {
 	/** Game time until which a bot breaking contact backs away, front to its target (`BOT_AI.core.backOut`). */
 	private backOutUntil = 0
 
+	/** The skill rolled for the battle, before the side's edge (`rivalEdge`). */
+	readonly ownSkill: number
+
 	constructor(
 		readonly tank: Tank,
 		battle: BattleMode = 'standard',
 	) {
 		this.avoidance = new Avoidance(tank)
-		this.skill = BOTS.skillMin + Math.random() * (BOTS.skillMax - BOTS.skillMin)
+		this.ownSkill = this.skill = BOTS.skillMin + Math.random() * (BOTS.skillMax - BOTS.skillMin)
 		const roll = Math.random()
 		this.bold = roll < BOTS.temper.cautious ? -1 : roll > 1 - BOTS.temper.aggressive ? 1 : 0
 		this.lastHits = tank.hits

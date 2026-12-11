@@ -6,7 +6,7 @@ import type { ShotTotals } from '@game/tank/crew'
 import type { Tank } from '@game/tank/tank'
 import { battleFacts, type BattleFacts } from '@game/match/facts'
 import type { Match } from '@game/match/match'
-import type { Medal } from '@game/match/medals'
+import type { CareerTotals, Medal } from '@game/match/medals'
 
 /** The player's career totals on one vehicle. */
 export interface TankRecord {
@@ -40,6 +40,19 @@ export interface TankRecord {
 
 /** Vehicle id → its record; a vehicle that has not fought has no entry. */
 export type Records = Record<string, TankRecord>
+
+/** The totals the medals of a career count (`careerMedals`), over these records. */
+export function careerTotals(list: readonly TankRecord[]): CareerTotals {
+	const sum = (key: keyof CareerTotals) => list.reduce((s, r) => s + r[key], 0)
+	return {
+		battles: sum('battles'),
+		wins: sum('wins'),
+		kills: sum('kills'),
+		damage: sum('damage'),
+		blocked: sum('blocked'),
+		pens: sum('pens'),
+	}
+}
 
 function fresh(): TankRecord {
 	return {
@@ -82,7 +95,7 @@ function restore(raw: unknown): TankRecord | null {
 }
 
 /** Records as the API sent them, made safe to show. */
-function restoreAll(raw: Records): Records {
+export function restoreAll(raw: Records): Records {
 	const out: Records = {}
 	for (const [id, r] of Object.entries(raw)) {
 		const rec = id in TANKS ? restore(r) : null // a vehicle since removed from the game is dropped
@@ -108,7 +121,7 @@ interface Opened {
  * answers again: at start, when the network comes back, before the next battle.
  */
 export class TankRecords {
-	/** Shared with the garage and the statistics dialog: refilled in place. */
+	/** Shared with the garage and the statistics page: refilled in place. */
 	readonly all: Records = {}
 	/** The records were loaded or changed. */
 	onChange: (() => void) | null = null

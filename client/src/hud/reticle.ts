@@ -4,9 +4,10 @@ import { aimedArmor, estimateArmor, plateClass, reticleClass } from '@game/comba
 import { HOWITZER, howitzerSolve } from '@game/combat/ballistics'
 import { traceShot } from '@game/combat/trace'
 import { GRAVITY, HUD } from '@game/config'
+import { sightZoom } from '@game/tank/sight'
 import type { Tank, WorldRefs } from '@game/tank/tank'
 import { $, ndcToScreen, setAttr, setClass, setStyle, setText, show, viewport } from './dom'
-import { t } from '../i18n'
+import { num, t } from '../i18n'
 import { armorZoneName, vehicleName } from '../i18n/names'
 
 const R = HUD.reticle
@@ -46,6 +47,10 @@ export class Reticle {
 		show($('aimInfo'), aiming)
 		this.updateGunCircle(player, rig, world, onScreen, sizePx)
 		show($('vignette'), mode === 'sniper')
+		// The sight's magnification now (a tank destroyer steps it with the wheel)
+		const sight = aiming && mode === 'sniper' && !!player.def.sight
+		show($('sightZoom'), sight)
+		if (sight) setText($('sightZoom'), `×${num(Math.round(sightZoom(player.def, rig.zoomLevel + 1) * 10) / 10)}`)
 	}
 
 	/** Diameter in px of a dispersion of `reticle` m at 100 m, as an angle through the camera. */
@@ -73,7 +78,9 @@ export class Reticle {
 					: t('hud.aim.mm', { n: Math.round(plate.effective) })
 				: t('hud.aim.mmAbout', { n: Math.round(estimateArmor(player, at)) })
 			const spot = plate?.zone ? ` (${armorZoneName(plate.zone)})` : ''
-			info += ` · ${vehicleName(at.def)} · ${t('hud.aim.armor', { mm })}${spot}`
+			// The barrel has no armour to tell: a shell there stops and may damage the gun
+			const armor = plate?.part === 'gun' ? t('hud.aim.barrel') : `${t('hud.aim.armor', { mm })}${spot}`
+			info += ` · ${vehicleName(at.def)} · ${armor}`
 		}
 		if (player.def.gun.howitzer) {
 			// Time of flight on the high arc, or a warning when the point is beyond the gun's reach

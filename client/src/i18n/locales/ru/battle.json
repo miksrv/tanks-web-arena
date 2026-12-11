@@ -5,9 +5,11 @@
     "penetration": "Пробитие: −{{damage}} ({{place}}, {{armor}} мм)",
     "he": "Фугас: −{{damage}}",
     "noPen": "Не пробил: {{armor}} мм под {{angle}}°",
+    "barrel": "Попадание в ствол",
     "takenRicochet": "Рикошет: {{place}}",
     "takenPen": "Пробитие ({{place}}): −{{damage}} ({{vehicle}})",
     "takenNoPen": "Не пробито: {{place}} ({{vehicle}})",
+    "takenBarrel": "Попадание в ствол ({{vehicle}})",
     "miss": "Мимо"
   },
   "wound": {
@@ -104,9 +106,12 @@
     "win": "Победа",
     "loss": "Поражение",
     "draw": "Ничья",
-    "numbers": "Очки {{score}} · уничтожено {{kills}} · урон {{damage}}"
+    "next": "Enter — итоги боя",
+    "back_one": "Возврат к результатам боя через {{count}} секунду",
+    "back_few": "Возврат к результатам боя через {{count}} секунды",
+    "back_many": "Возврат к результатам боя через {{count}} секунд",
+    "back_other": "Возврат к результатам боя через {{count}} секунды"
   },
-  "scoreParts": "Очки {{score}}: урон {{damage}} · по засвету {{assist}} · пробитий {{pens}} · уничтожено {{kills}} · помощь {{support}}",
   "taken": {
     "pointOurs": "Точка {{point}} взята",
     "pointTheirs": "Противник взял точку {{point}}",
@@ -143,22 +148,5 @@
     "returnInBig": "Возвращение через",
     "nextAlly": "Пробел — следующий союзник",
     "watching": "Наблюдение"
-  },
-  "report": {
-    "totals": "выстрелов {{shots}} · попаданий {{hits}} ({{hitShare}}) · пробитий {{pens}} ({{penShare}}) · урон {{dealt}} · получено {{taken}}",
-    "dealt": "Нанесено",
-    "taken": "Получено",
-    "target": "Цель",
-    "shooter": "Стрелял",
-    "none": "ничего",
-    "col": {
-      "hits": "попад.",
-      "pens": "пробит.",
-      "ricochets": "рикош.",
-      "blocked": "не пробил",
-      "crits": "криты",
-      "damage": "урон",
-      "where": "куда"
-    }
   }
 }

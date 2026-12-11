@@ -76,6 +76,9 @@ class Game extends BaseConfig
 
     public int $nameMax = 20;
 
+    /** The name in the game may be changed once in this many seconds (the first change after registering at once). */
+    public int $displayNameEvery = 30 * 86400;
+
     /** An account's password, characters (bcrypt reads no further than 72 bytes). */
     public int $passwordMin = 6;
 
@@ -112,7 +115,8 @@ class Game extends BaseConfig
         'shots'   => 600,
         'hits'    => 600,
         'pens'    => 600,
-        'score'   => 100000,
+        // A battle brings 3000 to 12 000 (`game/config/ranks.ts`): the rank others see is the sum of these
+        'score'   => 20000,
         'support' => 40000,
     ];
 

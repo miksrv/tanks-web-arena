@@ -2,7 +2,7 @@ import type * as THREE from 'three'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
-import { viewport } from '../hud/dom'
+import { viewport } from '../viewport'
 
 /**
  * A line of a steady width in screen pixels, whatever the device's pixel ratio or the adaptive resolution (a plain

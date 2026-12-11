@@ -17,7 +17,9 @@ export function tallyHit(s: Shell, target: Tank, hit: HitResult) {
 	if (enemy && (hit.penetrated || hit.frag) && (hit.crew || hit.ammoRack || hit.gunHit || hit.engine || hit.ring))
 		by.crits++
 	if (enemy && hit.tracked && target.tracked <= 0) by.tracks++
-	if (enemy && !hit.penetrated && hit.part !== 'tracks' && hit.damage < s.spec.dmg) {
+	// Stopped by armour (not a shell that only knocked the track or struck the barrel)
+	const plate = hit.part !== 'tracks' && hit.part !== 'gun'
+	if (enemy && !hit.penetrated && plate && hit.damage < s.spec.dmg) {
 		target.stats.blocked += s.spec.dmg - hit.damage
 		target.stats.blockedHits++
 	}

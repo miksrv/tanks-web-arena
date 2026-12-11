@@ -4,8 +4,12 @@ import type { Link } from '../net/link'
 import { ONLINE, type ServerMsg } from '@game/protocol'
 import { OnlineSession } from '../net/session'
 import { resupplyAll } from '@game/tank/ammo'
-import { awardMedals } from '@game/match/medals'
-import { COLOR, countdownHtml, joinedHtml, resultHtml, roomBriefHtml, scoreParts } from './messages'
+import { battleFacts } from '@game/match/facts'
+import { awardMedals, careerEarned } from '@game/match/medals'
+import { experienceOf } from '@game/match/rank'
+import { backText, COLOR, countdownHtml, joinedHtml, resultHtml, roomBriefHtml } from './messages'
+import { summarize } from './battleSummary'
+import { careerTotals } from './records'
 import { t } from '../i18n'
 import { Spotting } from '@game/match/spotting'
 import { afterPaint, disposeMap, generateMap } from './world'
@@ -147,6 +151,9 @@ export abstract class GameRounds extends GameSetup {
 		// A mode with returns: the tanks whose wait is over are back
 		if (match.phase === 'battle') for (const t of match.returning) this.putBack(t)
 		if (changed && match.phase === 'result') this.showResult()
+		// Enter over the field after the battle: straight to its summary (the camera's rise is not waited for)
+		if (!changed && match.phase === 'result' && this.input.justPressed('Enter')) match.timer = 0
+		if (match.phase === 'result') this.countBack(match.timer)
 		if (changed && match.phase === 'garage') this.toGarage()
 		if (changed && match.phase === 'battle') hud.center('')
 		if (this.opts.overviewTop && this.rig.mode !== 'arty' && match.phase !== 'garage') {
@@ -156,6 +163,14 @@ export abstract class GameRounds extends GameSetup {
 			this.rig.distance = 520
 		}
 		if (match.phase === 'countdown') hud.center(countdownHtml(match, this.map.terrain, this.player))
+	}
+
+	/** The last seconds of the result over the field, counted down under it (written only when the number changes). */
+	private countBack(timer: number) {
+		const el = document.querySelector<HTMLElement>('#result .back')
+		if (!el) return
+		const text = timer <= MATCH.resultCountdown ? backText(Math.max(1, Math.ceil(timer))) : ''
+		if (el.textContent !== text) el.textContent = text
 	}
 
 	private toGarage() {
@@ -174,13 +189,23 @@ export abstract class GameRounds extends GameSetup {
 		// The bots stop thinking now: let them roll to a halt instead of driving on blind for the whole result screen
 		for (const b of this.bots) b.tank.throttle = b.tank.steer = 0
 		const medals = match.outcome === 'left' ? [] : awardMedals(this.player, this.tanks, match)
-		hud.showResult(resultHtml(match.winner, match.outcome, this.player, medals))
+		hud.showResult(resultHtml(match.winner, match.outcome, this.player))
 		this.rig.outro(this.player)
 		// Automated runs (`?autostart`) and changed rules (`?round`, `?speed`) leave the history alone; so does an
 		// online battle: its statistics are the server's to keep (docs/online.md)
+		const kept = this.records.all[this.player.def.id]
+		const before = this.opts.unrecorded || !kept ? null : structuredClone(kept)
+		const xpBefore = this.opts.unrecorded ? null : experienceOf(Object.values(this.records.all))
+		// The medals of a career: the totals as they stand, before this battle is added to them
+		const facts = battleFacts(this.player, match, this.report.totals(), medals)
+		const fought = { ...facts, battles: 1, wins: facts.result === 1 ? 1 : 0 }
+		const career = this.opts.unrecorded ? [] : careerEarned(careerTotals(Object.values(this.records.all)), fought)
 		if (!this.opts.unrecorded && !online) void this.records.finish(this.player, match, medals, this.report.totals())
 		hud.center('')
-		hud.setReport(this.report.html(scoreParts(this.player)))
+		const terrain = this.map.terrain
+		hud.setBattle(
+			summarize(this.player, this.tanks, match, terrain, medals, career, this.report, before, xpBefore, online),
+		)
 		// The next map is built once the camera has risen over the field: building it stops the picture for a moment
 		setTimeout(
 			() => afterPaint(() => match.phase === 'result' && (this.nextMap ??= generateMap(hud, this.request()))),

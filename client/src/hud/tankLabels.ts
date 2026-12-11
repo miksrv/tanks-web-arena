@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import { HUD } from '@game/config'
 import { Spotting } from '@game/match/spotting'
 import type { Tank } from '@game/tank/tank'
-import { $, createEl, ndcToScreen, setClass, setHtml, setStyle, show } from './dom'
-import { esc, PERSON } from './scoreboard'
+import { $, createEl, escape, ndcToScreen, setClass, setHtml, setStyle, show } from './dom'
+import { whoMark } from './scoreboard'
 import { markHtml, type SignalMarks } from './signalMarks'
 import { tankName, vehicleName } from '../i18n/names'
 
@@ -70,7 +70,7 @@ export class TankLabels {
 	private fill(el: LabelEl, t: Tank, s: { x: number; y: number }) {
 		setStyle(el.root, 'transform', `translate(${Math.round(s.x)}px, ${Math.round(s.y)}px) translate(-50%, -100%)`)
 		// A person at the controls (online), ally or enemy, has the score table's mark before the name
-		const txt = `${t.human ? PERSON : ''}${esc(`${tankName(t.name)} · ${vehicleName(t.def)}`)}`
+		const txt = `${whoMark(t.human, t.level)}${escape(`${tankName(t.name)} · ${vehicleName(t.def)}`)}`
 		if (el.last !== txt) {
 			el.name.innerHTML = txt
 			el.last = txt

@@ -37,14 +37,10 @@
 		</script>
 		<link rel="canonical" href="https://tanks.miksoft.pro/" />
 		<meta name="theme-color" content="#0e1210" />
-		<!-- Installable as an app (PWA): the manifest, and the icon iOS puts on its home screen -->
+		<!-- The red star (scripts/app-icons.mjs): installable as an app (PWA), the icon iOS puts on its home screen, the favicon -->
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-		<link
-			rel="icon"
-			type="image/svg+xml"
-			href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2312171d'/%3E%3Cpolygon points='16,5 18.9,13.75 27.1,13.75 20.5,18.4 23.1,26 16,21.35 8.9,26 11.5,18.4 4.9,13.75 13.1,13.75' fill='%23e2c478'/%3E%3C/svg%3E"
-		/>
+		<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
 		<meta property="og:type" content="website" />
 		<meta property="og:site_name" content="Стальной фронт" />
 		<meta property="og:locale" content="ru_RU" />
@@ -74,10 +70,23 @@
 				/* the margins from the screen's edges (an iPhone's notch); orientation.ts clears the side without one */
 				--safe-l: env(safe-area-inset-left, 0px);
 				--safe-r: env(safe-area-inset-right, 0px);
+				/* the wider of the two: the battle's panels keep the same margin on both sides */
+				--safe-side: max(var(--safe-l), var(--safe-r));
 				--ink: #ece6d2;
 				--dim: #a9a494;
 				--khaki: #d8c27a;
 				--khaki-dim: rgba(216, 194, 122, 0.35);
+				/* the game's name: khaki as brass, lit from above (.wordmark) */
+				--khaki-brass: linear-gradient(180deg, #f1e2b6 0%, #d8c27a 45%, #a8874a 56%, #cdb37a 100%);
+				/* the loading screen's ground: a tactical map's contour lines in faint khaki over the dark slate, a hairline
+				   grid, darker towards the edges. The lines are an SVG filter (noise cut into bands, their edges kept) */
+				--map-ground:
+					radial-gradient(ellipse at center, transparent 35%, rgba(5, 7, 6, 0.8) 100%),
+					linear-gradient(rgba(216, 194, 122, 0.035) 1px, transparent 1px) center / 120px 120px,
+					linear-gradient(90deg, rgba(216, 194, 122, 0.035) 1px, transparent 1px) center / 120px 120px,
+					url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2560' height='1440'%3E%3Cfilter id='c' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.0016' numOctaves='2' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.7 0 0 0 -0.35'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1'/%3E%3C/feComponentTransfer%3E%3CfeGaussianBlur stdDeviation='4'/%3E%3CfeComponentTransfer result='b'%3E%3CfeFuncA type='discrete' tableValues='0 1'/%3E%3C/feComponentTransfer%3E%3CfeMorphology operator='dilate' radius='0.8'/%3E%3CfeComposite in2='b' operator='xor'/%3E%3CfeComposite in='SourceGraphic' operator='in'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' fill='%23d8c27a' fill-opacity='0.07' filter='url(%23c)'/%3E%3C/svg%3E")
+						center / 2560px 1440px no-repeat,
+					radial-gradient(ellipse at center, #1a211c 0%, #0e1210 70%);
 				--panel: rgba(14, 18, 16, 0.74);
 				--line: rgba(236, 230, 210, 0.16);
 				--ok: #8fd36b;
@@ -112,6 +121,13 @@
 			canvas {
 				display: block;
 			}
+			/* the battle's picture fills the page whatever size the renderer last heard of (a phone turned on its side) */
+			canvas.battle-view {
+				position: fixed;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+			}
 			/* the black between the garage and a battle (fade.ts): over everything but the loading screen */
 			#fade {
 				position: fixed;
@@ -134,8 +150,10 @@
 				align-items: center;
 				justify-content: center;
 				gap: 14px;
-				background: radial-gradient(ellipse at center, #1a211c 0%, #0e1210 70%);
+				background: var(--map-ground);
 				color: var(--ink);
+				font-family: var(--hud-font);
+				font-stretch: var(--hud-stretch);
 				text-align: center;
 				user-select: none;
 				transition: opacity 0.4s ease;
@@ -144,17 +162,43 @@
 				opacity: 0;
 				pointer-events: none;
 			}
-			#loader h1 {
-				margin: 0;
-				font-size: 44px;
-				letter-spacing: 0.12em;
+			/* The game's name, on the loading screen and in the garage: Roboto at its narrowest, bold, in brass */
+			.wordmark {
+				font-family: var(--hud-font);
+				font-stretch: 75%;
+				font-weight: 700;
 				text-transform: uppercase;
 				color: var(--khaki);
-				text-shadow: 0 2px 2px #000;
+				background: var(--khaki-brass);
+				-webkit-background-clip: text;
+				background-clip: text;
+				-webkit-text-fill-color: transparent;
+				/* a text shadow would lie over the clipped brass: the shadow comes from a filter instead */
+				text-shadow: none;
+				filter: drop-shadow(0 2px 1px #000);
+			}
+			/* the star over the game's name and its line (the line as in the garage's top bar, larger) */
+			#loader .brand {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 14px;
+			}
+			#loader .brand img {
+				width: 84px;
+				height: 84px;
+				filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.7));
+			}
+			#loader h1 {
+				margin: 0;
+				font-size: 46px;
+				line-height: 1;
+				letter-spacing: 0.06em;
 			}
 			#loader .sub {
-				font-size: 13px;
-				letter-spacing: 0.1em;
+				margin-top: 7px;
+				font-size: 15px;
+				letter-spacing: 0.12em;
 				text-transform: uppercase;
 				color: var(--dim);
 			}
@@ -1069,6 +1113,17 @@
 				white-space: nowrap;
 				letter-spacing: 0.03em;
 			}
+			/* the gun sight's magnification now: left of the reticle, across from #aimInfo */
+			#sightZoom {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				display: none;
+				transform: translate(calc(-100% - 28px), 22px);
+				font-size: 12px;
+				white-space: nowrap;
+				letter-spacing: 0.03em;
+			}
 			#hitdir {
 				position: absolute;
 				left: 50%;
@@ -1810,115 +1865,6 @@
 				line-height: 1.45;
 				color: var(--dim);
 			}
-			.statsview .none {
-				margin: 0;
-				color: var(--dim);
-			}
-			.statsview .tiles {
-				display: grid;
-				grid-template-columns: repeat(6, 1fr);
-				gap: 8px;
-			}
-			.statsview .tile {
-				padding: 9px 10px;
-				background: var(--hud-tile);
-				border-radius: var(--hud-radius-s);
-			}
-			.statsview .tile b {
-				display: block;
-				font-size: 22px;
-				color: var(--khaki);
-			}
-			.statsview .tile span,
-			.statsview .cell span {
-				font-size: 10px;
-				letter-spacing: 0.1em;
-				text-transform: uppercase;
-				color: var(--dim);
-			}
-			.statsview table {
-				width: 100%;
-				margin: 14px 0 4px;
-				border-collapse: collapse;
-				font-size: 13px;
-			}
-			.statsview th,
-			.statsview td {
-				padding: 5px 8px;
-				text-align: right;
-				border-bottom: 1px solid var(--line);
-			}
-			.statsview th:first-child,
-			.statsview td:first-child {
-				text-align: left;
-				border-left: 3px solid transparent;
-			}
-			.statsview th {
-				font-size: 10px;
-				font-weight: normal;
-				letter-spacing: 0.08em;
-				text-transform: uppercase;
-				color: var(--dim);
-			}
-			.statsview tr[data-id] {
-				cursor: pointer;
-			}
-			.statsview tr[data-id]:hover td {
-				background: rgba(255, 255, 255, 0.05);
-			}
-			.statsview tr.on td {
-				background: rgba(216, 194, 122, 0.1);
-			}
-			.statsview tr.on td:first-child {
-				border-left-color: var(--khaki);
-			}
-			.statsview td small,
-			.statsview h3 small {
-				margin-left: 6px;
-				font-size: 11px;
-				font-weight: normal;
-				letter-spacing: 0.04em;
-				text-transform: none;
-				color: var(--dim);
-			}
-			.statsview h3 {
-				margin: 18px 0 8px;
-				font-size: 16px;
-				letter-spacing: 0.06em;
-				text-transform: uppercase;
-			}
-			.statsview .grid {
-				display: grid;
-				grid-template-columns: repeat(4, 1fr);
-				gap: 8px;
-			}
-			.statsview .cell {
-				padding: 8px 10px;
-				border: 1px solid var(--line);
-			}
-			.statsview .cell b {
-				display: block;
-				margin: 2px 0;
-				font-size: 18px;
-			}
-			.statsview .cell small {
-				display: block;
-				font-size: 11px;
-				line-height: 1.4;
-				color: var(--dim);
-			}
-			.statsview .medals {
-				display: flex;
-				flex-wrap: wrap;
-				gap: 6px;
-				margin-top: 10px;
-			}
-			.statsview .won {
-				padding: 3px 9px;
-				font-size: 12px;
-				color: var(--khaki);
-				border: 1px solid var(--khaki-dim);
-			}
 			@media (max-width: 760px) {
 				#help .groups {
 					grid-template-columns: 1fr;
@@ -1927,17 +1873,8 @@
 					grid-column: auto;
 					grid-row: auto;
 				}
-				.statsview .tiles {
-					grid-template-columns: repeat(3, 1fr);
-				}
 				#choice .cards {
 					grid-template-columns: repeat(3, minmax(0, var(--tile, 176px)));
-				}
-				.statsview .grid {
-					grid-template-columns: repeat(2, 1fr);
-				}
-				#stats .sheet {
-					overflow-x: auto;
 				}
 			}
 			#scores {
@@ -1980,6 +1917,24 @@
 				margin: 0 5px -1px 0;
 				fill: var(--khaki);
 			}
+			/* a tanker's rank before the name, where the person stands for one without */
+			#scores .rankicon,
+			#debrief .side .rankicon,
+			#roomList .rankicon,
+			.label .rankicon {
+				width: 16px;
+				height: 16px;
+				margin-right: 4px;
+				vertical-align: -3px;
+				fill: var(--khaki);
+			}
+			.label .rankicon {
+				filter: drop-shadow(0 1px 1px #000);
+			}
+			/* the Tab table's names are mostly small letters: the badge sits by their middle, a little lower */
+			#scores .rankicon {
+				vertical-align: -4.5px;
+			}
 			#scores .ussr {
 				color: #ff8a80;
 			}
@@ -2008,46 +1963,6 @@
 				inset: 0;
 				pointer-events: none;
 				background: linear-gradient(90deg, rgba(5, 7, 6, 0.86) 0, rgba(5, 7, 6, 0.72) 510px, transparent 880px);
-			}
-			#report .sheet {
-				width: min(1100px, 100%);
-				font-size: 12px;
-			}
-			#report .totals {
-				margin: 6px 0;
-			}
-			#report h3 {
-				margin: 8px 0 3px;
-				font-size: 12px;
-				letter-spacing: 0.06em;
-				text-transform: uppercase;
-				color: var(--dim);
-			}
-			#report table {
-				width: 100%;
-				border-collapse: collapse;
-			}
-			#report th,
-			#report td {
-				padding: 2px 6px;
-				text-align: left;
-				border-bottom: 1px solid var(--line);
-			}
-			#report th {
-				font-weight: normal;
-				color: var(--dim);
-			}
-			#report td small {
-				color: var(--dim);
-			}
-			#report tr.kill td {
-				color: var(--ok);
-			}
-			#report tr.killer td {
-				color: var(--bad);
-			}
-			#report .none {
-				color: var(--dim);
 			}
 			#garage .copyright {
 				position: absolute;
@@ -2084,17 +1999,19 @@
 			}
 			#garage h1 {
 				margin: 0;
-				font-size: 28px;
+				font-size: 34px;
 				line-height: 1;
-				text-transform: uppercase;
-				letter-spacing: 0.1em;
+				letter-spacing: 0.06em;
 				white-space: nowrap;
-				color: var(--khaki);
+			}
+			#garage h1 .wordmark {
+				display: inline-block;
 			}
 			#garage h1 small {
 				display: block;
 				font-size: 11px;
 				letter-spacing: 0.12em;
+				text-transform: uppercase;
 				color: var(--dim);
 				font-weight: normal;
 				margin-top: 5px;
@@ -2566,33 +2483,30 @@
 					transform: rotate(360deg);
 				}
 			}
-			#garage .pick.last {
-				display: none;
-				align-items: center;
-				width: 100%;
-				margin-top: 10px;
-				justify-content: center;
-				background: var(--hud-bg);
-				border-color: var(--hud-edge);
-				border-radius: var(--hud-radius);
-			}
-			#garage .pick.last b {
-				font-size: 12px;
-			}
-			/* the profile: a page over the garage, the account on the left and the battle history beside it */
-			#profile {
+			/*
+			 * «Статистика» (Statistics): a page over the garage on the loading screen's map ground: the history
+			 * (#career), a registered player's account on the left
+			 */
+			#statsPage {
 				position: absolute;
 				inset: 0;
 				z-index: 10;
 				display: none;
 				flex-direction: column;
 				box-sizing: border-box;
-				/* under the garage's own top bar, which stays over the page (without the statistics button) */
+				/* under the garage's own top bar, which stays over the page (without the statistics button); the page
+				   scrolls below it */
 				padding-top: 76px;
-				overflow: auto;
-				background: radial-gradient(ellipse at 70% -10%, rgba(216, 194, 122, 0.07), transparent 60%), #0c100d;
+				background: var(--map-ground);
 			}
-			#profile.on {
+			#statsScroll {
+				flex: 1;
+				min-height: 0;
+				overflow: auto;
+				/* the content fades out under the top bar's edge */
+				mask-image: linear-gradient(transparent, #000 14px);
+			}
+			#statsPage.on {
 				display: flex;
 			}
 			#garage.paged .gbar {
@@ -2601,7 +2515,14 @@
 			#garage.paged #statsBtn {
 				display: none;
 			}
-			#profile .pbar {
+			#statsPage .pbar,
+			#statsPage .pcols {
+				box-sizing: border-box;
+				width: 100%;
+				max-width: 1480px;
+				margin: 0 auto;
+			}
+			#statsPage .pbar {
 				/* the back button as tall as the top bar's buttons */
 				--go-h: 40px;
 				display: flex;
@@ -2609,7 +2530,7 @@
 				gap: 18px;
 				padding: 12px 20px;
 			}
-			#profile .pbar h2 {
+			#statsPage .pbar h2 {
 				margin: 0;
 				font-size: 18px;
 				line-height: 1;
@@ -2617,7 +2538,7 @@
 				text-transform: uppercase;
 				color: var(--khaki);
 			}
-			#profile .pbar h2 small {
+			#statsPage .pbar h2 small {
 				display: block;
 				margin-top: 5px;
 				font-size: 11px;
@@ -2629,20 +2550,1190 @@
 				width: 9px;
 				height: 14px;
 			}
-			#profile .pcols {
+			#statsPage .pcols {
 				display: grid;
-				grid-template-columns: 380px minmax(0, 1fr);
+				grid-template-columns: 340px minmax(0, 1fr);
 				align-items: start;
 				gap: 12px;
-				padding: 0 20px 20px;
+				padding: 0 20px 28px;
 			}
-			@media (max-width: 1000px) {
-				#profile .pcols {
+			#statsPage.solo .pcols {
+				grid-template-columns: minmax(0, 1fr);
+			}
+			#statsPage .pmain,
+			#career {
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+				min-width: 0;
+			}
+			#statsPage [hidden] {
+				display: none !important;
+			}
+			/* a registered player's card beside their statistics: the name in the game, the sign-in name, the link */
+			#statsPage #playerCard h2 {
+				margin: 0 0 4px;
+				font-size: 24px;
+				letter-spacing: 0.04em;
+				text-transform: none;
+				color: var(--ink);
+				overflow-wrap: anywhere;
+			}
+			/* the card's head: the picture in a ring, the name and since when beside it; under them the rank */
+			#playerCard .pwho {
+				display: flex;
+				align-items: center;
+				gap: 14px;
+			}
+			#playerCard .pwho > div {
+				min-width: 0;
+			}
+			#playerCard .avatar {
+				flex: none;
+				width: 72px;
+				height: 72px;
+				fill: var(--dim);
+				fill-rule: evenodd;
+				background: var(--hud-tile);
+				border-radius: 50%;
+			}
+			#playerCard .avatar .face {
+				opacity: 0.45;
+			}
+			#playerCard .avatar .ring {
+				fill: none;
+				stroke: var(--khaki);
+				stroke-width: 1.5;
+			}
+			#playerCard .rank {
+				margin-top: 14px;
+				padding-top: 14px;
+				border-top: 1px solid var(--line);
+			}
+			#playerCard .crank {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px 12px;
+			}
+			#playerCard .crank .bar {
+				flex: 1 1 100%;
+			}
+			#playerCard .since {
+				margin: 0;
+				font-size: 12px;
+				color: var(--dim);
+			}
+			#playerCard .row {
+				margin-top: 14px;
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+			}
+			#playerCard .done {
+				margin: 10px 0 0;
+				font-size: 12px;
+				color: var(--khaki);
+			}
+			/* the column beside the history: the player's card, and on one's own page the account's settings under it */
+			#statsPage .pside,
+			#statsPage .settings {
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+				min-width: 0;
+			}
+			#statsPage .settings .login {
+				margin: 10px 0 0;
+				font-size: 12px;
+				color: var(--dim);
+			}
+			/* «Страница не найдена» (Page not found): the whole screen, nothing over it (no top bar, no title), in the
+			   middle; «Нет подключения» (No connection): a panel under the page's title */
+			#garage:has(#statsPage.lost.on) .gbar,
+			#statsPage.lost .pbar {
+				display: none;
+			}
+			#statsPage.lost #notFound {
+				position: absolute;
+				inset: 0;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				max-width: none;
+				margin: 0;
+				background: none;
+				border: 0;
+				box-shadow: none;
+			}
+			#statsPage.lost #notFound .code {
+				font-size: 140px;
+			}
+			#notFound {
+				box-sizing: border-box;
+				width: 100%;
+				max-width: 640px;
+				margin: 24px auto 0;
+				padding: 40px 32px;
+				text-align: center;
+			}
+			#notFound .code {
+				font-size: 96px;
+				font-weight: bold;
+				line-height: 1;
+				letter-spacing: 0.08em;
+				color: var(--khaki);
+			}
+			#notFound .sign {
+				width: 64px;
+				height: 64px;
+				fill: var(--dim);
+			}
+			#statsPage #notFound h2 {
+				margin: 12px 0 8px;
+				justify-content: center;
+				font-size: 18px;
+				text-align: center;
+			}
+			#notFound p {
+				margin: 0 0 20px;
+				font-size: 14px;
+				color: var(--dim);
+			}
+			#statsPage .none,
+			#debrief .none {
+				margin: 0;
+				font-size: 13px;
+				color: var(--dim);
+			}
+			#statsPage h3 small,
+			#debrief h3 small,
+			#career h2 small {
+				font-size: 11px;
+				font-weight: normal;
+				letter-spacing: 0.06em;
+				text-transform: none;
+				color: var(--dim);
+			}
+			#statsPage .count,
+			#statsPage td,
+			#debrief .count,
+			#debrief td,
+			#career b {
+				font-variant-numeric: tabular-nums;
+			}
+			/*
+			 * The battle just fought, once on the return to the garage: a screen of its own over it (no address, no top
+			 * bar), everything down the middle: the outcome, the numbers in a row, the score with the medals beside it,
+			 * both sides, the exchange of hits, the way out
+			 */
+			#debriefPage {
+				position: absolute;
+				inset: 0;
+				z-index: 12;
+				display: none;
+				background: var(--map-ground);
+			}
+			#debriefPage.on {
+				display: block;
+			}
+			#debriefScroll {
+				height: 100%;
+				overflow: auto;
+			}
+			#debrief {
+				box-sizing: border-box;
+				display: flex;
+				flex-direction: column;
+				gap: 48px;
+				max-width: 1240px;
+				margin: 0 auto;
+				padding: 32px 20px 40px;
+			}
+			#debrief .gpanel h2 {
+				justify-content: center;
+			}
+			/* the way out, alone at the very bottom: large */
+			#debrief .dactions {
+				display: flex;
+				justify-content: center;
+			}
+			#debrief .dactions .btn {
+				min-width: 360px;
+				padding: 18px 48px;
+				font-family: inherit;
+				font-size: 20px;
+				font-weight: bold;
+				letter-spacing: 0.16em;
+				text-transform: uppercase;
+				color: var(--on-accent);
+				background: var(--khaki);
+				border: 1px solid var(--khaki);
+				border-radius: var(--hud-radius);
+				cursor: pointer;
+			}
+			#debrief .dactions .btn:hover {
+				filter: brightness(1.08);
+			}
+			/* the battle's summary plays in: each part waits for its moment (data-at), then rises into place */
+			#debrief [data-at]:not(.count) {
+				transition:
+					opacity 0.45s ease-out,
+					transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+			}
+			#debrief.playing [data-at]:not(.count):not(.in) {
+				opacity: 0;
+				transform: translateY(12px);
+			}
+			#debrief .dskip {
+				position: sticky;
+				bottom: 10px;
+				margin: 0;
+				text-align: center;
+				font-size: 12px;
+				letter-spacing: 0.06em;
+				color: var(--dim);
+			}
+			#debrief:not(.playing) .dskip {
+				display: none;
+			}
+			/* the outcome in big letters, closing in from wide spacing, a khaki rule opening under it */
+			#debrief .dhead {
+				padding: 10px 0 6px;
+				text-align: center;
+				text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
+			}
+			#debrief .dhead .kicker {
+				font-size: 12px;
+				letter-spacing: 0.16em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#debrief .dhead .outcome {
+				margin: 8px 0 0;
+				font-size: 88px;
+				line-height: 1;
+				font-weight: 800;
+				letter-spacing: 0.14em;
+				text-transform: uppercase;
+				color: var(--ink);
+			}
+			#debrief .dhead.win .outcome {
+				color: var(--khaki);
+			}
+			#debrief .dhead.loss .outcome {
+				color: var(--bad);
+			}
+			#debrief .dhead .rule {
+				display: block;
+				width: 420px;
+				max-width: 70%;
+				height: 2px;
+				margin: 14px auto 12px;
+				background: linear-gradient(90deg, transparent, var(--khaki), transparent);
+			}
+			#debrief .dhead.loss .rule {
+				background: linear-gradient(90deg, transparent, var(--bad), transparent);
+			}
+			#debrief.playing .dhead.in .outcome {
+				animation: debrief-title 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+			}
+			#debrief.playing .dhead.in .rule {
+				animation: debrief-rule 0.9s ease-out 0.35s both;
+			}
+			@keyframes debrief-title {
+				from {
+					opacity: 0;
+					letter-spacing: 0.6em;
+					filter: blur(8px);
+				}
+			}
+			@keyframes debrief-rule {
+				from {
+					transform: scaleX(0);
+				}
+			}
+			#debrief .dhead .reason {
+				margin: 0;
+				font-size: 15px;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+			}
+			#debrief .dhead .vehicle {
+				margin: 6px 0 0;
+				font-size: 13px;
+				letter-spacing: 0.04em;
+				color: var(--dim);
+			}
+			#statsPage .ussr,
+			#debrief .ussr {
+				--team: var(--team-red);
+			}
+			#statsPage .germany,
+			#debrief .germany {
+				--team: var(--team-blue);
+			}
+			#debrief .dhead .vehicle span {
+				color: var(--team);
+			}
+			/* «Рекорд!» (New best): a khaki badge that pops in */
+			#debrief .best {
+				padding: 3px 8px;
+				font-size: 11px;
+				font-style: normal;
+				font-weight: bold;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--on-accent);
+				background: var(--khaki);
+				border-radius: var(--hud-radius-s);
+			}
+			#debrief.playing .best.in {
+				animation: debrief-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+			}
+			@keyframes debrief-pop {
+				from {
+					opacity: 0;
+					transform: scale(0.3);
+				}
+			}
+			/*
+			 * the score on the page itself, across its width: the title between two hairlines, the total large in the
+			 * middle, under it a column per part (what was done, the points for it), hairlines between the columns
+			 */
+			#debrief .dscore h2 {
+				display: flex;
+				align-items: center;
+				gap: 18px;
+				margin: 0;
+				font-size: 13px;
+				letter-spacing: 0.16em;
+				text-transform: uppercase;
+				color: var(--khaki);
+			}
+			#debrief .dscore h2::before,
+			#debrief .dscore h2::after {
+				content: '';
+				flex: 1;
+				height: 1px;
+				background: var(--line);
+			}
+			#debrief .dscore .total {
+				position: relative;
+				margin: 26px auto 26px;
+				width: max-content;
+			}
+			#debrief .dscore .total .count {
+				display: block;
+				font-size: 80px;
+				line-height: 1;
+				font-weight: 800;
+				color: var(--khaki);
+				text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
+			}
+			#debrief .dscore .total .best {
+				position: absolute;
+				left: calc(100% + 14px);
+				top: 50%;
+				translate: 0 -50%;
+				white-space: nowrap;
+			}
+			/* the rank after the battle: the badge, the rank and its level, the level's bar filling by what the battle brought */
+			#debrief .drank {
+				position: relative;
+				display: flex;
+				align-items: center;
+				gap: 14px;
+				margin: 0 auto;
+				width: min(100%, 640px);
+			}
+			#debrief .drank .rankicon,
+			.crank .rankicon {
+				flex: none;
+				width: 44px;
+				height: 44px;
+				fill: var(--khaki);
+			}
+			#debrief .drank .who,
+			.crank .who {
+				display: flex;
+				flex-direction: column;
+				flex: none;
+				min-width: 96px;
+			}
+			#debrief .drank .who b,
+			.crank .who b {
+				font-size: 17px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				color: var(--ink);
+			}
+			#debrief .drank small,
+			.crank small {
+				font-size: 12px;
+				color: var(--dim);
+			}
+			#debrief .drank .bar,
+			.crank .bar {
+				flex: 1;
+				min-width: 0;
+			}
+			#debrief .drank .bar small {
+				display: flex;
+				justify-content: space-between;
+				gap: 12px;
+				margin-top: 6px;
+			}
+			#debrief .drank .track,
+			.crank .track {
+				height: 6px;
+				background: var(--line);
+				border-radius: 3px;
+				overflow: hidden;
+			}
+			#debrief .drank .track i,
+			.crank .track i {
+				display: block;
+				height: 100%;
+				background: var(--khaki);
+			}
+			#debrief .drank .track i {
+				width: var(--to);
+				transition: width 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s;
+			}
+			#debrief.playing .drank:not(.in) .track i {
+				width: var(--from);
+			}
+			#debrief .drank .best {
+				position: absolute;
+				right: 0;
+				bottom: calc(100% + 2px);
+				white-space: nowrap;
+			}
+			#debrief .sparts {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+			}
+			#debrief .spart {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 6px;
+				padding: 4px 10px;
+				text-align: center;
+				border-left: 1px solid var(--line);
+			}
+			#debrief .spart:first-child {
+				border-left: 0;
+			}
+			#debrief .spart span {
+				font-size: 11px;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#debrief .spart b {
+				font-size: 28px;
+				line-height: 1.1;
+				font-weight: 800;
+			}
+			#debrief .spart b:last-child {
+				font-size: 18px;
+				color: var(--khaki);
+			}
+			#debrief .spart.zero b {
+				color: var(--dim);
+			}
+			/* the battle's numbers: a row of counters in the middle, on the page itself */
+			#debrief .dtiles {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: center;
+				gap: 28px 56px;
+			}
+			#debrief .dtile {
+				position: relative;
+				min-width: 120px;
+				text-align: center;
+			}
+			#debrief .dtile .count {
+				display: block;
+				font-size: 48px;
+				line-height: 1.1;
+				font-weight: 800;
+			}
+			#debrief .dtile span {
+				display: block;
+				margin-top: 4px;
+				font-size: 11px;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#debrief .dtile small {
+				display: block;
+				margin-top: 3px;
+				font-size: 12px;
+				color: var(--dim);
+			}
+			/* over the number, as a tag, clear of it */
+			#debrief .dtile .best {
+				position: absolute;
+				bottom: calc(100% + 6px);
+				left: 50%;
+				transform: translateX(-50%);
+				white-space: nowrap;
+			}
+			#debrief.playing .dtile .best.in {
+				animation-name: debrief-pop-centred;
+			}
+			@keyframes debrief-pop-centred {
+				from {
+					opacity: 0;
+					transform: translateX(-50%) scale(0.3);
+				}
+			}
+			/* a medal: its painted picture (client/src/hud/medalIcon.ts), fitted whole into the box it is given */
+			.medalicon {
+				object-fit: contain;
+			}
+			/* a medal whose picture is not painted yet: its outline */
+			.medalicon.blank {
+				fill: none;
+				stroke: var(--dim);
+				stroke-width: 2;
+			}
+			/* the battle's medals, each landing with a glint */
+			#debrief .dmedals {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: center;
+				gap: 14px;
+			}
+			#debrief .dmedal {
+				position: relative;
+				overflow: hidden;
+				width: 160px;
+				padding: 14px 10px 12px;
+				text-align: center;
+				background: var(--hud-tile);
+				border-top: 2px solid var(--khaki);
+				border-radius: var(--hud-radius-s);
+			}
+			#debrief .dmedal .medalicon {
+				width: 64px;
+				height: 88px;
+				filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
+			}
+			#debrief .dmedal b {
+				display: block;
+				margin-top: 6px;
+				font-size: 13px;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				color: var(--khaki);
+			}
+			#debrief .dmedal small {
+				display: block;
+				margin-top: 3px;
+				font-size: 12px;
+				color: var(--dim);
+			}
+			#debrief .dmedal::after {
+				content: '';
+				position: absolute;
+				inset: 0;
+				pointer-events: none;
+				background: linear-gradient(105deg, transparent 38%, rgba(241, 226, 182, 0.28) 50%, transparent 62%);
+				transform: translateX(-130%);
+			}
+			#debrief.playing .dmedal.in {
+				animation: debrief-medal 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+			}
+			#debrief.playing .dmedal.in::after {
+				animation: debrief-glint 1s ease-out 0.35s both;
+			}
+			@keyframes debrief-medal {
+				from {
+					opacity: 0;
+					transform: scale(1.6) rotate(-8deg);
+				}
+			}
+			@keyframes debrief-glint {
+				to {
+					transform: translateX(130%);
+				}
+			}
+			/* both sides, the player's on the left */
+			#debrief .sides,
+			#debrief .xsides {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+				gap: 18px;
+			}
+			#debrief .side h3,
+			#debrief .xside h3 {
+				display: flex;
+				justify-content: space-between;
+				align-items: baseline;
+				margin: 0 0 6px;
+				padding-bottom: 6px;
+				font-size: 14px;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				border-bottom: 2px solid currentColor;
+			}
+			#debrief .side h3 {
+				color: var(--team);
+			}
+			#debrief .side table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 13px;
+			}
+			#debrief .side th {
+				padding: 3px 6px;
+				font-size: 10px;
+				font-weight: normal;
+				letter-spacing: 0.08em;
+				text-align: right;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#debrief .side td {
+				padding: 5px 6px;
+				text-align: right;
+				border-bottom: 1px solid var(--line);
+			}
+			#debrief .side tr:last-child td {
+				border-bottom: 0;
+			}
+			#debrief .side th:nth-child(2),
+			#debrief .side td:nth-child(2) {
+				text-align: left;
+			}
+			#debrief .side td small {
+				margin-left: 6px;
+				font-size: 11px;
+				color: var(--dim);
+			}
+			#debrief .side td.place {
+				width: 16px;
+				text-align: left;
+				color: var(--dim);
+			}
+			#debrief .side tr.me td {
+				color: var(--khaki);
+				background: rgba(216, 194, 122, 0.1);
+			}
+			#debrief .side .person {
+				width: 11px;
+				height: 11px;
+				margin-right: 5px;
+				vertical-align: -1px;
+				fill: currentColor;
+			}
+			/* the exchange of hits: a card per enemy vehicle, the damage large with a bar */
+			#debrief .xside.dealt h3 {
+				color: var(--ok);
+			}
+			#debrief .xside.taken h3 {
+				color: var(--bad);
+			}
+			#debrief .xcard {
+				margin-bottom: 8px;
+				padding: 10px 12px;
+				background: var(--hud-tile);
+				border-left: 3px solid transparent;
+				border-radius: var(--hud-radius-s);
+			}
+			#debrief .dealt .xcard.killed {
+				border-left-color: var(--ok);
+			}
+			#debrief .taken .xcard.killed {
+				border-left-color: var(--bad);
+			}
+			#debrief .xtop {
+				display: flex;
+				align-items: baseline;
+				gap: 10px;
+			}
+			#debrief .xtop .who {
+				flex: 1;
+				min-width: 0;
+				font-size: 14px;
+				font-weight: bold;
+			}
+			#debrief .xtop .who small {
+				margin-left: 6px;
+				font-size: 12px;
+				font-weight: normal;
+				color: var(--dim);
+			}
+			#debrief .xtop b {
+				font-size: 20px;
+			}
+			#debrief .xtop .kill {
+				padding: 1px 6px;
+				font-size: 10px;
+				font-style: normal;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				border: 1px solid currentColor;
+				border-radius: var(--hud-radius-s);
+			}
+			#debrief .dealt .kill {
+				color: var(--ok);
+			}
+			#debrief .taken .kill {
+				color: var(--bad);
+			}
+			#debrief .xbar {
+				height: 4px;
+				margin: 7px 0;
+				background: rgba(0, 0, 0, 0.45);
+				border-radius: 2px;
+			}
+			#debrief .xbar i {
+				display: block;
+				height: 100%;
+				border-radius: 2px;
+				background: var(--ok);
+			}
+			#debrief .taken .xbar i {
+				background: var(--bad);
+			}
+			#debrief .chips {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 4px 14px;
+				font-size: 12px;
+				color: var(--dim);
+			}
+			#debrief .xchip b {
+				color: var(--ink);
+			}
+			#debrief .places {
+				display: block;
+				margin-top: 4px;
+				font-size: 12px;
+				color: var(--dim);
+			}
+			/* the history: the totals, how the battles went, the best battles, classes and sides, medals, vehicles */
+			/* the totals: a panel each, a flat icon over the number, a short caption under it */
+			/* the rank: the badge, the rank and its level, the level's bar */
+			.crank {
+				display: flex;
+				align-items: center;
+				gap: 14px;
+			}
+			.crank .bar small {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: space-between;
+				gap: 2px 12px;
+				margin-top: 6px;
+			}
+			#career .ctiles {
+				display: grid;
+				grid-template-columns: repeat(5, minmax(0, 1fr));
+				gap: 12px;
+			}
+			#career .ctile {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				padding: 16px 10px 14px;
+				text-align: center;
+				background: var(--hud-bg);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius);
+			}
+			#career .ctile svg {
+				width: 40px;
+				height: 40px;
+				fill: var(--dim);
+				fill-rule: evenodd;
+			}
+			#career .ctile b {
+				margin-top: 8px;
+				font-size: 30px;
+				line-height: 1.1;
+				font-weight: 800;
+				color: var(--khaki);
+			}
+			#career .ctile span {
+				margin-top: 3px;
+				font-size: 11px;
+				font-weight: bold;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			/* the best battles and the classes side by side, as tall as each other; the best rows share the height */
+			#career .ccols {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+				gap: 12px;
+			}
+			#career .best {
+				display: flex;
+				flex-direction: column;
+			}
+			#career .brow {
+				flex: 1;
+				align-content: center;
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) auto;
+				padding: 9px 0;
+				border-bottom: 1px solid var(--line);
+			}
+			#career .brow:last-child {
+				border-bottom: 0;
+			}
+			#career .brow span {
+				font-size: 11px;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#career .brow b {
+				grid-row: span 2;
+				align-self: center;
+				font-size: 28px;
+				font-weight: 800;
+				color: var(--khaki);
+			}
+			#career .brow small {
+				font-size: 14px;
+			}
+			#career .split {
+				display: grid;
+				grid-template-columns: 140px minmax(0, 1fr) 48px 92px;
+				align-items: center;
+				gap: 10px;
+				padding: 4px 0;
+				font-size: 13px;
+			}
+			#career .split .track {
+				height: 6px;
+				background: rgba(0, 0, 0, 0.45);
+				border-radius: 3px;
+			}
+			#career .split .track i {
+				display: block;
+				height: 100%;
+				background: var(--team, var(--khaki));
+				border-radius: 3px;
+			}
+			#career .split b {
+				text-align: right;
+			}
+			#career .split small {
+				font-size: 12px;
+				color: var(--dim);
+			}
+			#career h3 {
+				margin: 14px 0 6px;
+				font-size: 11px;
+				font-weight: normal;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			/* six to a row on a wide screen: twelve medals make two full rows */
+			/* the twelve medals in two rows of six (four rows of three when narrow) */
+			#career .mcards {
+				display: grid;
+				grid-template-columns: repeat(6, minmax(0, 1fr));
+				gap: 8px;
+			}
+			#career .mcard {
+				position: relative;
+				padding: 14px 12px 12px;
+				text-align: center;
+				background: var(--hud-tile);
+				border-radius: var(--hud-radius-s);
+			}
+			#career .mcard .medalicon {
+				width: 52px;
+				height: 72px;
+			}
+			#career .mcard.none .medalicon {
+				opacity: 0.28;
+				filter: grayscale(1);
+			}
+			#career .mcard b {
+				display: block;
+				margin-top: 8px;
+				font-size: 13px;
+				letter-spacing: 0.05em;
+				text-transform: uppercase;
+				color: var(--khaki);
+			}
+			#career .mcard.none b {
+				color: var(--dim);
+			}
+			#career .mcard small {
+				display: block;
+				margin-top: 4px;
+				font-size: 12px;
+				line-height: 1.35;
+				color: var(--dim);
+			}
+			#career .mcard .count {
+				position: absolute;
+				top: 8px;
+				right: 9px;
+				font-size: 13px;
+				font-weight: bold;
+			}
+			/* «Машины» (Vehicles): its heading and a short table that scrolls, on the page itself (no panel; its header
+			   stays, a click on it sorts), then a panel under the picked vehicle's name: its model turning on the left,
+			   its numbers and medals on the right */
+			#career .vehicles h2 {
+				display: flex;
+				align-items: baseline;
+				justify-content: space-between;
+				margin: 6px 2px 8px;
+				font-size: 13px;
+				letter-spacing: 0.14em;
+				text-transform: uppercase;
+				color: var(--khaki);
+			}
+			#career .vehicles h2 small {
+				font-size: 12px;
+				font-weight: normal;
+				letter-spacing: 0;
+				text-transform: none;
+				color: var(--dim);
+			}
+			#career .vscroll {
+				max-height: 300px;
+				overflow-y: auto;
+				background: var(--hud-bg);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius);
+				scrollbar-width: thin;
+				scrollbar-color: var(--hud-edge) transparent;
+			}
+			#career .vtable {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 13px;
+			}
+			#career .vtable th,
+			#career .vtable td {
+				padding: 8px 12px;
+				text-align: right;
+				white-space: nowrap;
+				border-bottom: 1px solid var(--line);
+			}
+			#career .vtable tbody tr:last-child td {
+				border-bottom: 0;
+			}
+			#career .vtable th:first-child,
+			#career .vtable td:first-child {
+				width: 100%;
+				text-align: left;
+			}
+			#career .flag {
+				width: 18px;
+				height: 12px;
+				margin-right: 9px;
+				vertical-align: -1px;
+				border-radius: 1px;
+				box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+			}
+			#career .vtable th {
+				position: sticky;
+				top: 0;
+				z-index: 1;
+				font-size: 10px;
+				font-weight: normal;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--dim);
+				background: var(--hud-bg);
+				backdrop-filter: blur(8px);
+				cursor: pointer;
+				user-select: none;
+			}
+			#career .vtable th:hover,
+			#career .vtable th.up,
+			#career .vtable th.down {
+				color: var(--ink);
+			}
+			/* the sort's arrow: down for the largest first, up for the smallest */
+			#career .vtable th i {
+				display: inline-block;
+				width: 0;
+				height: 0;
+				margin-left: 5px;
+				vertical-align: 1px;
+				border: 4px solid transparent;
+				border-bottom-width: 0;
+				border-top-color: var(--khaki);
+				visibility: hidden;
+			}
+			#career .vtable th.up i,
+			#career .vtable th.down i {
+				visibility: visible;
+			}
+			#career .vtable th.up i {
+				transform: rotate(180deg);
+			}
+			#career .vtable tr[data-id] {
+				cursor: pointer;
+				outline: none;
+			}
+			#career .vtable tr[data-id]:hover td,
+			#career .vtable tr[data-id]:focus-visible td {
+				background: rgba(255, 255, 255, 0.05);
+			}
+			#career .vtable tr.on td {
+				background: rgba(216, 194, 122, 0.1);
+			}
+			#career .vtable tr.on td:first-child {
+				color: var(--khaki);
+			}
+			#career .vtable td small {
+				margin-left: 6px;
+				font-size: 11px;
+				letter-spacing: 0.04em;
+				color: var(--dim);
+			}
+			/* the vehicle's name over its model's top left corner (the model may pass under it) */
+			#career .vname {
+				position: absolute;
+				top: 0;
+				left: 0;
+				z-index: 1;
+				pointer-events: none;
+			}
+			#career .vcard .vname h2 {
+				margin: 0;
+				font-size: 15px;
+			}
+			#career .vname small {
+				display: block;
+				margin-top: 3px;
+				font-size: 12px;
+				color: var(--dim);
+			}
+			#career .vbody {
+				display: grid;
+				grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+				align-items: stretch;
+				gap: 16px;
+			}
+			/* as high as the tiles beside it: the canvas is laid over its box, so it never sets the row's height */
+			#career .vmodel {
+				position: relative;
+				min-width: 0;
+			}
+			#career .vspin {
+				position: absolute;
+				inset: 0;
+				display: block;
+				width: 100%;
+				height: 100%;
+				cursor: grab;
+				touch-action: pan-y;
+			}
+			#career .vspin:active {
+				cursor: grabbing;
+			}
+			#career .vtiles {
+				display: grid;
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+				gap: 8px;
+			}
+			#career .vtile {
+				padding: 10px 8px 9px;
+				text-align: center;
+				background: var(--hud-tile);
+				border-radius: var(--hud-radius-s);
+			}
+			#career .vtile b {
+				display: block;
+				font-size: 20px;
+				color: var(--khaki);
+				font-variant-numeric: tabular-nums;
+			}
+			#career .vtile span {
+				display: block;
+				margin-top: 2px;
+				font-size: 10px;
+				font-weight: bold;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#career .vtile small {
+				display: block;
+				margin-top: 4px;
+				font-size: 11px;
+				line-height: 1.35;
+				color: var(--dim);
+			}
+			@media (max-width: 1240px) {
+				#career .ctiles {
+					grid-template-columns: repeat(3, minmax(0, 1fr));
+				}
+				#career .ccols {
 					grid-template-columns: minmax(0, 1fr);
 				}
 			}
-			#profileStats {
-				overflow-x: auto;
+			@media (max-width: 1000px) {
+				#statsPage .pcols {
+					grid-template-columns: minmax(0, 1fr);
+				}
+			}
+			@media (max-width: 1100px) {
+				#career .mcards {
+					grid-template-columns: repeat(3, minmax(0, 1fr));
+				}
+				#career .vbody {
+					grid-template-columns: minmax(0, 1fr);
+				}
+				#career .vmodel {
+					height: 240px;
+				}
+			}
+			@media (max-width: 760px) {
+				#debrief .sides,
+				#debrief .xsides {
+					grid-template-columns: minmax(0, 1fr);
+				}
+				#debrief .dactions .btn {
+					min-width: 0;
+					width: 100%;
+				}
+				#career .vtiles {
+					grid-template-columns: repeat(2, minmax(0, 1fr));
+				}
+				#debrief .dhead .outcome {
+					font-size: 60px;
+				}
+				#career .vscroll {
+					overflow-x: auto;
+				}
+			}
+			/* a phone on its side: the page smaller, as the garage's columns */
+			@media (max-height: 520px) {
+				#statsPage {
+					padding-top: 52px;
+				}
+				#statsPage .pbar,
+				#statsPage .pcols,
+				#debrief {
+					zoom: 0.75;
+					/* clear of the notch and the round corners (the insets are of the screen, the padding is zoomed) */
+					padding-left: calc(var(--safe-l) / 0.75 + 20px);
+					padding-right: calc(var(--safe-r) / 0.75 + 20px);
+				}
 			}
 			/* the account: forms to register or sign in (the dialog), or the account's name and settings (the page) */
 			#account .sheet {
@@ -2721,6 +3812,9 @@
 				border-radius: var(--hud-radius-s);
 				outline: none;
 			}
+			.account .field input:disabled {
+				color: var(--dim);
+			}
 			.account .field input:focus {
 				border-color: var(--khaki);
 			}
@@ -2739,21 +3833,6 @@
 				margin: 0 0 12px;
 				font-size: 13px;
 				color: var(--khaki);
-			}
-			.account .who {
-				display: flex;
-				align-items: baseline;
-				gap: 12px;
-				margin-bottom: 12px;
-			}
-			.account .who b {
-				font-size: 22px;
-				letter-spacing: 0.04em;
-				color: var(--ink);
-			}
-			.account .who span {
-				font-size: 12px;
-				color: var(--dim);
 			}
 			.account .row {
 				display: flex;
@@ -2775,6 +3854,29 @@
 			.account .btn:disabled {
 				opacity: 0.5;
 				cursor: default;
+			}
+			#playerCard .btn,
+			#notFound .btn {
+				padding: 9px 18px;
+				font-family: inherit;
+				font-size: 13px;
+				font-weight: bold;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--ink);
+				background: var(--hud-tile);
+				border: 1px solid var(--hud-edge);
+				border-radius: var(--hud-radius-s);
+				cursor: pointer;
+			}
+			#playerCard .btn:hover,
+			#notFound .btn:hover {
+				border-color: var(--khaki);
+			}
+			#notFound .btn {
+				color: var(--on-accent);
+				background: var(--khaki);
+				border-color: var(--khaki);
 			}
 			.account .btn.ghost {
 				font-size: 12px;
@@ -2900,13 +4002,11 @@
 				font-weight: 800;
 				letter-spacing: 0.12em;
 			}
-			/* the outcome comes first, over the camera rising from the field; the numbers and the medals after it */
+			/* the outcome comes first, over the camera rising from the field; why after it (the rest is on the statistics page) */
 			#result .outcome {
 				animation: result-title 1.4s ease-out both;
 			}
-			#result small,
-			#result .numbers,
-			#result .medals {
+			#result small {
 				animation: result-rest 0.9s ease-out 2s both;
 			}
 			@keyframes result-title {
@@ -2926,11 +4026,16 @@
 			#result .outcome.loss {
 				color: var(--bad);
 			}
-			#result .numbers {
-				display: block;
-				margin-top: 10px;
-				font-size: 15px;
-				letter-spacing: 0.06em;
+			/* the count to the battle's summary: kept in place while empty, so nothing moves when it starts */
+			#result .back {
+				min-height: 1.4em;
+				color: var(--khaki);
+			}
+			#result .next {
+				margin-top: 18px;
+				font-size: 12px;
+				letter-spacing: 0.12em;
+				color: var(--dim);
 			}
 			#result small {
 				font-size: 13px;
@@ -2938,31 +4043,6 @@
 				margin-top: 8px;
 				letter-spacing: 0.08em;
 				color: var(--ink);
-			}
-			#result .medals {
-				display: flex;
-				flex-wrap: wrap;
-				justify-content: center;
-				gap: 6px;
-				margin: 10px 0 2px;
-				text-transform: none;
-				letter-spacing: 0.02em;
-			}
-			.medal {
-				min-width: 120px;
-				padding: 5px 10px;
-				font-size: 11px;
-				color: var(--dim);
-				border: 1px solid var(--khaki-dim);
-				border-top: 2px solid var(--khaki);
-				background: rgba(216, 194, 122, 0.08);
-			}
-			.medal b {
-				display: block;
-				font-size: 13px;
-				letter-spacing: 0.06em;
-				text-transform: uppercase;
-				color: var(--khaki);
 			}
 			/* an online battle's ping, small in the corner; the debug line goes under it */
 			#ping {
@@ -3275,6 +4355,10 @@
 			 * the bottom corners keep 16px from both edges: an iPhone's rounded corners would cut them closer.
 			 */
 			@media (max-height: 520px) {
+				/* one margin for everything at the battle's left and right edges, the same on both sides */
+				:root {
+					--edge: max(16px, calc(var(--safe-side) + 10px));
+				}
 				#top,
 				#status,
 				#ammoRow {
@@ -3286,14 +4370,14 @@
 					zoom: 0.8;
 				}
 				#status {
-					left: calc(max(16px, var(--safe-l) + 10px) / 0.7);
+					left: calc(var(--edge) / 0.7);
 					bottom: calc(16px / 0.7);
 				}
 				#ammoRow {
 					bottom: calc(10px / 0.7);
 				}
 				#mapWrap {
-					right: max(16px, calc(var(--safe-r) + 10px));
+					right: var(--edge);
 					bottom: 16px;
 					padding: 4px;
 				}
@@ -3303,14 +4387,14 @@
 				}
 				/* under the top bar: beside it there is no room for a line */
 				#feed {
-					right: calc(var(--safe-r) / 0.8 + 14px);
+					right: calc(var(--edge) / 0.8);
 					top: 52px;
 				}
 				#log {
 					top: 64px;
 				}
 				#touch {
-					--col: calc(var(--safe-r) + 10px);
+					--col: var(--edge);
 				}
 				#touch .fire {
 					right: calc(var(--col) + 22px);
@@ -3343,6 +4427,7 @@
 					bottom: 150px;
 				}
 				#touch .corner {
+					left: var(--edge);
 					top: 8px;
 					gap: 6px;
 				}
@@ -3351,12 +4436,15 @@
 					height: 40px;
 				}
 				#touch .stick {
+					left: calc(var(--edge) + 96px);
 					bottom: 170px;
 				}
 				body.touch #ping {
+					left: var(--edge);
 					top: 54px;
 				}
 				body.touch #fps {
+					left: var(--edge);
 					top: 70px;
 				}
 				/* the cards over the battle, smaller; the centre one narrower, clear of the buttons on the right */
@@ -3495,7 +4583,7 @@
 					gap: 12px;
 					padding: max(24px, env(safe-area-inset-top)) 28px
 						calc(max(24px, env(safe-area-inset-bottom)) + env(safe-area-inset-bottom, 0px));
-					background: radial-gradient(ellipse at center, #1a211c 0%, #0e1210 70%);
+					background: var(--map-ground);
 					color: var(--ink);
 					font-family: var(--hud-font);
 					font-stretch: var(--hud-stretch);
@@ -3584,8 +4672,13 @@
 	<body>
 		<div id="fade"></div>
 		<div id="loader">
-			<h1 data-i18n="page.name">Стальной фронт</h1>
-			<div class="sub" data-i18n="page.tagline">Танковые бои 7×7 · СССР против Германии</div>
+			<div class="brand">
+				<img src="/src/assets/brand/star.webp" alt="" />
+				<div>
+					<h1 class="wordmark" data-i18n="page.name">Стальной фронт</h1>
+					<div class="sub" data-i18n="page.tagline">Танковые бои 7×7 · СССР против Германии</div>
+				</div>
+			</div>
 			<div class="bar"></div>
 			<div class="msg" id="loaderMsg" data-i18n="page.loading">Загрузка…</div>
 		</div>
@@ -3636,6 +4729,7 @@
 			</svg>
 			<div id="gunCircle"></div>
 			<div id="aimInfo"></div>
+			<div id="sightZoom"></div>
 			<div id="freeLook" data-i18n="page.hud.freeLook">обзор · наводка удерживается</div>
 			<div id="hitdir"></div>
 			<div id="radial"></div>
@@ -3764,13 +4858,6 @@
 					<div id="helpBody"></div>
 				</div>
 			</div>
-			<div id="stats" class="modal" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
-				<div class="sheet">
-					<button class="modal-x" aria-label="Закрыть" data-i18n-aria-label="page.close">&times;</button>
-					<h2 id="statsTitle" data-i18n="page.stats">Статистика</h2>
-					<div id="statsBody" class="statsview"></div>
-				</div>
-			</div>
 			<div id="account" class="modal" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
 				<div class="sheet">
 					<button class="modal-x" aria-label="Закрыть" data-i18n-aria-label="page.close">&times;</button>
@@ -3785,13 +4872,6 @@
 					<div id="choiceBody"></div>
 				</div>
 			</div>
-			<div id="report" class="modal" role="dialog" aria-modal="true" aria-labelledby="reportTitle">
-				<div class="sheet">
-					<button class="modal-x" aria-label="Закрыть" data-i18n-aria-label="page.close">&times;</button>
-					<h2 id="reportTitle" data-i18n="page.lastReport">Разбор последнего боя</h2>
-					<div id="reportBody"></div>
-				</div>
-			</div>
 			<div id="scores" class="panel"></div>
 			<div id="result" class="panel"></div>
 			<div id="fps"></div>
@@ -3802,7 +4882,7 @@
 				<div class="gshade"></div>
 				<div class="gbar" id="garageBar">
 					<h1>
-						<span data-i18n="page.name">Стальной фронт</span>
+						<span class="wordmark" data-i18n="page.name">Стальной фронт</span>
 						<small data-i18n="page.tagline">Танковые бои 7×7 · СССР против Германии</small>
 					</h1>
 					<div class="tools">
@@ -3971,7 +5051,7 @@
 						></button>
 					</div>
 				</div>
-				<div class="ggo">
+				<div class="ggo" id="garageGo">
 					<button class="go net checking" id="netBtn">
 						<svg class="globe" viewBox="0 0 24 24" aria-hidden="true">
 							<circle cx="12" cy="12" r="10" />
@@ -4004,35 +5084,40 @@
 							<path d="M3,0.5 L0.8,2.7 L6.1,8 L0.8,13.3 L3,15.5 L10.5,8 Z" />
 						</svg>
 					</button>
-					<button class="pick last" id="reportBtn">
-						<b data-i18n="page.lastReport">Разбор последнего боя</b>
-					</button>
 				</div>
 				<div class="copyright">
 					Copyright &copy;
 					<a href="https://miksoft.pro" target="_blank" rel="noopener">Mik</a>
 					<span id="copyYear"></span>, v<span id="appVersion"></span>
 				</div>
-				<div id="profile">
-					<div class="pbar">
-						<button class="barbtn" id="profileBack">
-							<svg class="chevron" viewBox="0 0 10 16" aria-hidden="true">
-								<path d="M7,0.5 L9.2,2.7 L3.9,8 L9.2,13.3 L7,15.5 L-0.5,8 Z" />
-							</svg>
-							<span data-i18n="page.garage.toHangar">В ангар</span>
-						</button>
-						<h2>
-							<span data-i18n="page.profile.title">Профиль</span>
-							<small data-i18n="page.profile.note">Аккаунт и статистика боёв</small>
-						</h2>
-					</div>
-					<div class="pcols">
-						<div class="gpanel account" id="accountBody"></div>
-						<div class="gpanel">
-							<h2 data-i18n="page.profile.stats">Статистика боёв</h2>
-							<div id="profileStats" class="statsview"></div>
+				<div id="statsPage">
+					<div id="statsScroll">
+						<div class="pbar">
+							<button class="barbtn" id="statsBack">
+								<svg class="chevron" viewBox="0 0 10 16" aria-hidden="true">
+									<path d="M7,0.5 L9.2,2.7 L3.9,8 L9.2,13.3 L7,15.5 L-0.5,8 Z" />
+								</svg>
+								<span data-i18n="page.toMenu">В меню</span>
+							</button>
+							<h2>
+								<span id="pageTitle" data-i18n="page.stats">Статистика</span>
+								<small id="pageNote" data-i18n="page.statsNote">Бои, медали и машины</small>
+							</h2>
+						</div>
+						<div class="pcols">
+							<div class="pside" id="pside" hidden>
+								<div class="gpanel card" id="playerCard"></div>
+								<div class="account settings" id="settingsBody" hidden></div>
+							</div>
+							<div class="pmain">
+								<div id="career"></div>
+								<section id="notFound" hidden></section>
+							</div>
 						</div>
 					</div>
+				</div>
+				<div id="debriefPage">
+					<div id="debriefScroll"><div id="debrief"></div></div>
 				</div>
 			</div>
 		</div>

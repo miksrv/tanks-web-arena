@@ -338,6 +338,12 @@ export interface TankDef {
 	viewRange: number // m
 	/** Full angle of the view sector, degrees; the class value (`SPOTTING.sector`) when not set. */
 	viewSector?: number
+	/**
+	 * Magnification of the gun sight, × (`SIGHT`): the picture through it and, for a tank destroyer, the first of its
+	 * steps. Every vehicle laid through a sight has its own; one with an artillery view (a howitzer, a rocket
+	 * launcher) has none.
+	 */
+	sight?: number
 	camo: number // 0..1 base concealment
 	shape: ShapeDef
 }

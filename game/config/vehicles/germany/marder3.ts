@@ -22,6 +22,7 @@ export const marder3: TankDef = {
 	gun: casemateGun(GUNS.pak36r, 4.4, 0.34, 1.9, 0.28),
 	armor: { front: 50, side: 12, rear: 10, top: 5, tFront: 15, tSide: 10, tRear: 8 },
 	viewRange: 370,
+	sight: 3.8,
 	camo: 0.36,
 	shape: {
 		...PZ38_CHASSIS,

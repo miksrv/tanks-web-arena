@@ -112,6 +112,7 @@ jobs:
           put -O / .htaccess
           put -O / og-image.jpg
           put -O / manifest.webmanifest
+          put -O / favicon.ico
           mirror -R --parallel=10 icons /icons
           put -O / index.html
           put -O / sw.js

@@ -36,10 +36,12 @@ One look for the battle screen, the garage and every dialog. The rules live in `
 ### Type
 
 - Typeface: Roboto (the bundled `@fontsource-variable/roboto`, `--hud-font`), narrowed to `--hud-stretch` (87.5%). The only font.
+- The game's name alone (`.wordmark`: the loading screen, the garage's top bar) is Roboto at its narrowest (75%), bold, in `--khaki-brass` (khaki as brass, lit from above) with a drop shadow. Nothing else uses it.
 - Sizes in use, px: 10 to 11 (captions), 12 to 13 (body, notes, tables), 14 to 16 (names, buttons), 18 (modal title), 22 to 26 (big numbers, the main button).
 
 | Style                           | Size     | Weight | Case and spacing           | Colour |
 | ------------------------------- | -------- | ------ | -------------------------- | ------ |
+| The game's name (`.wordmark`)   | 34 to 56 | bold   | caps, `0.06em`, width 75%  | brass  |
 | Modal title                     | 18       | bold   | caps, `0.16em`             | khaki  |
 | Panel heading                   | 13       | bold   | caps, `0.14em`             | khaki  |
 | Name (card, tile, button)       | 12 to 15 | bold   | caps, `0.04em` to `0.06em` | ink    |
@@ -72,25 +74,25 @@ One look for the battle screen, the garage and every dialog. The rules live in `
 
 ### Modal
 
-Every dialog of the garage and the battle (controls, statistics, sign-in, season, mode, weather, last battle report) is one modal. Do not build another.
+Every dialog of the garage and the battle (controls, sign-in, season, mode, weather) is one modal. Do not build another.
 
 ```html
-<div id="stats" class="modal" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+<div id="help" class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
   <div class="sheet">
     <button class="modal-x" aria-label="Закрыть">&times;</button>
-    <h2 id="statsTitle">Статистика</h2>
-    <div id="statsBody"></div>
+    <h2 id="helpTitle">Управление</h2>
+    <div id="helpBody"></div>
   </div>
 </div>
 ```
 
 ```ts
-const modal = new Modal('stats') // client/src/hud/modal.ts
+const modal = new Modal('help') // client/src/hud/modal.ts
 modal.open()
 ```
 
 - Backdrop over the whole screen, the sheet in the middle: opaque slate, hairline edge, `--hud-radius`, 22 × 28px padding, 940px wide by default.
-- Closed by the cross (`.modal-x`, top right), a click on the backdrop and Esc. Esc closes only the top modal. The focus goes into the sheet and back to the button that opened it; a battle starting closes every modal (`Modal.closeAll()`). `Modal.anyOpen()` tells the garage and the profile page not to take keys.
+- Closed by the cross (`.modal-x`, top right), a click on the backdrop and Esc. Esc closes only the top modal. The focus goes into the sheet and back to the button that opened it; a battle starting closes every modal (`Modal.closeAll()`). `Modal.anyOpen()` tells the garage and the statistics page not to take keys.
 - A dialog's own rules only size its sheet and lay out its body (`#choice .sheet { width: auto }`); the frame, title and cross are never restyled.
 
 ### Picker (cards)
@@ -99,24 +101,38 @@ The season, mode and weather dialogs (`client/src/hud/choiceDialog.ts`, items in
 
 ### Buttons
 
-| Kind                     | Where                                                                                      | Look                                                                                                                                                                                                               |
-| ------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Main (`.go`)             | «Сетевая игра» (Network game), «Локальная игра» (Local game)                               | An icon, a caps name (21px) over a 12px line, a chevron. Khaki fill, `--on-accent` text, a soft khaki glow; `.local` is the second one: lower, outlined, khaki text, and takes the fill when the first is disabled |
-| Tile button (`.pick`)    | Battle choices, «Разбор последнего боя» (Last battle report)                               | `--hud-tile`, a caption over a caps name; hover: khaki edge                                                                                                                                                        |
-| Icon button (`.helpbtn`) | Statistics, controls                                                                       | Square, `--hud-bg`, hairline edge, khaki icon                                                                                                                                                                      |
-| Bar button (`.barbtn`)   | «Профиль» (Profile) in the garage's top bar, «В ангар» (To the hangar) on the profile page | The icon button's look with a caps label: a khaki icon or chevron; a guest's «Войти» (Sign in) in khaki                                                                                                            |
-| Dialog button (`.btn`)   | Inside a modal: submit a form                                                              | Khaki fill, `--on-accent` 14px caps, `--hud-radius-s`; `.ghost`: `--hud-tile` with a hairline edge, khaki edge on hover                                                                                            |
-| Tab (`.nation`)          | USSR, Germany                                                                              | Panel look, the emblem and the name only; selected in the team colour                                                                                                                                              |
-| Arrow (`.arrow`)         | The vehicle row                                                                            | Narrow tile with a khaki chevron                                                                                                                                                                                   |
-| Cross (`.modal-x`)       | Modal                                                                                      | 32px square, hairline edge, dim; hover: ink                                                                                                                                                                        |
+| Kind                     | Where                                                                      | Look                                                                                                                                                                                                               |
+| ------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Main (`.go`)             | «Сетевая игра» (Network game), «Локальная игра» (Local game)               | An icon, a caps name (21px) over a 12px line, a chevron. Khaki fill, `--on-accent` text, a soft khaki glow; `.local` is the second one: lower, outlined, khaki text, and takes the fill when the first is disabled |
+| Tile button (`.pick`)    | Battle choices                                                             | `--hud-tile`, a caption over a caps name; hover: khaki edge                                                                                                                                                        |
+| Icon button (`.helpbtn`) | Statistics, controls                                                       | Square, `--hud-bg`, hairline edge, khaki icon                                                                                                                                                                      |
+| Bar button (`.barbtn`)   | The account in the garage's top bar, «В меню» (To menu) on a player's page | The icon button's look with a caps label: a khaki icon or chevron; a guest's «Войти» (Sign in) in khaki                                                                                                            |
+| Dialog button (`.btn`)   | Inside a modal: submit a form                                              | Khaki fill, `--on-accent` 14px caps, `--hud-radius-s`; `.ghost`: `--hud-tile` with a hairline edge, khaki edge on hover                                                                                            |
+| Tab (`.nation`)          | USSR, Germany                                                              | Panel look, the emblem and the name only; selected in the team colour                                                                                                                                              |
+| Arrow (`.arrow`)         | The vehicle row                                                            | Narrow tile with a khaki chevron                                                                                                                                                                                   |
+| Cross (`.modal-x`)       | Modal                                                                      | 32px square, hairline edge, dim; hover: ink                                                                                                                                                                        |
 
 ### Page
 
-A whole screen over the garage, for what is too much for a modal: today only «Профиль» (Profile, a registered player's page: `client/src/hud/profilePage.ts`, `#profile` in index.html). The garage's dark background under the garage's own top bar (the same title, subtitle and buttons on the right; only the statistics button is hidden), a row with «‹ В ангар» (To the hangar) and the page's title in the modal title style, then garage panels (`.gpanel`) in a grid: the account first (380px, on the left), then the battle history: the same view as the statistics dialog (`StatsView` in `client/src/hud/statsDialog.ts`, rules under `.statsview`). Esc and «В ангар» close it; the hangar is not drawn and takes no keys while it is open. Narrower than 1000px the columns stack.
+A whole screen over the garage, for what is too much for a modal, with its own address (`client/src/router.ts`): a player's page (`/player/<name>`), a guest's statistics (no address of its own), «Страница не найдена» (Page not found) and «Нет подключения» (No connection), all one frame (`client/src/hud/statsPage.ts`, `#statsPage` in index.html). The loading screen's map ground (`--map-ground`) under the garage's own top bar (the same title, subtitle and buttons on the right; only the statistics button is hidden); below the bar the page scrolls (`#statsScroll`), its content fading out under the bar's edge. A row with «‹ В меню» (To menu) and the page's title in the modal title style, then garage panels (`.gpanel`), at most 1480px wide and centred: a registered player's column first (`#pside`, 340px, on the left: their card, the name in the game large and the date dim; on one's own page also «Скопировать ссылку» (Copy link), and under it the account: «Настройки» (Settings: the name in the game, email and passwords, one form and one «Сохранить», Save) and «Выход» (Sign out), `#settingsBody`), then the history (`#career`); «Нет подключения» is one centred panel under the page's title (`#notFound`: a dim sign, a heading, a dim line, the khaki «В меню» button). «Страница не найдена» is the whole screen with nothing over it, no top bar and no title, no frame: a big khaki «404», a heading, a dim line and «Вернуться в меню» (Back to menu) in the middle. Esc and «‹ В меню» (To menu) go back to the main screen (the browser's Back when the page was opened from it); the hangar is not drawn and takes no keys while a page is open. Narrower than 1000px the columns stack.
+
+### Statistics parts
+
+- **Big number** (`.dtile`, the battle summary's counters): no panel, on the page itself: the number 48px extra bold in ink, an 11px caps caption in `--dim` and a dim note under it.
+- **Total** (`.ctile`, the history's top row): a panel of its own, centred: a flat 40px icon in `--dim`, the number 30px extra bold in khaki, an 11px bold caps caption in `--dim`, as the icon. No bars.
+- **Outcome** (`.dhead`): a dim caps line (mode and map), the outcome 88px extra bold caps (khaki a victory, `--bad` a defeat, ink a draw), a rule fading out at both ends, the reason in caps and the vehicle with its side in the team colour.
+- **Score parts** (`.sparts`, a `.spart` each): columns under the total: a name, what was done and the points in khaki (`+480`); a part worth nothing is dim.
+- **Badge «Рекорд!» (New best)** (`.best`): `--on-accent` caps on a khaki fill, `--hud-radius-s`; on a tile it sits on the top edge as a tag.
+- **Medal** (`medalIcon`, `client/src/hud/medalIcon.ts`): a painted picture (`client/src/assets/medals/<medal id>.webp`, cut by `scripts/medal-icons.mjs` from painted sources, which are not kept): a small rectangular ribbon bar, a ring and a disc, the same build for all, each with its own metal, emblem and ribbon colours. The set is the game's own and neutral: no real award, no national symbol or colours. The pictures are the one exception to the HUD's palette. Not won yet: grey and faint. A medal whose picture is not painted yet is its outline (`.medalicon.blank`). On the statistics the eighteen medals (twelve of a battle, then six of a career) are three rows of six (rows of three below 1100px), each with its name and one plain sentence of what wins it («Минимум 4 пробития с 250 метров», At least 4 penetrations from 250 metres).
+- **Sides** (`.side`): a caps heading in the team colour over a 2px rule of it, then a table; the player's row in khaki on a faint khaki fill.
+- **Exchange card** (`.xcard`): a name and the vehicle, the damage large on the right with a 4px bar under it (`--ok` dealt, `--bad` received), the counts in a dim line with the numbers in ink, where the hits landed under them; a kill marks the card's left edge and has an outlined caps tag.
+- **Vehicles** (`.vehicles`, `.vcard`): «Машины» (Vehicles) and their count as a heading on the page itself, no panel; under it the table, a panel of its own (`.vscroll`) that scrolls after about eight rows under a header that stays. A click on a column sorts by it (largest first, again for the other way; a khaki arrow on the sorted one); each vehicle has its nation's small flag before its name (`nationFlag`, `client/src/hud/nationFlag.ts`: the colours of the flag over the main screen), the picked row is khaki on a faint khaki fill; with a row in focus, the up and down arrows pick the next one. Then a panel of the picked vehicle: on the left its name (khaki caps) with its nation, class and last battle dim under it, over the top corner of its model turning slowly (`VehicleSpin`, `client/src/hud/vehicleSpin.ts`; lit as the garage's portraits, dragged to turn), on the right nine small tiles three a row (`.vtile`: the number 20px in khaki, a 10px caps caption in `--dim`, a dim note). The model's box is as high as the tiles; the vehicle keeps its size and is cut by the box rather than shrunk. Smaller and plainer than the totals on top: they are one vehicle's. Below 1100px the model goes over the numbers.
+- **Bars** (`.split`): a class or a side as a 6px track with its share (a side in its team colour).
+- **Motion** (the battle's summary only): every part comes in at its moment (`data-at`), rising 12px and fading in; numbers count up with an ease-out; the outcome closes in from wide letter spacing, medals land with a small turn and a glint. `prefers-reduced-motion` skips it.
 
 ### Forms
 
-The sign-in dialog and the account panel of the profile page (rules under `.account` in index.html).
+The sign-in dialog and the account's settings beside the player's own page (rules under `.account` in index.html). A field that cannot be changed now is disabled, its text dim, and its form has no button.
 
 - **Field** (`label.field`): a caption over the input. The input is `--hud-tile` with a hairline edge, `--hud-radius-s`, 14px ink text; focused, a khaki edge.
 - **Tabs**: two tiles side by side; the chosen one has the selected frame.
@@ -132,6 +148,7 @@ The sign-in dialog and the account panel of the profile page (rules under `.acco
 
 ### Other parts
 
+- **Loading screen** (`#loader`): the map ground (`--map-ground`: a tactical map's contour lines in faint khaki and a hairline grid over the dark slate, darker at the edges; the lines are an SVG filter in the CSS, of a fixed size so they stay a hairline on any screen), the red star over the game's name (`.wordmark`) and its dim caps line (as in the garage's top bar, larger); under them a thin khaki bar and one dim line.
 - **«Поверните телефон» (Turn your phone)** (`#rotate`): a phone held upright gets this instead of the game, at once (a CSS rule): the loading screen's background, a khaki phone outline turning on its side, a caps khaki title, a line of ink and one of dim text, and a panel with how to install the game for this browser (the browser's own offer as a dialog button). Hidden once installed.
 - **Key cap** (`kbd`): a small raised key, 28px high, `--hud-radius-s`, a thicker bottom edge. In the controls dialog and next to consumables.
 - **Badge** (`#pickRole`): khaki caps text in a `--khaki-dim` outline, `--hud-radius-s`.
@@ -143,7 +160,7 @@ The sign-in dialog and the account panel of the profile page (rules under `.acco
 
 ## Pictures
 
-- Everything is drawn by the game. The only bundled pictures are shots of the game's own maps, made by `scripts/map-previews.mjs`: seasons (`client/src/assets/maps/<season>.webp`), weather (`client/src/assets/weather/<weather>.webp`) and the plan under the mode diagrams (`client/src/assets/maps/plan.webp`).
+- Everything is drawn by the game, except the medals (painted pictures, see Medal above). The other bundled pictures are shots of the game's own maps, made by `scripts/map-previews.mjs`: seasons (`client/src/assets/maps/<season>.webp`), weather (`client/src/assets/weather/<weather>.webp`) and the plan under the mode diagrams (`client/src/assets/maps/plan.webp`).
 - WebP, at most twice the displayed size (400 × 300 for a card), about 10 to 15 KB each.
 - Diagrams are inline SVG over a dimmed picture, in the team colours and khaki, with 2 to 2.5px strokes.
 

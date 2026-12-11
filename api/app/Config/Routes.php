@@ -14,6 +14,7 @@ $routes->group('v1', static function (RouteCollection $routes): void {
     // Anyone
     $routes->get('server', 'Server::show');
     $routes->post('players', 'Players::create', ['filter' => 'throttle:signUps']);
+    $routes->get('players/(:segment)', 'Players::show/$1');
     // Sent with the browser's guest, if it has one: the guest's battles go to the account
     $routes->post('sessions', 'Sessions::create', ['filter' => 'throttle:signIns']);
 

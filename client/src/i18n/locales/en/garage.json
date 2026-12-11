@@ -4,7 +4,8 @@
     "speed": "Speed",
     "pen": "Penetration",
     "dmg": "Damage",
-    "armor": "Armour"
+    "armor": "Armour",
+    "sight": "Sight"
   },
   "choices": {
     "season": {
@@ -83,7 +84,7 @@
       "fire": "Fire",
       "look": "Hold: look around without losing aim",
       "zoom": "Sniper or artillery view (or scroll all the way)",
-      "wheel": "Zoom; height in artillery view",
+      "wheel": "Camera distance; a tank destroyer's sight zoom; height in artillery view",
       "shells": "AP, APCR, HE",
       "repair": "Repair kit: tracks, engine, turret ring, gun",
       "medkit": "First aid kit: crew",

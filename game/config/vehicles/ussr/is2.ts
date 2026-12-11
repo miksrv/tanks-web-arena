@@ -21,6 +21,7 @@ export const is2: TankDef = {
 	gun: turretGun(GUNS.d25, 11.5, 0.43, 2.9, -0.08, 0.3),
 	armor: { front: 155, side: 90, rear: 60, top: 30, tFront: 110, tSide: 95, tRear: 90 },
 	viewRange: 350,
+	sight: 4.0,
 	viewSector: 52,
 	camo: 0.07,
 	shape: {

@@ -144,66 +144,131 @@
   "hitParts": {
     "hull": "hull",
     "turret": "turret",
-    "tracks": "tracks"
+    "tracks": "tracks",
+    "gun": "barrel"
   },
   "hitZones": {
     "lower": "lower plate",
     "mantlet": "gun mantlet",
     "cupola": "commander's cupola",
-    "screen": "skirt"
+    "screen": "skirt",
+    "ring": "turret ring",
+    "visor": "driver's hatch",
+    "mg": "bow machine gun",
+    "links": "spare track links",
+    "deck": "engine deck"
   },
   "armorZones": {
     "lower": "lower plate",
     "mantlet": "mantlet",
     "cupola": "cupola",
-    "screen": "skirt"
+    "screen": "skirt",
+    "ring": "ring",
+    "visor": "driver's hatch",
+    "mg": "machine gun",
+    "links": "track links",
+    "deck": "engine"
   },
   "medals": {
     "kolobanov": {
       "name": "Kolobanov's Medal",
-      "why": "won alone against {{count}}"
+      "why": "won alone against {{count}}",
+      "how": "Win alone against {{n}} or more enemies"
     },
     "warrior": {
       "name": "Warrior",
-      "why": "destroyed {{count}}"
+      "why": "destroyed {{count}}",
+      "how_one": "Knock out at least {{n}} vehicle in a battle",
+      "how_other": "Knock out at least {{n}} vehicles in a battle"
     },
     "mainCaliber": {
       "name": "High Caliber",
-      "why": "most damage in the battle"
+      "why": "most damage in the battle",
+      "how": "Deal the most damage, at least {{n}}"
     },
     "sniper": {
       "name": "Sniper",
       "why_one": "{{count}} penetration from 250 m or more",
-      "why_other": "{{count}} penetrations from 250 m or more"
+      "why_other": "{{count}} penetrations from 250 m or more",
+      "how_one": "At least {{n}} penetration from {{range}} metres",
+      "how_other": "At least {{n}} penetrations from {{range}} metres"
     },
     "scout": {
       "name": "Scout",
-      "why": "spotted {{count}}"
+      "why": "spotted {{count}}",
+      "how_one": "Spot at least {{n}} vehicle in a battle",
+      "how_other": "Spot at least {{n}} vehicles in a battle"
     },
     "support": {
       "name": "Support",
-      "why": "damage on your spotting {{count}}"
+      "why": "damage on your spotting {{count}}",
+      "how": "Allies deal at least {{n}} damage on your spotting"
     },
     "steelWall": {
       "name": "Steel Wall",
-      "why": "blocked {{count}}"
+      "why": "blocked {{count}}",
+      "how": "Block at least {{n}} damage in {{hits}} or more hits"
     },
     "invader": {
       "name": "Invader",
       "why": "capture points {{count}}",
-      "whyBase": "base captured"
+      "whyBase": "base captured",
+      "how_one": "Win with at least {{n}} capture point",
+      "how_other": "Win with at least {{n}} capture points"
     },
     "defender": {
       "name": "Defender",
-      "why": "capture points reset {{count}}"
+      "why": "capture points reset {{count}}",
+      "how_one": "Knock off at least {{n}} capture point",
+      "how_other": "Knock off at least {{n}} capture points"
     },
     "critMaster": {
       "name": "Crit Master",
-      "why": "critical hits {{count}}"
+      "why": "critical hits {{count}}",
+      "how_one": "At least {{n}} critical hit in a battle",
+      "how_other": "At least {{n}} critical hits in a battle"
+    },
+    "shoulder": {
+      "name": "Shoulder to Shoulder",
+      "why_one": "{{count}} vehicle finished by allies",
+      "why_other": "{{count}} vehicles finished by allies",
+      "how_one": "Allies finish off at least {{n}} of your targets",
+      "how_other": "Allies finish off at least {{n}} of your targets"
     },
     "unbreakable": {
       "name": "Unbreakable",
-      "why": "won without a single loss"
+      "why": "won without a single loss",
+      "how": "Win with returns without losing your vehicle"
+    },
+    "hunter": {
+      "name": "Hunter",
+      "why": "knocked out in all: {{n}}",
+      "how": "For every {{n}} vehicles knocked out"
+    },
+    "victor": {
+      "name": "Victor",
+      "why": "wins in all: {{n}}",
+      "how": "For every {{n}} wins"
+    },
+    "veteran": {
+      "name": "Veteran",
+      "why": "battles in all: {{n}}",
+      "how": "For every {{n}} battles"
+    },
+    "devastator": {
+      "name": "Devastator",
+      "why": "damage in all: {{n}}",
+      "how": "For every {{n}} damage dealt"
+    },
+    "ironclad": {
+      "name": "Ironclad",
+      "why": "blocked in all: {{n}}",
+      "how": "For every {{n}} damage blocked"
+    },
+    "marksman": {
+      "name": "Marksman",
+      "why": "penetrations in all: {{n}}",
+      "how": "For every {{n}} penetrations"
     }
   },
   "signals": {
@@ -267,5 +332,15 @@
     "gunner": "gunner",
     "driver": "driver",
     "loader": "loader"
+  },
+  "ranks": {
+    "private": "Private",
+    "corporal": "Corporal",
+    "sergeant": "Sergeant",
+    "sergeantMajor": "Sergeant Major",
+    "lieutenant": "Lieutenant",
+    "captain": "Captain",
+    "major": "Major",
+    "colonel": "Colonel"
   }
 }

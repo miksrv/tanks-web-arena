@@ -28,10 +28,11 @@ All under `v1/`, JSON in and out. An error is `{"error": "<what>"}` with a fitti
 | `POST battles` `{vehicle, mode}` | a player | A battle in the browser begins: `{battle}`, the id to report it with |
 | `PUT battles/<id>` `{result, outcome, kills, …}` | a player | The battle has ended: `{records}` with it added |
 | `POST battles/offline` `{battles: [{id \| battle, vehicle, mode, startedAgo, endedAgo, result, …}]}` | a player | Battles fought while the API was out of reach (at most 20): `{kept, records}`. Those that break a rule are left out; `busy` (409) while another such report of the player's is being taken |
-| `POST tickets` | a player | `{ticket}`: proof of who the player is, for the ranked server |
-| `GET account` | a player | `{account}`: `{name, email, registeredAt}`, null for a guest |
+| `POST tickets` | a player | `{ticket}`: proof of who the player is, for the ranked server; it carries the name in the game and the experience of the player's rank (the summed score of their battles) |
+| `GET players/<name>` | anyone | A registered player's page, by their sign-in name in any case: `{player: {name, displayName, registeredAt}, records}`; `no player` (404) for a guest, a banned player or nobody |
+| `GET account` | a player | `{account}`: `{name, displayName, email, registeredAt, renameAt}` (`renameAt`: when the name in the game may change again, Unix s, 0 = now), null for a guest |
 | `POST account` `{name, password, email?}` | a guest | Register: the same player gets a name and a password, so its battles stay |
-| `PATCH account` `{current, password?, email?}` | a registered player | A new password or email; `current` is the password in use. A new password signs every other browser out |
+| `PATCH account` `{displayName?, current?, password?, email?}` | a registered player | A new name in the game (no password; once in 30 days, else `too soon` (429) with `renameAt`), and/or a new password or email with `current`, the password in use. A new password signs every other browser out |
 | `DELETE sessions` | a registered player | Sign this browser out (its token stops working); it plays as a new guest |
 | `POST results` | the ranked server | A network battle's results, one row per person |
 
@@ -68,18 +69,19 @@ A battle's numbers are those of `BattleFacts` (`game/match/facts.ts`): result, k
 
 The words of a row are ENUMs in the database and enums in the code (`app/Enums/`): `source` (`local`, `offline`, `server`), `mode` (`BattleMode` of the game), `outcome` (`Outcome` of the game) and the player's `status`. A mode or an outcome the API does not know is stored as none (null) and the battle is kept. **A new mode or outcome in the game** is a case in the enum and a migration that widens the column (`modifyColumn` with the longer list; on SQLite the column is a text with a check, see `StricterTables`); the test `testEveryModeAndOutcomeOfTheGameIsKeptAndAnUnknownOneIsNone` fails while the two differ.
 
-Accounts: a name of 3 to 20 letters, digits, `_` or `-`, unique regardless of case; a password of 6 to 72 characters (bcrypt); an optional email, unique, kept for restoring a password later (no mail is sent yet). Refusals: `bad name`, `bad password`, `bad email` (422), `name taken`, `email taken`, `registered`, `guest` (409), `wrong name or password`, `wrong password`, `banned` (403), `too many` (429).
+Accounts: a name of 3 to 20 Latin (the plain 26) or Cyrillic letters, digits, `_` or `-`, unique regardless of case; it is the sign-in name and the page's address and never changes. The name in the game (`display_name`: what others see, what the ticket carries to the ranked server) follows the same rules; no name may be another player's sign-in name or name in the game. Neither may be a reserved word (`app/Config/ReservedNames.php`, checked by `App\Libraries\Names`: compared without case, `_` and `-`, with look-alike Cyrillic letters and digits made Latin): `reserved name` (422). A password of 6 to 72 characters (bcrypt); an optional email, unique, kept for restoring a password later (no mail is sent yet). Refusals: `bad name`, `bad password`, `bad email` (422), `name taken`, `email taken`, `registered`, `guest` (409), `wrong name or password`, `wrong password`, `banned` (403), `too many`, `too soon` (429), `no player` (404).
 
 ## Layout
 
 ```
 app/Config/Routes.php        every call
 app/Config/Game.php          the game's settings and limits
+app/Config/ReservedNames.php names nobody may take
 app/Controllers/             one class per resource
 app/Filters/                 who may call: a player, a signed request; the pace of calls, the size of a body
 app/Enums/                   the words a row may hold: a battle's source, mode and outcome, a player's status
 app/Models/                  players and their accounts, sessions (a token per browser), battles and their totals
-app/Libraries/               signatures, a battle's numbers, the identity of the caller, errors as JSON
+app/Libraries/               signatures, a battle's numbers, names, the identity of the caller, errors as JSON
 app/Database/Migrations/     the database's history
 tests/                       the calls end to end
 ```

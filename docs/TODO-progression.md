@@ -111,6 +111,8 @@ With every upgrade a trade-off, a vehicle's `rating` barely moves with progressi
 
 ## Order of releases
 
+Done first, ahead of the list: the player's rank (levels from the battle scores, shown only; `docs/mechanics/spotting-bots-match.md`). A vehicle's experience is its summed score in the same history, so vehicle levels (step 1) start from what was already played.
+
 1. Experience per vehicle, the lines, first battle of the day; a guest banks, an account opens.
 2. Currency and skins; the stations renamed «Полевой склад».
 3. Kill rings, the rested bonus, daily tasks.

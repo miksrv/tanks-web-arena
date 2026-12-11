@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { CAMERA, WORLD_HALF } from '@game/config'
 import type { Terrain } from '@game/world/terrain'
+import { viewport } from './viewport'
 
 const O = CAMERA.overview
 
@@ -39,7 +40,7 @@ export class Overview {
 	 * ground (as the artillery's view).
 	 */
 	drag(dx: number, dy: number, camera: THREE.PerspectiveCamera) {
-		const k = (2 * this.half) / window.innerHeight
+		const k = (2 * this.half) / viewport.h
 		this.pan(dx * k, -dy * k, camera)
 	}
 

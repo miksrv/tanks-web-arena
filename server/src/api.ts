@@ -18,28 +18,35 @@ export const apiOn = URL !== '/' && SECRET !== ''
 
 const sign = (text: string) => createHmac('sha256', SECRET).update(text).digest('hex')
 
-/** Who a ticket names: the player's id, and the account's name (null for a guest, or an API that sends none). */
+/**
+ * Who a ticket names: the player's id, the account's name (null for a guest) and the experience of their rank.
+ */
 export interface Ticket {
 	player: string
 	name: string | null
+	xp: number
 }
 
 /**
- * Who a ticket from the hosting names (`player.expires.name.signature`; an older API's has no name), or null: a guest,
+ * Who a ticket from the hosting names (`player.expires.name.xp.signature`), or null: a guest,
  * nothing is recorded. Only the secret is needed for it: a server that reports nothing still shows the names.
  */
 export function playerOf(ticket: unknown): Ticket | null {
 	if (SECRET === '' || typeof ticket !== 'string') return null
 	const parts = ticket.split('.')
-	if (parts.length !== 3 && parts.length !== 4) return null
+	if (parts.length !== 5) return null
 	const signature = parts.pop() ?? ''
-	const [player, expires, name = ''] = parts
+	const [player, expires, name, xp] = parts
 	if (!player || !expires || Number(expires) < Date.now() / 1000) return null
 	const want = Buffer.from(sign(parts.join('.')))
 	const got = Buffer.from(signature)
 	if (got.length !== want.length || !timingSafeEqual(got, want)) return null
 	// Signed by the hosting, but drawn in other people's browsers: letters, digits, '_' and '-' only, and short
-	return { player, name: /^[\p{L}\p{N}_-]{1,24}$/u.test(name) ? name : null }
+	return {
+		player,
+		name: /^[\p{L}\p{N}_-]{1,24}$/u.test(name) ? name : null,
+		xp: /^\d{1,12}$/.test(xp) ? Number(xp) : 0,
+	}
 }
 
 /** One person's battle as the server counted it (a row of the API's `battles`). */

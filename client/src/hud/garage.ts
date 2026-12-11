@@ -2,6 +2,7 @@ import { HUD, RENDER, TANKS, tanksOf, DEFAULT_TANK, type Nation, type TankDef } 
 import type { Records } from '../app/records'
 import type { MapChoice } from '@game/world/choice'
 import type { ServerStatus } from '@game/protocol'
+import { sightTop } from '@game/tank/sight'
 import { FramePacer } from '../render/framePacer'
 import { cap, lang, LANGS, num, setLang, t } from '../i18n'
 import { modeName, roleName, roleNote, vehicleName } from '../i18n/names'
@@ -10,21 +11,30 @@ import { ChoiceDialog } from './choiceDialog'
 import { loadChoice, loadTank, saveChoice, saveTank } from './garageStore'
 import { $, show } from './dom'
 import { Modal } from './modal'
-import { recordBadge } from './statsDialog'
+import { recordBadge } from './careerStats'
 import { TitleScene } from './titleScene'
 
-/** The selected vehicle's numbers as bars: [label, value, the value of a full bar, the number shown]. */
+/**
+ * The selected vehicle's numbers as bars: [label, value, the value of a full bar, the number shown]. The last is the
+ * gun sight at its strongest (a tank destroyer's last step), shown as «×3,8»; 0 for a vehicle with none, whose row
+ * is hidden.
+ */
 function statRows(d: TankDef): [string, number, number, number][] {
 	const max = HUD.garage.statMax
 	const dmg = d.gun.dmg * (d.gun.salvo ?? 1)
+	const sight = sightTop(d)
 	return [
 		[t('garage.stats.hp'), d.hp, max.hp, d.hp],
 		[t('garage.stats.speed'), d.speed, max.speed, Math.round(d.speed * 3.6)],
 		[t('garage.stats.pen'), d.gun.pen, max.pen, d.gun.pen],
 		[t('garage.stats.dmg'), dmg, max.dmg, dmg],
 		[t('garage.stats.armor'), d.armor.front, max.armor, d.armor.front],
+		[t('garage.stats.sight'), sight, max.sight, sight],
 	]
 }
+
+/** The row of the gun sight among `statRows`. */
+const SIGHT_ROW = 5
 
 /** How long a bar and its number take to reach a newly selected vehicle's value, s (the bar's transition in CSS too). */
 const STAT_TWEEN = 0.35
@@ -46,7 +56,7 @@ export class Garage {
 	records: Records = {}
 	/** The battle numbers of the vehicle were clicked. */
 	onStats: ((tankId: string) => void) | null = null
-	/** A page (the profile) covers the garage: the scene is not drawn and the keys are not the garage's. */
+	/** A page (the statistics) covers the garage: the scene is not drawn and the keys are not the garage's. */
 	covered = false
 	/** The ranked server's last known state (null: none, or out of reach). */
 	private server: ServerStatus | null = null
@@ -106,7 +116,8 @@ export class Garage {
 			if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.step(-1)
 			else if (e.code === 'ArrowRight' || e.code === 'KeyD') this.step(1)
 			// Enter on a focused button is that button's click, not «Локальная игра» (Local game)
-			else if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) this.onGo?.()
+			// (nor is Enter still held from the screen before: a battle's summary just left)
+			else if (e.code === 'Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) this.onGo?.()
 		})
 		// The scene follows the window at once; the portraits (a render each) are redrawn once the size settles
 		let resizeTimer = 0
@@ -294,6 +305,7 @@ export class Garage {
 						`<div class="stat"><span>${label}</span><div class="sbar"><div></div></div><b></b></div>`,
 				)
 				.join('')
+		show(box.children[SIGHT_ROW] as HTMLElement, !!def.sight, 'flex')
 		const bars = box.querySelectorAll<HTMLElement>('.sbar > div')
 		const numbers = box.querySelectorAll<HTMLElement>('b')
 		const from = this.statShown
@@ -307,7 +319,8 @@ export class Garage {
 			const ease = 1 - (1 - k) ** 3
 			to.forEach((b, i) => {
 				const a = from[i] ?? b
-				numbers[i].textContent = String(Math.round(a + (b - a) * ease))
+				const v = a + (b - a) * ease
+				numbers[i].textContent = i === SIGHT_ROW ? `×${num(Math.round(v * 10) / 10)}` : String(Math.round(v))
 			})
 			if (k < 1) this.statTween = requestAnimationFrame(step)
 		}
