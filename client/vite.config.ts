@@ -116,7 +116,10 @@ function serviceWorker(): Plugin {
 			// The typeface's scripts the game never writes in (Greek, Vietnamese, maths, symbols, rare Cyrillic: ~210 KB)
 			// are not kept: online the browser fetches one if a name needs it, offline the system's typeface stands in
 			const built = Object.keys(bundle).filter((f) => f !== SW && f !== 'index.html' && !UNKEPT_FONTS.test(f))
-			const icons = readdirSync(resolve(PUBLIC, 'icons')).map((f) => `icons/${f}`)
+			// The large icons are the system's, taken when the game is installed: the game itself never shows them
+			const icons = readdirSync(resolve(PUBLIC, 'icons'))
+				.filter((f) => !f.includes('512'))
+				.map((f) => `icons/${f}`)
 			const files = ['/', '/manifest.webmanifest', ...[...built, ...icons].sort().map((f) => `/${f}`)]
 			const version = `${pkg.version}-${createHash('sha256').update(files.join()).digest('hex').slice(0, 10)}`
 			const sw = bundle[SW]
