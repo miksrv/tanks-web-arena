@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1
+
+### Patch Changes
+
+- Statistics: the page is as wide as the main screen, with the same margins at the sides
+
 ## 0.11.0
 
 A statistics page with a battle summary, player ranks and medals, tank destroyers as snipers, and finer armour.
