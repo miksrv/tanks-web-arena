@@ -3,9 +3,6 @@ import type { SplashHit } from '@game/combat/shells'
 import type { Tank } from '@game/tank/tank'
 import { hitPlace } from './messages'
 import type { ShotTotals } from '@game/tank/crew'
-import { lang, num, t } from '../i18n'
-import { tankName, vehicleName } from '../i18n/names'
-import { esc } from '../hud/scoreboard'
 
 /** The player's exchange with one enemy vehicle, one way. */
 interface Row {
@@ -24,11 +21,24 @@ interface Row {
 	places: Map<string, number>
 }
 
-const r = Math.round
-const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 })
-const pct = (a: number, b: number) => (b ? percent.format(a / b) : '—')
+/** The exchange with one enemy vehicle as the battle's summary shows it. */
+export interface ExchangeRow {
+	/** The tanker's name as the game keeps it (`tankName` puts it into words). */
+	name: string
+	/** Vehicle id. */
+	vehicle: string
+	hits: number
+	pens: number
+	ricochets: number
+	blocked: number
+	damage: number
+	crits: number
+	kills: number
+	/** Where the shells landed, with a count. */
+	places: [string, number][]
+}
 
-/** After-battle breakdown: every hit the player made and took, per enemy vehicle, and the shot totals. */
+/** The after-battle breakdown: every hit the player made and took, per enemy vehicle, and the shot totals. */
 export class BattleReport {
 	private shots = 0
 	private readonly dealt = new Map<Tank, Row>()
@@ -85,29 +95,9 @@ export class BattleReport {
 		return { shots: this.shots, hits, pens }
 	}
 
-	/**
-	 * The breakdown for the garage, or '' when the player neither fired nor was hit; `score`: what the battle score is
-	 * made of, a line over it.
-	 */
-	html(score = ''): string {
-		if (!this.shots && !this.taken.size) return ''
-		const dealt = [...this.dealt.values()]
-		const { hits, pens } = this.totals()
-		const totals = t('battle.report.totals', {
-			shots: num(this.shots),
-			hits: num(hits),
-			hitShare: pct(hits, this.shots),
-			pens: num(pens),
-			penShare: pct(pens, hits),
-			dealt: num(r(dealt.reduce((s, x) => s + x.damage, 0))),
-			taken: num(r([...this.taken.values()].reduce((s, x) => s + x.damage, 0))),
-		})
-		return (
-			(score ? `<div class="totals">${score}</div>` : '') +
-			`<div class="totals">${totals}</div>` +
-			table(t('battle.report.dealt'), t('battle.report.target'), dealt, 'kill') +
-			table(t('battle.report.taken'), t('battle.report.shooter'), [...this.taken.values()], 'killer')
-		)
+	/** The exchange with each enemy vehicle, both ways, the most damage first; for the battle's summary. */
+	exchange(): { dealt: ExchangeRow[]; taken: ExchangeRow[] } {
+		return { dealt: rows(this.dealt), taken: rows(this.taken) }
 	}
 
 	private row(map: Map<Tank, Row>, tank: Tank): Row {
@@ -130,23 +120,19 @@ export class BattleReport {
 	}
 }
 
-/** The table's columns after the vehicle, each a key of `battle.report.col`. */
-const COLUMNS = ['hits', 'pens', 'ricochets', 'blocked', 'crits', 'damage', 'where'] as const
-
-/** One side of the exchange; the row of a kill gets `killClass` (our kill, or the one who killed us). */
-function table(title: string, who: string, rows: Row[], killClass: string): string {
-	if (!rows.length) return `<h3>${title}</h3><div class="none">${t('battle.report.none')}</div>`
-	rows.sort((a, b) => b.damage - a.damage)
-	const body = rows
-		.map((x) => {
-			const places = [...x.places].map(([p, n]) => (n > 1 ? `${p} ×${n}` : p)).join(', ')
-			return (
-				`<tr${x.kills ? ` class="${killClass}"` : ''}><td>${esc(tankName(x.tank.name))} <small>${vehicleName(x.tank.def)}</small></td>` +
-				`<td>${x.hits}</td><td>${x.pens}</td><td>${x.ricochets}</td><td>${x.blocked}</td><td>${x.crits}</td>` +
-				`<td>${r(x.damage)}</td><td>${places || '—'}</td><td>${x.kills > 1 ? `✕ ×${x.kills}` : x.kills ? '✕' : ''}</td></tr>`
-			)
-		})
-		.join('')
-	const cols = COLUMNS.map((c) => `<th>${t(`battle.report.col.${c}`)}</th>`).join('')
-	return `<h3>${title}</h3><table><tr><th>${who}</th>${cols}<th></th></tr>${body}</table>`
+function rows(map: Map<Tank, Row>): ExchangeRow[] {
+	return [...map.values()]
+		.map((x) => ({
+			name: x.tank.name,
+			vehicle: x.tank.def.id,
+			hits: x.hits,
+			pens: x.pens,
+			ricochets: x.ricochets,
+			blocked: x.blocked,
+			damage: Math.round(x.damage),
+			crits: x.crits,
+			kills: x.kills,
+			places: [...x.places],
+		}))
+		.sort((a, b) => b.damage - a.damage || b.hits - a.hits)
 }

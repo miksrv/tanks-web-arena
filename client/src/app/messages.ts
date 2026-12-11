@@ -3,17 +3,13 @@ import { RAD_TO_DEG } from '@game/core/math'
 import type { Terrain } from '@game/world/terrain'
 import type { CaptureZone } from '@game/match/capture'
 import type { Match, Outcome } from '@game/match/match'
-import type { Medal } from '@game/match/medals'
-import { scoreOf, supportOf } from '@game/match/score'
 import type { HitResult } from '@game/combat/armor'
 import type { Tank } from '@game/tank/tank'
-import { cap, num, t } from '../i18n'
+import { cap, t } from '../i18n'
 import {
 	biomeName,
 	hitPartName,
 	hitZoneName,
-	medalName,
-	medalWhy,
 	modeGoal,
 	modeName,
 	nationName,
@@ -22,7 +18,7 @@ import {
 	vehicleName,
 	weatherName,
 } from '../i18n/names'
-import { esc } from '../hud/scoreboard'
+import { escape } from '../hud/dom'
 
 /** Colours of the battle log (the table is `HUD.logColors`). */
 export const COLOR = HUD.logColors
@@ -38,6 +34,8 @@ const r = Math.round
 export function playerHitText(hit: HitResult): { text: string; color: string } {
 	const color = hit.penetrated ? COLOR.good : hit.ricochet ? COLOR.info : COLOR.warn
 	if (hit.ricochet) return { text: t('battle.hit.ricochet'), color }
+	// The barrel: nothing to go through (HE bursting there says its damage below)
+	if (hit.part === 'gun' && hit.damage <= 0) return { text: t('battle.hit.barrel'), color }
 	if (hit.penetrated) {
 		const text = t('battle.hit.penetration', {
 			damage: r(hit.damage),
@@ -56,6 +54,7 @@ export function hitTakenText(hit: HitResult, by: Tank): { text: string; color: s
 	const place = hitPlace(hit)
 	const vehicle = vehicleName(by.def)
 	if (hit.ricochet) return { text: t('battle.hit.takenRicochet', { place }), color }
+	if (hit.part === 'gun') return { text: t('battle.hit.takenBarrel', { vehicle }), color }
 	if (hit.penetrated) return { text: t('battle.hit.takenPen', { place, damage: r(hit.damage), vehicle }), color }
 	return { text: t('battle.hit.takenNoPen', { place, vehicle }), color }
 }
@@ -104,42 +103,34 @@ function taskOf(m: Match, team: 0 | 1): string {
 	return `<small>${t('battle.brief.sectors', { order: order.join(' → '), note })}</small>`
 }
 
-/** What the player's battle score is made of (the support as one number, as in Battlefield V), for the report. */
-export function scoreParts(player: Tank): string {
-	const s = player.stats
-	return t('battle.scoreParts', {
-		score: num(r(scoreOf(player))),
-		damage: num(r(player.damageDealt)),
-		assist: num(r(s.assist)),
-		pens: num(s.pens),
-		kills: num(player.kills),
-		support: num(r(supportOf(player))),
-	})
-}
-
-/**
- * Result screen for the finished round: the outcome in big letters, why in one line, the player's score and what
- * counts most, and the medals. The detail is in the battle report.
- */
-export function resultHtml(winner: 0 | 1 | -1 | null, outcome: Outcome, player: Tank, medals: Medal[]): string {
-	const won = winner !== null && winner !== -1 && winner === player.team
+/** A finished battle as one side sees it: won, lost or drawn, and why in one line. */
+export function outcomeOf(
+	winner: 0 | 1 | -1 | null,
+	outcome: Outcome,
+	team: 0 | 1,
+): { result: 'win' | 'loss' | 'draw'; reason: string } {
 	const draw = winner === -1 || winner === null
-	const title = t(draw ? 'battle.result.draw' : won ? 'battle.result.win' : 'battle.result.loss')
 	const reason = draw
 		? t(`battle.outcome.draw.${drawnBy(outcome)}`)
 		: t(`battle.outcome.win.${outcome}`, { side: nationName(winner === 0 ? 'ussr' : 'germany') })
-	const numbers = t('battle.result.numbers', {
-		score: num(r(scoreOf(player))),
-		kills: num(player.kills),
-		damage: num(r(player.damageDealt)),
-	})
-	const list = medals.map((m) => `<span class="medal"><b>${medalName(m.id)}</b>${medalWhy(m)}</span>`).join('')
+	return { result: draw ? 'draw' : winner === team ? 'win' : 'loss', reason }
+}
+
+/**
+ * The screen over the field when the battle is over: the outcome in big letters and why in one line, while the camera
+ * rises over the field. The numbers and the medals wait for the battle's summary; the line `.back` under it counts
+ * down to it (`backText`), empty until the count starts.
+ */
+export function resultHtml(winner: 0 | 1 | -1 | null, outcome: Outcome, player: Tank): string {
+	const { result, reason } = outcomeOf(winner, outcome, player.team)
 	return (
-		`<span class="outcome ${draw ? 'draw' : won ? 'win' : 'loss'}">${title}</span>` +
-		`<small>${reason}</small><span class="numbers">${numbers}</span>` +
-		(list ? `<div class="medals">${list}</div>` : '')
+		`<span class="outcome ${result}">${t(`battle.result.${result}`)}</span>` +
+		`<small>${reason}</small><small class="keys next">${t('battle.result.next')}</small><small class="back"></small>`
 	)
 }
+
+/** The count under the result: the battle's summary in `seconds`. */
+export const backText = (seconds: number) => t('battle.result.back', { count: seconds })
 
 /** What `team` is to do in this battle, in one line. */
 function goalOf(m: Match, team: 0 | 1): string {
@@ -237,7 +228,7 @@ export const spectateHtml = () => `<small>${t('battle.down.watching')}</small>${
 /** The line in the feed for a vehicle knocked out (`by` who, if anyone). */
 export function killHtml(dead: Tank, by: Tank | null): string {
 	const killer = by
-		? t('battle.kill.killer', { name: esc(tankName(by.name)), vehicle: vehicleName(by.def) })
+		? t('battle.kill.killer', { name: escape(tankName(by.name)), vehicle: vehicleName(by.def) })
 		: t('battle.kill.someone')
 	const vehicle = vehicleName(dead.def)
 	const lost = dead.detonated ? t('battle.kill.rack', { vehicle }) : vehicle
@@ -246,8 +237,8 @@ export function killHtml(dead: Tank, by: Tank | null): string {
 	if (by?.name === NAME_YOU)
 		return t('battle.kill.lineYouKilled', {
 			yours: vehicleName(by.def),
-			victim: esc(tankName(dead.name)),
+			victim: escape(tankName(dead.name)),
 			vehicle: lost,
 		})
-	return t('battle.kill.line', { killer, victim: esc(tankName(dead.name)), vehicle: lost })
+	return t('battle.kill.line', { killer, victim: escape(tankName(dead.name)), vehicle: lost })
 }

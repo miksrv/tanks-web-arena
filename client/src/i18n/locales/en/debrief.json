@@ -1,0 +1,51 @@
+{
+  "left": "You left the battle: it counts as a defeat",
+  "online": "online battle",
+  "record": "New best!",
+  "skip": "Click or Space to show everything now",
+  "skipTouch": "Tap to show everything now",
+  "score": {
+    "title": "Battle score",
+    "damage": "Damage",
+    "assist": "Assisted damage",
+    "pens": "Penetrations",
+    "kills": "Destroyed",
+    "support": "Support"
+  },
+  "numbers": {
+    "damage": "Damage dealt",
+    "taken": "received {{n}}",
+    "kills": "Destroyed",
+    "spots": "Spotted",
+    "assist": "Assisted damage",
+    "blocked": "Blocked",
+    "accuracy": "Accuracy"
+  },
+  "teams": {
+    "title": "Team results",
+    "tanker": "Tanker",
+    "score": "Score",
+    "kills": "Kills",
+    "damage": "Damage"
+  },
+  "exchange": {
+    "title": "Hit breakdown",
+    "dealt": "Dealt",
+    "taken": "Received",
+    "total": "damage {{damage}} · hits {{hits}}",
+    "none": "Nothing",
+    "killed": "Destroyed",
+    "killedYou": "Destroyed you",
+    "hits": "hits",
+    "pens": "pens",
+    "ricochets": "ricochets",
+    "blocked": "blocked",
+    "crits": "crits"
+  },
+  "rank": {
+    "gain": "+{{n}} experience",
+    "left": "To the next level: {{n}}",
+    "newRank": "New rank!",
+    "newLevel": "New level!"
+  }
+}

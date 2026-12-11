@@ -6,7 +6,7 @@ import type { Hud } from '../hud'
 import type { Tank, WorldRefs } from '@game/tank/tank'
 import type { Capture, CaptureZone } from '@game/match/capture'
 import type { SignalEvent } from '@game/protocol'
-import { esc } from '../hud/scoreboard'
+import { escape } from '../hud/dom'
 import { t } from '../i18n'
 import { signalLabel, signalNote, signalText, tankName } from '../i18n/names'
 import { COLOR, takenText, threatText } from './messages'
@@ -124,7 +124,7 @@ export class TeamSignals {
 
 	/** A signal of the player's side: a line in the feed, a ping on the minimap, the radio opening. */
 	private show(s: Sent) {
-		const who = s.by === this.player ? t('game.names.you') : esc(tankName(s.by.name))
+		const who = s.by === this.player ? t('game.names.you') : escape(tankName(s.by.name))
 		this.hud.announce(`<b>${who}</b>: ${signalText(s)}`)
 		const p = s.on ?? null
 		const at = p ? p.pos : s.at
