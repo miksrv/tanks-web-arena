@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { AMMO, BOT_AI, BOTS, COMBAT, type AmmoId } from '../config'
 import { flightTime, howitzerSolve, solveElevation } from '../combat/ballistics'
 import { aimedArmor, penChance } from '../combat/armor'
+import { spotPoint, weakSpots, type WeakSpot } from './weakSpots'
 import type { Shells } from '../combat/shells'
 import { wrapAngle } from '../core/math'
 import type { Tank, WorldRefs } from '../tank/tank'
@@ -12,23 +13,6 @@ import { LostTarget } from './watch'
 
 const tmp = new THREE.Vector3()
 const muzzle = new THREE.Vector3()
-
-/** A spot on a target in its own frame (m forward, to its right, up from its base) and what a shell there is worth. */
-interface WeakSpot {
-	along: number
-	across: number
-	up: number
-	worth: number
-}
-
-/** Where on `t` a spot in its frame is in the world. */
-function spotPoint(t: Tank, s: WeakSpot, out: THREE.Vector3): THREE.Vector3 {
-	return out.set(
-		t.pos.x + t.fx * s.along + t.fz * s.across,
-		t.pos.y + s.up,
-		t.pos.z + t.fz * s.along - t.fx * s.across,
-	)
-}
 
 /** Why the last gunnery pass did not fire (debugging aid). */
 export type HoldFire =
@@ -97,7 +81,8 @@ export class BotGunner {
 
 	constructor(
 		private readonly me: Tank,
-		private readonly skill: number,
+		/** 0..1, the bot's (`BotBrain.skill`). */
+		public skill: number,
 	) {}
 
 	/** Count down the timers (once per frame, before anything reads them). */
@@ -286,24 +271,15 @@ export class BotGunner {
 		this.spotAge = 0
 		const me = this.me
 		const s = t.def.shape
-		const top = t.view.hullTop
-		// The turret's centre along the hull (a casemate's sits where its box is)
-		const tAlong = (t.turretBox.x - t.pos.x) * t.fx + (t.turretBox.z - t.pos.z) * t.fz
-		const spots: WeakSpot[] = [
-			{ along: s.hullL * 0.3, across: 0, up: top * 0.6, worth: 0 },
-			{ along: 0, across: 0, up: top * 0.6, worth: 0 },
-			{ along: -s.hullL * 0.35, across: 0, up: top * 0.6, worth: 0 },
-			{ along: s.hullL * 0.4, across: 0, up: top * 0.3, worth: 0 },
-			{ along: tAlong, across: 0, up: top + s.tH * 0.15, worth: 0 },
-			{ along: tAlong, across: 0, up: top + s.tH * 0.5, worth: 0 },
-		]
+		const spots = weakSpots(t)
 		const trackUp = side !== 0 && t.tracked <= cfg.retrack
 		if (trackUp) spots.push({ along: 0, across: side * s.hullW * 0.45, up: s.trackH * 0.5, worth: 0 })
 		gunOrigin(me, muzzle)
 		let best: WeakSpot | null = null
 		for (const sp of spots) {
 			const plate = aimedArmor(me, t, muzzle, spotPoint(t, sp, tmp))
-			if (!plate) continue
+			// The barrel in the way: a shell there does the target no harm
+			if (!plate || plate.part === 'gun') continue
 			let pen = 0
 			if (!plate.ricochet && !plate.blocked) {
 				if (!me.ammoDef.he) pen = penChance(me.shellPen, plate.effective)
@@ -342,7 +318,8 @@ export class BotGunner {
 		const g = me.def.gun
 		if (this.aimErrTimer <= 0) {
 			this.aimErrTimer = BOT_AI.gunner.aimErrorReroll
-			const e = BOTS.aimErrorMax * (1 - this.skill) * (g.howitzer ? 0.4 : 1)
+			const kind = g.howitzer ? 0.4 : me.def.role === 'td' ? BOTS.td.aimError : 1
+			const e = BOTS.aimErrorMax * (1 - this.skill) * kind
 			this.aimErr = {
 				x: (Math.random() - 0.5) * 2 * e,
 				y: (Math.random() - 0.5) * e,
@@ -449,9 +426,11 @@ export class BotGunner {
 				(BOTS.reactionMin + Math.random() * (BOTS.reactionMax - BOTS.reactionMin)) * (1.3 - this.skill)
 			return 'reload'
 		}
-		// Aimed fire: the better the gunner, the further it lets the reticle settle (artillery a little further still)
+		// Aimed fire: the better the gunner, the further it lets the reticle settle (artillery and tank destroyers a
+		// little further still)
 		const snap = this.snapShots && d < BOT_AI.gunner.snapRange
-		const settled = (BOTS.aimBloomMax - BOTS.aimBloomSkill * this.skill) * (g.howitzer ? 0.85 : 1)
+		const patient = g.howitzer ? 0.85 : me.def.role === 'td' ? BOTS.td.settle : 1
+		const settled = (BOTS.aimBloomMax - BOTS.aimBloomSkill * this.skill) * patient
 		if (me.bloom > (snap ? BOT_AI.gunner.snapBloom : settled)) return 'bloom'
 		if (this.reaction > 0 && !snap) return 'reaction'
 		return null

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { BotBrain } from '@game/ai/bot'
+import { rivalEdge } from '@game/ai/rivals'
 import { TeamTactics } from '@game/ai/team'
 import { CameraRig } from '../camera'
 import { Shells } from '@game/combat/shells'
@@ -32,6 +33,7 @@ import { COLOR, sectorText } from './messages'
 import { t } from '../i18n'
 import { PlayerController } from './playerController'
 import { TankRecords } from './records'
+import { experienceOf, standingAt } from '@game/match/rank'
 import { Spotting } from '@game/match/spotting'
 import { TeamSignals, type Squad } from './teamSignals'
 import { StationMarkers } from './stationMarkers'
@@ -214,6 +216,8 @@ export abstract class GameSetup {
 		const { terrain } = this.map
 		const tanks = this.match.compose(TANKS[this.hud.garage.tankId], terrain)
 		for (const t of tanks) Object.assign(t, weatherSight(terrain.season, terrain.weather))
+		// The player wears their rank in the tables, as everyone does online
+		tanks[0].level = standingAt(experienceOf(Object.values(this.records.all))).level
 		this.adoptTeams(tanks, tanks[0])
 	}
 
@@ -276,6 +280,8 @@ export abstract class GameSetup {
 		this.freeStale()
 		const { terrain } = this.map
 		this.bots = this.tanks.filter((t) => !t.isPlayer).map((t) => new BotBrain(t, terrain.mode))
+		// An automated run has nobody at the controls of the player's vehicle: no bot is made better for it
+		rivalEdge(this.bots, this.opts.unrecorded ? [] : this.tanks)
 		this.teamBots = [0, 1].map((team) => this.bots.filter((b) => b.tank.team === team))
 		const crew = (team: 0 | 1) => this.teamBots[team].map((b) => b.tank)
 		this.tactics = ([0, 1] as const).map((team) => new TeamTactics(team, this.world, crew(team)))
