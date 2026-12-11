@@ -1,22 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { BotBrain } from '@game/ai/bot'
+import { rivalEdge } from '@game/ai/rivals'
 import { TeamTactics } from '@game/ai/team'
 import { Shells } from '@game/combat/shells'
-import {
-	BOT_NAMES,
-	MATCH,
-	NAME_BOT,
-	SPOTTING,
-	TANK_LOOK,
-	TANKS,
-	guestName,
-	weatherSight,
-	type TankDef,
-} from '@game/config'
+import { sightSteps } from '@game/tank/sight'
+import { BOT_NAMES, MATCH, NAME_BOT, TANK_LOOK, TANKS, guestName, weatherSight, type TankDef } from '@game/config'
 import { zonesFor } from '@game/match/capture'
 import { battleFacts } from '@game/match/facts'
 import { Match, departDelay } from '@game/match/match'
 import { awardMedals } from '@game/match/medals'
+import { standingAt } from '@game/match/rank'
 import { Spotting } from '@game/match/spotting'
 import { choiceSpec, type MapChoice } from '@game/world/choice'
 import { buildMap, randomSeed } from '@game/world/map'
@@ -194,8 +187,11 @@ export class Battle {
 		this.seats.set(i, seat)
 		this.bots = this.bots.filter((b) => this.tanks.includes(b.tank) && b.tank !== tank)
 		tank.isPlayer = true
+		rivalEdge(this.bots, this.tanks)
 		tank.name = name
-		this.events.push({ e: 'seat', tank: i, name, human: true, def: def.id })
+		// A person the API named wears their rank; a guest without a ticket none
+		tank.level = who ? standingAt(who.xp).level : 0
+		this.events.push({ e: 'seat', tank: i, name, human: true, level: tank.level, def: def.id })
 		try {
 			// The trees down and the buildings hit so far come with it: the world it sees is the server's
 			const snap = this.snapshot(seat, [...fallenTrees(this.props), ...ruined(this.world.buildings)])
@@ -250,11 +246,13 @@ export class Battle {
 		this.room?.leave(seatNo)
 		tank.isPlayer = false
 		tank.name = this.callSigns[seatNo]
-		tank.lookNarrow = 1
+		tank.sightStep = 0
 		const bot = new BotBrain(tank, this.map.mode)
 		this.bots.push(bot)
+		rivalEdge(this.bots, this.tanks)
 		this.brief(bot)
-		this.events.push({ e: 'seat', tank: seatNo, name: tank.name, human: false, def: tank.def.id })
+		tank.level = 0
+		this.events.push({ e: 'seat', tank: seatNo, name: tank.name, human: false, level: 0, def: tank.def.id })
 		return row
 	}
 
@@ -269,7 +267,7 @@ export class Battle {
 	}
 
 	private seatList(): SeatInfo[] {
-		return this.tanks.map((t) => ({ def: t.def.id, team: t.team, name: t.name, human: t.isPlayer }))
+		return this.tanks.map((t) => ({ def: t.def.id, team: t.team, name: t.name, human: t.isPlayer, level: t.level }))
 	}
 
 	status(): NonNullable<ServerStatus['battle']> {
@@ -380,7 +378,8 @@ export class Battle {
 			const aim: unknown = input.aim
 			if (Array.isArray(aim) && aim.length === 3 && aim.every((v) => finite(v) && Math.abs(v) < AIM_LIMIT))
 				t.aimTarget.set(aim[0] as number, aim[1] as number, aim[2] as number)
-			t.lookNarrow = input.narrow === SPOTTING.sniperSector ? SPOTTING.sniperSector : 1
+			const step: unknown = input.sight
+			t.sightStep = Number.isInteger(step) ? Math.min(Math.max(step as number, 0), sightSteps(t.def)) : 0
 		}
 		for (const msg of seat.queue.splice(0)) {
 			if (msg.t === 'spawn') this.pickSpawn(t, msg.zone)

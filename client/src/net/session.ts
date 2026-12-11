@@ -114,6 +114,7 @@ export class OnlineSession {
 			else t.spawn(base.x, base.z, 0, terrain)
 			Object.assign(t, weatherSight(terrain.season, terrain.weather))
 			t.human = welcome.seats[i].human
+			t.level = welcome.seats[i].level
 			if (s && !(s[8] & F.alive)) wreck(t, false)
 		})
 		this.fresh.push(welcome.snap)
@@ -198,7 +199,7 @@ export class OnlineSession {
 			th: p.throttle,
 			st: p.steer,
 			aim: [x, y, z],
-			narrow: p.lookNarrow,
+			sight: p.sightStep,
 		})
 	}
 
@@ -456,6 +457,7 @@ export class OnlineSession {
 		}
 		tank.name = ev.name
 		tank.human = ev.human
+		tank.level = ev.level
 		d.log(
 			ev.human
 				? t('battle.online.joined', { name: tankName(ev.name), vehicle: vehicleName(tank.def) })

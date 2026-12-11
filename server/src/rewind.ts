@@ -21,7 +21,7 @@ export const lagOf = (view: unknown, time: number): number =>
 const JUMP = 10
 
 /** A vehicle's place as far as a shell is concerned: what its hit boxes are laid from. */
-const FIELDS = 5
+const FIELDS = 6
 
 export class PoseHistory {
 	private readonly frames: { time: number; poses: Float64Array }[] = []
@@ -67,6 +67,7 @@ export class PoseHistory {
 			t.pos.set(p(0), p(1), p(2))
 			t.yaw = a.poses[o + 3] + wrapAngle(b.poses[o + 3] - a.poses[o + 3]) * k
 			t.turretYaw = a.poses[o + 4] + wrapAngle(b.poses[o + 4] - a.poses[o + 4]) * k
+			t.gunPitch = p(5)
 			lay(t)
 			moved.push(i)
 		})
@@ -79,6 +80,7 @@ export class PoseHistory {
 				t.pos.set(this.now[o], this.now[o + 1], this.now[o + 2])
 				t.yaw = this.now[o + 3]
 				t.turretYaw = this.now[o + 4]
+				t.gunPitch = this.now[o + 5]
 				lay(t)
 			}
 		}
@@ -92,6 +94,7 @@ function read(t: Tank, into: Float64Array, i: number) {
 	into[o + 2] = t.pos.z
 	into[o + 3] = t.yaw
 	into[o + 4] = t.turretYaw
+	into[o + 5] = t.gunPitch // the barrel is struck too
 }
 
 function lay(t: Tank) {

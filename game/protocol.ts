@@ -10,7 +10,7 @@ import type { BattleStats } from './tank/crew'
 // garage (`GET /status`). Requirements: docs/online.md.
 
 /** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 13
+export const PROTOCOL = 15
 export const DEFAULT_PORT = 3100
 /** Simulation steps per second on the server; a snapshot goes out with every step. */
 export const TICK_RATE = 30
@@ -87,6 +87,8 @@ export interface SeatInfo {
 	team: 0 | 1
 	name: string
 	human: boolean
+	/** The level of the person's rank (0: a bot, or a person the API did not name). */
+	level: number
 }
 
 /**
@@ -189,7 +191,7 @@ export type NetEvent =
 	 * A seat changed hands. A person came: the bot's vehicle is gone and theirs (`def`) stands at the base. A person
 	 * left: a bot drives their vehicle on.
 	 */
-	| { e: 'seat'; tank: number; name: string; human: boolean; def: string }
+	| { e: 'seat'; tank: number; name: string; human: boolean; level: number; def: string }
 	/** A knocked-out vehicle is back in the battle, whole (every mode but a skirmish). */
 	| { e: 'back'; tank: number }
 	| SignalEvent
@@ -289,7 +291,7 @@ export type ClientMsg =
 	| { t: 'create'; protocol: number; tank: string; ticket: string; choice: MapChoice }
 	| { t: 'join'; protocol: number; tank: string; ticket: string }
 	/**
-	 * One step's controls, numbered (`n`, from 1): throttle, steer, the aim point, the view sector's share (the crew
+	 * One step's controls, numbered (`n`, from 1): throttle, steer, the aim point, the step of the gun sight looked through, 0 out of it (the crew
 	 * looks along the turret). Sent once a step; the server acts on them one a step, in order (`OwnSnap.ack`).
 	 */
 	| {
@@ -298,7 +300,7 @@ export type ClientMsg =
 			th: number
 			st: number
 			aim: [number, number, number]
-			narrow: number
+			sight: number
 	  }
 	/**
 	 * The trigger. `view`: the battle's clock of the snapshot the browser was drawing (a newer browser says it), so
