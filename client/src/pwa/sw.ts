@@ -61,8 +61,10 @@ scope.addEventListener('fetch', (e) => {
 	// Safari, nor can a part be kept
 	if (req.headers.has('range')) return
 	if (req.mode === 'navigate') {
-		// Only the game's page is kept as the page: a picture or an icon opened by its address is not it
-		if (url.pathname === '/' || url.pathname === '/index.html') e.respondWith(page(req))
+		// The game's page answers every address of the game (`/player/<name>`, an unknown one: its own
+		// «Страница не найдена», Page not found), as the hosting does; a picture or an icon opened by its address
+		// (a name with an extension) is not it
+		if (url.pathname === '/index.html' || !/\.[a-z0-9]+$/i.test(url.pathname)) e.respondWith(page(req))
 		return
 	}
 	if (url.pathname.startsWith('/assets/')) e.respondWith(kept(req))

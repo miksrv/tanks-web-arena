@@ -113,8 +113,21 @@ async function asPlayer<T>(method: Method, path: string, body?: object): Promise
 
 /** A registered player's account as the API describes it. */
 export interface Account {
+	/** The name they sign in with, also their page's address (`/player/<name>`); it never changes. */
 	name: string
+	/** The name in the game: what others see in a battle and on the page. */
+	displayName: string
 	email: string
+	/** Unix time, s. */
+	registeredAt: number
+	/** When the name in the game may be changed again, Unix s; 0: now. */
+	renameAt: number
+}
+
+/** A registered player as anyone sees them on their page. */
+export interface PlayerCard {
+	name: string
+	displayName: string
 	/** Unix time, s. */
 	registeredAt: number
 }
@@ -196,7 +209,23 @@ export const api = {
 		keep(null)
 		identity = null
 	},
-	/** A new email or password, with the password in use (`current`). */
-	updateAccount: async (current: string, change: { email?: string; password?: string }) =>
-		accountOf(await asPlayer<{ account: Account }>('PATCH', 'account', { current, ...change })),
+	/**
+	 * Change the account: a new name in the game (no password; once in a while, else `too soon`), a new email or
+	 * password (with the password in use, `current`). All of it, or nothing when one part is refused.
+	 */
+	updateAccount: async (change: { displayName?: string; current?: string; email?: string; password?: string }) =>
+		accountOf(await asPlayer<{ account: Account }>('PATCH', 'account', change)),
+	/**
+	 * A registered player's page, by the name they sign in with (asked as nobody: it is anyone's to see): their card
+	 * and records; null when there is no such player, undefined when the API did not answer.
+	 */
+	player: async (name: string) => {
+		const answer = await request<{ player: PlayerCard; records: Records }>(
+			'GET',
+			`players/${encodeURIComponent(name)}`,
+		)
+		// No such player, or a name the API will not even look up: not there. No answer, or asked too often: not now
+		if (answer.status >= 400 && answer.status < 500 && answer.status !== 429) return null
+		return answer.data ?? undefined
+	},
 }

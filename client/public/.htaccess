@@ -4,6 +4,19 @@
     AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml
 </IfModule>
 
+# The game's own addresses (/player/<name>; client/src/router.ts) are all its one page, and so is an
+# address nobody knows: the game shows its own «Страница не найдена» (Page not found). A file or a folder that is
+# there (the bundles, the icons, the API in /api/) is served as it is; a file that is not (a name with an extension)
+# is the hosting's own 404, not the page.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{REQUEST_URI} !^/api(/|$)
+    RewriteCond %{REQUEST_URI} !\.[A-Za-z0-9]+$
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ /index.html [L]
+</IfModule>
+
 # The installed game (PWA): its manifest under the type browsers expect
 AddType application/manifest+json .webmanifest
 
