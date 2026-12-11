@@ -84,23 +84,27 @@ A network battle is counted by the server, so its result can be trusted. A local
 Discussed on 2026-12-04. Today an account keeps the player's progress; later, progression will need one.
 
 39. Playing never needs an account: a guest plays and keeps statistics as before.
-40. The account button in the garage's top bar: for a guest it says «Войти» (Sign in) and opens a dialog to register or sign in; a guest has no profile page, their history is in the statistics dialog. For a registered player it shows their name and opens «Профиль» (Profile), a page with the account first, then the battle history (the same view as the statistics dialog, which stays as it was). Registering or signing in goes on to that page.
-41. Registering: a name (3 to 20 letters, digits, `_` or `-`; unique regardless of case), a password (at least 6 characters) and, if the player wants, an email. The guest's record becomes the account, so every battle played in this browser stays the player's.
-42. Signing in from another browser: its guest's battles move to the account and the guest is deleted, so nothing is lost there either. A battle both had (one network battle in two browsers) is kept once.
-43. A player may be signed in on several browsers at once. Signing out forgets only this browser, which then plays as a new guest.
-44. A registered player sees their name and the date they registered, and may change their email or password (with the password in use). A new password signs every other browser out.
-45. Passwords are stored only as bcrypt hashes; sign-ins are limited to 10 a minute per address, and to 20 in 15 minutes on one name from any address.
-46. A player is signed in on at most 10 browsers: one more signs the longest unseen out.
-47. The API keeps where a player and each of their browsers were last seen from (the address, the browser's name, the time), to tell one's own guest from a stranger's. A player can be banned by hand in the database: the API then refuses them, and none of their battles is stored.
-48. Nobody floods the API: every call counts against its address's pace (240 a minute, fewer for sign-ups, sign-ins and battle reports; `api/README.md`, Limits). A report refused for that waits in the browser and is sent again, like one the API did not answer.
+40. The account button in the garage's top bar: for a guest it says «Войти» (Sign in) and opens a dialog to register or sign in. For a registered player it shows their name in the game and opens their own page (`/player/<sign-in name>`), as the statistics button does: beside the battle history their name, since when, «Скопировать ссылку» (Copy link) and the account: «Настройки» (Settings: the name in the game, email and password in one form; the password in use is asked only for the email or password) and «Выход» (Sign out). A guest's statistics button opens the history alone, over the garage, with no address of its own. Registering or signing in goes on to the player's own page.
+41. Registering: a name (3 to 20 letters, digits, `_` or `-`; unique regardless of case), a password (at least 6 characters) and, if the player wants, an email. The guest's record becomes the account, so every battle played in this browser stays the player's. The name is what the player signs in with and the address of their page; it never changes.
+42. The name in the game: what others see in a battle and on the player's page. It starts as the sign-in name and may be changed once in 30 days (the first change at once), without the password. It follows the same rules and is unique too: no name may be another player's sign-in name or name in the game, in any case.
+43. Reserved names: words of the game and of the people who run it (admin, moderator, support, the game's name, …; `api/app/Config/ReservedNames.php`) cannot be taken as either name, whole or (the worst of them) inside a name, however they are dressed (case, `_` and `-`, Cyrillic letters or digits that look like Latin ones).
+44. Every registered player has a page, `/player/<sign-in name>`, open to anyone: their name in the game, since when, and their statistics. The settings are there only for the player themselves, signed in; anyone else (a guest, another player, the player signed out) sees the name and the date alone. A guest or a banned player has no page.
+45. The game's addresses: `/` the garage, `/player/<name>`; any other is the game's own «Страница не найдена» (Page not found). The hosting and the service worker answer each with the game's page. These pages are the API's: offline (the installed game keeps nothing of them) each is «Нет подключения» (No connection), while battles can still be played and are reported later.
+46. Signing in from another browser: its guest's battles move to the account and the guest is deleted, so nothing is lost there either. A battle both had (one network battle in two browsers) is kept once.
+47. A player may be signed in on several browsers at once. Signing out forgets only this browser, which then plays as a new guest.
+48. A registered player may change their email or password beside their own page (with the password in use). A new password signs every other browser out.
+49. Passwords are stored only as bcrypt hashes; sign-ins are limited to 10 a minute per address, and to 20 in 15 minutes on one name from any address.
+50. A player is signed in on at most 10 browsers: one more signs the longest unseen out.
+51. The API keeps where a player and each of their browsers were last seen from (the address, the browser's name, the time), to tell one's own guest from a stranger's. A player can be banned by hand in the database: the API then refuses them, and none of their battles is stored.
+52. Nobody floods the API: every call counts against its address's pace (240 a minute, fewer for sign-ups, sign-ins and battle reports; `api/README.md`, Limits). A report refused for that waits in the browser and is sent again, like one the API did not answer.
 
 ## 7. Later, not now
 
 - Votes for the season, the mode and the weather in the room.
 - Spectators.
-- Progression (experience, upgrades of vehicles and crews, modules, ranks, seasonal rewards, tasks): it will need an account.
+- Progression (upgrades of vehicles and crews, modules, seasonal rewards, tasks): it will need an account. The rank is there already, for guests too; its experience counts battles the browser reported (local and offline) with the server's, so a made-up report raises it, no faster than the limits on a report let it. Should a rank ever open anything, count the server's battles alone.
+- Names that differ only by a look-alike letter («Іvan» with a Ukrainian «І», «lvan») are different names: only the reserved words are compared by what they look like. Keeping each name's skeleton (`App\Libraries\Names::skeleton`) under a unique index would close that.
 - Restoring a forgotten password by email.
-- Account names in network battles in place of «Игрок N» (Player N).
 - Several battles at once.
 - Lag compensation for hits: the server rewinds its targets by the shooter's ping.
 - The API on a host of its own.
@@ -126,7 +130,7 @@ The database changes only through migrations (`api/app/Database/Migrations/`). T
 Trust between the parts:
 
 - A browser proves who it is to the API with its token (`Authorization: Bearer <id>.<token>`). A guest's browser got the token when the guest was made, a registered player's browser when it signed in.
-- The API tells the ranked server who a player is with a ticket signed with the shared secret; the browser only carries it.
+- The API tells the ranked server who a player is with a ticket signed with the shared secret; the browser only carries it. The ticket also carries the name in the game and the experience of the player's rank: the server turns it into a level (`standingAt`) and sends it with the seat (`SeatInfo.level`, the `seat` event; 0 for a bot or a person without a ticket), so everyone sees the badge.
 - The ranked server signs every result it reports with the same secret.
 
 ## State

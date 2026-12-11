@@ -74,7 +74,7 @@ Everywhere but Skirmish knocked-out tanks come back in waves while their side's 
 | W / S, A / D    | throttle / reverse, turn the hull                                                       |
 | Mouse, LMB      | aim (the turret follows the camera), fire                                               |
 | RMB (hold)      | look around without disturbing the aim                                                  |
-| Shift / wheel   | sniper view (an SPG: artillery view) / zoom and camera distance                         |
+| Shift / wheel   | sniper view (an SPG: artillery view) / camera distance, a tank destroyer's zoom         |
 | 1 / 2 / 3       | AP / APCR / HE                                                                          |
 | R / E / F       | repair kit / first aid kit / fire extinguisher                                          |
 | Q (hold)        | team signals: Attack, Artillery here, Need help, Defend the base, Affirmative, Negative |
@@ -104,7 +104,7 @@ npm run build    # typecheck + vite build → dist/
 
 Battle history needs the API: PHP 8.3+ and [Composer](https://getcomposer.org/), then `npm run api:install` once; `npm run dev` starts it beside the game (an SQLite file, no settings). Without it the game still plays, with no history.
 
-URL parameters for testing: `?autostart&seed=N&tank=t34_85&map=steppe&mode=encounter&weather=fog&speed=2&lang=en&debug` (the full list in `client/src/app/testHooks.ts`).
+URL parameters for testing: `?autostart&seed=N&tank=t34_85&map=steppe&mode=encounter&weather=fog&speed=2&lang=en&debug` (the full list in `client/src/app/testHooks.ts`); `?debrief` shows the battle summary of a made-up battle. Dev server only: the build ignores them.
 
 <details>
 <summary><b>Project structure</b></summary>
@@ -124,10 +124,11 @@ client/           the browser game (Vite)
   public/         files copied to the site as they are: the app manifest and icons among them
   src/
     main.ts       entry point
-    app/          game loop, rounds, player controller, battle report, battle history, map loading
+    router.ts     the game's addresses: /player/<name>, «not found»
+    app/          game loop, rounds, player controller, battle report and summary, battle history, map loading
     net/          the ranked server's lobby and session, the API's calls
     render/       renderer, environment, adaptive resolution, grass, ground shade, field works
-    hud/          garage and its scene (the hangar kept for later), reticle, minimap, ribbons, scoreboard
+    hud/          garage and its scene (the hangar kept for later), the pages over it (statistics, a player's page), reticle, minimap, ribbons, scoreboard
     i18n/         the game's text in Russian and English (i18next; one JSON per area and language in locales/)
     pwa/          the installed game: its service worker (built to /sw.js) and the «Установить» (Install) button
     fx/           particles, ground marks, precipitation, birds, procedural audio, music, the war beyond the map
@@ -136,7 +137,7 @@ api/              the API (PHP, CodeIgniter 4): players and accounts, battle his
 docs/mechanics/   the rules and numbers behind combat, tanks, the world, spotting and bots
 docs/online.md    online battles and statistics: requirements and how the parts fit
 docs/design-system.md  the look of the interface: colours, type, panels, modals, buttons
-scripts/          map-previews.mjs (the garage's dialog shots), screenshots.mjs (the README's pictures), app-icons.mjs (the app icons), i18n-check.mjs (the translations), heatmap.mjs (where bot battles happen on the map)
+scripts/          map-previews.mjs (the garage's dialog shots), screenshots.mjs (the README's pictures), app-icons.mjs (the app icons), medal-icons.mjs (the medals' pictures), i18n-check.mjs (the translations), heatmap.mjs (where bot battles happen on the map)
 docs/TODO-*.md    deferred plans: progression, gameplay
 ```
 
