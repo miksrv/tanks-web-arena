@@ -22,6 +22,7 @@
     "mmAbout": "≈{{n}} мм",
     "ricochet": "рикошет",
     "armor": "броня {{mm}}",
+    "barrel": "ствол",
     "outOfRange": "ВНЕ ДОСЯГАЕМОСТИ",
     "obstacle": "ПРЕПЯТСТВИЕ",
     "flight": "полёт {{s}} с",

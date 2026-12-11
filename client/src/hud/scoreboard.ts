@@ -1,7 +1,8 @@
 import { HUD } from '@game/config'
 import { scoreOf } from '@game/match/score'
 import type { Tank } from '@game/tank/tank'
-import { $, show } from './dom'
+import { $, escape, show } from './dom'
+import { levelIcon } from './rankIcon'
 import { t as tr } from '../i18n'
 import { nationName, tankName, vehicleName } from '../i18n/names'
 
@@ -15,18 +16,22 @@ const HEADER = () => [
 	tr('hud.scores.deaths'),
 ]
 
-export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
-
 /** A person at the controls, not a bot: a head and shoulders before the name. */
-export const PERSON =
+const PERSON =
 	`<svg class="person" viewBox="0 0 12 12" aria-label="${tr('hud.scores.person')}"><circle cx="6" cy="3.6" r="2.6"/>` +
 	'<path d="M1 12 C1 8.4 3 7 6 7 S11 8.4 11 12 Z"/></svg>'
+
+/**
+ * The mark before a tanker's name: the badge of their rank when it is known (`level`), the person for anyone else at
+ * the controls, nothing for a bot.
+ */
+export const whoMark = (human: boolean, level: number) => (level > 0 ? levelIcon(level) : human ? PERSON : '')
 
 function rowHtml(t: Tank, player: Tank, score: number): string {
 	const cls = `${t === player ? 'me' : ''} ${t.alive ? '' : 'dead'}`
 	const cells = [
 		`<td class="${t.def.nation}">${nationName(t.def.nation)}</td>`,
-		`<td>${t.human || t.isPlayer ? PERSON : ''}${esc(tankName(t.name))}${t.alive ? '' : ' †'}</td>`,
+		`<td>${whoMark(t.human || t.isPlayer, t.level)}${escape(tankName(t.name))}${t.alive ? '' : ' †'}</td>`,
 		`<td>${vehicleName(t.def)}</td>`,
 		`<td>${Math.round(score)}</td>`,
 		`<td>${t.kills}</td>`,

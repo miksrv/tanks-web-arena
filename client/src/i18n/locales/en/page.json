@@ -8,7 +8,6 @@
   "controls": "Controls",
   "stats": "Statistics",
   "signIn": "Sign in",
-  "lastReport": "Last battle report",
   "hud": {
     "freeLook": "free look · aim held",
     "spotted": "You have been spotted",
@@ -46,13 +45,7 @@
     "online": "Online game",
     "local": "Local game",
     "localNote": "Battle with bots",
-    "checking": "Checking the server…",
-    "toHangar": "To hangar"
-  },
-  "profile": {
-    "title": "Profile",
-    "note": "Account and battle statistics",
-    "stats": "Battle statistics"
+    "checking": "Checking the server…"
   },
   "rotate": {
     "title": "Turn your phone",
@@ -61,5 +54,18 @@
     "installWhy": "Install the game to play it full screen, without the browser's bars.",
     "installIos": "In Safari: tap Share, then “Add to Home Screen”.",
     "installOther": "In the browser's menu: “Install app” or “Add to Home screen”."
-  }
+  },
+  "statsNote": "Battles, medals and vehicles",
+  "playerNote": "Player statistics",
+  "notFound": {
+    "title": "Page not found",
+    "text": "There is no such page. The link may be old or mistyped.",
+    "back": "Back to menu"
+  },
+  "offline": {
+    "title": "No connection",
+    "text": "Statistics and player pages are kept on the game's server and are not available offline. You can still play: your battles will count once you are back online.",
+    "note": "The game's server is out of reach"
+  },
+  "toMenu": "To menu"
 }

@@ -1,6 +1,7 @@
 import type * as THREE from 'three'
 import type { CameraRig, CamMode } from '../camera'
 import { HUD } from '@game/config'
+import type { BattleSummary } from '../app/battleSummary'
 import type { Records } from '../app/records'
 import type { Resupply } from '@game/tank/ammo'
 import type { Tank, WorldRefs } from '@game/tank/tank'
@@ -20,8 +21,9 @@ import { Reticle } from './reticle'
 import { Ribbons } from './ribbons'
 import { Scoreboard } from './scoreboard'
 import { RadialMenu } from './radialMenu'
-import { ProfilePage } from './profilePage'
-import { StatsDialog } from './statsDialog'
+import { current, leave, navigate, onRoute, type Route } from '../router'
+import { StatsPage } from './statsPage'
+import { Debrief } from './debrief'
 import { StatusPanel } from './statusPanel'
 import type { HitZone } from './tankSchema'
 import { SignalMarks } from './signalMarks'
@@ -81,11 +83,8 @@ export class Hud {
 	/** Team signals on a hold-to-open wheel (Q). */
 	readonly radial = new RadialMenu()
 	private readonly help: ControlsHelp
-	private readonly stats = new StatsDialog()
-	/** «Профиль» (Profile): the account and the battle history, a page over the garage. */
-	readonly profile = new ProfilePage()
-	/** The last battle's breakdown. */
-	private readonly report = new Modal('report')
+	/** «Статистика» (Statistics): the battle history and a registered player's account, a page over the garage. */
+	readonly stats = new StatsPage()
 	private readonly status = new StatusPanel()
 	private readonly reticle = new Reticle()
 	private readonly minimap = new Minimap($('minimap') as HTMLCanvasElement)
@@ -108,8 +107,14 @@ export class Hud {
 	private centerLater = ''
 	/** The «Завершить бой» (Leave the battle) button was clicked. */
 	onLeave: (() => void) | null = null
-	/** A battle has just ended: its report is shown on the return to the garage. */
-	private reportFresh = false
+	/** The battle that has just ended: its summary is shown over the garage on the return to it (once). */
+	private battle: BattleSummary | null = null
+	/** The summary of the battle that has just ended, a screen of its own over the garage. */
+	readonly debrief = new Debrief()
+	/** The garage is on screen (pages over it follow the address only then). */
+	private inGarage = false
+	/** The vehicle the statistics page is about to open on. */
+	private pageTank = ''
 
 	/** `touch`: a tablet's controls (`client/src/touch.ts`), no mouse to capture. */
 	constructor(private readonly touch = false) {
@@ -117,16 +122,35 @@ export class Hud {
 		wireFullscreenButton($('fullBtn'))
 		wireInstallButton($('installBtn'), $('rotateInstallBtn'))
 		$('leaveBtn').addEventListener('click', () => this.onLeave?.())
-		$('statsBtn').onclick = () => this.stats.open(this.garage.tankId)
-		this.garage.onStats = (id) => this.stats.open(id)
-		$('accountBtn').onclick = () => this.profile.open(this.garage.tankId)
-		this.profile.onShow = (on) => {
-			this.garage.covered = on
+		$('statsBtn').onclick = () => this.go(this.mine(), this.garage.tankId)
+		this.garage.onStats = (id) => this.go(this.mine(), id)
+		$('accountBtn').onclick = () => {
+			if (this.stats.account.registered) this.go(this.mine(), this.garage.tankId)
+			else this.stats.account.openDialog()
+		}
+		this.stats.onBack = leave
+		this.stats.onMine = () => this.go(this.mine())
+		// An address the browser went to (Back, Forward): its page over the garage. In a battle there is none
+		onRoute((route) => {
+			if (this.inGarage) this.apply(route)
+		})
+		this.stats.onShow = (on) => {
+			this.rest(on, this.debrief.isOpen)
 			// The page keeps the garage's top bar, without the statistics button
 			$('garage').classList.toggle('paged', on)
 		}
-		$('reportBtn').onclick = () => this.report.open()
+		this.debrief.onShow = (on) => this.rest(this.stats.isOpen, on)
 		$('soundBtn').onclick = () => this.onSound?.()
+	}
+
+	/**
+	 * The garage under a page (`page`) or a battle's summary rests: nothing is drawn, and its buttons answer to
+	 * neither the mouse nor the keys. The page keeps the top bar; the summary covers that too, and the page.
+	 */
+	private rest(page: boolean, summary: boolean) {
+		this.garage.covered = page || summary
+		for (const el of [$('garageLeft'), $('garageGo')]) el.inert = page || summary
+		$('garageBar').inert = $('statsPage').inert = summary
 	}
 
 	/** The garage's speaker was clicked (the same switch as M). */
@@ -146,38 +170,62 @@ export class Hud {
 		return this.room.isOpen || Modal.anyOpen()
 	}
 
-	/** Back in the garage after a battle, its breakdown opens by itself (once). */
+	/**
+	 * Back in the garage after a battle, its summary over it (once, without an address of its own). The first time
+	 * (the game has loaded), the page of the address the game was opened at, if it names one. A battle has the
+	 * garage's address.
+	 */
 	showGarage(on: boolean) {
+		this.inGarage = on
 		if (!on) {
-			this.profile.close()
+			this.stats.close()
+			this.debrief.hide()
 			Modal.closeAll()
+			if (current().page !== 'garage') navigate({ page: 'garage' }, true)
 		}
 		this.garage.show(on)
-		if (on && this.reportFresh) this.report.open()
-		else this.report.close()
-		this.reportFresh = false
+		if (!on) return
+		// Back or Forward pressed during the battle may have left a page's address: a battle comes back to the garage
+		if (this.battle && current().page !== 'garage') navigate({ page: 'garage' }, true)
+		this.apply(current())
+		if (this.battle) this.debrief.show(this.battle)
+		this.battle = null
+	}
+
+	/** The player's own statistics: a registered player's page, a guest's statistics (without an address). */
+	private mine(): Route {
+		const account = this.stats.account.account
+		return account ? { page: 'player', name: account.name } : { page: 'stats' }
+	}
+
+	/** Open one of the game's pages: its address, then the page. */
+	private go(route: Route, tankId = '') {
+		this.pageTank = tankId
+		navigate(route)
+	}
+
+	/** Show the page of `route` over the garage (none for the garage itself). */
+	private apply(route: Route) {
+		if (route.page === 'garage') this.stats.close()
+		else this.stats.open(route, this.pageTank || this.garage.tankId)
+		this.pageTank = ''
 	}
 	showResult(html: string) {
 		this.overlay('result', html)
 	}
-	/** The player's battle history, updated in place: the garage cards and the statistics dialog read it. */
+	/** The player's battle history, updated in place: the garage cards and the statistics page read it. */
 	setRecords(records: Records) {
-		this.garage.records = this.stats.records = this.profile.records = records
+		this.garage.records = this.stats.records = records
 	}
 	/** The battle history was loaded or changed. */
 	recordsChanged() {
 		this.garage.refreshRecord()
-		this.profile.refresh()
+		this.stats.refresh()
 	}
 
-	/**
-	 * The last battle's breakdown: a dialog that opens on the return to the garage and from the garage's
-	 * «Разбор последнего боя» (Last battle report) button, which is hidden while there is nothing to show.
-	 */
-	setReport(html: string) {
-		$('reportBody').innerHTML = html
-		show($('reportBtn'), html !== '', 'flex')
-		this.reportFresh = html !== ''
+	/** The battle that has just ended: its summary is shown on the return to the garage. */
+	setBattle(summary: BattleSummary) {
+		this.battle = summary
 	}
 	/** Big message in the middle. With `later` it is replaced by that slim line after `HUD.messages.centerBigTime`. */
 	center(html: string, later = '', slim = false) {

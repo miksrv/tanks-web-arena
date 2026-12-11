@@ -1,6 +1,12 @@
 // DOM access is cached and every write is skipped when the value is unchanged: the HUD runs every frame, and an
 // unconditional textContent / style write costs a style recalculation even when nothing moved.
 
+import { viewport } from '../viewport'
+
+/** Text made safe to put into markup. */
+export const escape = (s: string) =>
+	s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
+
 const elements = new Map<string, HTMLElement>()
 const memo = new WeakMap<Element, Record<string, string>>()
 
@@ -57,15 +63,7 @@ export function createEl<K extends keyof HTMLElementTagNameMap>(
 	return el
 }
 
-/**
- * The window's size, read when it changes and not from `window` in a frame: every label and mark asks for it between
- * two writes of a style, and some browsers lay the page out again to answer.
- */
-export const viewport = { w: window.innerWidth, h: window.innerHeight }
-window.addEventListener('resize', () => {
-	viewport.w = window.innerWidth
-	viewport.h = window.innerHeight
-})
+export { viewport }
 
 /** Normalised device coordinates (−1..1) → CSS pixels of the window. */
 export function ndcToScreen(x: number, y: number): { x: number; y: number } {

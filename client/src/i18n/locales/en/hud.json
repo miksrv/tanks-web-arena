@@ -22,6 +22,7 @@
     "mmAbout": "≈{{n}} mm",
     "ricochet": "ricochet",
     "armor": "armour {{mm}}",
+    "barrel": "barrel",
     "outOfRange": "OUT OF RANGE",
     "obstacle": "OBSTACLE",
     "flight": "flight {{s}} s",

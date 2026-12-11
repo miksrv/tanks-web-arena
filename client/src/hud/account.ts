@@ -1,12 +1,10 @@
-import type { Records } from '../app/records'
 import { lang, t } from '../i18n'
 import { api, type Account, type AccountAnswer } from '../net/api'
-import { $ } from './dom'
+import { $, escape } from './dom'
 import { Modal } from './modal'
-import { StatsView } from './statsDialog'
 
 /** An account's limits: the same as the API's (`api/app/Config/Game.php`), which checks them again. */
-const NAME = { min: 3, max: 20, chars: /^[\p{L}\p{N}_-]+$/u }
+const NAME = { min: 3, max: 20, chars: /^[A-Za-z\p{Script=Cyrillic}0-9_-]+$/u }
 const PASSWORD = { min: 6, max: 72 }
 const EMAIL = { max: 254, shape: /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/ }
 
@@ -16,6 +14,7 @@ const REFUSAL: Record<string, () => string> = {
 	'short name': () => t('profile.refusal.shortName', { min: NAME.min }),
 	'long name': () => t('profile.refusal.longName', { max: NAME.max }),
 	'bad name': () => t('profile.refusal.badName'),
+	'reserved name': () => t('profile.refusal.reservedName'),
 	'no password': () => t('profile.refusal.noPassword'),
 	'short password': () => t('profile.refusal.shortPassword', { min: PASSWORD.min }),
 	'bad password': () => t('profile.refusal.badPassword', { min: PASSWORD.min, max: PASSWORD.max }),
@@ -27,6 +26,7 @@ const REFUSAL: Record<string, () => string> = {
 	'wrong name or password': () => t('profile.refusal.wrongNameOrPassword'),
 	'wrong password': () => t('profile.refusal.wrongPassword'),
 	'too many': () => t('profile.refusal.tooMany'),
+	'too soon': () => t('profile.refusal.tooSoon'),
 	banned: () => t('profile.refusal.banned'),
 	registered: () => t('profile.refusal.registered'),
 	guest: () => t('profile.refusal.guest'),
@@ -36,6 +36,7 @@ const REFUSAL: Record<string, () => string> = {
 /** The field an API's refusal is about. */
 const FIELD_OF: Record<string, string> = {
 	'bad name': 'name',
+	'reserved name': 'name',
 	'name taken': 'name',
 	'bad password': 'password',
 	'bad email': 'email',
@@ -66,44 +67,36 @@ function emailProblem(email: string): string | null {
 	return email === '' || (email.length <= EMAIL.max && EMAIL.shape.test(email)) ? null : 'bad email'
 }
 
-const escape = (s: string) =>
-	s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
-
 type Tab = 'register' | 'signIn'
 
+const date = (unix: number) => new Date(unix * 1000).toLocaleDateString(lang)
+
 /**
- * The player's account. A guest's account button («Войти», Sign in) opens a dialog to register or sign in; a
- * registered player's (their name) opens «Профиль» (Profile), a page over the garage with the account first and the
- * battle history (the same view as the statistics dialog) beside it. Playing never needs an account; registering gives the battles played in this browser a name and a
- * password, so they are not lost with the browser and can be played on from another one.
+ * The player's account: who they are, and the forms. A guest registers or signs in, in the dialog of the account
+ * button («Войти», Sign in); a registered player changes their name in the game, email and password, or signs out,
+ * beside their own page (`/player/<name>`). Playing never needs an account; registering gives the battles played
+ * in this browser a name and a password, so they are not lost with the browser and can be played on from another one.
+ *
+ * A registered player has two names: the one they sign in with, which is also their page's address (`/player/<name>`)
+ * and never changes, and the name in the game, which others see and which may be changed once in a while.
  */
-export class ProfilePage {
+export class AccountPanel {
 	/** The player changed (signed in, signed out): their records must be loaded anew. */
 	onChange: (() => void) | null = null
-	/** The page was opened or closed: the garage under it rests while it is covered. */
-	onShow: ((on: boolean) => void) | null = null
-	private readonly stats = new StatsView($('profileStats'))
+	/** Who the player is now (an account, or null for a guest), whenever it changes. */
+	onAccount: ((account: Account | null) => void) | null = null
+	/** A guest has just signed in or registered: their own page opens. */
+	onSignedIn: (() => void) | null = null
 	/** «Вход» (Sign in): a guest registers or signs in here. */
 	private readonly dialog = new Modal('account')
-	/** The vehicle the page's history opens on. */
-	private tankId = ''
 	/** null: a guest; undefined: not known yet (the API has not answered). */
-	private account: Account | null | undefined = undefined
+	private known: Account | null | undefined = undefined
 	private tab: Tab = 'signIn'
 	private busy = false
 
 	constructor() {
-		$('profileBack').onclick = () => this.close()
-		// Before the modals' own Esc (capture): Esc that closes a modal over the page leaves the page open
-		window.addEventListener(
-			'keydown',
-			(e) => {
-				if (e.code === 'Escape' && this.isOpen && !Modal.anyOpen()) this.close()
-			},
-			true,
-		)
-		// The forms: a guest's in the dialog, a registered player's on the page
-		for (const box of [$('signInBody'), $('accountBody')]) {
+		// The forms: a guest's in the dialog, a registered player's beside their own page
+		for (const box of [$('signInBody'), $('settingsBody')]) {
 			box.addEventListener('submit', (e) => {
 				e.preventDefault()
 				void this.submit(e.target as HTMLFormElement)
@@ -131,54 +124,40 @@ export class ProfilePage {
 		void this.load()
 	}
 
-	/** The player's battle history (shared with the garage, refilled in place). */
-	set records(records: Records) {
-		this.stats.records = records
+	/** The registered player's account; null for a guest or while unknown. */
+	get account(): Account | null {
+		return this.known ?? null
 	}
 
-	get isOpen() {
-		return $('profile').classList.contains('on')
+	get registered(): boolean {
+		return !!this.known
 	}
 
-	/**
-	 * The account button: a registered player's page, on the history of `tankId` (or of the most played vehicle); for
-	 * a guest, the dialog to register or sign in (a guest has no page: their history is in the statistics dialog).
-	 */
-	open(tankId: string) {
-		this.tankId = tankId
-		if (this.account) this.openPage()
-		else {
-			this.renderGuest()
-			this.dialog.open()
-			this.focusFirst()
-		}
-		// The name may have changed in another browser; a guest of a page started offline may have an account now
+	/** The account button of a guest: the dialog to register or sign in. */
+	openDialog() {
+		this.renderGuest()
+		this.dialog.open()
+		this.focusFirst()
+	}
+
+	/** A registered player's settings, beside their own page. */
+	renderSettings() {
+		if (this.known) $('settingsBody').innerHTML = this.settingsHtml(this.known)
+	}
+
+	/** A page that shows the account opens: who the player is is asked again (the name may have changed elsewhere). */
+	refresh() {
 		void this.load(1)
 	}
 
-	private openPage() {
-		if (!this.account) return
-		this.renderAccount(this.account)
-		this.stats.select(this.tankId)
-		$('profile').classList.add('on')
-		$('profile').scrollTop = 0
-		this.onShow?.(true)
-	}
-
-	close() {
-		if (!this.isOpen) return
-		$('profile').classList.remove('on')
-		this.onShow?.(false)
-	}
-
-	/** The battle history changed. */
-	refresh() {
-		if (this.isOpen) this.stats.render()
-	}
-
 	/** Ask the API who the player is (a few times at start: the page is busy building the world then). */
+	/** Raised when who the player is changes here: an answer asked for before it is dropped. */
+	private asked = 0
+
 	private async load(tries = 3) {
+		const asked = this.asked
 		const account = await api.account()
+		if (asked !== this.asked) return // signed in or out meanwhile: the answer is of who the player was
 		if (account === undefined) {
 			if (tries > 1) setTimeout(() => void this.load(tries - 1), 3000)
 			return
@@ -187,23 +166,17 @@ export class ProfilePage {
 	}
 
 	private set(account: Account | null) {
-		const changed = JSON.stringify(account) !== JSON.stringify(this.account)
-		this.account = account
-		$('accountName').textContent = account ? account.name : t('profile.account.signIn')
+		const changed = JSON.stringify(account) !== JSON.stringify(this.known)
+		this.known = account
+		$('accountName').textContent = account ? account.displayName : t('profile.account.signIn')
 		$('accountBtn').classList.toggle('guest', !account)
 		$('accountBtn').title = account ? t('profile.account.profile') : t('profile.account.signInTitle')
 		if (!changed || this.busy) return
-		// Signed out elsewhere (a new password): the page is a registered player's only
-		if (!account) this.close()
-		else if (this.isOpen) this.renderAccount(account)
+		this.onAccount?.(account)
 	}
 
 	private renderGuest() {
 		$('signInBody').innerHTML = this.guestHtml()
-	}
-
-	private renderAccount(a: Account) {
-		$('accountBody').innerHTML = `<h2>${t('profile.account.heading')}</h2>` + this.profileHtml(a)
 	}
 
 	private focusFirst() {
@@ -222,6 +195,7 @@ export class ProfilePage {
 			`<p class="note">${note}</p>` +
 			`<form data-form="${this.tab}" novalidate>` +
 			field(t('profile.account.name'), 'name', 'text', reg ? 'new-username' : 'username', '', 20) +
+			(reg ? `<small class="hint">${t('profile.account.nameHint')}</small>` : '') +
 			field(
 				t('profile.account.password'),
 				'password',
@@ -238,22 +212,50 @@ export class ProfilePage {
 		)
 	}
 
-	private profileHtml(a: Account): string {
-		const since = new Date(a.registeredAt * 1000).toLocaleDateString(lang)
+	/** A registered player's settings: the name in the game, the email and password (one form), signing out. */
+	private settingsHtml(a: Account): string {
+		const locked = a.renameAt > Date.now() / 1000
+		const renameNote = locked
+			? t('profile.account.renameAt', { date: date(a.renameAt) })
+			: t('profile.account.renameNote', { days: RENAME_DAYS })
 		return (
-			`<div class="who"><b>${escape(a.name)}</b><span>${t('profile.account.since', { date: since })}</span></div>` +
-			`<h3>${t('profile.account.settings')}</h3>` +
+			`<section class="gpanel"><h2>${t('profile.account.settings')}</h2>` +
 			`<form data-form="update" novalidate>` +
+			field(t('profile.account.displayName'), 'displayName', 'text', 'nickname', a.displayName, 20, locked) +
+			`<small class="hint">${renameNote}</small>` +
+			`<small class="hint">${t('profile.account.login', { name: escape(a.name) })}</small>` +
 			field(t('profile.account.email'), 'email', 'email', 'email', a.email, 254) +
 			field(t('profile.account.newPassword'), 'password', 'password', 'new-password', '', 72) +
 			field(t('profile.account.currentPassword'), 'current', 'password', 'current-password', '', 72) +
+			`<small class="hint">${t('profile.account.currentHint')}</small>` +
 			`<p class="error"></p>` +
 			`<button class="btn" type="submit">${t('profile.account.save')}</button>` +
-			`</form>` +
-			`<h3>${t('profile.account.signOutHeading')}</h3>` +
+			`</form></section>` +
+			`<section class="gpanel"><h2>${t('profile.account.signOutHeading')}</h2>` +
 			`<p class="note">${t('profile.account.signOutNote')}</p>` +
-			`<div class="row"><button type="button" class="btn ghost" data-act="signOut">${t('profile.account.signOut')}</button></div>`
+			`<div class="row"><button type="button" class="btn ghost" data-act="signOut">${t('profile.account.signOut')}</button></div>` +
+			`</section>`
 		)
+	}
+
+	/** What the settings form changes: only what differs from the account (the password needed for email or password). */
+	private changes(value: (name: string) => string) {
+		const a = this.known
+		const name = value('displayName')
+		const renamed = !!a && a.renameAt <= Date.now() / 1000 && name !== a.displayName
+		const email = value('email')
+		const password = value('password')
+		const secret = !!a && (email !== a.email || password !== '')
+		return {
+			renamed,
+			secret,
+			body: {
+				...(renamed ? { displayName: name } : {}),
+				...(secret ? { current: value('current') } : {}),
+				...(a && email !== a.email ? { email } : {}),
+				...(password ? { password } : {}),
+			},
+		}
 	}
 
 	/**
@@ -273,13 +275,19 @@ export class ProfilePage {
 							['name', value('name') ? null : 'no name'],
 							['password', value('password') ? null : 'no password'],
 						]
-					: [
-							['email', emailProblem(value('email'))],
-							['password', value('password') ? passwordProblem(value('password')) : null],
-							['current', value('current') ? null : 'no current'],
-						]
+					: this.updateChecks(value)
 		for (const [field, problem] of checks) if (problem) return [field, problem]
 		return null
+	}
+
+	private updateChecks(value: (name: string) => string): [string, string | null][] {
+		const { renamed, secret } = this.changes(value)
+		return [
+			['displayName', renamed ? nameProblem(value('displayName')) : null],
+			['email', emailProblem(value('email'))],
+			['password', value('password') ? passwordProblem(value('password')) : null],
+			['current', !secret || value('current') ? null : 'no current'],
+		]
 	}
 
 	private async submit(form: HTMLFormElement) {
@@ -303,39 +311,27 @@ export class ProfilePage {
 		this.busy = true
 		if (button) button.disabled = true
 		if (error) error.textContent = ''
-		let answer: AccountAnswer
-		if (kind === 'register') answer = await api.register(value('name'), value('password'), value('email'))
-		else if (kind === 'signIn') answer = await api.signIn(value('name'), value('password'))
-		else {
-			const password = value('password')
-			answer = await api.updateAccount(value('current'), {
-				email: value('email'),
-				...(password ? { password } : {}),
-			})
-		}
+		const answer = await send(kind, value, this.changes(value).body)
 		this.busy = false
+		this.asked++
 		if (button) button.disabled = false
 		if ('error' in answer) {
 			if (error) error.textContent = say(answer.error)
-			const field = FIELD_OF[answer.error]
+			const field = kind === 'update' && answer.error.includes('name') ? 'displayName' : FIELD_OF[answer.error]
 			if (field) input(field)?.classList.add('bad')
+			if (answer.error === 'too soon') void this.load(1)
 			return
 		}
 		this.set(answer.account)
 		if (kind === 'signIn') this.onChange?.()
 		if (kind === 'update') {
-			this.renderAccount(answer.account)
+			this.renderSettings()
 			this.flash(t('profile.account.saved'))
 			return
 		}
-		// In: the dialog gives way to the player's page
+		// In: the dialog gives way to the player's statistics
 		this.dialog.close()
-		this.openPage()
-		this.flash(
-			kind === 'register'
-				? t('profile.account.registered')
-				: t('profile.account.signedIn', { name: answer.account.name }),
-		)
+		this.onSignedIn?.()
 	}
 
 	private async signOut() {
@@ -343,24 +339,35 @@ export class ProfilePage {
 		this.busy = true
 		await api.signOut()
 		this.busy = false
+		this.asked++
 		this.tab = 'signIn'
 		this.set(null)
-		this.close()
 		this.onChange?.()
 	}
 
-	/** One line of good news at the top of the account panel. */
+	/** One line of good news under the settings' heading. */
 	private flash(text: string) {
-		$('accountBody')
-			.querySelector('h2')
+		$('settingsBody')
+			.querySelector('section > h2')
 			?.insertAdjacentHTML('afterend', `<p class="done">${escape(text)}</p>`)
 	}
 }
 
-function field(label: string, name: string, type: string, auto: string, value: string, max: number): string {
+/** Send the form `kind` with its values (`update`: the account's changes). */
+function send(kind: string | undefined, value: (name: string) => string, update: object): Promise<AccountAnswer> {
+	if (kind === 'register') return api.register(value('name'), value('password'), value('email'))
+	if (kind === 'signIn') return api.signIn(value('name'), value('password'))
+	return api.updateAccount(update)
+}
+
+/** How often the name in the game may be changed, days (the API's `Config\Game::$displayNameEvery`, which checks it). */
+const RENAME_DAYS = 30
+
+/** A labelled input; `locked`: shown, not to be changed now. */
+function field(label: string, name: string, type: string, auto: string, value: string, max: number, locked = false) {
 	return (
 		`<label class="field"><span>${label}</span>` +
 		`<input name="${name}" type="${type}" autocomplete="${auto}" maxlength="${max}" value="${escape(value)}" ` +
-		`spellcheck="false" autocapitalize="off"></label>`
+		`spellcheck="false" autocapitalize="off"${locked ? ' disabled' : ''}></label>`
 	)
 }
