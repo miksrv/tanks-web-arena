@@ -51,13 +51,12 @@ const ratingOf = (ids: string[]) => ids.reduce((sum, id) => sum + TANKS[id].rati
  * Vehicle ids for both teams (the player's own vehicle first on its side). Both sides get the same roles; every bot
  * vehicle is rated near the player's, picked at random, then single swaps bring the two rating sums together.
  */
-export function pickRosters(playerDef: TankDef, playerTeam: 0 | 1): string[][] {
+function pickRosters(playerDef: TankDef, playerTeam: 0 | 1): string[][] {
 	const roles: Role[] = []
 	;(Object.keys(MATCH.composition) as Role[]).forEach((r) => {
 		for (let i = 0; i < MATCH.composition[r]; i++) roles.push(r)
 	})
 	while (roles.length < MATCH.teamSize) roles.push(Math.random() < 0.5 ? 'medium' : 'heavy')
-	const pick = (ids: string[]) => ids[Math.floor(Math.random() * ids.length)]
 	const options = ([0, 1] as const).map((team) => {
 		const list = roles.slice(0, MATCH.teamSize)
 		// The player's side: the player's slot is taken out of its role and put first
@@ -65,7 +64,7 @@ export function pickRosters(playerDef: TankDef, playerTeam: 0 | 1): string[][] {
 		const slots = list.map((role) => candidates(nationOfTeam[team], role, playerDef.rating))
 		return team === playerTeam ? [[playerDef.id], ...slots] : slots
 	})
-	const rosters = options.map((slots) => slots.map(pick))
+	const rosters = options.map((slots) => slots.map((ids) => pickOne(ids)))
 	for (let pass = 0; pass < MATCH.balancePasses; pass++) {
 		const diff = ratingOf(rosters[0]) - ratingOf(rosters[1])
 		if (Math.abs(diff) <= MATCH.ratingTolerance) break

@@ -7,7 +7,7 @@ import type { Shells } from '../combat/shells'
 import { wrapAngle } from '../core/math'
 import type { Tank, WorldRefs } from '../tank/tank'
 import { friendInLine, gunOrigin, gunSight, losBlocker, turretPoint, type GunSight } from './lineOfFire'
-import { facingArmor, inReach, trackSide } from './targeting'
+import { facingArmor, friendNear, inReach, splashClear, trackSide } from './targeting'
 import type { Pt } from './types'
 import { LostTarget } from './watch'
 
@@ -375,11 +375,7 @@ export class BotGunner {
 		const me = this.me
 		if (!inReach(me, d)) return 'arty-range'
 		if (Math.abs(t.speed) > BOT_AI.gunner.artyMaxMovingSpeed && t.tracked <= 0) return 'moving'
-		const r = (me.def.gun.splash ?? 4) + 4
-		const friend = w.tanks.some(
-			(f) => f !== me && f.alive && f.team === me.team && Math.hypot(f.pos.x - t.pos.x, f.pos.z - t.pos.z) < r,
-		)
-		return friend ? 'friend-near' : null
+		return friendNear(w, me, t, splashClear(me)) ? 'friend-near' : null
 	}
 
 	/** Rocket mortar: the blast must catch neither a friend next to the target nor, point blank, the vehicle itself. */
@@ -387,10 +383,7 @@ export class BotGunner {
 		const me = this.me
 		const r = me.def.gun.splash ?? 0
 		if (d < r * BOT_AI.gunner.mortarMinRange) return 'too-close'
-		const friend = w.tanks.some(
-			(f) => f !== me && f.alive && f.team === me.team && Math.hypot(f.pos.x - t.pos.x, f.pos.z - t.pos.z) < r,
-		)
-		return friend ? 'friend-near' : null
+		return friendNear(w, me, t, r) ? 'friend-near' : null
 	}
 
 	/**

@@ -13,9 +13,6 @@ export const RAD_TO_DEG = 57.3
 /** Angle wrapped into (−π, π]. */
 export const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
-/** Heading of the vector (dx, dz): 0 along +z, growing toward +x (forward = (sin, 0, cos)). */
-export const headingTo = (dx: number, dz: number) => Math.atan2(dx, dz)
-
 /** Distance on the ground plane. */
 export const distXZ = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
@@ -27,6 +24,10 @@ export function gaussian(): number {
 	while (!v) v = Math.random()
 	return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
 }
+
+/** One of `list` at random (`list` must not be empty). */
+export const pickOne = <T>(list: readonly T[], rnd: () => number = Math.random): T =>
+	list[Math.floor(rnd() * list.length)]
 
 /**
  * A shuffled copy (Fisher–Yates). Sorting by a random comparator is biased and depends on the engine's sort, so the

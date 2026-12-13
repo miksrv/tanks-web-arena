@@ -98,8 +98,8 @@ export const BOT_AI = {
 		topUpStay: 20, // s
 		topUpRetry: 60, // s
 		stationAmmo: 0.4, // share of the load a bot keeps: below it, no shells on an enemy supply station
-		stationSplash: 4, // m: the splash a gun without its own (`splash`) is reckoned with near a station…
-		stationClear: 4, // …and m more: no shells on a station with a teammate that close to it
+		stationSplash: 4, // m: the splash a gun without its own (`splash`) is reckoned with near a teammate…
+		stationClear: 4, // …and m more: no shells on a target (a tank, a station) with a teammate that close to it
 		stationRecheck: 0.75, // s between a bot's looks for an enemy station to shell (the line-of-sight checks are dear)
 		/**
 		 * Breaking contact (falling back hurt, off to a station): with its target within `backOutRange` the bot backs

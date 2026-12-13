@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { COMBAT, CREW, ZONES, type AmmoDef, type ArmorDef, type CrewRole, type ShapeDef } from '../config'
-import { AXIS_Y } from '../core/math'
+import { AXIS_Y, pickOne as pick } from '../core/math'
 import type { OBB } from '../world/obb'
 import type { Tank } from '../tank/tank'
 import type { ArmorSpot, SpotZone } from '../tank/model/builder'
@@ -80,8 +80,8 @@ export interface HitResult {
 const n = { x: 0, y: 0, z: 0 }
 
 const fwdTmp = { x: 0, z: 0 }
-/** The hull's heading as a reused vector. */
-function hullForward(t: Tank) {
+/** The hull's heading as a reused vector (overwritten by the next call). */
+export function hullForward(t: Tank) {
 	fwdTmp.x = t.fx
 	fwdTmp.z = t.fz
 	return fwdTmp
@@ -181,7 +181,7 @@ function faceOf(tank: Tank, h: BoxHit): Face {
 }
 
 /** Nominal plate thickness of a face. The roof is shared by hull and turret. */
-export function plateArmor(a: ArmorDef, part: 'hull' | 'turret', face: Face): number {
+function plateArmor(a: ArmorDef, part: 'hull' | 'turret', face: Face): number {
 	if (face === 'top') return a.top
 	if (part === 'turret') return face === 'front' ? a.tFront : face === 'rear' ? a.tRear : a.tSide
 	return face === 'front' ? a.front : face === 'rear' ? a.rear : a.side
@@ -198,7 +198,7 @@ function localPoint(box: OBB, x: number, y: number, z: number) {
 const GUN_CHANCE: Record<string, number> = { mantlet: COMBAT.mantletGunChance, cupola: 0 }
 
 /** The plate a box hit lands on: part, face, the zone inside it and its nominal thickness; the modules behind it. */
-export interface Plate {
+interface Plate {
 	part: Part
 	face: Face
 	zone: Zone
@@ -313,7 +313,7 @@ function slopeArmor(nominal: number, angle: number, shell: ShellSpec) {
 }
 
 /** Armour a shell along (dx, dy, dz) meets at a box hit, without dice: a Schürzen plate adds to it against AP. */
-export function armorAt(tank: Tank, h: BoxHit, dx: number, dy: number, dz: number, shell: ShellSpec) {
+function armorAt(tank: Tank, h: BoxHit, dx: number, dy: number, dz: number, shell: ShellSpec) {
 	const plate = plateAt(tank, h)
 	if (plate.part === 'gun') return { ...plate, ricochet: false, effective: plate.nominal, angle: 0, blocked: false }
 	const len = Math.hypot(dx, dy, dz) || 1
@@ -330,7 +330,6 @@ export function armorAt(tank: Tank, h: BoxHit, dx: number, dy: number, dz: numbe
 }
 
 const roll = (k: number) => 1 + (Math.random() * 2 - 1) * k
-const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)]
 
 /** Who sits behind the struck plate: the turret crew, the driver up front, driver and loader along the sides. */
 function crewBehind(part: Part, face: Face, zone: Zone): readonly CrewRole[] {
@@ -438,14 +437,20 @@ export function estimateArmor(me: Tank, t: Tank): number {
 	const a = t.def.armor
 	const nominal = c > 0.5 ? (a.front + a.tFront) / 2 : c < -0.5 ? (a.rear + a.tRear) / 2 : (a.side + a.tSide) / 2
 	const cosA = c > 0.5 || c < -0.5 ? Math.abs(c) : Math.sqrt(Math.max(0, 1 - c * c))
-	return nominal / Math.max(0.35, cosA)
+	return nominal / Math.max(COMBAT.guessSlopeCos, cosA)
 }
 
-/** Reticle colour class for `me` aiming at `t`: green / orange / red by the chance to penetrate. */
-export function reticleClass(me: Tank, t: Tank): 'green' | 'orange' | 'red' {
-	const eff = estimateArmor(me, t)
-	const p = me.ammoDef.he ? (me.shellPen >= eff ? 1 : 0.5) : penChance(me.shellPen, eff)
+type ReticleClass = 'green' | 'orange' | 'red'
+
+/** The reticle's colour for `me`'s shell against `effective` armour: by the chance to penetrate (HE: half, short of it). */
+function penClass(me: Tank, effective: number): ReticleClass {
+	const p = me.ammoDef.he ? (me.shellPen >= effective ? 1 : 0.5) : penChance(me.shellPen, effective)
 	return p > 0.7 ? 'green' : p > 0.3 ? 'orange' : 'red'
+}
+
+/** Reticle colour class for `me` aiming at `t`, from its facing. */
+export function reticleClass(me: Tank, t: Tank): ReticleClass {
+	return penClass(me, estimateArmor(me, t))
 }
 
 interface Point {
@@ -470,12 +475,11 @@ export function aimedArmor(me: Tank, t: Tank, from: Point, at: Point) {
 }
 
 /** Reticle colour class from the plate under the reticle (see `aimedArmor`). */
-export function plateClass(me: Tank, plate: NonNullable<ReturnType<typeof aimedArmor>>): 'green' | 'orange' | 'red' {
+export function plateClass(me: Tank, plate: NonNullable<ReturnType<typeof aimedArmor>>): ReticleClass {
 	// The barrel: the shell stops there, the gun may be damaged
 	if (plate.part === 'gun') return 'orange'
 	if (plate.ricochet || plate.blocked) return me.ammoDef.he && !plate.ricochet ? 'orange' : 'red'
-	const p = me.ammoDef.he ? (me.shellPen >= plate.effective ? 1 : 0.5) : penChance(me.shellPen, plate.effective)
-	return p > 0.7 ? 'green' : p > 0.3 ? 'orange' : 'red'
+	return penClass(me, plate.effective)
 }
 
 /** Rough chance (0..1) that a shell with `pen` beats `effective` armour, for the reticle colour. */

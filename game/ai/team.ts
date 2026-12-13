@@ -8,9 +8,10 @@ import { friendSpots } from './steering'
 import { inReach } from './targeting'
 import type { BotMode, Pt } from './types'
 import { weightOf } from './weight'
+import { pickOne as pick } from '../core/math'
 
 /** A call to the artillery: the enemy marked (or, with none, the spot it watches), until when. */
-export interface ArtyCall {
+interface ArtyCall {
 	tank: Tank | null
 	x: number
 	z: number
@@ -35,7 +36,6 @@ export interface Member {
 	readonly resupplying: boolean
 }
 
-const pick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)]
 const zoneDist = (z: CaptureZone, t: Tank) => Math.hypot(z.x - t.pos.x, z.z - t.pos.z)
 
 const pushTmp = { x: 0, z: 0 }
