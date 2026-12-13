@@ -317,7 +317,8 @@ export class Tank {
 		this.view.setWreck(false)
 		this.view.group.visible = true
 		this.rock.reset()
-		updatePose(this, terrain)
+		// Settled on the new ground at once: eased from the wreck's tilt, it (and its hit boxes) would lean a while
+		updatePose(this, terrain, undefined, true)
 	}
 
 	dispose() {
