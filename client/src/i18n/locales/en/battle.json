@@ -118,6 +118,12 @@
     "enemyBaseOurs": "Enemy base taken",
     "enemyBaseTheirs": "The enemy retook their base"
   },
+  "overtime": {
+    "title": "Overtime",
+    "attack": "Time is up, but you are on the point: no more returns, take it!",
+    "defence": "Time is up, but the enemy is on the point: no more returns, drive them out!",
+    "log": "Overtime: no more returns, fight to the last tank"
+  },
   "sector": {
     "taken": "Sector {{sector}} taken · time {{time}}",
     "lost": "Sector {{sector}} lost · time {{time}}",

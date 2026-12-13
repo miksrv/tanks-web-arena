@@ -290,13 +290,17 @@ export class OnlineSession {
 	private front(snap: Snapshot, match: Match, added: number) {
 		const score = match.reserves ?? match.breakthrough
 		if (!snap.front || !score) return
-		const [a, b, sector, taken] = snap.front
+		const [a, b, sector, taken, overtime] = snap.front
 		const front = match.breakthrough
 		if (front) {
 			const moved = front.sector < sector
 			while (front.sector < sector) if (!front.advance(match.capture.zones)) break
 			front.taken = taken
 			if (moved) match.onSector?.(added)
+			if (overtime && !front.overtime) {
+				front.overtime = true
+				match.onOvertime?.()
+			}
 		}
 		score.reserves[0] = a ?? Infinity
 		score.reserves[1] = b ?? Infinity

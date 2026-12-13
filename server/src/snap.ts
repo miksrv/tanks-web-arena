@@ -76,7 +76,13 @@ export function frontSnap(match: Match): FrontSnap | null {
 	const { score, breakthrough } = match
 	if (!score) return null
 	const left = (v: number) => (Number.isFinite(v) ? r2(v) : null)
-	return [left(score.reserves[0]), left(score.reserves[1]), breakthrough?.sector ?? 0, breakthrough?.taken ?? 0]
+	return [
+		left(score.reserves[0]),
+		left(score.reserves[1]),
+		breakthrough?.sector ?? 0,
+		breakthrough?.taken ?? 0,
+		breakthrough?.overtime ?? false,
+	]
 }
 
 /** A team signal for its side's people, as it stands at the end of the step (the bots' answers counted). */

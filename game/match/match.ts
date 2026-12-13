@@ -12,12 +12,12 @@ import {
 	type Role,
 	type TankDef,
 } from '../config'
-import { shuffled } from '../core/math'
+import { pickOne, shuffled } from '../core/math'
 import { Tank, type WorldRefs } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 
-import { Capture, type CaptureZone } from './capture'
 import { Breakthrough } from './breakthrough'
+import { Capture, inZone, type CaptureZone } from './capture'
 import { assaultCamp, Reserves } from './reserves'
 import { Stations } from './stations'
 
@@ -125,6 +125,8 @@ export class Match {
 	breakthrough: Breakthrough | null = null
 	/** A breakthrough's front has moved to the next sector (the bases with it); `added`: s the clock got for it. */
 	onSector?: (added: number) => void
+	/** A breakthrough's clock ran out with the attack in the last circle: the overtime has begun (no more returns). */
+	onOvertime?: () => void
 	/** An assault: where the attack comes back (`assaultCamp`), its start being only where it is placed first. */
 	private camp: { x: number; z: number } | null = null
 	/** A mode with returns: the tanks whose wait ended in the last `update` (the game puts them back). */
@@ -300,22 +302,42 @@ export class Match {
 		return this.reserves ?? this.breakthrough
 	}
 
+	/** Where a vehicle new to the battle stands: its side's base, a breakthrough's defenders on the sector's point. */
+	startOf(team: 0 | 1, terrain: Terrain): { x: number; z: number } {
+		return this.breakthrough?.startAt(team) ?? terrain.bases[team]
+	}
+
+	/** A knocked-out tank comes back now: a mode with returns, until a breakthrough's overtime. */
+	get returnsNow(): boolean {
+		return this.returns && !this.breakthrough?.overtime
+	}
+
 	/**
 	 * A breakthrough's battle: the sector's circle taken moves the front on and adds `sectorTime` to the clock, never
-	 * past `roundTime` (the
-	 * last one ends the battle); the attackers out of reserves or out of time have lost; a side with no tank in the
-	 * battle and its base of the sector closed (an enemy in its circle) has lost.
+	 * past `roundTime` (the last one ends the battle); the attackers out of reserves or out of time have lost; a side
+	 * with no tank in the battle and its base of the sector closed (an enemy in its circle) has lost. The clock running
+	 * out with an attacker in the last sector's circle starts the overtime (`Breakthrough.overtime`): no returns, a side
+	 * with no tank left has lost, and the defence wins once no attacker is in the circle and their capture is knocked
+	 * down, or the circle has had no attacker for `overtimeGrace`.
 	 */
 	private updateBreakthrough(dt: number, tanks: Tank[], front: Breakthrough) {
 		this.capture.update(dt, tanks)
 		this.returning = front.update(dt, tanks)
 		const defender = (1 - front.attacker) as 0 | 1
 		const zones = this.capture.zones
+		const zone = front.zone(zones)
+		const attackIn = () =>
+			!!zone && tanks.some((t) => t.alive && t.team === front.attacker && inZone(zone, t.pos.x, t.pos.z))
+		if (!front.overtime && this.roundLeft <= 0 && front.last && attackIn()) {
+			front.overtime = true
+			this.onOvertime?.()
+		}
 		const out = ([0, 1] as const).map(
-			(team) => !tanks.some((t) => t.team === team && t.alive) && front.closed(team, zones, tanks),
+			(team) =>
+				!tanks.some((t) => t.team === team && t.alive) && (front.overtime || front.closed(team, zones, tanks)),
 		)
 		if (out[0] || out[1]) this.finish(out[0] && out[1] ? -1 : out[0] ? 1 : 0, 'destroyed')
-		else if (front.zone(zones)?.owner === front.attacker) {
+		else if (zone?.owner === front.attacker) {
 			if (front.advance(this.capture.zones)) {
 				// The next sector comes with time of its own, the clock never past its start (an online client takes
 				// the clock from the server)
@@ -323,6 +345,13 @@ export class Match {
 				this.roundLeft += added
 				this.onSector?.(added)
 			} else this.finish(front.attacker, 'broken')
+		} else if (front.overtime) {
+			// Nobody comes back any more: the reserves count for nothing. The attack must stay in the circle: once
+			// its capture is knocked down, or the circle has stood empty of it a moment (the capture would stand
+			// still for good), the defence has held
+			front.unheld = attackIn() ? 0 : front.unheld + dt
+			if (front.unheld > 0 && (zone?.capturing !== front.attacker || front.unheld >= BREAKTHROUGH.overtimeGrace))
+				this.finish(defender, 'defended')
 		} else if (front.reserves[front.attacker] <= 0) this.finish(defender, 'reserves')
 		else if (this.roundLeft <= 0) this.finish(defender, 'defended')
 	}

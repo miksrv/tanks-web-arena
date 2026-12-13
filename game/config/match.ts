@@ -282,6 +282,7 @@ export const BREAKTHROUGH = {
 	wave: { attack: 15, defence: 70 },
 	captureRate: 5, // capture points per second per tank of superiority (see `CAPTURE`): alone, 20 s
 	finalPush: 60, // s before the end the bots stop fighting on the way and drive into the circle
+	overtimeGrace: 5, // s the overtime goes on with no attacker in the last circle (their capture standing) before it ends
 }
 
 /**

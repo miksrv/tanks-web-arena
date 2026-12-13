@@ -158,6 +158,7 @@ export abstract class GameSetup {
 			for (const tac of this.tactics) tac.extend(added)
 			for (const b of this.bots) if (b.tank.alive) this.brief(b)
 		}
+		this.match.onOvertime = () => this.callOvertime()
 		this.hud.setRecords(this.records.all)
 		this.timeScale = opts.timeScale
 		this.seed = opts.seed
@@ -288,6 +289,17 @@ export abstract class GameSetup {
 		for (const b of this.bots) this.brief(b, departDelay(b.tank, terrain))
 		// The battle is opened on the hosting now and reported there when it ends (`showResult`)
 		if (!this.opts.unrecorded) this.records.start(this.player.def.id, terrain.mode)
+	}
+
+	/** A breakthrough's overtime: called out to everyone, as the attack or the defence sees it. */
+	private callOvertime() {
+		const front = this.match.breakthrough
+		if (!front) return
+		const ours = this.player.team === front.attacker
+		this.hud.announce(
+			`<b>${t('battle.overtime.title')}</b><br>${t(ours ? 'battle.overtime.attack' : 'battle.overtime.defence')}`,
+		)
+		this.hud.log(t('battle.overtime.log'), COLOR.info)
 	}
 
 	/** A breakthrough's sector taken: every player is told, with the time it added to the clock (online too). */
