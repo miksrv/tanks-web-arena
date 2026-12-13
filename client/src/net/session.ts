@@ -432,7 +432,7 @@ export class OnlineSession {
 
 	/** A knocked-out vehicle is back in the battle. */
 	private back(no: number, d: SessionDeps, at: number) {
-		const t = this.tanks.at(no)
+		const t = this.tanks[no] as Tank | undefined
 		if (!t) return
 		// Where exactly is in the snapshots (for an enemy, once it is seen): until then, its side's base
 		const { terrain } = d.world
@@ -445,14 +445,17 @@ export class OnlineSession {
 
 	/** A seat changed hands. */
 	private seat(ev: Extract<NetEvent, { e: 'seat' }>, d: SessionDeps, at: number) {
-		let tank = this.tanks.at(ev.tank)
+		let tank = this.tanks[ev.tank] as Tank | undefined
 		if (!tank || tank === this.player) return
 		if (ev.human) {
-			// A person has come on their own vehicle: the bot's is gone, theirs stands at the base
+			// A person has come on their own vehicle: the bot's is gone, theirs stands where the server puts it (its
+			// base; a breakthrough's defender on the sector's point) until the snapshots say exactly
 			const { terrain } = d.world
 			const fresh = new Tank(TANKS[ev.def], tank.team, ev.name, false, terrain.season)
 			Object.assign(fresh, weatherSight(terrain.season, terrain.weather))
-			fresh.spawn(terrain.bases[tank.team].x, terrain.bases[tank.team].z, 0, terrain)
+			const start = d.match.startOf(tank.team, terrain)
+			const enemy = terrain.bases[1 - tank.team]
+			fresh.spawn(start.x, start.z, Math.atan2(enemy.x - start.x, enemy.z - start.z), terrain)
 			tank.alive = false
 			this.tanks[ev.tank] = fresh
 			this.replaced.set(ev.tank, at)
