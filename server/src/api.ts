@@ -37,7 +37,7 @@ export function playerOf(ticket: unknown): Ticket | null {
 	if (parts.length !== 5) return null
 	const signature = parts.pop() ?? ''
 	const [player, expires, name, xp] = parts
-	if (!player || !expires || Number(expires) < Date.now() / 1000) return null
+	if (!player || !/^\d+$/.test(expires) || Number(expires) < Date.now() / 1000) return null
 	const want = Buffer.from(sign(parts.join('.')))
 	const got = Buffer.from(signature)
 	if (got.length !== want.length || !timingSafeEqual(got, want)) return null
@@ -85,9 +85,19 @@ async function deliver(item: (typeof pending)[number]): Promise<boolean> {
 			log('result of battle', item.battle, `not delivered: API_URL redirects (${status}), set the final address`)
 			return false
 		}
+		// Not signed right (a wrong secret, a clock five minutes off): kept and tried again, as the hosting stores a
+		// battle once whatever is sent again, so the results wait for the setting to be fixed (`MAX_PENDING` at most)
+		if (status === 401 || status === 403) {
+			log(
+				'result of battle',
+				item.battle,
+				`refused by the hosting (${status}): kept, check API_SECRET and the clock`,
+			)
+			return false
+		}
 		if (status >= 500 || BUSY.includes(status)) return false
-		// A refusal will not turn into a yes later: only an unreachable or failing hosting is tried again. It is
-		// worth a line in the log: a wrong secret or a clock five minutes off loses every result this way
+		// A refusal of what was sent will not turn into a yes later: only an unreachable or failing hosting, or a
+		// signature it did not take, is tried again
 		const why = (await res.text().catch(() => '')).slice(0, 200)
 		log('result of battle', item.battle, `refused by the hosting (${status}): dropped.`, why)
 		return true
