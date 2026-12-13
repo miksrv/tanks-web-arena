@@ -3,6 +3,7 @@ import { TITLE_SCENE } from '@game/config'
 import { Simplex2D } from '@game/core/noise'
 import { grass, woods } from './titleSceneFlora'
 import { village } from './titleSceneVillage'
+import { disposeTree } from '@game/core/dispose'
 
 const S = TITLE_SCENE
 const G = S.ground
@@ -31,7 +32,7 @@ export function onHill(x: number, z: number): number {
 	return e <= 0 ? 1 : (1 - Math.min(1, e / h.slope)) ** 2
 }
 
-export function groundHeight(): Height {
+function groundHeight(): Height {
 	const n = new Simplex2D(S.seed)
 	const { hill, rolling, rise, river, valley } = G
 	return (x, z) => {
@@ -364,13 +365,6 @@ export function buildTitleWorld(): {
 		sky: skyMesh,
 		height,
 		wind: field.time,
-		dispose() {
-			group.traverse((o) => {
-				if (!(o instanceof THREE.Mesh)) return
-				const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>
-				mesh.geometry.dispose()
-				mesh.material.dispose()
-			})
-		},
+		dispose: () => disposeTree(group),
 	}
 }

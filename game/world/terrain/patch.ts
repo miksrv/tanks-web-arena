@@ -7,7 +7,7 @@ import type { Patch } from './types'
  * round it, all from the patch's own place: a wood or a town is a long lobed blot, not a disc. It never reaches past
  * the circle, so whatever keeps clear of the circle keeps clear of the patch.
  */
-export function patchReach(p: Patch, x: number, z: number, wobble: number): number {
+function patchReach(p: Patch, x: number, z: number, wobble: number): number {
 	const dx = x - p.x
 	const dz = z - p.z
 	const round = Math.hypot(dx, dz)

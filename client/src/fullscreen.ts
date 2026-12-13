@@ -15,17 +15,17 @@ const doc = document as FullscreenDoc
  * The browser lets the page fill the screen (not an iPhone, whose Safari allows only a video to), and it does not
  * already: the installed game on a phone or a tablet opens on the whole screen (`display` in the manifest).
  */
-export function canFullscreen(): boolean {
+function canFullscreen(): boolean {
 	if (matchMedia('(display-mode: fullscreen)').matches) return false
 	return !!(doc.fullscreenEnabled || doc.webkitFullscreenEnabled)
 }
 
-export function isFullscreen(): boolean {
+function isFullscreen(): boolean {
 	return !!(doc.fullscreenElement ?? doc.webkitFullscreenElement)
 }
 
 /** In or out of full screen (needs a user gesture; a refusal is not an error). */
-export function toggleFullscreen() {
+function toggleFullscreen() {
 	if (isFullscreen()) {
 		if (doc.exitFullscreen) doc.exitFullscreen().catch(() => undefined)
 		else doc.webkitExitFullscreen?.()

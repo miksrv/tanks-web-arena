@@ -13,7 +13,7 @@ import { COLOR, hitTakenText, killHtml, playerHitText } from './messages'
 import { cap, t } from '../i18n'
 import { vehicleName } from '../i18n/names'
 
-export interface FeedbackDeps {
+interface FeedbackDeps {
 	hud: Hud
 	particles: Particles
 	audio: Audio

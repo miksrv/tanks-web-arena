@@ -11,7 +11,7 @@ import { chainVoice, layerStart, releaseLayer, type Out, type Voice } from './on
 const { airFar, silent, plate, drive, echo, ring: steelRing } = AUDIO_FX
 
 /** One layer of filtered noise (`LegacySound.noise`). */
-export interface NoiseLayer {
+interface NoiseLayer {
 	/** s after the sound's start. */
 	at?: number
 	gain: number
@@ -39,7 +39,7 @@ export interface Flight {
 }
 
 /** Volume, stereo pan and distance of a sound at `at` heard up to `reach` metres (`Audio.place`). */
-export type PlaceOf = (at: SoundAt, reach: number, dim?: boolean) => [number, number, number]
+type PlaceOf = (at: SoundAt, reach: number, dim?: boolean) => [number, number, number]
 
 // Procedural sound: engines and tracks (each vehicle in the voice of its own engine, see `ENGINES`), layered
 // gunfire voiced by the gun, armour hits, ricochets, explosions, and the war heard from beyond the map. No assets.

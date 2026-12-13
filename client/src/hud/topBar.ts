@@ -1,6 +1,7 @@
 import { CAPTURE, HUD } from '@game/config'
 import type { CaptureZone } from '@game/match/capture'
 import type { Tank } from '@game/tank/tank'
+import { clock } from '../i18n'
 import { $, createEl, setAttr, setClass, setStyle, setText, show } from './dom'
 
 const NATION = ['ussr', 'germany'] as const
@@ -16,11 +17,8 @@ const SIDES = [
 export interface FrontScore {
 	reserves: readonly [number, number]
 	full: readonly [number, number]
-}
-
-const formatClock = (t: number) => {
-	const s = Math.max(0, t)
-	return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+	/** A breakthrough's overtime: the clock is out, the battle goes on without returns (the clock blinks). */
+	overtime?: boolean
 }
 
 /**
@@ -48,7 +46,9 @@ export class TopBar {
 	private orderOf: readonly CaptureZone[] | null = null
 
 	update(tanks: readonly Tank[], roundLeft: number, front: FrontScore | null, zones: readonly CaptureZone[]) {
-		setText($('timer'), formatClock(roundLeft))
+		const timer = $('timer')
+		setText(timer, clock(Math.floor(roundLeft))) // whole seconds gone, as a clock counts down
+		setClass(timer, front?.overtime ? 'overtime' : '')
 		this.sides ??= SIDES.map(([id, team]) => {
 			const el = $(id)
 			return {

@@ -28,10 +28,10 @@ export function rockWreck(me: Tank, dt: number) {
 }
 
 /** Hull pitch, roll and height on the terrain, eased in, and the model's transform. */
-export function updatePose(me: Tank, t: Terrain, dt = 1 / 60) {
+export function updatePose(me: Tank, t: Terrain, dt = 1 / 60, snap = false) {
 	const s = me.def.shape
 	const pose = hullPose(t, me.pos.x, me.pos.z, me.fx, me.fz, s.hullL, s.hullW, poseTmp, me.pos.y)
-	const k = Math.min(1, DRIVE.poseSmoothing * dt)
+	const k = snap ? 1 : Math.min(1, DRIVE.poseSmoothing * dt)
 	me.pitch += (pose.pitch - me.pitch) * k
 	me.roll += (pose.roll - me.roll) * k
 	me.pos.y = pose.y

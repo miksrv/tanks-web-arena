@@ -46,6 +46,14 @@ export class PoseHistory {
 	}
 
 	/**
+	 * Seat `i` has a new vehicle: the places kept are the old one's, so every frame keeps the new one where it is now
+	 * (a shot fired just after is not judged against the vehicle that left).
+	 */
+	forget(i: number) {
+		for (const fr of this.frames) read(this.tanks[i], fr.poses, i)
+	}
+
+	/**
 	 * `fn` run with every vehicle but `owner` put where it was at `time` (between the two steps around it; the
 	 * oldest kept, if it is older), then put back. The live ones only: a wreck lies where it fell.
 	 */

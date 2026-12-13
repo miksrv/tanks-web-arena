@@ -35,7 +35,7 @@ class ThrottleFilter implements FilterInterface
     }
 
     /** Whose pace an address counts against: its own, or its /64 for IPv6 (a subscriber has all of that to call from). */
-    private static function paced(string $address): string
+    public static function paced(string $address): string
     {
         $packed = (string) inet_pton($address);
 

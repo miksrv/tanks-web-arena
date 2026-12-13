@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PlayerStatus;
 use App\Libraries\Names;
 use CodeIgniter\Model;
 use Config\Game;
@@ -14,6 +15,9 @@ use Config\Game;
  */
 class PlayerModel extends Model
 {
+    /** A bcrypt hash of nothing anyone signs in with: checked against when a name is nobody's (`passwordFits`). */
+    private const NO_HASH = '$2y$12$0nOem8q.xn.rOLNAyAsawufepewIN7xjVnqDdTnd7.fec0vhBdBv.';
+
     protected $table            = 'players';
     protected $primaryKey       = 'id';
     protected $useAutoIncrement = false;
@@ -114,7 +118,15 @@ class PlayerModel extends Model
     /** @param array<string, mixed>|null $player */
     public static function passwordFits(?array $player, string $password): bool
     {
-        return $player !== null && $player['password_hash'] !== null && password_verify($password, $player['password_hash']);
+        $hash = $player['password_hash'] ?? null;
+        if ($hash === null) {
+            // As slow as a real check, so the time taken does not tell whether the name is anyone's
+            password_verify($password, self::NO_HASH);
+
+            return false;
+        }
+
+        return password_verify($password, $hash);
     }
 
     public function setPassword(string $id, string $password): void
@@ -156,7 +168,7 @@ class PlayerModel extends Model
      */
     public static function card(?array $player): ?array
     {
-        if ($player === null || $player['registered_at'] === null || ($player['status'] ?? 'active') !== 'active') {
+        if ($player === null || $player['registered_at'] === null || ($player['status'] ?? PlayerStatus::Active->value) !== PlayerStatus::Active->value) {
             return null;
         }
 
@@ -171,7 +183,7 @@ class PlayerModel extends Model
      * The guest `$guest` signed in to the account `$account` in its browser: the guest's battles become the
      * account's and the guest is gone. A battle both have (one network battle, two browsers) stays the account's.
      */
-    public function absorb(string $account, string $guest): void
+    public function absorb(string $account, string $guest): bool
     {
         $this->db->transStart();
         $both = $this->db->table('battles g')->select('g.id')
@@ -184,6 +196,7 @@ class PlayerModel extends Model
         $this->db->table('battles')->where('player_id', $guest)->set('player_id', $account)->update();
         $this->db->table('sessions')->where('player_id', $guest)->delete();
         $this->delete($guest);
-        $this->db->transComplete();
+
+        return $this->db->transComplete();
     }
 }

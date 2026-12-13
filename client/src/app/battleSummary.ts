@@ -6,10 +6,10 @@ import type { Tank } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
 import type { BattleReport, ExchangeRow } from './battleReport'
 import { mapTitle, outcomeOf } from './messages'
-import type { TankRecord } from './records'
+import type { TankRecord } from '../records'
 
 /** One line of the battle score: what was done, how much, and the points it brought. */
-export interface ScorePart {
+interface ScorePart {
 	key: 'damage' | 'assist' | 'pens' | 'kills' | 'support'
 	count: number
 	points: number

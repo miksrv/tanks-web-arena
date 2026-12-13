@@ -22,7 +22,7 @@ class Tickets extends BaseController
             : Signer::ticket(
                 $this->playerId(),
                 $this->now() + $game->signedWindow,
-                PlayerModel::account(model(PlayerModel::class)->find($this->playerId()))['displayName'] ?? '',
+                PlayerModel::account($this->player())['displayName'] ?? '',
                 model(BattleModel::class)->experience($this->playerId()),
                 $game->secret,
             );

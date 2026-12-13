@@ -5,7 +5,7 @@ import type { CaptureZone } from '@game/match/capture'
 import type { Match, Outcome } from '@game/match/match'
 import type { HitResult } from '@game/combat/armor'
 import type { Tank } from '@game/tank/tank'
-import { cap, t } from '../i18n'
+import { cap, clock, t } from '../i18n'
 import {
 	biomeName,
 	hitPartName,
@@ -80,7 +80,7 @@ export function takenText(z: CaptureZone, by: 0 | 1, team: 0 | 1): string {
  * A breakthrough's sector is taken and the clock has `seconds` more: the line every player is shown, as `team` sees it.
  */
 export function sectorText(z: CaptureZone | undefined, attacker: 0 | 1, team: 0 | 1, seconds: number): string {
-	const time = `+${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`
+	const time = `+${clock(seconds)}`
 	const won = team === attacker
 	if (z?.label) return t(won ? 'battle.sector.taken' : 'battle.sector.lost', { sector: z.label, time })
 	return t(won ? 'battle.sector.takenAny' : 'battle.sector.lostAny', { time })
@@ -163,12 +163,10 @@ const dim = (share: number) => (share >= 1 ? '' : ` style="opacity:${(Math.round
  * the round's length and team size (`perSide`: vehicles on each side, bots in the seats nobody took).
  */
 export function roomBriefHtml(m: Match, terrain: Terrain, player: Tank, perSide: number): string {
-	const left = Math.max(0, Math.round(m.roundLeft))
-	const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
 	return (
 		`<span class="kicker">${mapTitle(terrain)}</span><span class="mode">${cap(modeName(m.mode))}</span>` +
 		`<span class="goal">${goalOf(m, player.team)}</span>${taskOf(m, player.team)}` +
-		`<span class="facts">${t('garage.room.facts', { clock, side: perSide })}</span>`
+		`<span class="facts">${t('garage.room.facts', { clock: clock(m.roundLeft), side: perSide })}</span>`
 	)
 }
 
@@ -187,9 +185,8 @@ export function countdownHtml(m: Match, terrain: Terrain, player: Tank): string 
 
 /** Joining an online battle under way: the same card, with the time the battle has left. */
 export function joinedHtml(m: Match, terrain: Terrain, player: Tank, roundLeft: number): string {
-	const left = Math.max(0, Math.round(roundLeft))
-	const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
-	return briefHtml(m, terrain, player, `<span class="when">${t('battle.brief.underway', { clock })}</span>`)
+	const when = t('battle.brief.underway', { clock: clock(roundLeft) })
+	return briefHtml(m, terrain, player, `<span class="when">${when}</span>`)
 }
 
 const leave = () => `<small class="keys">${t('battle.down.leave')}</small>`

@@ -57,6 +57,9 @@ import {
 // Nothing is drawn here: the vehicles are built without the shading of their looks
 TANK_LOOK.bake = false
 
+/** What a seat may ask of its vehicle between steps (anything else from a seated connection is dropped). */
+const COMMANDS = new Set<ClientMsg['t']>(['fire', 'ammo', 'kit', 'signal', 'spawn'])
+
 export class Battle {
 	readonly id = randomUUID()
 	readonly map: MapSeed
@@ -166,9 +169,10 @@ export class Battle {
 		let i = 0
 		if (!creator) {
 			const bots = this.tanks.filter((t) => t.team === team && !t.isPlayer)
-			// In a mode with returns a bot waiting for its own return will do when none is in the battle
+			// While tanks come back a bot waiting for its own return will do when none is in the battle (not in a
+			// breakthrough's overtime: a knocked-out tank stays out)
 			const inBattle = bots.filter((t) => t.alive)
-			const free = inBattle.length || !this.match.score ? inBattle : bots
+			const free = inBattle.length || !this.match.returnsNow ? inBattle : bots
 			if (!bots.length) return 'sideFull'
 			if (!free.length) return 'noVehicles'
 			const base = this.terrain.bases[team]
@@ -211,7 +215,7 @@ export class Battle {
 		const fresh = new Tank(def, old.team, old.name, false, terrain.season)
 		Object.assign(fresh, weatherSight(terrain.season, terrain.weather))
 		// A breakthrough's defenders stand on the sector's point, not at the base behind it
-		const base = this.match.breakthrough?.startAt(old.team) ?? terrain.bases[old.team]
+		const base = this.match.startOf(old.team, terrain)
 		const enemy = terrain.bases[1 - old.team]
 		const taken = this.tanks.filter((t) => t !== old && t.alive).map((t) => ({ x: t.pos.x, z: t.pos.z }))
 		const { colGap } = MATCH.spawn
@@ -221,6 +225,7 @@ export class Battle {
 		old.alive = false
 		old.dispose()
 		this.tanks[i] = fresh
+		this.history.forget(i)
 		this.shooting[i] = { shots: 0, hits: 0, pens: 0 }
 		this.tactics[old.team].adopt(old, fresh)
 	}
@@ -238,7 +243,7 @@ export class Battle {
 		if (this.match.phase === 'battle' && !this.over) {
 			// Knocked out with no way back: leaving loses nothing, the battle is counted with their side's result
 			// (a guest has no result to wait for)
-			if (tank.alive || this.match.score) row = this.row(seat, true)
+			if (tank.alive || this.match.returnsNow) row = this.row(seat, true)
 			else if (seat.player) this.gone.push(seat)
 			if (seat.player) this.counted.add(seat.player)
 		}
@@ -263,7 +268,7 @@ export class Battle {
 		if (msg.t === 'input') {
 			queueInput(seat, msg, this.time)
 		} else if (msg.t === 'ready') this.room?.setReady(seatNo)
-		else if (seat.queue.length < 16) seat.queue.push(msg)
+		else if (COMMANDS.has(msg.t) && seat.queue.length < 16) seat.queue.push(msg)
 	}
 
 	private seatList(): SeatInfo[] {
@@ -271,7 +276,7 @@ export class Battle {
 	}
 
 	status(): NonNullable<ServerStatus['battle']> {
-		const returns = !!this.match.score
+		const returns = this.match.returnsNow
 		const count = (team: 0 | 1, human: boolean) =>
 			this.tanks.filter((t) => t.team === team && t.isPlayer === human && (human || t.alive || returns)).length
 		return {

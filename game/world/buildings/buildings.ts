@@ -13,6 +13,7 @@ import { revetments } from './revetments'
 import { boxDist, buildingHp, cuts, drawStates, footprint, stateOf, type Structure } from './structures'
 import { factory, town } from './town'
 import { village } from './village'
+import { disposeTree } from '../../core/dispose'
 
 interface Normal {
 	x: number
@@ -380,12 +381,7 @@ export class Buildings {
 	}
 
 	dispose() {
-		this.group.traverse((o) => {
-			const m = o as THREE.Mesh
-			if (!m.isMesh) return
-			m.geometry.dispose()
-			;(m.material as THREE.Material).dispose()
-		})
+		disposeTree(this.group)
 		this.depth?.dispose()
 		this.states?.dispose()
 	}

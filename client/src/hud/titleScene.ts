@@ -4,7 +4,6 @@ import { GRADE, TANKS, TITLE_SCENE, tanksOf, type Nation, type TankDef } from '@
 import '../render/renderer'
 import type { TankView } from '@game/tank/tankView'
 import { Particles } from '../fx/particles'
-import type { FreeArea } from './hangar'
 import { depotGeometry } from '../render/depot'
 import { buildTitleWorld, sunDirection, type Height } from './titleSceneBuild'
 import { buildFlag } from './titleSceneFlag'
@@ -15,6 +14,13 @@ const C = S.camera
 const L = S.light
 const F = S.fire
 
+/** The part of the canvas the vehicle is shown in, CSS pixels (the rest is under the garage's panels). */
+export interface FreeArea {
+	left: number
+	top: number
+	width: number
+	height: number
+}
 /** A fire burning somewhere in the scene: where, how big, and the light it casts (the near ones only). */
 interface Fire {
 	at: THREE.Vector3

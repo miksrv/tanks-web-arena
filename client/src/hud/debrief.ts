@@ -2,7 +2,7 @@ import { TANKS } from '@game/config'
 import { standingAt } from '@game/match/rank'
 import type { ExchangeRow } from '../app/battleReport'
 import type { BattleSummary, TankerRow } from '../app/battleSummary'
-import { cap, lang, num, t } from '../i18n'
+import { cap, num, pct, t } from '../i18n'
 import {
 	careerMedalWhy,
 	medalName,
@@ -23,7 +23,6 @@ import { whoMark } from './scoreboard'
 
 // i18next checks literal keys; these are built from ids
 const tr = t as unknown as (key: string, opts?: Record<string, unknown>) => string
-const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 })
 
 /**
  * When each part comes in, s from the start (the battle's summary plays like the end of a round in Battlefield:
@@ -49,7 +48,7 @@ const counter = (to: number, from: number, dur: number, fmt: 'n' | 'pct' | 'plus
 	`<b class="count" data-at="${from.toFixed(2)}" data-to="${to}" data-dur="${dur}" data-fmt="${fmt}">0</b>`
 
 function format(v: number, fmt: string): string {
-	if (fmt === 'pct') return percent.format(v / 100)
+	if (fmt === 'pct') return pct(v / 100)
 	if (fmt === 'plus') return `+${num(Math.round(v))}`
 	return num(Math.round(v))
 }

@@ -9,6 +9,7 @@ export const COMBAT = {
 	heNonPenFactor: 0.5, // HE that fails to penetrate: dmg × 0.5 − armour × heArmorFactor
 	heArmorFactor: 1.1, // each mm of armour takes this much off a blast (non-penetrating HE and splash)
 	minSlopeCos: 0.2, // cap on the slope multiplier of effective armour (1 / 0.2 = 5×)
+	guessSlopeCos: 0.35, // the same cap where armour is only guessed from a tank's facing (the reticle, the bots)
 	overmatchNormalization: 1.4, // × the shell's normalisation when its caliber overmatches the plate
 	splashDamage: 0.6, // HE splash: share of the shell's damage at the centre of the blast, falling to 0 at its edge
 	splashRng: 0.5, // ± half of this on splash damage

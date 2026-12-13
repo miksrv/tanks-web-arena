@@ -10,8 +10,13 @@ import type { BattleStats } from './tank/crew'
 // garage (`GET /status`). Requirements: docs/online.md.
 
 /** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 15
+export const PROTOCOL = 16
 export const DEFAULT_PORT = 3100
+/**
+ * The ranked server speaks another version than the page: `reload` (the page is older: a new one is out) or
+ * `updating` (the server is older: it is being updated).
+ */
+export type Mismatch = 'reload' | 'updating'
 /** Simulation steps per second on the server; a snapshot goes out with every step. */
 export const TICK_RATE = 30
 /** How far behind the newest snapshot the browser draws, s: two steps, so there are always two snapshots to blend. */
@@ -130,9 +135,10 @@ export interface OwnSnap {
 
 /**
  * The score of a mode with returns: each side's reserves (null: not counted, a breakthrough's defenders), the
- * sector fought over and the sectors taken (both 0 outside a breakthrough).
+ * sector fought over and the sectors taken (both 0 outside a breakthrough), and a breakthrough's overtime
+ * (`Breakthrough.overtime`).
  */
-export type FrontSnap = [number | null, number | null, number, number]
+export type FrontSnap = [number | null, number | null, number, number, boolean]
 
 /** A base circle: points, owner (−1 neutral), the side taking it (−1 nobody), contested. */
 export type ZoneSnap = [number, number, number, boolean]

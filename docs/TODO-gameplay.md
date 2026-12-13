@@ -142,6 +142,22 @@ What it takes: the modules' states in the snapshots (a new protocol version, the
 
 Open: whether the repair kit only hurries the timer (the mild draft above), or a knocked out module waits for the kit or a station with no timer at all (harsher; the kit and the station matter more).
 
+## 13. New districts on the map
+
+The user's ideas of 2026-12-11, not started. Each is one more kind of district (`Settlement.variant`, `game/world/terrain/types.ts`), rolled in place of another one, so a map does not grow busier.
+
+**Railway station.** Only on a map whose railway runs through the district, in place of the factory district.
+
+- 2 or 3 parallel lines through it, no sidings or points.
+- No trains: about 3 single wagons stand at random on any of the lines. Kept this small on purpose: no new kind of way to build and no bots to teach to manoeuvre between rows of wagons.
+- The station building, a water tower and 3 or 4 random buildings near them.
+
+**Field airfield.** In the middle of the map, in place of the town (the ruins or the factory district). A flat open strip: long sight lines, room for the tank destroyers (the opposite of the town's close fighting). Cover, so that the other classes still get across it:
+
+- a few hangars that can be destroyed, like the houses;
+- a couple of burned-out aircraft;
+- a couple of other buildings.
+
 ## Not decided
 
 - **Events on the map** (reinforcements, weather changing mid-battle, a supply crate in the middle): needs more thought, not planned yet.

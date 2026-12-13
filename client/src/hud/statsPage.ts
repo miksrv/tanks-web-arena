@@ -1,4 +1,4 @@
-import { restoreAll, type Records } from '../app/records'
+import { restoreAll, type Records } from '../records'
 import { lang, t } from '../i18n'
 import { api, type PlayerCard } from '../net/api'
 import { playerLink, type Route } from '../router'

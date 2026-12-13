@@ -1,7 +1,7 @@
 import { inZone } from '../match/capture'
-import { AMMO, BOT_AI, BOTS } from '../config'
+import { AMMO, BOT_AI, BOTS, COMBAT } from '../config'
 import { HOWITZER } from '../combat/ballistics'
-import { penChance } from '../combat/armor'
+import { hullForward, penChance } from '../combat/armor'
 import { Spotting } from '../match/spotting'
 import type { Station } from '../match/stations'
 import type { Tank, WorldRefs } from '../tank/tank'
@@ -9,12 +9,6 @@ import { gunHasLos } from './lineOfFire'
 import type { Pt } from './types'
 
 const fwdTmp = { x: 0, z: 0 }
-/** The hull's heading as a reused vector. */
-function hullForward(t: Tank) {
-	fwdTmp.x = t.fx
-	fwdTmp.z = t.fz
-	return fwdTmp
-}
 
 const distXZ = (a: Tank, b: Tank) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)
 
@@ -45,7 +39,7 @@ export function facingArmor(me: Tank, t: Tank, turret = false): number {
 	const front = turret ? a.tFront : (a.front + a.tFront) / 2
 	const nominal = c > 0.5 ? front : c < -0.5 ? (turret ? a.tRear : a.rear) : turret ? a.tSide : a.side
 	const angle = Math.acos(Math.min(1, Math.abs(frontOrRear ? c : Math.sqrt(1 - c * c))))
-	return nominal / Math.max(0.35, Math.cos(angle))
+	return nominal / Math.max(COMBAT.guessSlopeCos, Math.cos(angle))
 }
 
 /** Which side of `t` faces `me` (+1 right, −1 left), or 0 when we see its front or rear. */
@@ -58,7 +52,7 @@ export function trackSide(me: Tank, t: Tank): number {
 }
 
 /** The nearest enemy the team can see, or null. */
-export function nearestEnemy(w: WorldRefs, me: Tank, time: number): Tank | null {
+function nearestEnemy(w: WorldRefs, me: Tank, time: number): Tank | null {
 	let best: Tank | null = null
 	let bd = Infinity
 	for (const o of w.tanks) {
@@ -78,10 +72,13 @@ export function nearestEnemyDist(w: WorldRefs, me: Tank, time: number): number {
 	return o ? distXZ(me, o) : Infinity
 }
 
-/** Teammates of `me` within `r` of `o` (the splash would hit them). */
-function friendNear(w: WorldRefs, me: Tank, o: Tank, r: number): boolean {
+/** A teammate of `me` is within `r` of `o` (the splash would hit them). */
+export function friendNear(w: WorldRefs, me: Tank, o: Tank, r: number): boolean {
 	return w.tanks.some((f) => f !== me && f.alive && f.team === me.team && distXZ(f, o) < r)
 }
+
+/** m from where `me`'s shell lands a teammate must be for it to fire: its splash and a margin (`stationSplash`, `stationClear`). */
+export const splashClear = (me: Tank) => (me.def.gun.splash ?? BOT_AI.core.stationSplash) + BOT_AI.core.stationClear
 
 /** `o` is the one that last hit one of our teammates. */
 function shootsAtFriends(w: WorldRefs, me: Tank, o: Tank): boolean {
@@ -97,7 +94,7 @@ function artilleryFactor(w: WorldRefs, me: Tank, o: Tank): number {
 	let k = o.tracked > 0 || o.stillTime > 3 ? 0.25 : speed < 1 ? 0.5 : speed > 4 ? 3 : 1.5
 	if (o.def.armor.top <= 15) k *= 0.75
 	if (o.def.role === 'spg' || o.def.role === 'td') k *= 0.85
-	if (friendNear(w, me, o, (me.def.gun.splash ?? 4) + 4)) k *= 3
+	if (friendNear(w, me, o, splashClear(me))) k *= 3
 	return k
 }
 
@@ -179,7 +176,7 @@ export function stationTarget(w: WorldRefs, me: Tank, enemyNear: number): Statio
 	const st = w.stations
 	if (!st || !stationWanted(w, me, enemyNear)) return null
 	const spg = me.def.role === 'spg'
-	const clear = (me.def.gun.splash ?? BOT_AI.core.stationSplash) + BOT_AI.core.stationClear
+	const clear = splashClear(me)
 	const friends = w.tanks.filter((f) => f !== me && f.alive && f.team === me.team)
 	let best: Station | null = null
 	let bd = Infinity

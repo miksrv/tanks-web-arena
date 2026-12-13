@@ -2,7 +2,6 @@
 
 namespace App\Controllers;
 
-use App\Libraries\Identity;
 use App\Libraries\Names;
 use App\Models\PlayerModel;
 use App\Models\SessionModel;
@@ -96,9 +95,11 @@ class Account extends BaseController
                 }
             }
         }
-        // The new name, the new email, the new password and the other browsers signed out: all of it or nothing
+        // The new name, the new email, the new password and the other browsers signed out: all of it or nothing. A
+        // query refused in the transaction (a unique index: taken by another in the same moment) must throw, or the
+        // rest would be committed without it
         $db = db_connect();
-        $db->transBegin();
+        $db->transException(true)->transBegin();
         $refusal = null;
 
         try {
@@ -110,12 +111,12 @@ class Account extends BaseController
             }
             if ($refusal === null && array_key_exists('password', $in)) {
                 $players->setPassword($player['id'], $in['password']);
-                /** @var Identity $identity */
-                $identity = service('identity');
-                model(SessionModel::class)->dropOthers($player['id'], (int) $identity->sessionId);
+                model(SessionModel::class)->dropOthers($player['id'], (int) $this->identity()->sessionId);
             }
         } catch (DatabaseException) {
             $refusal = $this->refuse(409, 'email taken'); // taken by another in the same moment
+        } finally {
+            $db->transException(false);
         }
         if ($refusal !== null) {
             $db->transRollback();
@@ -126,12 +127,6 @@ class Account extends BaseController
         $db->transCommit();
 
         return $this->answer(['account' => PlayerModel::account($this->player())]);
-    }
-
-    /** @return array<string, mixed>|null */
-    private function player(): ?array
-    {
-        return model(PlayerModel::class)->find($this->playerId());
     }
 
     /**
@@ -170,7 +165,9 @@ class Account extends BaseController
     {
         $game = $this->game();
 
+        // No control characters: bcrypt refuses a NUL (PHP 8.4+ throws), and nobody types the others
         return is_string($password)
+            && preg_match('/[\x00-\x1F\x7F]/', $password) === 0
             && mb_strlen($password, 'UTF-8') >= $game->passwordMin
             && strlen($password) <= $game->passwordMax;
     }

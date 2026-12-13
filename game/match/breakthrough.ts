@@ -48,6 +48,13 @@ export class Breakthrough {
 	readonly full: [number, number] = [Infinity, Infinity]
 	/** Sectors the attackers have taken. */
 	taken = 0
+	/**
+	 * The clock ran out with attackers in the last sector's circle: the battle goes on without returns (nobody of
+	 * either side comes back) until the circle is taken, a side has no tank left, or the attack lets the circle go.
+	 */
+	overtime = false
+	/** s the overtime has gone on with no attacker in the circle (`BREAKTHROUGH.overtimeGrace`). */
+	unheld = 0
 	/** The attackers' start (no circle of the battle): it has a supply station of their side. */
 	readonly start: Pt
 	/** Knocked-out tanks, back in waves (`BREAKTHROUGH.wave`: the attack's shorter). */
@@ -72,6 +79,11 @@ export class Breakthrough {
 
 	get sectors(): number {
 		return this.points.length
+	}
+
+	/** The sector fought over is the last one. */
+	get last(): boolean {
+		return this.sector + 1 >= this.sectors
 	}
 
 	/** The circle of the sector fought over. */
@@ -122,14 +134,15 @@ export class Breakthrough {
 	}
 
 	/**
-	 * Advance the waits (the attackers' waves shorter, `wave`); returns the tanks whose wave has come. A lost
-	 * attacker costs its side reserves, by its rating (`lossOf`).
+	 * Advance the waits (the attackers' waves shorter, `wave`); returns the tanks whose wave has come (none in the
+	 * overtime). A lost attacker costs its side reserves, by its rating (`lossOf`).
 	 */
 	update(dt: number, tanks: readonly Tank[]): Tank[] {
-		return this.waves.update(dt, tanks, (t) => {
+		const back = this.waves.update(dt, tanks, (t) => {
 			if (t.team === this.attacker)
 				this.reserves[t.team] = Math.max(0, this.reserves[t.team] - lossOf(t, tanks, B.lossCost))
 		})
+		return this.overtime ? [] : back
 	}
 
 	/**
@@ -157,11 +170,11 @@ export class Breakthrough {
 
 	/**
 	 * What the waiting player sees and picks from (a defender: the points it may come back on; the attackers have one
-	 * place only); null while the tank is in the battle.
+	 * place only); null while the tank is in the battle, and in the overtime (nobody comes back).
 	 */
 	ticket(t: Tank, zones: readonly CaptureZone[], tanks: readonly Tank[]): RespawnTicket | null {
 		const timer = this.waves.wait(t)
-		if (timer === null) return null
+		if (timer === null || this.overtime) return null
 		const options = this.places(t.team, zones, tanks)
 		const first = options.findIndex((o) => o.open)
 		const pick = this.picks.get(t)

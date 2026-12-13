@@ -6,6 +6,7 @@ import type { MapSpec } from '@game/world/terrain'
 import type { Hud } from '../hud'
 import { Fieldworks } from '../render/fieldworks'
 import { bakeGroundShade } from '../render/groundShade'
+import { disposeTree } from '@game/core/dispose'
 
 /** A map generated for the game: built off-screen so the next round can start without a hitch. */
 export interface GeneratedMap extends BattleMap {
@@ -69,13 +70,6 @@ export function disposeMap(map: GeneratedMap) {
 	map.buildings.dispose()
 	map.shade.dispose()
 	map.works.dispose()
-	for (const root of [map.terrain.mesh, map.terrain.water]) {
-		// The ground carries the road ribbons as a child
-		root.traverse((o) => {
-			const m = o as THREE.Mesh
-			if (!m.isMesh) return
-			m.geometry.dispose()
-			;(m.material as THREE.Material).dispose()
-		})
-	}
+	// The ground carries the road ribbons as a child
+	for (const root of [map.terrain.mesh, map.terrain.water]) disposeTree(root)
 }

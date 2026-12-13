@@ -62,13 +62,18 @@ class BattleModel extends Model
     }
 
     /**
-     * The open battle has ended with these numbers.
+     * The open battle has ended with these numbers. False: it is not open (any more): two reports of one battle in
+     * the same moment, only the first counts.
      *
      * @param array<string, int|string|null> $facts
      */
-    public function close(string $player, string $battle, int $now, array $facts): void
+    public function close(string $player, string $battle, int $now, array $facts): bool
     {
-        $this->where(['player_id' => $player, 'battle_id' => $battle])->set($facts + ['ended_at' => $now])->update();
+        $this->where(['player_id' => $player, 'battle_id' => $battle, 'source' => BattleSource::Local->value, 'ended_at' => null])
+            ->set($facts + ['ended_at' => $now])
+            ->update();
+
+        return $this->db->affectedRows() === 1;
     }
 
     /**
@@ -88,12 +93,14 @@ class BattleModel extends Model
     }
 
     /**
-     * Close every battle of the player still open as left at its start: it takes up no time and counts as a loss by
-     * leaving (its numbers are `BattleFacts::none`), so it can no longer be reported.
+     * Close every battle of the player still open that began before `$before` as left at its start: it takes up no
+     * time and counts as a loss by leaving (its numbers are `BattleFacts::none`), so it can no longer be reported. One
+     * begun since may still be fought (the same account in another browser).
      */
-    public function abandon(string $player): void
+    public function abandon(string $player, int $before): void
     {
         $this->where(['player_id' => $player, 'source' => BattleSource::Local->value, 'ended_at' => null])
+            ->where('started_at <', $before)
             ->set('ended_at', 'started_at', false)
             ->update();
     }
@@ -141,7 +148,7 @@ class BattleModel extends Model
     }
 
     /**
-     * The player's totals on each vehicle, in the shape the game shows (`TankRecord` in client/src/app/records.ts).
+     * The player's totals on each vehicle, in the shape the game shows (`TankRecord` in client/src/records.ts).
      *
      * @return array<string, array<string, mixed>>|object vehicle id → its totals (an empty object when there are none)
      */

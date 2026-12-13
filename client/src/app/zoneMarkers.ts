@@ -3,6 +3,7 @@ import { CAPTURE } from '@game/config'
 import type { CaptureZone } from '@game/match/capture'
 import type { Terrain } from '@game/world/terrain'
 import { clothGeometry, flagTexture, wavingClothMaterial } from '../render/flagCloth'
+import { disposeTree } from '@game/core/dispose'
 
 /** The base markers of the current battle in the scene: shown at round start, freed at the next. */
 export class ZoneMarkers {
@@ -71,7 +72,7 @@ export class ZoneMarkers {
 	clear() {
 		if (!this.group) return
 		this.parent.remove(this.group)
-		disposeZoneMeshes(this.group)
+		disposeTree(this.group)
 		for (const m of Object.values(this.maps ?? {})) m.dispose()
 		this.maps = null
 		this.group = null
@@ -153,14 +154,4 @@ function groundRing(
 	}
 	const mat = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.55, depthWrite: false })
 	return new THREE.Mesh(geo, mat)
-}
-
-/** Free the zone meshes' GPU buffers. */
-function disposeZoneMeshes(g: THREE.Group) {
-	g.traverse((o) => {
-		if (!(o instanceof THREE.Mesh)) return
-		;(o.geometry as THREE.BufferGeometry).dispose()
-		;(o.material as THREE.Material).dispose()
-		if (o instanceof THREE.InstancedMesh) o.dispose() // the instance buffers
-	})
 }

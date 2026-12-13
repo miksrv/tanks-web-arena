@@ -1,10 +1,10 @@
 import { HUD, RENDER, TANKS, tanksOf, DEFAULT_TANK, type Nation, type TankDef } from '@game/config'
-import type { Records } from '../app/records'
+import type { Records } from '../records'
 import type { MapChoice } from '@game/world/choice'
-import type { ServerStatus } from '@game/protocol'
+import type { Mismatch, ServerStatus } from '@game/protocol'
 import { sightTop } from '@game/tank/sight'
 import { FramePacer } from '../render/framePacer'
-import { cap, lang, LANGS, num, setLang, t } from '../i18n'
+import { cap, clock, lang, LANGS, num, setLang, t } from '../i18n'
 import { modeName, roleName, roleNote, vehicleName } from '../i18n/names'
 import { MAP_ITEMS, MODE_ITEMS, WEATHER_ITEMS } from './battleChoices'
 import { ChoiceDialog } from './choiceDialog'
@@ -40,6 +40,17 @@ const SIGHT_ROW = 5
 const STAT_TWEEN = 0.35
 
 /**
+ * The vehicles' portraits for the row (`client/src/assets/vehicles/<vehicle id>.webp`), drawn ahead by
+ * `scripts/vehicle-portraits.mjs`: the row shows pictures, and the scene builds no model but the selected one's. A
+ * vehicle without a picture yet has its portrait drawn here from its model.
+ */
+const PORTRAITS = import.meta.glob<string>('../assets/vehicles/*.webp', {
+	eager: true,
+	query: '?url',
+	import: 'default',
+})
+
+/**
  * The main screen: the selected vehicle on a knoll over a battlefield at sunset (`TitleScene`), right of the middle. The
  * left column has the battle choices, the row of vehicles and the selected one's name, numbers and battle record;
  * the "to battle" button is alone at the top right.
@@ -62,15 +73,19 @@ export class Garage {
 	private server: ServerStatus | null = null
 	/** How long the server takes to answer, ms; null while unknown. */
 	private ping: number | null = null
+	/** The server speaks another version (its state is then unknown). */
+	private mismatch: Mismatch | null = null
 	/** The garage has just opened and nobody has said yet whether there is a server: the button spins. */
 	private checking = true
 	private readonly scene = new TitleScene($('garageScene') as HTMLCanvasElement)
 	private readonly picker = new ChoiceDialog()
 	private readonly pacer = new FramePacer()
-	private cards = new Map<string, { el: HTMLElement; canvas: HTMLCanvasElement }>()
+	private cards = new Map<string, HTMLElement>()
+	/** The portraits drawn here from their models (vehicles without a picture), by vehicle id. */
+	private drawn = new Map<string, HTMLCanvasElement>()
 	/** Nation the cards were built for. */
 	private builtFor: Nation | null = null
-	/** The window the portraits were last drawn for (`viewKey`). */
+	/** The window the drawn portraits were last drawn for (`viewKey`). */
 	private builtSize = ''
 	private lastFrame = 0
 	/** The frame request of the numbers counting to a newly selected vehicle's values. */
@@ -119,7 +134,7 @@ export class Garage {
 			// (nor is Enter still held from the screen before: a battle's summary just left)
 			else if (e.code === 'Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) this.onGo?.()
 		})
-		// The scene follows the window at once; the portraits (a render each) are redrawn once the size settles
+		// The scene follows the window at once; the drawn portraits (a render each) are redrawn once the size settles
 		let resizeTimer = 0
 		window.addEventListener('resize', () => {
 			if (!this.isOpen) return
@@ -141,9 +156,9 @@ export class Garage {
 		show($('garage'), on)
 		if (!on) this.scene.sleep()
 		if (on) {
-			// The window may have changed size while the battle ran: only then are the portraits made again (each is a
-			// whole vehicle built and drawn)
-			if (viewKey() !== this.builtSize) this.builtFor = null
+			// The window may have changed size while the battle ran: only then are the drawn portraits made again (each
+			// is a whole vehicle built and drawn)
+			if (this.drawn.size && viewKey() !== this.builtSize) this.builtFor = null
 			this.fit()
 			this.render()
 		}
@@ -197,10 +212,11 @@ export class Garage {
 	 * a battle here in the browser): its second line says what a click will do. Out of reach, the button is disabled
 	 * and the local game is the only way in.
 	 */
-	setServer(status: ServerStatus | null, ping: number | null = null) {
+	setServer(status: ServerStatus | null, ping: number | null = null, mismatch: Mismatch | null = null) {
 		this.checking = false
 		this.server = status
 		this.ping = ping
+		this.mismatch = mismatch
 		this.renderServer()
 	}
 
@@ -231,15 +247,14 @@ export class Garage {
 	private serverLine(): string {
 		const battle = this.server?.battle
 		const team = this.nation === 'ussr' ? 0 : 1
-		if (!this.server) return t('garage.server.down')
+		if (!this.server) return t(this.mismatch ? `garage.server.${this.mismatch}` : 'garage.server.down')
 		const ping = this.ping === null ? '' : t('garage.server.ping', { ms: num(Math.round(this.ping)) })
 		if (!battle) return t('garage.server.free', { ping })
 		if (!battle.free[team]) return t('garage.server.full', { ping })
 		const people = num(battle.humans[0] + battle.humans[1])
 		const mode = cap(modeName(battle.mode))
 		if (battle.waiting) return t('garage.server.gathering', { mode, people, ping })
-		const left = `${Math.floor(battle.roundLeft / 60)}:${String(battle.roundLeft % 60).padStart(2, '0')}`
-		return t('garage.server.running', { mode, people, left, ping })
+		return t('garage.server.running', { mode, people, left: clock(battle.roundLeft), ping })
 	}
 
 	private nationTabs(): HTMLElement[] {
@@ -265,7 +280,7 @@ export class Garage {
 		this.scene.setNation(this.nation)
 		this.scene.setTank(TANKS[this.tankId])
 		if (this.builtFor !== this.nation) this.build()
-		for (const [id, c] of this.cards) c.el.classList.toggle('on', id === this.tankId)
+		for (const [id, el] of this.cards) el.classList.toggle('on', id === this.tankId)
 		this.renderServer() // the side to join follows the nation
 		const ids = tanksOf(this.nation)
 		const i = ids.indexOf(this.tankId)
@@ -273,7 +288,7 @@ export class Garage {
 		;($('carNext') as HTMLButtonElement).disabled = i >= ids.length - 1
 		$('pickPlace').textContent = `${i + 1} / ${ids.length}`
 		// Within the row only: `scrollIntoView` would also scroll the page
-		const card = this.cards.get(this.tankId)?.el
+		const card = this.cards.get(this.tankId)
 		const list = $('tankList')
 		if (card)
 			list.scrollTo({ left: card.offsetLeft - (list.clientWidth - card.offsetWidth) / 2, behavior: 'smooth' })
@@ -327,34 +342,47 @@ export class Garage {
 		step(start)
 	}
 
-	/** The row of the current nation's vehicles, each with a still portrait. */
+	/** The row of the current nation's vehicles, each with its portrait. */
 	private build() {
 		const list = $('tankList')
 		list.innerHTML = ''
 		this.cards.clear()
+		this.drawn.clear()
 		for (const id of tanksOf(this.nation)) {
 			// Not a button: Enter must stay «Локальная игра» (Local game) after a click on a card
 			const el = document.createElement('div')
 			el.className = 'tank'
-			const canvas = document.createElement('canvas')
-			el.appendChild(canvas)
+			const picture = PORTRAITS[`../assets/vehicles/${id}.webp`]
+			if (picture) {
+				const img = document.createElement('img')
+				img.src = picture
+				img.alt = ''
+				img.decoding = 'async'
+				img.draggable = false
+				el.appendChild(img)
+			} else {
+				const canvas = document.createElement('canvas')
+				el.appendChild(canvas)
+				this.drawn.set(id, canvas)
+			}
 			el.insertAdjacentHTML(
 				'beforeend',
 				`<b>${vehicleName(TANKS[id])}</b><small>${roleName(TANKS[id].role)}</small>`,
 			)
 			el.onclick = () => this.select(id)
 			list.appendChild(el)
-			this.cards.set(id, { el, canvas })
+			this.cards.set(id, el)
 		}
 		this.builtFor = this.nation
 		this.drawAll()
 	}
 
-	/** Size every portrait canvas to its box in device pixels and draw it. */
+	/** Size every portrait drawn here to its box in device pixels and draw it. */
 	private drawAll() {
 		this.builtSize = viewKey()
+		if (!this.drawn.size) return
 		const dpr = Math.min(window.devicePixelRatio, 2)
-		for (const [id, { canvas }] of this.cards) {
+		for (const [id, canvas] of this.drawn) {
 			canvas.width = Math.round(canvas.clientWidth * dpr)
 			canvas.height = Math.round(canvas.clientHeight * dpr)
 			this.scene.portrait(TANKS[id], canvas)

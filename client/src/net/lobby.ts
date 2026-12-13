@@ -1,7 +1,7 @@
 import type { Garage } from '../hud/garage'
 import { t } from '../i18n'
 import { api } from './api'
-import { connect, fetchStatus, serverAddress, type Link } from './link'
+import { connect, fetchStatus, hostPort, serverAddress, type Link } from './link'
 import { ONLINE, PROTOCOL, type ServerStatus } from '@game/protocol'
 
 /**
@@ -34,7 +34,12 @@ export class Lobby {
 	/** The hosting says where the server is; the `?server=` test parameter and the build's `VITE_SERVER` go before it. */
 	private async find() {
 		// Only a garage on screen needs to know: a battle, or a tab nobody looks at, asks nothing
-		const named = this.idle() ? null : (serverAddress() ?? (await api.server()))
+		// What the hosting says is held to the same form: a host and a port, nothing else (none: '')
+		const hosted = async () => {
+			const said = await api.server()
+			return said === null ? null : (hostPort(said) ?? '')
+		}
+		const named = this.idle() ? null : (serverAddress() ?? (await hosted()))
 		if (named) {
 			this.address = named
 			return void this.watch(named)
@@ -62,13 +67,16 @@ export class Lobby {
 		if (!this.idle() && !this.connecting) {
 			const got = await fetchStatus(address)
 			const status = got?.status ?? null
-			// One missed answer (a busy moment) does not take the button away: two in a row do
+			const mismatch = got && 'mismatch' in got ? got.mismatch : null
+			// One missed answer (a busy moment) does not take the button away: two in a row do (a server of another
+			// version, at once)
 			this.missed = status ? 0 : this.missed + 1
 			if (this.status?.state === 'battle' && status?.state === 'idle') this.onFree?.()
-			if (status || this.missed > 1) this.status = status
-			if (got) this.ping = this.ping === null ? got.ms : this.ping + (got.ms - this.ping) * ONLINE.pingBlend
+			if (status || mismatch || this.missed > 1) this.status = status
+			if (got?.status)
+				this.ping = this.ping === null ? got.ms : this.ping + (got.ms - this.ping) * ONLINE.pingBlend
 			if (!this.status) this.ping = null
-			if (!this.connecting) this.garage.setServer(this.status, this.ping)
+			if (!this.connecting) this.garage.setServer(this.status, this.ping, mismatch)
 		}
 		setTimeout(() => void this.watch(address), ONLINE.statusEvery * 1000)
 	}

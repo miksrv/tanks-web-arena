@@ -10,7 +10,7 @@ export function touchDevice(search = location.search): boolean {
 }
 
 /** What the controls show this frame. */
-export interface TouchFrame {
+interface TouchFrame {
 	/** A battle (countdown or fight) with nothing over it: no garage, room or dialog. */
 	active: boolean
 	alive: boolean

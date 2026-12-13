@@ -1,8 +1,8 @@
 import { CAREER_MEDALS, COMBAT, MEDALS, TANKS, type Nation, type Role } from '@game/config'
 import { experienceOf, standingAt } from '@game/match/rank'
 import { CAREER_MEDAL_IDS, careerMedals, MEDAL_IDS, type CareerMedalId } from '@game/match/medals'
-import { careerTotals, type Records, type TankRecord } from '../app/records'
-import { lang, num as format, t } from '../i18n'
+import { careerTotals, type Records, type TankRecord } from '../records'
+import { lang, num as format, pct, t } from '../i18n'
 import { medalName, nationName, rankName, roleName, vehicleName } from '../i18n/names'
 import { medalIcon } from './medalIcon'
 import { nationFlag } from './nationFlag'
@@ -10,12 +10,10 @@ import { rankIcon } from './rankIcon'
 import { VehicleSpin } from './vehicleSpin'
 
 const num = (v: number) => format(Math.round(v))
-/** A share in the language's way (50 % / 50%). */
-const percent = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 })
 /** A per-battle count with one decimal (1,5 / 1.5). */
 const tenths = new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const per = (a: number, b: number) => (b ? a / b : 0)
-const pct = (a: number, b: number) => (b ? percent.format(a / b) : '—')
+const share = (a: number, b: number) => (b ? pct(a / b) : '—')
 const dec = (v: number) => tenths.format(v)
 
 // i18next checks literal keys; these are built from ids
@@ -29,7 +27,7 @@ export function recordBadge(r: TankRecord): string {
 	const row = (label: string, value: string) => `<span>${label} <b>${value}</b></span>`
 	return (
 		row(t('profile.stats.badge.battles'), num(r.battles)) +
-		row(t('profile.stats.badge.wins'), pct(r.wins, r.battles)) +
+		row(t('profile.stats.badge.wins'), share(r.wins, r.battles)) +
 		row(t('profile.stats.badge.kills'), num(r.kills))
 	)
 }
@@ -104,9 +102,9 @@ function totalsHtml(list: TankRecord[]): string {
 	return (
 		`<div class="ctiles">` +
 		tile('battles', num(s.battles)) +
-		tile('wins', pct(s.wins, s.battles)) +
+		tile('wins', share(s.wins, s.battles)) +
 		tile('kills', num(s.kills)) +
-		tile('accuracy', pct(s.hits, s.shots)) +
+		tile('accuracy', share(s.hits, s.shots)) +
 		tile('medals', num(s.medalCount)) +
 		`</div>`
 	)
@@ -168,7 +166,7 @@ function splitHtml(records: Records): string {
 	const all = of(() => true).battles
 	const bar = (label: string, s: ReturnType<typeof of>, cls = '') =>
 		`<div class="split ${cls}"><span>${label}</span><div class="track"><i style="width:${((per(s.battles, all) * 100) | 0) + '%'}"></i></div>` +
-		`<b>${num(s.battles)}</b><small>${s.battles ? t('profile.stats.winShare', { share: pct(s.wins, s.battles) }) : ''}</small></div>`
+		`<b>${num(s.battles)}</b><small>${s.battles ? t('profile.stats.winShare', { share: share(s.wins, s.battles) }) : ''}</small></div>`
 	const roles = ROLES.map((r) =>
 		bar(
 			roleName(r),
@@ -247,7 +245,7 @@ function tableHtml(ids: string[], records: Records, selected: string, column: Co
 		return (
 			`<tr data-id="${id}" tabindex="0" class="${d.nation}${id === selected ? ' on' : ''}">` +
 			`<td>${nationFlag(d.nation)}${vehicleName(d)} <small>${roleName(d.role)}</small></td><td>${num(r.battles)}</td>` +
-			`<td>${pct(r.wins, r.battles)}</td><td>${num(r.kills)}</td><td>${pct(r.hits, r.shots)}</td>` +
+			`<td>${share(r.wins, r.battles)}</td><td>${num(r.kills)}</td><td>${share(r.hits, r.shots)}</td>` +
 			`<td>${num(r.bestDamage)}</td><td>${medals ? num(medals) : '—'}</td></tr>`
 		)
 	})
@@ -281,7 +279,7 @@ function detailHtml(id: string, r: TankRecord): string {
 		) +
 		cell(
 			t('profile.stats.detail.wins'),
-			pct(r.wins, n),
+			share(r.wins, n),
 			t('profile.stats.detail.winsNote', { wins: num(r.wins), battles: num(n) }),
 		) +
 		cell(
@@ -311,12 +309,12 @@ function detailHtml(id: string, r: TankRecord): string {
 		) +
 		cell(
 			t('profile.stats.detail.accuracy'),
-			pct(r.hits, r.shots),
+			share(r.hits, r.shots),
 			t('profile.stats.detail.accuracyNote', { shots: num(r.shots), hits: num(r.hits) }),
 		) +
 		cell(
 			t('profile.stats.detail.pens'),
-			pct(r.pens, r.hits),
+			share(r.pens, r.hits),
 			t('profile.stats.detail.pensNote', { pens: num(r.pens) }),
 		) +
 		`</div></div></div>`

@@ -2,6 +2,7 @@ import { COMBAT, CREW, HE_FRAG, ZONES, type CrewRole, type FragKind } from '../c
 import type { Tank } from '../tank/tank'
 import { skirted, trackGuard, type HitResult } from './armor'
 import type { Shell } from './shells'
+import { pickOne } from '../core/math'
 
 // What a shell's hit adds up to beyond its damage: the battle's stats, and the dice of HE fragments.
 
@@ -38,11 +39,10 @@ export function rollFragments(t: Tank, f: (typeof HE_FRAG.kinds)[FragKind], k: n
 	const crew: CrewRole[] = []
 	if (Math.random() < Math.min(HE_FRAG.maxCrew, f.crew * k * open)) {
 		const seats = t.crew.seats
-		const first = seats[Math.floor(Math.random() * seats.length)]
+		const first = pickOne(seats)
 		crew.push(first)
 		const rest = seats.filter((r) => r !== first)
-		if (rest.length && Math.random() < Math.min(HE_FRAG.maxCrew, f.crew2 * k * open))
-			crew.push(rest[Math.floor(Math.random() * rest.length)])
+		if (rest.length && Math.random() < Math.min(HE_FRAG.maxCrew, f.crew2 * k * open)) crew.push(pickOne(rest))
 	}
 	return { tracked, ring, crew }
 }

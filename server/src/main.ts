@@ -237,11 +237,14 @@ function stop(signal: string) {
 }
 process.on('SIGTERM', () => stop('SIGTERM'))
 process.on('SIGINT', () => stop('SIGINT'))
-// Nothing is expected here (every way into a battle is guarded); if it happens, the reason is in the log before the
-// process ends and Docker starts it again
+// Nothing is expected here (every way into a battle is guarded); if it happens, the reason is in the log, and the
+// results still held get the same one more try as on a stop, before the process ends and Docker starts it again
 process.on('uncaughtException', (err) => {
 	log('uncaught:', err)
-	process.exit(1)
+	if (stopping) return
+	stopping = true
+	setTimeout(() => process.exit(1), STOP_TIME * 1000).unref()
+	void flush().finally(() => process.exit(1))
 })
 
 http.listen(PORT, () =>

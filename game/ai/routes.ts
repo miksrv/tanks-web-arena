@@ -152,7 +152,7 @@ export function leaveBase(lane: LanePoint[]): LanePoint[] {
 }
 
 /** Where `me` restocks and is repaired: the working supply station of its side nearest to it; null when there is none. */
-export function restockOf(w: WorldRefs, me: Tank): Pt | null {
+function restockOf(w: WorldRefs, me: Tank): Pt | null {
 	return w.stations?.nearest(me.team, me.pos) ?? null
 }
 
@@ -192,7 +192,7 @@ export function whereToRestock(w: WorldRefs, me: Tank): Pt | null {
  * Where `me` falls back to: its base while its side holds it, else (a frontline's lost base) the circle it holds
  * nearest that base, else its side's start. Never forward onto a point in the fight (an encounter's).
  */
-export function rearOf(w: WorldRefs, me: Tank): Pt {
+function rearOf(w: WorldRefs, me: Tank): Pt {
 	const home = w.terrain.bases[me.team]
 	const back = RETURNS.pointSpawn.includes(w.terrain.mode) ? w.zones.filter((z) => holdsQuietly(z, me.team)) : []
 	return heldBase(w.terrain, me.team, w.zones) ?? nearest(back, home) ?? home

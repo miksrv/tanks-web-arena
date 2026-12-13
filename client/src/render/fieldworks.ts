@@ -6,6 +6,7 @@ import { SpatialGrid } from '@game/core/spatialGrid'
 import type { Tank } from '@game/tank/tank'
 import type { BattleMap } from '@game/world/map'
 import { mergePositions } from '@game/world/props/species'
+import { disposeTree } from '@game/core/dispose'
 
 const F = FIELDWORKS
 type Kind = 'bags' | 'wire' | 'gun' | 'crates'
@@ -371,12 +372,6 @@ export class Fieldworks {
 	}
 
 	dispose() {
-		this.group.traverse((o) => {
-			const m = o as THREE.Mesh
-			if (!m.isMesh) return
-			m.geometry.dispose()
-			;(m.material as THREE.Material).dispose()
-			if (m instanceof THREE.InstancedMesh) m.dispose()
-		})
+		disposeTree(this.group)
 	}
 }

@@ -29,7 +29,7 @@ export function maxRange(v: number): number {
  * Muzzle-speed factor that carries a shell fired at elevation `elev` to `to` metres instead of `from` (the same
  * height `dy` above the muzzle): v² = g·R² / (2·cos²e·(R·tan e − dy)). 1 when either range is out of reach.
  */
-export function rangeSpeedScale(elev: number, dy: number, from: number, to: number): number {
+function rangeSpeedScale(elev: number, dy: number, from: number, to: number): number {
 	const t = Math.tan(elev)
 	const a = from * t - dy
 	const b = to * t - dy

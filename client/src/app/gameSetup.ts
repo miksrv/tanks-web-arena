@@ -158,6 +158,7 @@ export abstract class GameSetup {
 			for (const tac of this.tactics) tac.extend(added)
 			for (const b of this.bots) if (b.tank.alive) this.brief(b)
 		}
+		this.match.onOvertime = () => this.callOvertime()
 		this.hud.setRecords(this.records.all)
 		this.timeScale = opts.timeScale
 		this.seed = opts.seed
@@ -236,8 +237,13 @@ export abstract class GameSetup {
 		if (this.match.phase !== 'garage' || this.lobby.connecting || this.fade.busy) return
 		this.input.lock() // in the click itself: a lock asked for after the fade may be refused
 		void this.fade.out().then(() => {
-			this.startRound()
-			this.fade.in()
+			try {
+				this.startRound()
+			} catch (err) {
+				this.failedStart(err)
+			} finally {
+				this.fade.in() // never left black: the fade busy for good would turn every later click down
+			}
 		})
 	}
 
@@ -288,6 +294,17 @@ export abstract class GameSetup {
 		for (const b of this.bots) this.brief(b, departDelay(b.tank, terrain))
 		// The battle is opened on the hosting now and reported there when it ends (`showResult`)
 		if (!this.opts.unrecorded) this.records.start(this.player.def.id, terrain.mode)
+	}
+
+	/** A breakthrough's overtime: called out to everyone, as the attack or the defence sees it. */
+	private callOvertime() {
+		const front = this.match.breakthrough
+		if (!front) return
+		const ours = this.player.team === front.attacker
+		this.hud.announce(
+			`<b>${t('battle.overtime.title')}</b><br>${t(ours ? 'battle.overtime.attack' : 'battle.overtime.defence')}`,
+		)
+		this.hud.log(t('battle.overtime.log'), COLOR.info)
 	}
 
 	/** A breakthrough's sector taken: every player is told, with the time it added to the clock (online too). */
@@ -401,4 +418,6 @@ export abstract class GameSetup {
 
 	/** «Завершить бой» (Leave the battle): see `GameRounds.leave`. */
 	protected abstract leave(): void
+	/** A round could not be set up (the map, the graphics): back to the garage, the reason in the console. */
+	protected abstract failedStart(err: unknown): void
 }

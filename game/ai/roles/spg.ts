@@ -8,6 +8,7 @@ import { inReach } from '../targeting'
 import type { Pt } from '../types'
 import { friendSpots } from '../steering'
 import type { Bot, Frame, RoleAi, RoundPlan } from './types'
+import { pickOne } from '../../core/math'
 
 const cfg = BOT_AI.roles.spg
 
@@ -116,7 +117,7 @@ export class ArtilleryAi implements RoleAi {
 					!near(c),
 			)
 			if (pool.length) {
-				this.bridge = pool[Math.floor(Math.random() * pool.length)]
+				this.bridge = pickOne(pool)
 				const [lo, hi] = cfg.bridgeShots
 				this.bridgeShots = lo + Math.floor(Math.random() * (hi - lo + 1))
 				this.bridgeFired = bot.gunner.shots
@@ -142,7 +143,7 @@ export class ArtilleryAi implements RoleAi {
 		const there = w.tanks.filter((t) => t.alive && t.team !== me.team && inBase(t.pos))
 		const arty = there.filter((t) => t.def.role === 'spg')
 		const pool = arty.length ? arty : there
-		const mark = pool.length ? pool[Math.floor(Math.random() * pool.length)].pos : null
+		const mark = pool.length ? pickOne(pool).pos : null
 		const a = Math.random() * Math.PI * 2
 		const r = mark ? Math.sqrt(Math.random()) * cfg.openingScatter : Math.sqrt(Math.random()) * CAPTURE.radius
 		const c = mark ?? base

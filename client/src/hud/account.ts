@@ -150,10 +150,10 @@ export class AccountPanel {
 		void this.load(1)
 	}
 
-	/** Ask the API who the player is (a few times at start: the page is busy building the world then). */
 	/** Raised when who the player is changes here: an answer asked for before it is dropped. */
 	private asked = 0
 
+	/** Ask the API who the player is (a few times at start: the page is busy building the world then). */
 	private async load(tries = 3) {
 		const asked = this.asked
 		const account = await api.account()
