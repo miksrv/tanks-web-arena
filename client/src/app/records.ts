@@ -1,4 +1,3 @@
-import { TANKS } from '@game/config'
 import { api, OFFLINE } from '../net/api'
 import { asReport, battleId, dropOffline, keepOffline, waiting } from './offlineBattles'
 import { ONLINE } from '@game/protocol'
@@ -6,103 +5,8 @@ import type { ShotTotals } from '@game/tank/crew'
 import type { Tank } from '@game/tank/tank'
 import { battleFacts, type BattleFacts } from '@game/match/facts'
 import type { Match } from '@game/match/match'
-import type { CareerTotals, Medal } from '@game/match/medals'
-
-/** The player's career totals on one vehicle. */
-export interface TankRecord {
-	battles: number
-	wins: number
-	draws: number
-	kills: number
-	damage: number
-	/** Damage taken. */
-	taken: number
-	/** Damage allies did to enemies this vehicle was spotting. */
-	assist: number
-	/** Shell damage the armour stopped. */
-	blocked: number
-	spots: number
-	shots: number
-	hits: number
-	pens: number
-	/** Battle scores («Очки») and their support part («Помощь»), summed. */
-	score: number
-	support: number
-	/** The best single battle. */
-	bestDamage: number
-	bestKills: number
-	bestScore: number
-	/** Medal id (`MedalId`; a record kept before the ids: its Russian name) → times awarded. */
-	medals: Record<string, number>
-	/** `Date.now()` of the last battle. */
-	lastPlayed: number
-}
-
-/** Vehicle id → its record; a vehicle that has not fought has no entry. */
-export type Records = Record<string, TankRecord>
-
-/** The totals the medals of a career count (`careerMedals`), over these records. */
-export function careerTotals(list: readonly TankRecord[]): CareerTotals {
-	const sum = (key: keyof CareerTotals) => list.reduce((s, r) => s + r[key], 0)
-	return {
-		battles: sum('battles'),
-		wins: sum('wins'),
-		kills: sum('kills'),
-		damage: sum('damage'),
-		blocked: sum('blocked'),
-		pens: sum('pens'),
-	}
-}
-
-function fresh(): TankRecord {
-	return {
-		battles: 0,
-		wins: 0,
-		draws: 0,
-		kills: 0,
-		damage: 0,
-		taken: 0,
-		assist: 0,
-		blocked: 0,
-		spots: 0,
-		shots: 0,
-		hits: 0,
-		pens: 0,
-		score: 0,
-		support: 0,
-		bestDamage: 0,
-		bestKills: 0,
-		bestScore: 0,
-		medals: {},
-		lastPlayed: 0,
-	}
-}
-
-const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
-
-/** A stored record made safe to use: every number present and sane (hand-edited or older data). */
-function restore(raw: unknown): TankRecord | null {
-	if (typeof raw !== 'object' || raw === null) return null
-	const src = raw as Record<string, unknown>
-	const rec = fresh()
-	for (const key of Object.keys(rec) as (keyof TankRecord)[]) {
-		if (key !== 'medals') rec[key] = count(src[key])
-	}
-	if (typeof src.medals === 'object' && src.medals !== null) {
-		for (const [name, n] of Object.entries(src.medals)) if (count(n)) rec.medals[name] = count(n)
-	}
-	return rec.battles ? rec : null
-}
-
-/** Records as the API sent them, made safe to show. */
-export function restoreAll(raw: Records): Records {
-	const out: Records = {}
-	for (const [id, r] of Object.entries(raw)) {
-		const rec = id in TANKS ? restore(r) : null // a vehicle since removed from the game is dropped
-		if (rec) out[id] = rec
-	}
-	return out
-}
+import type { Medal } from '@game/match/medals'
+import { restoreAll, type Records } from '../records'
 
 /** The battle being fought, as far as it is known before it ends. */
 interface Opened {
@@ -131,6 +35,11 @@ export class TankRecords {
 	private reporting: Promise<void> = Promise.resolve()
 	/** The battles fought offline on their way to the API (it never rejects). */
 	private sending: Promise<void> | null = null
+	/**
+	 * Which player the browser is (counted up on every sign-in and sign-out): an answer asked for as an earlier one
+	 * is not shown, or a slow one would put the last player's history back.
+	 */
+	private who = 0
 
 	constructor() {
 		void this.load()
@@ -143,13 +52,21 @@ export class TankRecords {
 	 * (the page is busy building the world at start) is asked again a few times.
 	 */
 	async load(tries = ONLINE.recordsTries) {
+		const asked = this.who
 		const records = await api.records()
-		if (records) this.replace(records)
+		if (asked !== this.who) return
+		if (records) this.replace(records, asked)
 		else if (tries > 1) setTimeout(() => void this.load(tries - 1), ONLINE.recordsRetry * 1000)
 	}
 
-	private replace(records: Records | null) {
-		if (!records) return
+	/** Signed in or out: the history to show is another player's. */
+	playerChanged() {
+		this.who++
+		void this.load(1)
+	}
+
+	private replace(records: Records | null, asked: number) {
+		if (!records || asked !== this.who) return
 		for (const id of Object.keys(this.all)) delete this.all[id]
 		Object.assign(this.all, restoreAll(records))
 		this.onChange?.()
@@ -177,6 +94,7 @@ export class TankRecords {
 	}
 
 	private async report(opened: Opened, facts: BattleFacts, endedAt: number) {
+		const asked = this.who
 		const battle = await opened.battle
 		if (battle === null) return
 		const records = battle === OFFLINE ? OFFLINE : await api.end(battle, facts)
@@ -188,8 +106,8 @@ export class TankRecords {
 			return
 		}
 		// No totals came back (a lost answer to a report that did arrive, a refusal): they are asked for as they stand
-		if (records) this.replace(records)
-		else void this.load(1)
+		if (records) this.replace(records, asked)
+		else if (asked === this.who) void this.load(1)
 	}
 
 	/** Report the battles fought offline, if any wait; one report at a time. */
@@ -206,9 +124,10 @@ export class TankRecords {
 		const list = waiting()
 		if (!list.length) return
 		const now = Date.now()
+		const asked = this.who
 		const records = await api.offline(list.map((b) => asReport(b, now)))
 		if (records === OFFLINE) return // the hosting is still out of reach: they wait
 		dropOffline(list)
-		if (records) this.replace(records)
+		if (records) this.replace(records, asked)
 	}
 }

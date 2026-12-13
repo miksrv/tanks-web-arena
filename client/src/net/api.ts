@@ -1,5 +1,5 @@
 import type { BattleFacts } from '@game/match/facts'
-import type { Records } from '../app/records'
+import type { Records } from '../records'
 
 // The game's API (`api/`, PHP): who the player is, their battle history, where the ranked server is. Every call
 // answers null when the API is out of reach or says no: the game then plays on without a history.

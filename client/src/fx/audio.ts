@@ -39,9 +39,10 @@ import { explosion, rocket, shot } from './legacyGuns'
 import { armourHit, impact } from './legacyHits'
 import { drone, farBurst, farGun, wings } from './keptSounds'
 import * as cues from './legacyCues'
+import type { At } from './place'
 
 /** Where a sound comes from on the map; `null` is the listener's own tank (centred, full volume). */
-export type SoundAt = { x: number; z: number } | null
+export type SoundAt = At
 
 const { panWidth, panNear, duck, far: farDim } = AUDIO_FX
 /** The level of every sound of the world in the mix. */
@@ -68,6 +69,9 @@ export interface DroneState {
 
 /** ms after the page has loaded that the sound bank is fetched (`soundBank`). */
 const BANK_AFTER = 1500
+
+/** No vehicles to be heard. */
+const NONE: readonly EngineSource[] = []
 
 export class Audio {
 	private ctx: AudioContext | null = null
@@ -496,7 +500,8 @@ export class Audio {
 
 	/** Per frame: the other vehicles whose engines may be heard around the listener. */
 	traffic(sources: readonly EngineSource[]) {
-		if (!this.muted) this.engines?.traffic(sources, this.ear)
+		// Muted, every voice is let go (none would be heard): kept, they would hold the last rounds' vehicles
+		this.engines?.traffic(this.muted ? NONE : sources, this.ear)
 	}
 
 	/**

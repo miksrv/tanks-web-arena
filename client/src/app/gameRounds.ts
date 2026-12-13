@@ -9,7 +9,7 @@ import { awardMedals, careerEarned } from '@game/match/medals'
 import { experienceOf } from '@game/match/rank'
 import { backText, COLOR, countdownHtml, joinedHtml, resultHtml, roomBriefHtml } from './messages'
 import { summarize } from './battleSummary'
-import { careerTotals } from './records'
+import { careerTotals } from '../records'
 import { t } from '../i18n'
 import { Spotting } from '@game/match/spotting'
 import { afterPaint, disposeMap, generateMap } from './world'
@@ -37,10 +37,17 @@ export abstract class GameRounds extends GameSetup {
 			this.fade.in() // back to the garage, where its note says why
 			return
 		}
-		this.startOnline(link)
-		for (const m of early) link.onMessage?.(m)
-		if (lostEarly) link.onLost?.()
-		this.fade.in()
+		try {
+			this.startOnline(link)
+			for (const m of early) link.onMessage?.(m)
+			if (lostEarly) link.onLost?.()
+		} catch (err) {
+			link.close()
+			this.failedStart(err)
+			return
+		} finally {
+			this.fade.in()
+		}
 		// In the room before the battle the mouse stays free for «Готов» (Ready)
 		if (!link.welcome.snap.room) this.input.lock()
 	}
@@ -171,6 +178,13 @@ export abstract class GameRounds extends GameSetup {
 		if (!el) return
 		const text = timer <= MATCH.resultCountdown ? backText(Math.max(1, Math.ceil(timer))) : ''
 		if (el.textContent !== text) el.textContent = text
+	}
+
+	protected failedStart(err: unknown) {
+		console.error('the round could not start:', err)
+		if (this.online) this.endOnline()
+		this.match.phase = 'garage'
+		this.toGarage()
 	}
 
 	private toGarage() {

@@ -25,7 +25,7 @@ export class Game extends GameRounds {
 		this.lobby.onFree = () => setTimeout(() => void this.records.load(1), ONLINE.recordsAfter * 1000)
 		this.records.onChange = () => this.hud.recordsChanged()
 		// Signed in or out: the history to show is another player's
-		this.hud.stats.account.onChange = () => void this.records.load(1)
+		this.hud.stats.account.onChange = () => this.records.playerChanged()
 		this.loadMap()
 		// `import.meta.env.DEV` first: the build leaves the made-up battle out
 		if (import.meta.env.DEV && this.opts.debrief) this.hud.setBattle(sampleBattle(this.opts.debrief))
@@ -46,7 +46,10 @@ export class Game extends GameRounds {
 		// Not in an automated run (`?autostart`), where nobody is there to answer
 		window.addEventListener('beforeunload', (e) => {
 			const { phase } = this.match
-			if ((phase === 'countdown' || phase === 'battle') && !this.opts.autostart) e.preventDefault()
+			if ((phase === 'countdown' || phase === 'battle') && !this.opts.autostart) {
+				e.preventDefault()
+				e.returnValue = '' // what older Safari and Chrome ask by
+			}
 		})
 		onPixelRatioChange(() => this.resolution.setMax(Math.min(window.devicePixelRatio, RENDER.maxScale)))
 		requestAnimationFrame(this.frame)
