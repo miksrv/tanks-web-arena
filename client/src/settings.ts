@@ -31,8 +31,10 @@ function load(): Settings {
 /** The settings now; changed only through `saveSettings`. */
 export const settings: Readonly<Settings> = load()
 
-/** Change some settings and keep the whole record (a blocked storage keeps them for the session). */
-/** Change the settings and keep them; false when the browser keeps nothing (storage blocked). */
+/**
+ * Change some settings and keep the whole record; false when the browser keeps nothing (a blocked storage: they last
+ * the session).
+ */
 export function saveSettings(patch: Partial<Settings>): boolean {
 	Object.assign(settings, patch)
 	try {

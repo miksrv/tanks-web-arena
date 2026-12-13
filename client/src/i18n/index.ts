@@ -31,6 +31,16 @@ export const t = i18next.t.bind(i18next)
 const numbers = new Intl.NumberFormat(lang)
 export const num = (n: number) => numbers.format(n)
 
+/** A share (0…1) in the language's way (50 % / 50%). */
+const percents = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 })
+export const pct = (share: number) => percents.format(share)
+
+/** Seconds as a clock, m:ss: rounded to the second first (never «1:60»), none below 0:00. */
+export function clock(seconds: number): string {
+	const s = Math.max(0, Math.round(seconds))
+	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
 /** A string with its first letter capital (the names of modes and seasons are kept in small letters). */
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 

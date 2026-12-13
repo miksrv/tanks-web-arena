@@ -1,5 +1,6 @@
 import { AUDIO_FX, ENGINE_MIX, type EngineId, type Role } from '@game/config'
 import type { EngineState } from './engineSound'
+import type { Place } from './place'
 
 /** A vehicle near the listener whose engine may be heard. `key` tells the vehicles apart from frame to frame. */
 export interface EngineSource extends EngineState {
@@ -35,9 +36,6 @@ function heardAt(d: number): number {
 	const k = Math.min(1, Math.max(0, (d - 0.75 * reach) / (0.25 * reach)))
 	return (near / Math.max(near, d)) * (1 - k * k * (3 - 2 * k))
 }
-
-/** Volume, stereo pan and distance of a point on the map, as the listener hears it within `reach` metres. */
-type Place = (at: { x: number; z: number }, reach: number) => [number, number, number]
 
 /** A neighbour's engine with its place in the stereo field. */
 interface Neighbour {

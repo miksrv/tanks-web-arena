@@ -5,16 +5,9 @@ import '../render/renderer'
 import type { TankView } from '@game/tank/tankView'
 import { PortraitPainter, showcaseModel } from './vehiclePortrait'
 import { buildHangar, HANGAR_LAMPS } from './hangarScene'
+import type { FreeArea } from './titleScene'
 
 const C = HANGAR.camera
-
-/** The part of the canvas the vehicle is shown in, CSS pixels (the rest is under the garage's panels). */
-export interface FreeArea {
-	left: number
-	top: number
-	width: number
-	height: number
-}
 
 /**
  * The garage's hangar: a hall of the player's nation with the selected vehicle on a turntable. It has a canvas and a
