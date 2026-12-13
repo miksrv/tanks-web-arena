@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.12.0
+
+Overtime in Breakthrough, a faster garage, and a round of fixes across the game, the server and the API.
+
+### Minor Changes
+
+- Breakthrough: overtime when time runs out with attackers on the last point, with no more returns
+- Garage: vehicle pictures are drawn ahead, so the row opens at once
+- Network game: the garage says when the page needs a reload or the server is being updated
+- Sign-in: only wrong passwords count against a name, so nobody can lock the owner out
+- Battle history: a sign-in or sign-out never shows the previous player's history
+- A vehicle back in the battle stands level at once, its hit boxes too
+- Sector time reads correctly (never "+1:60")
+- A round that fails to start returns to the garage instead of a black screen
+
 ## 0.11.1
 
 ### Patch Changes
