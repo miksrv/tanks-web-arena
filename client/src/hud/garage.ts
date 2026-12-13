@@ -1,10 +1,10 @@
 import { HUD, RENDER, TANKS, tanksOf, DEFAULT_TANK, type Nation, type TankDef } from '@game/config'
-import type { Records } from '../app/records'
+import type { Records } from '../records'
 import type { MapChoice } from '@game/world/choice'
-import type { ServerStatus } from '@game/protocol'
+import type { Mismatch, ServerStatus } from '@game/protocol'
 import { sightTop } from '@game/tank/sight'
 import { FramePacer } from '../render/framePacer'
-import { cap, lang, LANGS, num, setLang, t } from '../i18n'
+import { cap, clock, lang, LANGS, num, setLang, t } from '../i18n'
 import { modeName, roleName, roleNote, vehicleName } from '../i18n/names'
 import { MAP_ITEMS, MODE_ITEMS, WEATHER_ITEMS } from './battleChoices'
 import { ChoiceDialog } from './choiceDialog'
@@ -212,10 +212,11 @@ export class Garage {
 	 * a battle here in the browser): its second line says what a click will do. Out of reach, the button is disabled
 	 * and the local game is the only way in.
 	 */
-	setServer(status: ServerStatus | null, ping: number | null = null) {
+	setServer(status: ServerStatus | null, ping: number | null = null, mismatch: Mismatch | null = null) {
 		this.checking = false
 		this.server = status
 		this.ping = ping
+		this.mismatch = mismatch
 		this.renderServer()
 	}
 
@@ -246,15 +247,14 @@ export class Garage {
 	private serverLine(): string {
 		const battle = this.server?.battle
 		const team = this.nation === 'ussr' ? 0 : 1
-		if (!this.server) return t('garage.server.down')
+		if (!this.server) return t(this.mismatch ? `garage.server.${this.mismatch}` : 'garage.server.down')
 		const ping = this.ping === null ? '' : t('garage.server.ping', { ms: num(Math.round(this.ping)) })
 		if (!battle) return t('garage.server.free', { ping })
 		if (!battle.free[team]) return t('garage.server.full', { ping })
 		const people = num(battle.humans[0] + battle.humans[1])
 		const mode = cap(modeName(battle.mode))
 		if (battle.waiting) return t('garage.server.gathering', { mode, people, ping })
-		const left = `${Math.floor(battle.roundLeft / 60)}:${String(battle.roundLeft % 60).padStart(2, '0')}`
-		return t('garage.server.running', { mode, people, left, ping })
+		return t('garage.server.running', { mode, people, left: clock(battle.roundLeft), ping })
 	}
 
 	private nationTabs(): HTMLElement[] {

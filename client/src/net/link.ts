@@ -6,6 +6,7 @@ import {
 	type RefusalCode,
 	type ServerMsg,
 	type ServerStatus,
+	type Mismatch,
 } from '@game/protocol'
 import { t } from '../i18n'
 import { refusalText } from '../i18n/names'
@@ -15,7 +16,11 @@ import { refusalText } from '../i18n/names'
 
 /** `host:port` of the ranked server, or null when the game has none to ask. */
 export function serverAddress(search = location.search): string | null {
-	const asked = new URLSearchParams(search).get('server') ?? (import.meta.env.VITE_SERVER as string | undefined)
+	return hostPort(new URLSearchParams(search).get('server') ?? (import.meta.env.VITE_SERVER as string | undefined))
+}
+
+/** `host:port` from a host with or without its port (the default one); null for anything else. */
+export function hostPort(asked: string | null | undefined): string | null {
 	if (!asked || !/^[\w.-]+(:\d+)?$/.test(asked)) return null
 	return asked.includes(':') ? asked : `${asked}:${DEFAULT_PORT}`
 }
@@ -25,9 +30,11 @@ const secure = () => location.protocol === 'https:'
 
 /**
  * The server's state for the garage and how long the answer took, ms (about the way there and back: the connection
- * is kept between questions); null when it does not answer (or speaks another version).
+ * is kept between questions); null when it does not answer. A server of another version answers no state, but why.
  */
-export async function fetchStatus(address: string): Promise<{ status: ServerStatus; ms: number } | null> {
+export async function fetchStatus(
+	address: string,
+): Promise<{ status: ServerStatus; ms: number } | { status: null; mismatch: Mismatch } | null> {
 	try {
 		const asked = performance.now()
 		const res = await fetch(`${secure() ? 'https' : 'http'}://${address}/status`, {
@@ -36,7 +43,8 @@ export async function fetchStatus(address: string): Promise<{ status: ServerStat
 		})
 		const ms = performance.now() - asked
 		const status = (await res.json()) as ServerStatus
-		return status.protocol === PROTOCOL ? { status, ms } : null
+		if (status.protocol === PROTOCOL) return { status, ms }
+		return { status: null, mismatch: status.protocol > PROTOCOL ? 'reload' : 'updating' }
 	} catch {
 		return null
 	}

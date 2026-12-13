@@ -26,6 +26,8 @@
   },
   "server": {
     "down": "Server unavailable",
+    "reload": "A new version is out: reload the page",
+    "updating": "The server is being updated",
     "free": "Server is free{{ping}}",
     "full": "Battle on · no seats on this side{{ping}}",
     "gathering": "Gathering players · {{mode}} · players: {{people}}{{ping}}",
