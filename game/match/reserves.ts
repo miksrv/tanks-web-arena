@@ -101,7 +101,7 @@ export function closedTo(team: 0 | 1, at: Pt, zone: CaptureZone | null, tanks: r
  * The places `team` may come back at, open or closed: its base (or start), unless the base is a circle the enemy
  * has taken, and in a `RETURNS.pointSpawn` mode every other circle it holds. Empty: the side has nowhere at all.
  */
-export function placesOf(
+function placesOf(
 	mode: BattleMode,
 	team: 0 | 1,
 	defender: 0 | 1,

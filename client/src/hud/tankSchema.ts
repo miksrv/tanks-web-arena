@@ -8,7 +8,7 @@ const S = HUD.status
 type Kind = 'light' | 'medium' | 'heavy' | 'td' | 'spg' | 'rockets'
 
 /** What a shell may strike, as the diagram shows it: a plate of the hull, its roof, a track or the turret. */
-export const HIT_ZONES = ['front', 'rear', 'left', 'right', 'top', 'trackL', 'trackR', 'turret'] as const
+const HIT_ZONES = ['front', 'rear', 'left', 'right', 'top', 'trackL', 'trackR', 'turret'] as const
 export type HitZone = (typeof HIT_ZONES)[number]
 
 /**

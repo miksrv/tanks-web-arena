@@ -19,7 +19,7 @@ import type { Signal, SignalAim } from '@game/ai/comms'
 const MENU_KEY = 'KeyQ'
 
 /** The player's commands to a vehicle simulated on the server. */
-export interface RemoteControls {
+interface RemoteControls {
 	fire(shells: Shells): void
 	ammo(id: AmmoId): void
 	kit(kit: 'repair' | 'medkit' | 'extinguisher'): void

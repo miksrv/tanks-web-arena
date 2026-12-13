@@ -10,10 +10,10 @@ const LIST = [...USSR_TANKS, ...GERMANY_TANKS]
 export const TANKS: Record<string, TankDef> = Object.fromEntries(LIST.map((d) => [d.id, d]))
 
 /** Classes in garage order: tanks from light to heavy, then tank destroyers, then artillery. */
-export const ROLE_ORDER: Role[] = ['light', 'medium', 'heavy', 'td', 'spg']
+const ROLE_ORDER: Role[] = ['light', 'medium', 'heavy', 'td', 'spg']
 
 /** Every vehicle id by class and, within a class, in the order of its nation's list (families together). */
-export const TANK_IDS = LIST.slice()
+const TANK_IDS = LIST.slice()
 	.sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || LIST.indexOf(a) - LIST.indexOf(b))
 	.map((d) => d.id)
 /** A nation's vehicles in garage order. */

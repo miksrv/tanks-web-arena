@@ -28,7 +28,7 @@ export const WEATHER: Record<Weather, WeatherDef> = {
  * at most: beyond it a vehicle is a grey shape in the haze at best. Only fog brings it under the view ranges
  * (≈ 135–155 m by season); in the other weathers the haze ends far beyond them.
  */
-export const HAZE_SIGHT = 0.85
+const HAZE_SIGHT = 0.85
 
 /** How far any crew sees in this season and weather, m, whatever its view range: up to the haze's edge. */
 export const hazeSight = (season: SeasonId, weather: Weather) => SKY[season].fogFar * WEATHER[weather].fog * HAZE_SIGHT

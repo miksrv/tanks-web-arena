@@ -52,7 +52,7 @@ export const askedWeather = (w: Weather | 'precip' | undefined, season: Season):
 	w === 'precip' ? (season === 'winter' ? 'snow' : 'rain') : w
 export const rollMode = (seed: number): BattleMode =>
 	weighted(mulberry32(seed * 7907 + 3)(), MATCH.modeOdds, 'standard')
-export const ARCHETYPE_ODDS = Object.fromEntries(Object.entries(ARCHETYPES).map(([k, a]) => [k, a.weight])) as Record<
+const ARCHETYPE_ODDS = Object.fromEntries(Object.entries(ARCHETYPES).map(([k, a]) => [k, a.weight])) as Record<
 	Archetype,
 	number
 >
@@ -106,7 +106,7 @@ export function rollLayoutExtras(
 }
 
 /** Tree species of a map, from a stream of their own: one per role, so a map has two to four of them. */
-export function rollFlora(seed: number, archetype: Archetype): Flora {
+function rollFlora(seed: number, archetype: Archetype): Flora {
 	const r = mulberry32(seed * 48271 + 29)
 	const def = FLORA[archetype]
 	const conifer = weighted(r(), def.conifer, 'pine')
@@ -126,7 +126,7 @@ export const rollLooks = (seed: number, archetype: Archetype) => ({
 })
 
 /** `n` different numbers out of 0 … `of` − 1, in a rolled order. */
-export function pickSome(r: Rnd, of: number, n: number): number[] {
+function pickSome(r: Rnd, of: number, n: number): number[] {
 	const all = Array.from({ length: of }, (_, i) => i)
 	for (let i = all.length - 1; i > 0; i--) {
 		const j = Math.floor(r() * (i + 1))
@@ -146,7 +146,7 @@ export function rollStone(seed: number): Stone {
 }
 
 /** Building variants of a map, from a stream of their own. */
-export function rollKit(seed: number): BuildingKit {
+function rollKit(seed: number): BuildingKit {
 	const r = mulberry32(seed * 69621 + 47)
 	const [b0, b1] = BUILDING_KIT.brickShare
 	const kit = {

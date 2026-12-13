@@ -4,7 +4,7 @@ import { installed } from './pwa/install'
  * A phone held upright: the `#rotate` screen covers the page (its `@media` rule in client/index.html says the same;
  * keep the two alike). Tablets play either way; a phone only on its side.
  */
-export const PHONE_UPRIGHT = '(hover: none) and (pointer: coarse) and (orientation: portrait) and (max-width: 600px)'
+const PHONE_UPRIGHT = '(hover: none) and (pointer: coarse) and (orientation: portrait) and (max-width: 600px)'
 
 /** iOS (an iPad says it is a Mac, but has touch): its browsers install a page only through Share. */
 function ios(): boolean {
