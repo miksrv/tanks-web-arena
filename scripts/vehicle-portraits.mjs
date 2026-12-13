@@ -10,8 +10,9 @@ import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 
 const URL = 'http://localhost:5181/'
-const OUT = 'client/src/assets/vehicles'
 const ROOT = resolve(import.meta.dirname, '..')
+// From the repository's root wherever the script is started from
+const OUT = resolve(ROOT, 'client/src/assets/vehicles')
 // The picture: twice a card's picture (~118 × 64 CSS px; a narrower card shows it smaller), so it is sharp on a screen of
 // double density. Lossless: the lossy WebP greys the small coloured details (the camouflage, the stars)
 const WIDTH = 236
@@ -51,8 +52,9 @@ const shots = await page.evaluate(
 await browser.close()
 
 mkdirSync(OUT, { recursive: true })
-// A vehicle taken out of the game takes its picture with it
-for (const file of readdirSync(OUT)) if (!shots[file.replace(/\.webp$/, '')]) rmSync(`${OUT}/${file}`)
+// A vehicle taken out of the game takes its picture with it (other files are left alone)
+for (const file of readdirSync(OUT))
+	if (file.endsWith('.webp') && !shots[file.slice(0, -'.webp'.length)]) rmSync(`${OUT}/${file}`)
 for (const [id, url] of Object.entries(shots))
 	writeFileSync(`${OUT}/${id}.webp`, Buffer.from(url.split(',')[1], 'base64'))
 console.log(`${Object.keys(shots).length} portraits in ${OUT}`)
