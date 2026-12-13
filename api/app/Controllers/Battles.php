@@ -66,7 +66,9 @@ class Battles extends BaseController
             return $this->refuse(422, 'not a battle');
         }
 
-        $battles->close($player, $battle, $this->now(), self::inTime($facts, $lasted, $game));
+        if (! $battles->close($player, $battle, $this->now(), self::inTime($facts, $lasted, $game))) {
+            return $this->refuse(409, 'no such open battle'); // reported by another request in the same moment
+        }
 
         return $this->answer(['records' => $battles->records($player)]);
     }
@@ -116,10 +118,13 @@ class Battles extends BaseController
         usort($claims, static fn (array $a, array $b): int => $a['span'][0] <=> $b['span'][0]);
 
         // The time the player's finished battles take up. A battle still open is not among them: one named here is
-        // closed by this report, and every other one (its report lost, or never sent) is closed below as left at
-        // its start, so its time is never counted twice
+        // closed by this report, and every other one begun before the last battle kept here ended (its report lost,
+        // or never sent) is closed below as left at its start, so its time is never counted twice. One begun later
+        // may still be fought in another browser, and is left open (it is closed as left when no battle lasts that
+        // long any more)
         $taken = $claims === [] ? [] : $battles->spans($player, $claims[0]['span'][0], $now);
         $kept  = 0;
+        $last  = $now - $game->maxBattle;
 
         foreach ($claims as $claim) {
             if (self::overlaps($claim['span'], $taken)) {
@@ -129,11 +134,7 @@ class Battles extends BaseController
             $facts             = self::inTime($claim['facts'], $ended - $started, $game);
 
             if ($claim['battle'] !== '') {
-                $stored = $battles->openedAt($player, $claim['battle']) !== null;
-
-                if ($stored) {
-                    $battles->close($player, $claim['battle'], $ended, $facts);
-                }
+                $stored = $battles->close($player, $claim['battle'], $ended, $facts);
             } else {
                 $stored = $battles->record([
                     'battle_id'  => $claim['id'],
@@ -148,11 +149,12 @@ class Battles extends BaseController
 
             if ($stored) {
                 $taken[] = $claim['span'];
+                $last    = max($last, $ended);
                 $kept++;
             }
         }
 
-        $battles->abandon($player);
+        $battles->abandon($player, $last);
         $db->transComplete();
 
         if (! $db->transStatus()) {

@@ -35,7 +35,9 @@ class JsonExceptionHandler implements ExceptionHandlerInterface
             return;
         }
 
-        $data = ['error' => self::KNOWN[$statusCode] ?? 'server error'];
+        // A refusal the framework makes itself (a bad request) stays one; anything else is the server's fault
+        $refused = $statusCode >= 400 && $statusCode < 500;
+        $data    = ['error' => self::KNOWN[$statusCode] ?? ($refused ? 'bad request' : 'server error')];
 
         if (ENVIRONMENT === 'development') {
             $data['detail'] = sprintf(
@@ -47,7 +49,7 @@ class JsonExceptionHandler implements ExceptionHandlerInterface
             );
         }
 
-        $response->setStatusCode(isset(self::KNOWN[$statusCode]) ? $statusCode : 500)->setJSON($data)->send();
+        $response->setStatusCode($refused ? $statusCode : 500)->setJSON($data)->send();
 
         if (ENVIRONMENT !== 'testing') {
             exit($exitCode);

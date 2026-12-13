@@ -676,6 +676,23 @@ final class ApiTest extends CIUnitTestCase
         $this->assertSame(1, $this->json($this->reportOffline($player, [$this->offlineBattle('n1', 600, 300)]))['kept']);
     }
 
+    public function testAnOfflineReportLeavesABattleBegunInAnotherBrowserOpen(): void
+    {
+        $home = $this->signUp();
+        $this->register($home);
+        $away = $this->json($this->signIn('Ivan_1943', 'secret-7'));
+
+        // A battle begins in the other browser, then this one reports a battle fought offline before it
+        $this->later(3000);
+        $battle = $this->json($this->as($away)->withBodyFormat('json')->post('v1/battles', ['vehicle' => 'tiger']))['battle'];
+        $this->assertSame(1, $this->json($this->reportOffline($home, [$this->offlineBattle('q1', 2000, 1700)]))['kept']);
+
+        // The other browser's battle goes on, and is reported once
+        $this->later(3120);
+        $this->as($away)->withBodyFormat('json')->put("v1/battles/{$battle}", $this->facts())->assertStatus(200);
+        $this->as($away)->withBodyFormat('json')->put("v1/battles/{$battle}", $this->facts())->assertStatus(409);
+    }
+
     public function testWhereAPlayerIsSeenFromIsWrittenDown(): void
     {
         service('superglobals')->setServer('REMOTE_ADDR', '203.0.113.7');
@@ -799,6 +816,31 @@ final class ApiTest extends CIUnitTestCase
         // Another name is not held up by it
         $this->signIn('nobody', 'secret-7')->assertStatus(403);
         service('superglobals')->unsetServer('REMOTE_ADDR');
+    }
+
+    public function testOnlyWrongPasswordsUseUpANamesTries(): void
+    {
+        config(Game::class)->nameTriesFrom = 2;
+        $player = $this->signUp();
+        $this->register($player);
+
+        // Signing in as often as one likes uses nothing up
+        foreach (range(1, 4) as $i) {
+            $this->signIn('Ivan_1943', 'secret-7')->assertStatus(201);
+        }
+        // Wrong ones from one address hold up that address only: the owner still signs in from their own
+        service('superglobals')->setServer('REMOTE_ADDR', '198.51.100.7');
+        $this->signIn('Ivan_1943', 'wrong')->assertStatus(403);
+        $this->signIn('Ivan_1943', 'wrong')->assertStatus(403);
+        $this->signIn('Ivan_1943', 'secret-7')->assertStatus(429);
+        service('superglobals')->setServer('REMOTE_ADDR', '198.51.100.8');
+        $this->signIn('Ivan_1943', 'secret-7')->assertStatus(201);
+        service('superglobals')->unsetServer('REMOTE_ADDR');
+    }
+
+    public function testAPasswordWithAControlCharacterIsRefused(): void
+    {
+        $this->register($this->signUp(), 'Ivan_1943', "secret\u{0}7")->assertStatus(422);
     }
 
     public function testARequestTooLongIsRefusedUnread(): void
