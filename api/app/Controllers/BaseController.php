@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\Identity;
+use App\Models\PlayerModel;
 use CodeIgniter\Controller;
 use CodeIgniter\HTTP\ResponseInterface;
 use CodeIgniter\I18n\Time;
@@ -16,13 +17,27 @@ abstract class BaseController extends Controller
         return config(Game::class);
     }
 
+    /** Who the request is from, as the `player` filter (or `Identity::recognise`) found it. */
+    protected function identity(): Identity
+    {
+        /** @var Identity */
+        return service('identity');
+    }
+
     /** The player the request is from (routes behind the `player` filter). */
     protected function playerId(): string
     {
-        /** @var Identity $identity */
-        $identity = service('identity');
+        return (string) $this->identity()->playerId;
+    }
 
-        return (string) $identity->playerId;
+    /**
+     * The row of the player the request is from.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function player(): ?array
+    {
+        return model(PlayerModel::class)->find($this->playerId());
     }
 
     protected function now(): int

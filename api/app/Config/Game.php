@@ -89,8 +89,13 @@ class Game extends BaseConfig
 
     public int $signInsWindow = 60;
 
-    /** Passwords that may be tried on one account's name, from any address, and in how many seconds. */
-    public int $nameTries = 20;
+    /**
+     * Wrong passwords one account's name may be given from any address (`nameTries`) and from one address
+     * (`nameTriesFrom`), and in how many seconds. Only wrong ones count, so the owner signs in whatever others try.
+     */
+    public int $nameTries = 100;
+
+    public int $nameTriesFrom = 10;
 
     public int $nameTriesWindow = 900;
 
