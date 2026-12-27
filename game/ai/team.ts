@@ -26,7 +26,6 @@ export interface Member {
 	readonly target: Tank | null
 	/** Go and stop the capture of `zone`. */
 	defend(w: WorldRefs, zone: CaptureZone): void
-	readonly capturing: boolean
 	readonly defending: boolean
 	/** On the player's order (it holds for a while whatever the team decides). */
 	readonly onOrder: boolean
@@ -215,12 +214,13 @@ export class TeamTactics {
 	private defendBases(w: WorldRefs, members: readonly Member[]) {
 		const intruders = (z: CaptureZone) =>
 			w.tanks.filter((t) => t.alive && t.team !== this.team && inZone(z, t.pos.x, t.pos.z))
-		// A base nobody can take is still threatened by an enemy standing in it: it closes the base to our returns
-		const invaded = (z: CaptureZone) => z.fixed && z.owner === this.team && intruders(z).length > 0
+		let clear = true
 		for (const z of w.zones) {
-			const threatened = (z.capturing !== null && z.capturing !== this.team && z.points > 0) || invaded(z)
-			if (!threatened) continue
-			const need = weightOf(intruders(z))
+			if (z.owner !== this.team) continue
+			const enemies = intruders(z)
+			if (!enemies.length) continue
+			clear = false
+			const need = weightOf(enemies)
 			// A defender that fell back hurt or sits on a broken track is not on its way: it is let go and another one
 			// goes (kept, it would stay a defender after the repair, next to its replacement)
 			for (const m of members)
@@ -241,8 +241,8 @@ export class TeamTactics {
 				weight += m.tank.def.rating
 			}
 		}
-		// No capture left: release the defenders, except those the player sent back until their order runs out
-		if (w.zones.every((z) => (z.points <= 0 || z.capturing === this.team) && !invaded(z))) {
+		// Nobody in our base: release the defenders, except those the player sent back until their order runs out
+		if (clear) {
 			const ordered = new Set(members.filter((m) => m.onOrder && m.tank.alive).map((m) => m.tank))
 			for (const t of this.defenders) if (!ordered.has(t)) this.defenders.delete(t)
 		}

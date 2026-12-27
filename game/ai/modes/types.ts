@@ -91,8 +91,6 @@ export interface Objective {
  */
 export interface TeamPlan {
 	update(w: WorldRefs, members: readonly Member[], time: number, dt: number): void
-	/** Enemies the team sees at the circle `z`. */
-	enemiesAt(w: WorldRefs, z: CaptureZone, time: number): number
 	/** A circle a scout may take on its own, or null. */
 	freePoint(w: WorldRefs, me: Tank, time: number): CaptureZone | null
 	/** The job of `t`, in a plan that gives every bot one (`FrontAi` follows it). */

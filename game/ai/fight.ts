@@ -37,7 +37,7 @@ export class Fighter {
 
 	reset() {
 		this.firePos = this.cover = this.coverReturn = null
-		this.coverShot = 0
+		this.coverShot = this.gunner.shots
 		this.flankedFor = -1
 	}
 

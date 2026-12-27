@@ -1,6 +1,5 @@
 import { BOT_AI } from '../../config'
 import { inZone, type CaptureZone } from '../../match/capture'
-import { Spotting } from '../../match/spotting'
 import type { Tank, WorldRefs } from '../../tank/tank'
 import type { Member } from '../team'
 import type { Objective, PointTactic, TeamPlan } from './types'
@@ -120,15 +119,6 @@ export class PointPlan implements TeamPlan {
 			this.pushing = true
 			this.clock = 0
 		}
-	}
-
-	enemiesAt(w: WorldRefs, z: CaptureZone, time: number): number {
-		let n = 0
-		for (const o of w.tanks) {
-			if (o.team === this.team || !o.alive || !Spotting.visibleTo(this.team, o, time)) continue
-			if (Math.hypot(z.x - o.pos.x, z.z - o.pos.z) < BOT_AI.front.threatRange) n++
-		}
-		return n
 	}
 
 	freePoint(): CaptureZone | null {

@@ -1,9 +1,8 @@
+import { jitter } from '../core/math'
 import { BOT_AI, CAPTURE } from '../config'
 import type { Tank, WorldRefs } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 import type { Pt } from './types'
-
-const rnd = (k: number) => (Math.random() - 0.5) * k
 
 /** Steepest gradient under a hull standing at (x, z): the centre and four points 3 m out. */
 export function slopeAt(t: Terrain, x: number, z: number): number {
@@ -220,7 +219,7 @@ function reachable(w: WorldRefs, me: Tank, p: Pt): boolean {
 /** Random usable point near (x, z), kept inside the map. */
 export function scatterNear(t: Terrain, x: number, z: number, spread: number, half: number): Pt {
 	for (let i = 0; i < 20; i++) {
-		const p = { x: clampTo(x + rnd(spread), half), z: clampTo(z + rnd(spread), half) }
+		const p = { x: clampTo(x + jitter(spread), half), z: clampTo(z + jitter(spread), half) }
 		if (usable(t, p.x, p.z)) return p
 	}
 	return t.findSpot(clampTo(x, half), clampTo(z, half), spread)

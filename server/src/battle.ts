@@ -6,7 +6,7 @@ import { Shells } from '@game/combat/shells'
 import { BOT_NAMES, MATCH, NAME_BOT, TANK_LOOK, TANKS, guestName, weatherSight, type TankDef } from '@game/config'
 import { zonesFor } from '@game/match/capture'
 import { battleFacts } from '@game/match/facts'
-import { Match, departDelay } from '@game/match/match'
+import { Match } from '@game/match/match'
 import { awardMedals } from '@game/match/medals'
 import { standingAt } from '@game/match/rank'
 import { Spotting } from '@game/match/spotting'
@@ -137,7 +137,7 @@ export class Battle {
 			tactics: this.tactics,
 		}
 		for (const t of this.tanks) this.bots.push(new BotBrain(t, mode))
-		for (const b of this.bots) this.brief(b, departDelay(b.tank, terrain))
+		for (const b of this.bots) this.brief(b, this.match.departDelay(b.tank, terrain))
 		// A breakthrough's front has moved on, the bases with it: the bots plan anew
 		this.match.onSector = (added) => {
 			for (const tac of this.tactics) tac.extend(added)

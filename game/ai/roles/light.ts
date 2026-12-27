@@ -1,3 +1,4 @@
+import { jitter } from '../../core/math'
 import { BOT_AI, COAST, WORLD, WORLD_HALF } from '../../config'
 import type { CaptureZone } from '../../match/capture'
 import { Spotting } from '../../match/spotting'
@@ -31,8 +32,6 @@ function othersNear(w: WorldRefs, me: Tank, t: Tank, p: Pt, r: number, time: num
  */
 const holdsFire = (bot: Bot, f: Frame) =>
 	!bot.hunting && !(bot.tank.spottedBy[1 - bot.tank.team] && f.enemyNear < cfg.danger)
-
-const rand = (k: number) => (Math.random() - 0.5) * k
 
 /** What the scout is about: `fresh` = just out of the base in a frontline, nothing chosen yet. */
 type Phase = 'scout' | 'fresh' | 'flank' | 'raid' | 'prowl'
@@ -95,7 +94,7 @@ export class LightAi implements RoleAi {
 		const lane = pickLane(w, me.team, null)
 		const mid = lane[Math.floor(lane.length * 0.5)]
 		const ahead = lane[Math.floor(lane.length * 0.75)]
-		const goal = { x: mid.x + rand(120), z: mid.z + rand(120) }
+		const goal = { x: mid.x + jitter(120), z: mid.z + jitter(120) }
 		const holdSpot = vantage(w, goal, 70, { bushes: true, watch: watchPoint(t, ahead) })
 		return { mode: 'advance', path: [lane[1], ...routeAcross(t, lane[1], holdSpot)], holdSpot }
 	}
@@ -370,7 +369,7 @@ export class LightAi implements RoleAi {
 			return
 		}
 		const lead = bot.tactics.leadCentre() ?? { x: me.pos.x, z: me.pos.z }
-		const o = offsetOnAxis(w.terrain, me.team, lead.x, lead.z, 70 + Math.random() * 70, rand(240))
+		const o = offsetOnAxis(w.terrain, me.team, lead.x, lead.z, 70 + Math.random() * 70, jitter(240))
 		const enemy = w.terrain.bases[1 - me.team]
 		bot.goTo(w, vantage(w, o, 40, { bushes: true, watch: watchPoint(w.terrain, enemy), avoid: friendSpots(w, me) }))
 	}

@@ -172,7 +172,7 @@ export class TeamComms {
 	/** Per step: old marks go, and the side's bots may call on their own. */
 	update(w: WorldRefs, tac: TeamTactics, bots: readonly BotBrain[], time: number) {
 		this.age(time)
-		for (const z of this.called) if (z.capturing !== 1 - this.team || z.points <= 0) this.called.delete(z)
+		for (const z of this.called) if (!this.underAttack(w, z)) this.called.delete(z)
 		if (time >= this.botsQuiet) this.botCalls(w, tac, bots, time)
 	}
 
@@ -441,15 +441,17 @@ export class TeamComms {
 		return null
 	}
 
+	/** A circle of ours being taken, or (a base nobody can take) with an enemy standing in it: it closes our returns. */
+	private underAttack(w: WorldRefs, z: CaptureZone): boolean {
+		if (z.capturing === 1 - this.team && z.points > 0) return true
+		return z.fixed && w.tanks.some((t) => t.alive && t.team !== this.team && inZone(z, t.pos.x, t.pos.z))
+	}
+
 	/** The enemy has started on a circle of ours: the nearest bot calls it, once per capture. */
 	private defendCall(w: WorldRefs, ready: readonly BotBrain[]): BotCall | null {
 		for (const z of w.zones) {
 			if (!ourCircle(z, this.team) || this.called.has(z)) continue
-			// Being taken, or (a base nobody can take) an enemy standing in it: it closes our returns
-			const taken = z.capturing === 1 - this.team && z.points > 0
-			const invaded =
-				z.fixed && w.tanks.some((t) => t.alive && t.team !== this.team && inZone(z, t.pos.x, t.pos.z))
-			if (!taken && !invaded) continue
+			if (!this.underAttack(w, z)) continue
 			this.called.add(z)
 			const bot = ready.slice().sort((a, c) => a.dist(z) - c.dist(z))[0]
 			return { bot, sig: 'defend', aim: { tank: null, x: z.x, z: z.z } }

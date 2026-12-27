@@ -5,24 +5,19 @@ export { HOWITZER }
 
 /**
  * Elevation (rad) to hit a point `dist` metres away and `dy` metres higher with muzzle speed v.
- * Returns the low arc (direct fire) or the high arc (howitzers); null when out of reach.
+ * The low arc (a howitzer's is `howitzerSolve`); null when out of reach.
  */
-export function solveElevation(dist: number, dy: number, v: number, high = false): number | null {
+export function solveElevation(dist: number, dy: number, v: number): number | null {
 	const g = GRAVITY
 	const v2 = v * v
 	const disc = v2 * v2 - g * (g * dist * dist + 2 * dy * v2)
 	if (disc < 0) return null
 	const root = Math.sqrt(disc)
-	return Math.atan((v2 + (high ? root : -root)) / (g * dist))
+	return Math.atan((v2 - root) / (g * dist))
 }
 
 export function flightTime(dist: number, elev: number, v: number): number {
 	return dist / (v * Math.cos(elev))
-}
-
-/** Max horizontal reach on flat ground. */
-export function maxRange(v: number): number {
-	return (v * v) / GRAVITY
 }
 
 /**

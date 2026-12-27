@@ -1,3 +1,4 @@
+import { jitter } from '../../core/math'
 import { BOT_AI, BOTS } from '../../config'
 import type { WorldRefs } from '../../tank/tank'
 import type { LanePoint } from '../../world/terrain'
@@ -9,8 +10,6 @@ import { IdleClock, joinFight } from './common'
 import type { Bot, Frame, RoleAi, RoundPlan } from './types'
 
 const cfg = BOT_AI.roles.strike
-
-const rand = (k: number) => (Math.random() - 0.5) * k
 
 /**
  * A strike group tank (mediums and heavies share this): along the group's lane to high ground short of the centre,
@@ -35,10 +34,10 @@ export abstract class StrikeAi implements RoleAi {
 		// of the centre with a view across it
 		const t = w.terrain
 		const lane = pickLane(w, bot.tank.team, bot.tactics.laneOf(bot.tank))
-		const off = rand(40)
+		const off = jitter(40)
 		const { px, pz } = t.axis
 		const spread = (p: LanePoint): Pt =>
-			p.fixed ? p : { x: p.x + px * off + rand(16), z: p.z + pz * off + rand(16) }
+			p.fixed ? p : { x: p.x + px * off + jitter(16), z: p.z + pz * off + jitter(16) }
 		const c = Math.min(CENTRE_INDEX, lane.length - 2)
 		const before = lane[c - 1]
 		const centre = lane[c]

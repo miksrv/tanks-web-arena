@@ -29,7 +29,7 @@ import { zonesFor } from '@game/match/capture'
 // [air] import { sortFleet } from '@game/air/fleet'
 import { CombatFeedback } from './combatFeedback'
 import { IncomingShells } from './incoming'
-import { Match, departDelay } from '@game/match/match'
+import { Match } from '@game/match/match'
 import { BattleReport } from './battleReport'
 import { COLOR, sectorText } from './messages'
 import { t } from '../i18n'
@@ -304,7 +304,7 @@ export abstract class GameSetup {
 		this.teamBots = [0, 1].map((team) => this.bots.filter((b) => b.tank.team === team))
 		const crew = (team: 0 | 1) => this.teamBots[team].map((b) => b.tank)
 		this.tactics = ([0, 1] as const).map((team) => new TeamTactics(team, this.world, crew(team)))
-		for (const b of this.bots) this.brief(b, departDelay(b.tank, terrain))
+		for (const b of this.bots) this.brief(b, this.match.departDelay(b.tank, terrain))
 		// The battle is opened on the hosting now and reported there when it ends (`showResult`)
 		if (!this.opts.unrecorded) this.records.start(this.player.def.id, terrain.mode)
 	}

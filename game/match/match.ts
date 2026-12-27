@@ -106,19 +106,6 @@ function pickRosters(playerDef: TankDef, playerTeam: 0 | 1): string[][] {
 	return rosters
 }
 
-/**
- * Seconds a bot waits at the base at the start: rows leave one after another (the front row first) so the formation
- * does not jam at the gate; the row is read from where the tank actually stands behind the base centre.
- */
-export function departDelay(t: Tank, terrain: Terrain): number {
-	const base = terrain.bases[t.team]
-	const enemy = terrain.bases[1 - t.team]
-	const l = Math.hypot(enemy.x - base.x, enemy.z - base.z) || 1
-	const behind = -((t.pos.x - base.x) * (enemy.x - base.x) + (t.pos.z - base.z) * (enemy.z - base.z)) / l
-	const row = Math.max(0, Math.round(behind / MATCH.spawn.rowGap))
-	return row * MATCH.departRow + Math.random() * MATCH.departJitter
-}
-
 /** Team composition and round flow. The player's team gets the player's tank plus bots that fill the composition. */
 export class Match {
 	phase: Phase = 'garage'
@@ -334,6 +321,17 @@ export class Match {
 	/** Where a vehicle new to the battle stands: its side's base, a breakthrough's defenders on the sector's point. */
 	startOf(team: 0 | 1, terrain: Terrain): { x: number; z: number } {
 		return this.breakthrough?.startAt(team) ?? terrain.bases[team]
+	}
+
+	/**
+	 * Seconds a bot waits at its start: rows leave one after another (the front row first) so the formation does not jam
+	 * at the gate; the row is read from where the tank, just placed (`placeTeams`), stands behind the formation's front.
+	 */
+	departDelay(t: Tank, terrain: Terrain): number {
+		const at = this.startOf(t.team, terrain)
+		const behind = -((t.pos.x - at.x) * Math.sin(t.yaw) + (t.pos.z - at.z) * Math.cos(t.yaw))
+		const row = Math.max(0, Math.round(behind / MATCH.spawn.rowGap))
+		return row * MATCH.departRow + Math.random() * MATCH.departJitter
 	}
 
 	/** A knocked-out tank comes back now: a mode with returns, until a breakthrough's overtime. */

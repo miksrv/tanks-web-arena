@@ -41,7 +41,7 @@ export const BOTS = {
 	},
 }
 
-/** Bot behaviour tunables, one group per module of `src/ai`. Units: metres, seconds, radians. */
+/** Bot behaviour tunables, one group per module of `game/ai`. Units: metres, seconds, radians. */
 export const BOT_AI = {
 	/** Obstacle avoidance, traffic and unsticking. */
 	avoidance: {
@@ -133,7 +133,7 @@ export const BOT_AI = {
 	},
 	/**
 	 * A frontline: the team deals its bots out over the five points by one of several tactics, picked at random for
-	 * the battle (`src/ai/modes/frontline/tactics.ts`), and deals them again as points change hands.
+	 * the battle (`game/ai/modes/frontline/tactics.ts`), and deals them again as points change hands.
 	 */
 	front: {
 		assignInterval: 1.5, // s between two deals
@@ -217,6 +217,7 @@ export const BOT_AI = {
 		// Ground bursts by AA crews: metres, seconds of fire and seconds to correct the aim.
 		aaBurst: { close: 100, far: 220, long: 0.85, medium: 0.6, short: 0.4, pause: 0.45, interruption: 0.32 },
 		aimErrorReroll: 1.5, // s
+		hiddenScore: 2.2, // × a target's score (lower is better) with no line of fire to it
 		/** With no target the turret sweeps: rad to each side of the hull's heading, s per full sweep, m to the aim point. */
 		scan: { arc: 0.85, period: 7, reach: 150 },
 		watchLost: 7, // s the gun stays on the spot where its target went out of sight before it sweeps again
