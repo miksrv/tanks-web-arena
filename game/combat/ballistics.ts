@@ -1,4 +1,4 @@
-import { GRAVITY, HOWITZER } from '../config'
+import { GRAVITY, HOWITZER, SIEGE, type GunDef } from '../config'
 
 // The howitzer arc law lives in config; re-exported for the modules that import it with the solver.
 export { HOWITZER }
@@ -58,10 +58,10 @@ export function howitzerSpeed(
 	elev: number,
 	dy: number,
 	range: number,
-	elevMax: number,
+	gun: ArcGun,
 	to = range,
 ): number {
-	const solved = (howitzerSolve(range, dy, elevMax)?.speed ?? 100) * rangeSpeedScale(elev, dy, range, to)
+	const solved = (howitzerSolve(range, dy, gun)?.speed ?? 100) * rangeSpeedScale(elev, dy, range, to)
 	return atStop ? (speedForRange(elev, dy, to) ?? solved) : solved
 }
 
@@ -72,15 +72,19 @@ export interface HowitzerSolution {
 	vx: number
 	vy: number
 }
+/** What of a gun its arc depends on: how high it rises, and a siege mortar's slower shell. */
+export type ArcGun = Pick<GunDef, 'elevMax' | 'siege'>
+
 /**
  * The arc a howitzer shell flies to a point `dist` m away and `dy` above the muzzle: the time of flight by the law of
- * the distance (`HOWITZER`); when that arc is steeper than the gun can rise (`elevMax`), the flatter arc of a shell
- * fired at its stop. Null beyond reach.
+ * the distance (`HOWITZER`, longer for a siege mortar: `SIEGE.flight`); when that arc is steeper than the gun can rise
+ * (`elevMax`), the flatter arc of a shell fired at its stop. Null beyond reach.
  */
-export function howitzerSolve(dist: number, dy: number, elevMax = Infinity): HowitzerSolution | null {
+export function howitzerSolve(dist: number, dy: number, gun: ArcGun): HowitzerSolution | null {
 	if (dist > HOWITZER.maxRange) return null
+	const elevMax = gun.elevMax
 	const d = Math.max(5, dist)
-	const T = HOWITZER.minTime + d * HOWITZER.timePerMetre
+	const T = (HOWITZER.minTime + d * HOWITZER.timePerMetre) * (gun.siege ? SIEGE.flight : 1)
 	const vx = d / T
 	const vy = (dy + 0.5 * HOWITZER.gravity * T * T) / T
 	const elev = Math.atan2(vy, vx)
