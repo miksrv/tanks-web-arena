@@ -105,7 +105,14 @@ export class FrontPlan implements TeamPlan {
 		if (this.timer > 0) return
 		this.timer = cfg.assignInterval
 		const bots = members
-			.filter((m) => m.tank.alive && !m.onOrder && m.tank.def.role !== 'spg' && m.tank.def.role !== 'light')
+			.filter(
+				(m) =>
+					m.tank.alive &&
+					!m.onOrder &&
+					!m.resupplying &&
+					m.tank.def.role !== 'spg' &&
+					m.tank.def.role !== 'light',
+			)
 			.map((m) => m.tank)
 		for (const t of this.jobs.keys()) if (!bots.includes(t)) this.jobs.delete(t)
 		const needs = this.needs(w, bots, time)
@@ -115,11 +122,23 @@ export class FrontPlan implements TeamPlan {
 			n.count++
 			free.delete(t)
 		}
-		// A point of ours under attack: the bots that get there soonest, those already on it first
-		for (const n of needs.filter((x) => x.urgent)) {
-			const near = [...free].sort((a, b) => this.cost(a, n) - this.cost(b, n))
-			for (const t of near.slice(0, Math.round(n.n))) give(t, n)
-		}
+		// A point of ours under attack: one bot to each alarm, the one that gets there soonest, before any alarm gets a
+		// second; the points worth most first
+		const alarms = needs.filter((n) => n.urgent).sort((a, b) => b.zone.points - a.zone.points)
+		for (let wave = 0; wave < cfg.maxDefenders && free.size; wave++)
+			for (const n of alarms) {
+				if (n.count >= Math.round(n.n)) continue
+				let best: Tank | null = null
+				let cost = Infinity
+				for (const t of free) {
+					const eta = this.cost(t, n)
+					if (eta < cost) {
+						best = t
+						cost = eta
+					}
+				}
+				if (best) give(best, n)
+			}
 		// Everyone else keeps its point while that still wants it (the nearest to each point first)
 		const kept = [...free].sort((a, b) => this.toJob(a) - this.toJob(b))
 		for (const t of kept) {

@@ -97,21 +97,26 @@ export class PointPlan implements TeamPlan {
 		let inside = 0
 		for (const m of members) {
 			const t = m.tank
-			if (!t.alive || t.def.role === 'spg' || m.resupplying) continue
+			// Only crews free to join the push count toward the rally threshold.
+			if (!t.alive || t.def.aa || t.def.role === 'spg' || m.resupplying || m.onOrder || t.tracked > 0) continue
 			all++
 			if (Math.hypot(zone.x - t.pos.x, zone.z - t.pos.z) < g.range) near++
 			if (inZone(zone, t.pos.x, t.pos.z)) inside++
 		}
+		// Reinforce a player who has already entered the sector, even with the rest still en route.
+		const committed =
+			inside > 0 ||
+			w.tanks.some((t) => t.team === this.team && t.isPlayer && t.alive && inZone(zone, t.pos.x, t.pos.z))
 		if (this.pushing) {
 			this.clock += dt
-			if (this.clock > g.pushMin && inside === 0 && near < g.regroup) {
+			if (this.clock > g.pushMin && !committed && near < g.regroup) {
 				this.pushing = false
 				this.clock = 0
 			}
 			return
 		}
-		if (near > 0) this.clock += dt
-		if (near > 0 && (near >= Math.ceil(all * g.share) || this.clock > g.maxWait)) {
+		this.clock = near > 0 ? this.clock + dt : 0
+		if (committed || (near > 0 && (near >= Math.ceil(all * g.share) || this.clock > g.maxWait))) {
 			this.pushing = true
 			this.clock = 0
 		}
