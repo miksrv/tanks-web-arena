@@ -1,16 +1,9 @@
 import * as THREE from 'three'
-import {
-	AMMO,
-	COMBAT,
-	DRIVE,
-	MORTAR,
-	SPOTTING,
-	SUSPENSION,
-	type AmmoId,
-	type PaintSeason,
-	type TankDef,
-} from '../config'
+import { AMMO, COMBAT, DRIVE, MORTAR, SPOTTING, type AmmoId, type PaintSeason, type TankDef } from '../config'
 import { wrapAngle } from '../core/math'
+// [air] import { airStep, placeAirBoxes } from '../air/airborne'
+// [air] import { gunShot } from '../air/arms'
+// [air] import { takeOff } from '../air/flight'
 import { type OBB } from '../world/obb'
 import type { Props } from '../world/props'
 import type { Terrain } from '../world/terrain'
@@ -19,10 +12,12 @@ import { createBoxes, placeBoxes } from './hitBoxes'
 import { resolveCollisions, resolvePredicted } from './collisions'
 import { Crew, freshStats } from './crew'
 import { drive } from './drive'
-import { launch, layGun, updateBloom } from './gunnery'
+import { launch, layGun, magazineRound, salvoRound, updateBloom } from './gunnery'
 import { laid, viewHalf, viewRange } from './sight'
 import { HullRock } from './hullRock'
-import { rockWreck, settleWreck, updatePose } from './pose'
+import { spinTracks, rockWreck, settleWreck, updatePose } from './pose'
+import { Siege } from './siege'
+import { tickModules } from './modules'
 import { SupportLedger } from './support'
 import { TankView } from './tankView'
 import type { ShotParams, WorldRefs } from './types'
@@ -75,7 +70,10 @@ export class Tank {
 	/** Bloom of the dispersion circle, 0 = fully aimed. */
 	bloom = 0
 	ammo: AmmoId
+	// [no-air] begin
 	readonly rack: AmmoRack
+	// [no-air] end
+	// [air] rack: AmmoRack
 	/** s until the track is back on. */
 	tracked = 0
 	/** s of fire left. */
@@ -95,6 +93,12 @@ export class Tank {
 	camoFire = 0
 	/** Rockets still to leave the rails in the current salvo. */
 	salvoLeft = 0
+	/** Rounds left in a magazine gun's magazines (`gun.magazine`); 0: fresh ones are in (or going in). */
+	magLeft = 0
+	/** s the gun was ready before the end of the last step: taken off the wait for a magazine gun's next round. */
+	overdue = 0
+	/** A siege mortar's hull let down to fire, and the flash of its shot (`gun.siege`). */
+	readonly siege = new Siege()
 	spottedBy: [boolean, boolean] = [false, false]
 	/** Game time each team last saw us. */
 	lastSeen: [number, number] = [-99, -99]
@@ -120,14 +124,42 @@ export class Tank {
 	/** Count of hits taken (the HUD flashes on change; fire ticks do not count). */
 	hits = 0
 	lastHitBy: Tank | null = null
+	// [no-air] begin
 	readonly view: TankView
 	readonly hullBox: OBB
 	readonly turretBox: OBB
+	// [no-air] end
+	// [air] view: TankView
+	// [air] hullBox: OBB
+	// [air] turretBox: OBB
 	/** The commander's cupola on the roof (a weak spot), if the vehicle has one. */
+	// [no-air] begin
 	readonly cupolaBox: OBB | null
+	// [no-air] end
+	// [air] cupolaBox: OBB | null
 	/** The low open bay behind a casemate (Marder III), if the vehicle has one. */
+	// [no-air] begin
 	readonly bayBox: OBB | null
-	private salvoTimer = 0
+	// [no-air] end
+	// [air] bayBox: OBB | null
+	// [air] /**
+	// [air]  * The vehicle it came into the battle in (the garage's pick): it takes the side's aircraft only for a life
+	// [air]  * (`refit`), and the battle is recorded for this one.
+	// [air]  */
+	// [air] readonly homeDef: TankDef
+	// [air] /** Wants the side's aircraft when it comes back (the choice on the map of places, a bot's roll). */
+	// [air] wantsAir = false
+	// [air] /** An aircraft: its bomb aboard (0 or 1), s over its base rearming, and down on the ground (gone from the field). */
+	// [air] bombs = 0
+	// [air] rearming = 0
+	// [air] crashed = false
+	// [air] /** An aircraft got its bomb and rounds back over its base, or struck the ground (sound, a burst, a line). */
+	// [air] onRearm?: () => void
+	// [air] onCrash?: () => void
+	// [air] /** The models made for it so far, by vehicle id (an aircraft taken again reuses its model). */
+	// [air] private readonly models = new Map<string, { view: TankView; rack: AmmoRack }>()
+	/** s until the next rocket of a salvo leaves the rails. */
+	salvoTimer = 0
 	/** s spent at the base restocking used consumables. */
 	kitTimer = 0
 	/** Hull roll and pitch on the ground (eased toward the suspension's pose). */
@@ -142,24 +174,58 @@ export class Tank {
 	readonly support = new SupportLedger()
 
 	constructor(
+		// [no-air] begin
 		readonly def: TankDef,
+		// [no-air] end
+		// [air] public def: TankDef,
 		readonly team: 0 | 1,
 		/** A bot's call sign, or the name of the person at the controls (it changes when a person takes a bot's seat). */
 		public name: string,
 		/** A person drives it: the browser's own player, or on the server anyone connected. */
 		public isPlayer: boolean,
+		// [no-air] begin
 		season: PaintSeason = 'summer',
+		// [no-air] end
+		// [air] private readonly season: PaintSeason = 'summer',
 	) {
+		// [air] this.homeDef = def
 		this.hp = def.hp
 		this.crew.size = def.crew ?? 4
 		this.ammo = this.stockAmmo
 		this.rack = new AmmoRack(def)
 		this.view = new TankView(def, def.nation, Math.random() * 100, season)
+		// [air] this.models.set(def.id, { view: this.view, rack: this.rack })
 		const boxes = createBoxes(def, this.view)
 		this.hullBox = boxes.hull
 		this.turretBox = boxes.turret
 		this.cupolaBox = boxes.cupola
 		this.bayBox = boxes.bay
+		// [air] }
+		// [air]
+		// [air] /**
+		// [air]  * Into another vehicle between two lives (its side's aircraft, or back into its own): the model in the scene where
+		// [air]  * the old one was, the hit boxes, the ammunition and the crew of that one. `spawn` follows.
+		// [air]  */
+		// [air] refit(def: TankDef) {
+		// [air] 	if (def === this.def) return
+		// [air] 	const parent = this.view.group.parent
+		// [air] 	parent?.remove(this.view.group)
+		// [air] 	let model = this.models.get(def.id)
+		// [air] 	if (!model) {
+		// [air] 		model = { view: new TankView(def, def.nation, Math.random() * 100, this.season), rack: new AmmoRack(def) }
+		// [air] 		this.models.set(def.id, model)
+		// [air] 	}
+		// [air] 	this.def = def
+		// [air] 	this.view = model.view
+		// [air] 	this.rack = model.rack
+		// [air] 	this.view.group.visible = true
+		// [air] 	parent?.add(this.view.group)
+		// [air] 	const boxes = createBoxes(def, this.view)
+		// [air] 	this.hullBox = boxes.hull
+		// [air] 	this.turretBox = boxes.turret
+		// [air] 	this.cupolaBox = boxes.cupola
+		// [air] 	this.bayBox = boxes.bay
+		// [air] 	this.crew.size = def.crew ?? 4
 	}
 
 	// ---------------------------------------------------------------- derived values
@@ -277,6 +343,8 @@ export class Tank {
 
 	/** Concealment 0..1 at this moment. */
 	camo(props: Props, terrain: Terrain): number {
+		// [air] // An aircraft in the sky: no bush or wood hides it
+		// [air] if (this.def.air) return this.def.camo
 		let c = this.def.camo
 		if (props.bushAt(this.pos.x, this.pos.z))
 			c += terrain.season === 'winter' ? SPOTTING.bareBushCamo : SPOTTING.bushCamo
@@ -309,7 +377,8 @@ export class Tank {
 		this.spottedBy = [false, false]
 		this.spotter = [null, null]
 		this.lastSeen = [-99, -99]
-		this.salvoLeft = 0
+		this.salvoLeft = this.magLeft = this.overdue = 0
+		this.siege.reset(this)
 		this.shield = 0
 		this.lastHitBy = null
 		this.support.reset()
@@ -317,12 +386,22 @@ export class Tank {
 		this.view.setWreck(false)
 		this.view.group.visible = true
 		this.rock.reset()
+		// [air] this.bombs = 0
+		// [air] this.crashed = false
+		// [air] if (this.def.air) {
+		// [air] 	takeOff(this, terrain)
+		// [air] 	placeAirBoxes(this)
+		// [air] 	return
+		// [air] }
 		// Settled on the new ground at once: eased from the wreck's tilt, it (and its hit boxes) would lean a while
 		updatePose(this, terrain, undefined, true)
 	}
 
 	dispose() {
+		// [no-air] begin
 		this.view.dispose()
+		// [no-air] end
+		// [air] for (const m of this.models.values()) m.view.dispose()
 	}
 
 	/** Wrap the heading and refresh the forward vector after it changed. */
@@ -398,7 +477,7 @@ export class Tank {
 	 * instead of firing (nothing at all left: the gun stays silent until the base tops it up).
 	 */
 	fire(): ShotParams | null {
-		if (!this.alive || this.reload > 0 || this.salvoLeft > 0) return null
+		if (!this.alive || this.reload > 0 || this.salvoLeft > 0 || this.siege.hold(this)) return null
 		if (this.ammoCount[this.ammo] <= 0) {
 			this.setAmmo(this.rack.fallback(this.stockAmmo))
 			return null
@@ -406,27 +485,23 @@ export class Tank {
 		const g = this.def.gun
 		this.shield = 0
 		this.reload = this.reloadFull = this.reloadTime
+		if (g.magazine) magazineRound(this, g.magazine)
 		this.ammoCount[this.ammo]--
 		this.camoFire = SPOTTING.firePenaltyTime
+		if (g.siege) this.siege.fired()
 		if (g.salvo) {
 			this.salvoLeft = g.salvo - 1
 			this.salvoTimer = g.salvoInterval ?? COMBAT.salvoInterval
 		}
+		// [no-air] begin
 		return launch(this)
+		// [no-air] end
+		// [air] return this.def.air ? gunShot(this) : launch(this)
 	}
 
 	/** Rocket launchers: the rest of the salvo leaves the rails on its own; polled every frame by the game loop. */
 	salvoTick(dt: number): ShotParams | null {
-		if (this.salvoLeft <= 0) return null
-		if (!this.alive) {
-			this.salvoLeft = 0
-			return null
-		}
-		this.salvoTimer -= dt
-		if (this.salvoTimer > 0) return null
-		this.salvoTimer += this.def.gun.salvoInterval ?? COMBAT.salvoInterval
-		this.salvoLeft--
-		return launch(this)
+		return salvoRound(this, dt)
 	}
 
 	/** Blast radius of the loaded shell, m (0 unless it is high explosive). */
@@ -438,6 +513,10 @@ export class Tank {
 	// ---------------------------------------------------------------- simulation
 
 	update(dt: number, w: WorldRefs) {
+		// [air] if (this.def.air) {
+		// [air] 	airStep(this, dt, w, () => tickModules(this, dt))
+		// [air] 	return
+		// [air] }
 		this.view.update(dt)
 		if (!this.alive) {
 			settleWreck(this, w.terrain)
@@ -445,13 +524,11 @@ export class Tank {
 			placeBoxes(this)
 			return
 		}
-		if (this.tickModules(dt)) return
+		if (tickModules(this, dt)) return
 		drive(this, dt, w.terrain)
 		this.stillTime = this.moving ? 0 : this.stillTime + dt
 		resolveCollisions(this, w, dt)
-		// The outer track of a turn runs further than the inner one (+yaw turns left, +x is the left side)
-		const swing = this.yawRate * dt * this.def.shape.hullW * SUSPENSION.trackInset
-		this.view.spin(this.speed * dt - swing, this.speed * dt + swing)
+		spinTracks(this, dt)
 		layGun(this, dt)
 		updateBloom(this, dt)
 		updatePose(this, w.terrain, dt)
@@ -469,43 +546,6 @@ export class Tank {
 		drive(this, dt, w.terrain)
 		resolvePredicted(this, w, dt)
 		layGun(this, dt)
-	}
-
-	/**
-	 * An online battle's vehicle in the browser: the server has moved it (`pos`, `yaw`, the turret, the speeds), here
-	 * it is only set on the ground and drawn.
-	 */
-	puppet(dt: number, terrain: Terrain) {
-		this.view.update(dt)
-		this.syncAxes()
-		if (this.alive) {
-			const swing = this.yawRate * dt * this.def.shape.hullW * SUSPENSION.trackInset
-			this.view.spin(this.speed * dt - swing, this.speed * dt + swing)
-			this.aimDist = Math.hypot(this.aimTarget.x - this.pos.x, this.aimTarget.z - this.pos.z)
-			// Counted here as the server counts it, for the circle the player sees (`laid`)
-			this.stillTime = this.moving ? 0 : this.stillTime + dt
-			updatePose(this, terrain, dt)
-		} else {
-			settleWreck(this, terrain)
-			if (this.rock.active) rockWreck(this, dt)
-		}
-		placeBoxes(this)
-	}
-
-	/** Reload, repairs and fire damage. Returns true when the fire destroyed the tank. */
-	private tickModules(dt: number): boolean {
-		this.shield = Math.max(0, this.shield - dt)
-		this.support.tick(dt)
-		this.reload = Math.max(0, this.reload - dt * (this.loadingStalled ? MORTAR.movingReload : 1))
-		this.camoFire = Math.max(0, this.camoFire - dt)
-		this.gunDamaged = Math.max(0, this.gunDamaged - dt)
-		this.rackDamaged = Math.max(0, this.rackDamaged - dt)
-		this.engineDamaged = Math.max(0, this.engineDamaged - dt)
-		this.ringDamaged = Math.max(0, this.ringDamaged - dt)
-		if (this.tracked > 0) this.tracked = Math.max(0, this.tracked - dt)
-		if (this.burning <= 0) return false
-		this.burning = Math.max(0, this.burning - dt)
-		return this.damage(COMBAT.fireDps * dt, this.lastHitBy, false)
 	}
 
 	/**

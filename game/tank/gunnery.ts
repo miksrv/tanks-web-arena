@@ -15,6 +15,31 @@ const tmpQ = new THREE.Quaternion()
 const tmpQ2 = new THREE.Quaternion()
 const tmpE = new THREE.Euler()
 
+/** The rest of a rocket salvo leaves the rails on its own, one rocket each `salvoInterval`. */
+export function salvoRound(me: Tank, dt: number): ShotParams | null {
+	if (me.salvoLeft <= 0) return null
+	if (!me.alive) {
+		me.salvoLeft = 0
+		return null
+	}
+	me.salvoTimer -= dt
+	if (me.salvoTimer > 0) return null
+	me.salvoTimer += me.def.gun.salvoInterval ?? COMBAT.salvoInterval
+	me.salvoLeft--
+	return launch(me)
+}
+
+/**
+ * A magazine gun fired: the next round comes at its rate (whatever the length of the steps: `overdue`), and the last one
+ * leaves the magazines to be changed.
+ */
+export function magazineRound(me: Tank, mag: { size: number; rate: number }) {
+	me.magLeft = (me.magLeft || mag.size) - 1
+	if (me.magLeft <= 0) return
+	me.reloadFull = 1 / mag.rate
+	me.reload = Math.max(0, me.reloadFull - me.overdue)
+}
+
 /** One projectile along the barrel as it points right now, somewhere inside the dispersion circle. */
 export function launch(me: Tank): ShotParams {
 	const g = me.def.gun
@@ -38,7 +63,7 @@ export function launch(me: Tank): ShotParams {
 		const range = Math.max(5, Math.hypot(me.aimTarget.x - origin.x, me.aimTarget.z - origin.z))
 		const s = scatter(sigma * range)
 		dir.applyAxisAngle(AXIS_Y, s.across / range)
-		speed = howitzerSpeed(me.pitchWant > g.elevMax, Math.asin(dir.y), dy, range, g.elevMax, range + s.along)
+		speed = howitzerSpeed(me.pitchWant > g.elevMax, Math.asin(dir.y), dy, range, g, range + s.along)
 	} else disperse(dir, sigma)
 	me.bloom += g.bloomShot ?? DRIVE.bloomShot
 	return {
@@ -63,14 +88,16 @@ export function layGun(me: Tank, dt: number) {
 	const s = def.shape
 	const want = wrapAngle(Math.atan2(me.aimTarget.x - me.pos.x, me.aimTarget.z - me.pos.z) - me.yaw)
 	const arc = def.gun.arc
-	const goal = s.turret ? want : clamp(want, -arc, arc)
+	// A siege mortar not set up keeps its barrel in the travel position, straight ahead and level
+	const travel = !!def.gun.siege && me.siege.setUp < 1
+	const goal = travel ? 0 : s.turret ? want : clamp(want, -arc, arc)
 	const d = wrapAngle(goal - me.turretYaw)
 	const step = Math.sign(d) * Math.min(Math.abs(d), me.traverse * dt)
 	me.turretRate = step / Math.max(dt, 1e-4)
 	me.turretYaw = s.turret ? wrapAngle(me.turretYaw + step) : clamp(me.turretYaw + step, -arc, arc)
 	const lastDist = me.aimDist
 	me.pitchWant = elevationInTurretFrame(me)
-	const wantPitch = clamp(me.pitchWant, def.gun.elevMin, def.gun.elevMax)
+	const wantPitch = travel ? 0 : clamp(me.pitchWant, def.gun.elevMin, def.gun.elevMax)
 	const rate = (def.gun.elevRate ?? DRIVE.gunPitchRate[def.role]) * (me.gunDamaged > 0 ? COMBAT.gunDamageElev : 1)
 	const pitchStep = clamp(wantPitch - me.gunPitch, -rate * dt, rate * dt)
 	me.gunPitch += pitchStep
@@ -92,7 +119,7 @@ function elevationInTurretFrame(me: Tank): number {
 	const muzzleY = me.pos.y + me.view.hullTop + me.view.gun.position.y
 	const dy = me.aimTarget.y - muzzleY
 	const solved = def.gun.howitzer
-		? howitzerSolve(me.aimDist, dy, def.gun.elevMax)?.elev
+		? howitzerSolve(me.aimDist, dy, def.gun)?.elev
 		: solveElevation(Math.max(5, me.aimDist), dy, def.gun.shellSpeed * me.ammoDef.speedMult)
 	const elev = solved ?? Math.atan2(dy, me.aimDist)
 	const ty = me.worldTurretYaw

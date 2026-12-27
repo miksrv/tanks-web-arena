@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import {
 	GRAVITY,
 	PAINTS,
+	SIEGE,
 	TANK_LOOK,
 	TANK_PAINT,
 	TANK_VIEW,
@@ -23,6 +24,7 @@ import { buildTracks } from './model/tracks'
 import { buildCasemate, buildTurret, turretLook } from './model/turret'
 import { hullSilhouette, silhouetteTop, type HullSilhouette } from './model/silhouette'
 import { buildMgTurret, railAntenna } from './model/subTurrets'
+// [air] import { buildPlane } from './model/plane'
 import { wheelGeometry, wheelLayout, type Wheel } from './model/wheels'
 
 const { wreckColor, blownUp, blownOut, recoilPerMm, recoilLimits, recoilTime, mgArc: MG_ARC } = TANK_VIEW
@@ -88,8 +90,12 @@ export class TankView {
 	/** Distance run by the left (x) and the right (y) track, in tiles of the link texture. */
 	private readonly trackScroll = { value: new THREE.Vector2() }
 	private trackTiles = 0
+	// [no-air] begin
 	private readonly wheels: THREE.InstancedMesh
 	private readonly wheelList: Wheel[]
+	// [no-air] end
+	// [air] private wheels: THREE.InstancedMesh
+	// [air] private wheelList: Wheel[]
 	private readonly owned: THREE.BufferGeometry[] = []
 	private readonly tmpM = new THREE.Matrix4()
 	private readonly tmpQ = new THREE.Quaternion()
@@ -104,16 +110,24 @@ export class TankView {
 	private flashTimer = 0
 	/** The gun's own mesh: it slides along the barrel on recoil, the pivot (and the muzzle point) stay put. */
 	private readonly barrel: THREE.Mesh
+	// [no-air] begin
 	private readonly recoilLength: number
+	// [no-air] end
+	// [air] private recoilLength: number
 	/** 1 right after a shot, running down to 0 as the barrel returns. */
 	private recoilLeft = 0
 	private spun = false
 	/** Where the turret sits on the hull. */
 	private readonly turretHome = new THREE.Vector3()
+	/** The hull's own mesh (a siege mortar lets it down onto the ground). */
+	private readonly hullMesh: THREE.Mesh
 	/** Machine-gun turrets on the hull (T-28), each with the side it stands on (+1 left). */
 	private readonly mgTurrets: { group: THREE.Group; side: number }[] = []
 	/** A turret in the air after the ammunition went up (velocity and spin in the hull frame). */
 	private flight: { v: THREE.Vector3; w: THREE.Vector3 } | null = null
+	// [air] /** An aircraft's propeller (it spins with the engine) and its bomb (gone while it is not aboard). */
+	// [air] private prop: THREE.Mesh | null = null
+	// [air] private bombMesh: THREE.Mesh | null = null
 
 	constructor(
 		readonly def: TankDef,
@@ -143,7 +157,33 @@ export class TankView {
 		tankSurface(this.material, TANK_LOOK.bake)
 		this.wheelMaterial = this.material.clone()
 		tankSurface(this.wheelMaterial, false)
-
+		// [air] this.wheelList = []
+		// [air] this.wheels = new THREE.InstancedMesh(sharedWheel(PAINTS[paint].base), this.wheelMaterial, 0)
+		// [air] this.recoilLength = 0
+		// [air]
+		// [air] if (def.air) {
+		// [air] 	// An aircraft: its airframe, a propeller and a bomb; the guns' frame stands at their muzzles, along the nose
+		// [air] 	const parts = buildPlane(def, nation, () => new TankBuilder(weatherPainter(season, seed)))
+		// [air] 	this.hullTop = 0.9
+		// [air] 	this.turretY = 0
+		// [air] 	this.silhouette = { z0: -s.hullL / 2, z1: s.hullL / 2, tops: null }
+		// [air] 	this.spots = { hull: [], turret: [] }
+		// [air] 	this.barrelLine = null
+		// [air] 	this.barrelReach = 0
+		// [air] 	this.muzzleLocal = new THREE.Vector3()
+		// [air] 	this.turret.position.copy(parts.muzzle)
+		// [air] 	this.hullMesh = this.mesh(parts.body, true)
+		// [air] 	this.barrel = new THREE.Mesh()
+		// [air] 	this.gun.add(this.barrel)
+		// [air] 	this.turret.add(this.gun)
+		// [air] 	this.prop = this.mesh(parts.prop)
+		// [air] 	this.prop.position.copy(parts.hub)
+		// [air] 	this.bombMesh = this.mesh(parts.bomb)
+		// [air] 	this.bombMesh.position.copy(parts.bombAt)
+		// [air] 	this.group.add(this.hullMesh, this.turret, this.prop, this.bombMesh)
+		// [air] 	return
+		// [air] }
+		// [air]
 		const body = new TankBuilder(weatherPainter(season, seed))
 		const turret = new TankBuilder(weatherPainter(season, seed + 3, dims.top))
 		const gun = new TankBuilder(weatherPainter(season, seed + 5, dims.top + s.tH / 2))
@@ -191,6 +231,7 @@ export class TankView {
 		this.gun.add(this.barrel)
 		this.recoilLength = THREE.MathUtils.clamp(def.gun.caliber * recoilPerMm, ...recoilLimits)
 		const hull = this.mesh(body, true)
+		this.hullMesh = hull
 		this.group.add(hull, this.turret)
 		this.buildMgTurrets(dims, base, season, seed)
 		if (TANK_LOOK.bake) {
@@ -203,6 +244,7 @@ export class TankView {
 		this.wheelList = layout.wheels
 		const wheel = sharedWheel(PAINTS[paint].base)
 		// No shadow of their own: they sit inside the hull's and the tracks' shadow
+		// [air] this.wheels.dispose()
 		this.wheels = new THREE.InstancedMesh(wheel, this.wheelMaterial, this.wheelList.length)
 		this.group.add(this.wheels)
 		this.spin(0)
@@ -352,11 +394,24 @@ export class TankView {
 		}
 	}
 
+	/** A siege mortar let down onto the ground, 0 … 1: the hull and the mortar on it sink between the tracks. */
+	setUp(k: number) {
+		const y = -SIEGE.drop * k
+		this.hullMesh.position.y = y
+		this.turret.position.y = this.turretHome.y + y
+	}
+
 	/** A shot: the barrel jumps back and runs out again (looks only: the muzzle point does not move). */
 	recoil() {
 		this.recoilLeft = 1
 	}
 
+	// [air] /** An aircraft: the propeller turns by `turn` rad; the bomb is shown while it is aboard. */
+	// [air] airframe(turn: number, bomb: boolean) {
+	// [air] 	if (this.prop) this.prop.rotation.z += turn
+	// [air] 	if (this.bombMesh) this.bombMesh.visible = bomb
+	// [air] }
+	// [air]
 	update(dt: number) {
 		if (this.flight) this.fly(dt)
 		if (this.recoilLeft > 0) {

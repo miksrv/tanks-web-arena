@@ -9,6 +9,9 @@ const tmpG = new THREE.Vector2()
 
 /** Engine and tracks: speed toward the throttle's target, hull turn, then the move with terrain walls. */
 export function drive(me: Tank, dt: number, t: Terrain) {
+	// A siege mortar set up (or being set up or raised) stands where it is
+	me.siege.tick(me, dt)
+	if (me.siege.anchored) me.throttle = me.steer = 0
 	updateSpeed(me, dt, t)
 	updateHeading(me, dt)
 	const ox = me.pos.x
