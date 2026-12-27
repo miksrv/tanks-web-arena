@@ -69,8 +69,7 @@ export class ArtyView {
 		const inRange = sol !== null
 		// Reticle: radius = reticle (m at 100 m) scaled to the range
 		const r = (player.reticle / 100) * d
-		this.circle(this.ring, terrain, aim.x, aim.z, r, 0.4)
-		this.circle(this.outline, terrain, aim.x, aim.z, r, 0.4)
+		this.circle([this.ring, this.outline], terrain, aim.x, aim.z, r, 0.4)
 		const cp = this.cross
 		const c = Math.max(1.5, r * 0.35)
 		const y = aim.y + 0.4
@@ -121,7 +120,7 @@ export class ArtyView {
 		const speed = howitzerSpeed(atStop, Math.asin(this.muzzleDir.y), aim.y - this.muzzle.y, md, player.def.gun)
 		traceShot(w, this.muzzle, this.muzzleDir, speed, HOWITZER.gravity, ARTY_VIEW.traceTime, player, this.land)
 		const gr = Math.max(ARTY_VIEW.gunRing.min, r * ARTY_VIEW.gunRing.share)
-		this.circle(this.gunRing, terrain, this.land.x, this.land.z, gr, 0.5)
+		this.circle([this.gunRing], terrain, this.land.x, this.land.z, gr, 0.5)
 		// The player's shells in flight: a marker whose size holds steady on screen
 		let k = 0
 		for (const s of shells.list) {
@@ -148,15 +147,23 @@ export class ArtyView {
 		return { elev, speed: v, time: range / vx, vx, vy: v * Math.sin(elev) }
 	}
 
-	/** A ring of radius `r` around (x, z) laid on the ground, `lift` m above it. */
-	private circle(l: FatLine, terrain: WorldRefs['terrain'], x: number, z: number, r: number, lift: number) {
-		const n = l === this.gunRing ? gunSegments : ringSegments
+	/** A ring of radius `r` around (x, z) on the ground, `lift` m above it, drawn by each of `lines` (of one length). */
+	private circle(
+		lines: readonly FatLine[],
+		terrain: WorldRefs['terrain'],
+		x: number,
+		z: number,
+		r: number,
+		lift: number,
+	) {
+		const n = lines[0] === this.gunRing ? gunSegments : ringSegments
 		for (let i = 0; i <= n; i++) {
 			const a = (i / n) * Math.PI * 2
 			const px = x + Math.cos(a) * r
 			const pz = z + Math.sin(a) * r
-			l.set(i, px, terrain.height(px, pz) + lift, pz)
+			const y = terrain.height(px, pz) + lift
+			for (const l of lines) l.set(i, px, y, pz)
 		}
-		l.commit()
+		for (const l of lines) l.commit()
 	}
 }

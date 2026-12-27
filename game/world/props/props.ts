@@ -38,7 +38,8 @@ export class Props {
 	readonly rocks: Rock[]
 	readonly hay: Hay[]
 	readonly fences: Fence[]
-	private readonly meshes: PropMeshes
+	/** Null: nothing is drawn (the ranked server). */
+	private readonly meshes: PropMeshes | null
 	private readonly treeGrid: SpatialGrid<Tree>
 	private readonly bushGrid: SpatialGrid<Bush>
 	private readonly rockGrid: SpatialGrid<Rock>
@@ -60,6 +61,7 @@ export class Props {
 	constructor(
 		private readonly terrain: Terrain,
 		blocked: Blocked,
+		visual = true,
 	) {
 		const set = scatterProps(terrain, blocked)
 		;({ trees: this.trees, bushes: this.bushes, rocks: this.rocks, hay: this.hay, fences: this.fences } = set)
@@ -68,11 +70,12 @@ export class Props {
 		this.rockGrid = gridOf(this.rocks)
 		this.hayGrid = gridOf(this.hay)
 		this.fenceGrid = gridOf(this.fences)
-		this.meshes = new PropMeshes(terrain, set)
+		this.meshes = visual ? new PropMeshes(terrain, set) : null
 	}
 
-	get group(): THREE.Group {
-		return this.meshes.group
+	/** What is drawn (null on the ranked server). */
+	get group(): THREE.Group | null {
+		return this.meshes?.group ?? null
 	}
 
 	/**
@@ -212,7 +215,7 @@ export class Props {
 		t.fallT = 0
 		t.dirX = dirX
 		t.dirZ = dirZ
-		if (t.pole !== undefined) this.meshes.cutWires(t)
+		if (t.pole !== undefined) this.meshes?.cutWires(t)
 		this.falling.push(t)
 		this.onFell?.(t)
 	}
@@ -233,7 +236,7 @@ export class Props {
 		for (const h of this.hayGrid.near(x, z, r + 3, this.scratch as Hay[])) {
 			if (h.crushed || Math.hypot(h.x - x, h.z - z) > r + 1.5) continue
 			h.crushed = true
-			this.meshes.writeHay(h, this.hay.indexOf(h))
+			this.meshes?.writeHay(h, this.hay.indexOf(h))
 			slow = PROPS.haySlow
 		}
 		return slow
@@ -243,7 +246,7 @@ export class Props {
 		for (const f of this.fenceGrid.near(x, z, r + 3, this.scratch as Fence[])) {
 			if (f.down || Math.hypot(f.x - x, f.z - z) > r + 1.2) continue
 			f.down = true
-			this.meshes.writeFence(f, this.fences.indexOf(f))
+			this.meshes?.writeFence(f, this.fences.indexOf(f))
 		}
 	}
 
@@ -317,13 +320,13 @@ export class Props {
 		for (let i = this.falling.length - 1; i >= 0; i--) {
 			const t = this.falling[i]
 			t.fallT = Math.min(1, t.fallT + dt * PROPS.fallSpeed)
-			this.meshes.writeTree(t, true)
+			this.meshes?.writeTree(t, true)
 			if (t.fallT >= 1) this.falling.splice(i, 1)
 		}
-		this.meshes.markTreesDirty()
+		this.meshes?.markTreesDirty()
 	}
 
 	dispose() {
-		this.meshes.dispose()
+		this.meshes?.dispose()
 	}
 }

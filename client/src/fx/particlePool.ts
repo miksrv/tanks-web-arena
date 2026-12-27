@@ -271,13 +271,14 @@ export class ParticlePool {
 		}
 		const g = this.points.geometry
 		g.setDrawRange(0, this.live)
-		// Upload only the live part of each buffer
-		for (const [name, itemSize] of ATTRIBUTES) {
-			const a = g.attributes[name] as THREE.BufferAttribute
-			a.clearUpdateRanges()
-			a.addUpdateRange(0, this.live * itemSize)
-			a.needsUpdate = true
-		}
+		// Upload only the live part of each buffer (none: an empty range would upload all of it)
+		if (this.live)
+			for (const [name, itemSize] of ATTRIBUTES) {
+				const a = g.attributes[name] as THREE.BufferAttribute
+				a.clearUpdateRanges()
+				a.addUpdateRange(0, this.live * itemSize)
+				a.needsUpdate = true
+			}
 		this.marks.update(dt)
 	}
 

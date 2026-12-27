@@ -330,11 +330,6 @@ export class CameraRig {
 		this.outroAt = 0
 	}
 
-	/** The camera is on its flight after a battle: the mouse does not turn it. */
-	get leaving() {
-		return this.outroAt >= 0
-	}
-
 	update(dt: number, target: Tank, w: WorldRefs) {
 		if (this.mode === 'sniper') {
 			const f = this.sightFovs[this.zoomLevel]

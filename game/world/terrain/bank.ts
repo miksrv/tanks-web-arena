@@ -6,10 +6,16 @@ const { smoothstep, clamp } = THREE.MathUtils
 
 /**
  * The bank before a base, as metres added to the ground at (x, z): a low earth arc between the base and the middle
- * of the map, open where the roads and the lanes leave (`route`: the distance to the nearest). It hides the tanks standing at the base from the far side of the map, and
+ * of the map, open where the roads and the lanes leave (`route`: the distance to the nearest, asked only on the arc itself). It hides the tanks standing at the base from the far side of the map, and
  * a tank behind its crest is hull-down.
  */
-export function baseBankAt(bases: readonly Point[], axis: LayoutAxis, route: number, x: number, z: number): number {
+export function baseBankAt(
+	bases: readonly Point[],
+	axis: LayoutAxis,
+	route: (x: number, z: number) => number,
+	x: number,
+	z: number,
+): number {
 	const { radius, half, height, arc, gap } = BASE_BANK
 	let h = 0
 	bases.forEach((b, i) => {
@@ -22,7 +28,7 @@ export function baseBankAt(bases: readonly Point[], axis: LayoutAxis, route: num
 		const off = Math.acos(clamp(((dx * axis.dx + dz * axis.dz) * f) / d, -1, 1))
 		if (off >= arc[1]) return
 		const ring = 1 - smoothstep(Math.abs(d - radius), 0, half)
-		h += height * ring * (1 - smoothstep(off, arc[0], arc[1])) * smoothstep(route, gap[0], gap[1])
+		h += height * ring * (1 - smoothstep(off, arc[0], arc[1])) * smoothstep(route(x, z), gap[0], gap[1])
 	})
 	return h
 }

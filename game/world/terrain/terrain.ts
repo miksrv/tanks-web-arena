@@ -142,10 +142,13 @@ export class Terrain implements LayoutTarget {
 	private padsReady = false
 	/** Field / meadow split for this map: the fbm zone threshold (low = mostly fields). */
 	private readonly zoneCut: number
+	private readonly toRoute = (x: number, z: number) => this.routeDist(x, z)
 
+	/** `visual` false: the ground gets no meshes and no paint (the ranked server draws nothing). */
 	constructor(
 		readonly seed: number,
 		spec: MapSpec = {},
+		visual = true,
 	) {
 		this.noise = new Simplex2D(seed)
 		const r = (this.rnd = mulberry32(seed * 7919 + 13))
@@ -197,9 +200,9 @@ export class Terrain implements LayoutTarget {
 			mulberry32(Math.imul(seed, 1103515245) + 4049),
 		)
 		bakeGround(this)
-		this.paint = groundPaint(this)
-		this.mesh = buildTerrainMesh(this, this.paint.colors)
-		this.water = buildWaterMesh(this.season, this.archetype === 'swamp')
+		this.paint = visual ? groundPaint(this) : { colors: new Float32Array(), grass: new Float32Array() }
+		this.mesh = visual ? buildTerrainMesh(this, this.paint.colors) : new THREE.Mesh()
+		this.water = visual ? buildWaterMesh(this.season, this.archetype === 'swamp') : new THREE.Mesh()
 	}
 
 	/** The railway runs along the line equally far from both bases (through the middle of the map). */
@@ -270,7 +273,7 @@ export class Terrain implements LayoutTarget {
 		// Flat ground for bases and settlements (out to their outermost buildings), blended out over a wide ring
 		for (const s of this.settlements) h = this.flattened(h, x, z, s.x, s.z, s.r, TERRAIN_GEN.settlementFlat)
 		for (const b of this.homes) h = this.flattened(h, x, z, b.x, b.z, baseLevel(this.baseBank))
-		if (this.baseBank) h += baseBankAt(this.homes, this.axis, this.routeDist(x, z), x, z)
+		if (this.baseBank) h += baseBankAt(this.homes, this.axis, this.toRoute, x, z)
 		// A point keeps the ground the map has there (a height its hill): only the flag's pad is levelled
 		for (const n of this.neutrals) h = this.flattened(h + hillAt(n, x, z), x, z, n.x, n.z, POINTS.pad, 1, n.lift)
 		if (this.hasRiver) h = this.withRiverValley(h, x, z)
@@ -474,13 +477,6 @@ export class Terrain implements LayoutTarget {
 			(this.height(x, z + e) - this.height(x, z - e)) / (2 * e),
 		)
 		return out
-	}
-
-	/** Unit surface normal. */
-	normal(x: number, z: number, out: THREE.Vector3): THREE.Vector3 {
-		const e = 1.5
-		out.set(this.height(x - e, z) - this.height(x + e, z), 2 * e, this.height(x, z - e) - this.height(x, z + e))
-		return out.normalize()
 	}
 
 	/** Ground movement multiplier at a point (surface type, water depth). */

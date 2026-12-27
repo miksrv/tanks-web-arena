@@ -106,6 +106,7 @@ export class Ambience {
 		this.flies = A.flight.weather.includes(weather)
 		this.nextGun = 2 + Math.random() * 6
 		this.nextBurst = between(A.bursts.every) * 0.5
+		this.answer = this.nextPlaces = 0
 		this.nextFlight = between(A.flight.first)
 		this.endFlight()
 		for (const f of this.flashes) {

@@ -1,10 +1,10 @@
 import { ENGINES, TANK_FX, type EngineVoice } from '@game/config'
+import { jitter } from '@game/core/math'
 import type { Tank } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
 import type { Particles } from './particles'
 
 const { dust: DUST, exhaust: EX } = TANK_FX
-const jitter = (k: number) => (Math.random() - 0.5) * k
 
 /** What the effects remember of a tank between frames: its gear, its throttle and the black smoke still to come. */
 interface FxState {

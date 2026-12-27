@@ -11,6 +11,19 @@ const GRAD = [
 	[0, -1],
 ]
 
+// Skew to the simplex grid and back
+const F2 = 0.5 * (Math.sqrt(3) - 1)
+const G2 = (3 - Math.sqrt(3)) / 6
+
+/** What the corner with gradient `gi` adds at (xx, yy) from it. */
+function corner(xx: number, yy: number, gi: number): number {
+	let t = 0.5 - xx * xx - yy * yy
+	if (t < 0) return 0
+	t *= t
+	const g = GRAD[gi % 8]
+	return t * t * (g[0] * xx + g[1] * yy)
+}
+
 export function mulberry32(seed: number) {
 	return () => {
 		seed |= 0
@@ -33,8 +46,6 @@ export class Simplex2D {
 		for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255]
 	}
 	noise(x: number, y: number): number {
-		const F2 = 0.5 * (Math.sqrt(3) - 1)
-		const G2 = (3 - Math.sqrt(3)) / 6
 		const s = (x + y) * F2
 		const i = Math.floor(x + s)
 		const j = Math.floor(y + s)
@@ -50,13 +61,6 @@ export class Simplex2D {
 		const ii = i & 255
 		const jj = j & 255
 		let n = 0
-		const corner = (xx: number, yy: number, gi: number) => {
-			let t = 0.5 - xx * xx - yy * yy
-			if (t < 0) return 0
-			t *= t
-			const g = GRAD[gi % 8]
-			return t * t * (g[0] * xx + g[1] * yy)
-		}
 		n += corner(x0, y0, this.perm[ii + this.perm[jj]])
 		n += corner(x1, y1, this.perm[ii + i1 + this.perm[jj + j1]])
 		n += corner(x2, y2, this.perm[ii + 1 + this.perm[jj + 1]])

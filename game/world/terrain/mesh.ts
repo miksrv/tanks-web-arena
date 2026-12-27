@@ -134,7 +134,7 @@ export function buildTerrainMesh(g: TerrainGrid, colors: Float32Array): THREE.Me
 	// The plane's vertices run row by row from −z to +z, each row from −x to +x: the order of the baked grid. Its
 	// heights are read directly so bridge decks never lift the ground mesh
 	for (let i = 0; i < pos.count; i++) pos.setY(i, g.heights[i])
-	grid.setAttribute('color', new THREE.BufferAttribute(colors.slice(), 3))
+	grid.setAttribute('color', new THREE.BufferAttribute(colors, 3))
 	grid.computeVertexNormals()
 	const mesh = new THREE.Mesh(facet(grid), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }))
 	mesh.receiveShadow = true

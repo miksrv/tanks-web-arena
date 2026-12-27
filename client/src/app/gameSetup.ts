@@ -201,7 +201,8 @@ export abstract class GameSetup {
 		})
 		for (const f of this.foliage) f.setMap(terrain)
 		this.hud.setMap(this.map.minimap)
-		this.worldGroup.add(terrain.mesh, terrain.water, props.group, buildings.group, works.group)
+		this.worldGroup.add(terrain.mesh, terrain.water, buildings.group, works.group)
+		if (props.group) this.worldGroup.add(props.group)
 		buildings.onState = (s, from, quiet) => this.structureHit(s, from, quiet)
 		if (old) {
 			// The new map takes the shader programs before the old one lets go of them: the last user gone, they would
