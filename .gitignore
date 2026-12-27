@@ -7,5 +7,8 @@ server/.env
 # Reference recordings the sound recipes are measured off (scripts/sound-recipe.mjs): never in the repository
 sound-refs/
 
+# STL models of WW2 vehicles the procedural models are measured off: large, never in the repository
+stl-refs/
+
 # The painted sources of the medals' pictures (scripts/medal-icons.mjs): large, not kept
 scripts/medals/
