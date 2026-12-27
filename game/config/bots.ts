@@ -214,6 +214,8 @@ export const BOT_AI = {
 	},
 	/** Gunnery. */
 	gunner: {
+		// Ground bursts by AA crews: metres, seconds of fire and seconds to correct the aim.
+		aaBurst: { close: 100, far: 220, long: 0.85, medium: 0.6, short: 0.4, pause: 0.45, interruption: 0.32 },
 		aimErrorReroll: 1.5, // s
 		/** With no target the turret sweeps: rad to each side of the hull's heading, s per full sweep, m to the aim point. */
 		scan: { arc: 0.85, period: 7, reach: 150 },

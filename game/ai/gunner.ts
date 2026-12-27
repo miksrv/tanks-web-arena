@@ -7,7 +7,8 @@ import type { Shells } from '../combat/shells'
 import { wrapAngle } from '../core/math'
 import type { Tank, WorldRefs } from '../tank/tank'
 import { friendInLine, gunOrigin, gunSight, losBlocker, turretPoint, type GunSight } from './lineOfFire'
-import { facingArmor, friendNear, inReach, splashClear, trackSide } from './targeting'
+import { artilleryHold, facingArmor, friendNear, inReach, splashClear, trackSide } from './targeting'
+import { GroundBurst } from './antiAir'
 import type { Pt } from './types'
 import { LostTarget } from './watch'
 
@@ -74,6 +75,7 @@ export class BotGunner {
 	private blocker: HoldFire = 'los-terrain'
 	private aimErr = { x: 0, y: 0, z: 0 }
 	private aimErrTimer = 0
+	readonly burst: GroundBurst | null
 	private reaction = 0
 	/** s left of a short halt for a shot, and until the next one may begin. */
 	private haltLeft = 0
@@ -83,10 +85,13 @@ export class BotGunner {
 		private readonly me: Tank,
 		/** 0..1, the bot's (`BotBrain.skill`). */
 		public skill: number,
-	) {}
+	) {
+		this.burst = me.def.aa && me.def.gun.magazine ? new GroundBurst(me.def.gun.magazine.rate) : null
+	}
 
 	/** Count down the timers (once per frame, before anything reads them). */
 	tick(dt: number) {
+		this.burst?.tick(dt)
 		this.aimErrTimer -= dt
 		this.reaction -= dt
 		this.sightAge += dt
@@ -133,6 +138,7 @@ export class BotGunner {
 
 	/** Nobody to shoot at: the gun on the spot where the target went out of sight, else sweeping. */
 	private idle(dt: number) {
+		this.burst?.cancel()
 		this.hopelessTimer = 0
 		this.reaction = Math.max(this.reaction, BOT_AI.gunner.minReaction)
 		this.haltLeft = 0
@@ -146,6 +152,7 @@ export class BotGunner {
 	}
 
 	resetRound() {
+		this.burst?.reset()
 		this.fireSpot = null
 		this.hopelessTimer = 0
 		this.hopelessFor = null
@@ -155,20 +162,28 @@ export class BotGunner {
 		this.lost.clear()
 	}
 
+	private aimAt(target: Tank, d: number) {
+		const me = this.me
+		const track = this.burst && target.tracked <= 0 && facingArmor(me, target) > me.shellPen
+		const side = this.trackHunter || track ? trackSide(me, target) : 0
+		if (this.weakSpots && !me.def.gun.howitzer) this.findSpot(target, side)
+		else this.spot = null
+		this.lay(target, d, side)
+		return side
+	}
+
 	update(w: WorldRefs, shells: Shells, target: Tank | null, dt: number) {
 		if (!target) {
 			this.idle(dt)
 			return
 		}
 		const me = this.me
+		this.burst?.track(target)
 		this.lost.see(target)
 		const g = me.def.gun
 		this.countHopeless(target, dt)
 		const d = Math.hypot(target.pos.x - me.pos.x, target.pos.z - me.pos.z)
-		const side = this.trackHunter ? trackSide(me, target) : 0
-		if (this.weakSpots && !g.howitzer) this.findSpot(target, side)
-		else this.spot = null
-		this.lay(target, d, side)
+		const side = this.aimAt(target, d)
 		if (this.savesShot(target, d, side)) {
 			this.why = 'stealth'
 			return
@@ -179,7 +194,7 @@ export class BotGunner {
 			this.noLosTimer = this.sight ? 0 : this.noLosTimer + dt
 		}
 		if (g.howitzer) {
-			const hold = this.artilleryHold(w, target, d)
+			const hold = inReach(me, d) ? artilleryHold(w, me, target) : 'arty-range'
 			if (hold) {
 				this.why = hold
 				return
@@ -224,6 +239,7 @@ export class BotGunner {
 		this.why = 'fire'
 		const shot = me.fire()
 		if (shot) {
+			this.burst?.fired(target, d, me.magLeft)
 			shells.fire(me, shot)
 			this.fireSpot = { x: me.pos.x, z: me.pos.z }
 			this.shots++
@@ -238,6 +254,17 @@ export class BotGunner {
 	barrage(w: WorldRefs, shells: Shells, at: Pt, dt: number): boolean {
 		const me = this.me
 		const d = Math.hypot(at.x - me.pos.x, at.z - me.pos.z)
+		this.burst?.cancel()
+		// Recheck the impact area while laying a blind barrage. Allies may have advanced since the order.
+		if (
+			me.def.gun.howitzer &&
+			w.tanks.some(
+				(f) => f.alive && f.team === me.team && Math.hypot(f.pos.x - at.x, f.pos.z - at.z) < splashClear(me),
+			)
+		) {
+			this.why = 'friend-near'
+			return false
+		}
 		me.aimTarget.set(at.x, w.terrain.height(at.x, at.z), at.z)
 		const want = wrapAngle(Math.atan2(at.x - me.pos.x, at.z - me.pos.z) - me.worldTurretYaw)
 		const hold = this.readiness(d) ?? (Math.abs(want) > 0.03 + 2 / d ? 'turret' : this.elevationHold(d, dt, 1))
@@ -327,9 +354,7 @@ export class BotGunner {
 			}
 		}
 		const v = g.shellSpeed * me.ammoDef.speedMult
-		const tf = g.howitzer
-			? (howitzerSolve(d, 0, g.elevMax)?.time ?? 0)
-			: flightTime(d, solveElevation(d, 0, v) ?? 0, v)
+		const tf = g.howitzer ? (howitzerSolve(d, 0, g)?.time ?? 0) : flightTime(d, solveElevation(d, 0, v) ?? 0, v)
 		const lead = g.howitzer ? 1 : this.skill * 0.9
 		const tx = t.pos.x + t.fx * t.speed * tf * lead
 		const tz = t.pos.z + t.fz * t.speed * tf * lead
@@ -367,17 +392,6 @@ export class BotGunner {
 		me.aimTarget.set(tx + this.aimErr.x, aimY + this.aimErr.y, tz + this.aimErr.z)
 	}
 
-	/**
-	 * Artillery: shells take seconds to arrive, so only a target that is still (or immobilised) is worth a round;
-	 * and never drop a salvo on a friend standing next to it.
-	 */
-	private artilleryHold(w: WorldRefs, t: Tank, d: number): HoldFire | null {
-		const me = this.me
-		if (!inReach(me, d)) return 'arty-range'
-		if (Math.abs(t.speed) > BOT_AI.gunner.artyMaxMovingSpeed && t.tracked <= 0) return 'moving'
-		return friendNear(w, me, t, splashClear(me)) ? 'friend-near' : null
-	}
-
 	/** Rocket mortar: the blast must catch neither a friend next to the target nor, point blank, the vehicle itself. */
 	private blastHold(w: WorldRefs, t: Tank, d: number): HoldFire | null {
 		const me = this.me
@@ -394,6 +408,7 @@ export class BotGunner {
 	private chooseAmmo(facing: number) {
 		const me = this.me
 		const g = me.def.gun
+		if (g.magazine) return
 		const heGun = !!g.derp || !!g.mortar
 		let want: AmmoId = heGun ? 'he' : 'ap'
 		if (!heGun) {
@@ -414,11 +429,15 @@ export class BotGunner {
 	private readiness(d: number): HoldFire | null {
 		const me = this.me
 		const g = me.def.gun
+		// Between rounds only the weapon cycle gates the burst. All alignment and safety checks still run.
+		if (this.burst && me.reload > 0 && me.magLeft > 0) return 'reload'
 		if (me.reload > 0) {
 			this.reaction =
 				(BOTS.reactionMin + Math.random() * (BOTS.reactionMax - BOTS.reactionMin)) * (1.3 - this.skill)
 			return 'reload'
 		}
+		if (this.burst?.active) return null
+		if (this.burst?.paused) return 'reaction'
 		// Aimed fire: the better the gunner, the further it lets the reticle settle (artillery and tank destroyers a
 		// little further still)
 		const snap = this.snapShots && d < BOT_AI.gunner.snapRange
@@ -450,6 +469,7 @@ export class BotGunner {
 			return 'laying'
 		}
 		if (friendInLine(w, me, t, d)) return 'friend'
+		if (this.burst?.active || (this.burst && !turret && t.tracked <= 0 && trackSide(me, t))) return null
 		// A scout holds its fire where it can do nothing (a target nearly done is worth any shot)
 		const weak = BOT_AI.gunner.weak
 		if (this.spot && this.spot.worth < weak.worthMin && t.hpFrac > BOT_AI.gunner.scoutFinishHp) return 'hopeless'

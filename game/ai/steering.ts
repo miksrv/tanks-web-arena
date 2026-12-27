@@ -71,3 +71,10 @@ export function friendSpots(w: WorldRefs, me: Tank): Pt[] {
 	}
 	return out
 }
+
+/** Backing away from an unseen attacker, hull toward it (heavies just turn to face it: the armour is the answer). */
+export function evadeFrom(me: Tank, cmd: DriveCommand, from: Pt) {
+	const want = wrapAngle(Math.atan2(from.x - me.pos.x, from.z - me.pos.z) - me.yaw)
+	cmd.throttle = me.def.role === 'heavy' ? 0 : -0.8
+	cmd.steer = clamp(want * 2, -1, 1) * (me.speed < -0.5 ? -1 : 1)
+}

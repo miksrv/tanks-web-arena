@@ -1,7 +1,5 @@
-import * as THREE from 'three'
 import { BOT_AI, BOTS, type BattleMode } from '../config'
 import type { Shells } from '../combat/shells'
-import { wrapAngle } from '../core/math'
 import { Spotting } from '../match/spotting'
 import type { Tank, WorldRefs } from '../tank/tank'
 import { Avoidance } from './avoidance'
@@ -13,15 +11,14 @@ import { vantage } from './positions'
 import { createRoleAi, type Bot, type Frame, type RoleAi } from './roles'
 import { overFallenBridge, routeAcross } from './routes'
 import { spotAside, spotToward } from './shifts'
-import { claimSpot, driveToSpot, faceToward, friendSpots, occupied, reverseTo, steerTo } from './steering'
-import { inReach, nearestEnemyDist, pickTarget, stationOpen, stationTarget, stationWanted } from './targeting'
+import { evadeFrom, claimSpot, driveToSpot, faceToward, friendSpots, occupied, reverseTo, steerTo } from './steering'
+// [air] import { AirGunner } from './airGunner'
+// [air] import { Pilot } from './pilot'
+import { inReach, nearestEnemyDist, pickTarget, StationSearch } from './targeting'
 import { inZone, type CaptureZone } from '../match/capture'
-import type { Station } from '../match/stations'
 import { BotSupply } from './supply'
 import { spotInZone, type TeamTactics } from './team'
 import type { BotMode, DriveCommand, Pt } from './types'
-
-const { clamp } = THREE.MathUtils
 
 /**
  * A bot's core: targeting, gunnery, driving, consumables, reacting to hits and the hunt for the last enemy. What a
@@ -37,6 +34,9 @@ export class BotBrain implements Bot {
 	private spot: Pt | null = null
 	fellBack = false
 	readonly gunner: BotGunner
+	// [air] /** An anti-aircraft vehicle's guns against aircraft (`AirGunner`); the pilot of a life in the side's aircraft. */
+	// [air] private readonly airGunner: AirGunner | null
+	// [air] private pilot: Pilot | null = null
 	readonly fighter: Fighter
 	private readonly role: RoleAi
 	private readonly avoidance: Avoidance
@@ -71,11 +71,9 @@ export class BotBrain implements Bot {
 	private now = 0
 	/** The base circle this bot is on its way to take (or taking), until a fight or a retreat takes over. */
 	private captureZone: CaptureZone | null = null
-	/** The enemy station being shelled (`stationToShell`), and s until the next look for one. */
-	private station: Station | null = null
-	private stationCheck = 0
 	/** The circle this bot was last sent to defend (counts while the team keeps it among its defenders). */
 	private defendZone: CaptureZone | null = null
+	private readonly stations = new StationSearch()
 	/** Game time until which a bot breaking contact backs away, front to its target (`BOT_AI.core.backOut`). */
 	private backOutUntil = 0
 
@@ -92,6 +90,7 @@ export class BotBrain implements Bot {
 		this.bold = roll < BOTS.temper.cautious ? -1 : roll > 1 - BOTS.temper.aggressive ? 1 : 0
 		this.lastHits = tank.hits
 		this.gunner = new BotGunner(tank, this.skill)
+		// [air] this.airGunner = tank.def.aa ? new AirGunner(tank, this.skill) : null
 		this.fighter = new Fighter(tank, this.gunner, this.bold)
 		this.role = createRoleAi(tank, battle)
 		this.kits = new BotKits(tank, this.skill)
@@ -168,8 +167,7 @@ export class BotBrain implements Bot {
 		this.avoidance.reset()
 		this.supply.reset()
 		this.backOutUntil = 0
-		this.station = null
-		this.stationCheck = 0
+		this.stations.reset()
 		this.fellBack = false
 		const p = this.role.plan(w, this)
 		this.mode = p.mode
@@ -179,7 +177,10 @@ export class BotBrain implements Bot {
 
 	update(dt: number, w: WorldRefs, shells: Shells, time: number) {
 		const me = this.tank
-		if (!me.alive) return
+		// [no-air] begin
+		if (!this.tank.alive) return
+		// [no-air] end
+		// [air] if (this.offGround(w, shells, time, dt)) return
 		this.now = time
 		this.retarget -= dt
 		this.gunner.tick(dt)
@@ -214,9 +215,17 @@ export class BotBrain implements Bot {
 		if (!resupplying) this.updateHunt(w, time)
 		if (hurt) this.reactToHit(w, time)
 
+		this.move(w, time, dt)
+		this.shoot(w, shells, time, dt, enemyNear)
+	}
+	private move(w: WorldRefs, time: number, dt: number) {
+		const me = this.tank
 		this.roundFallenBridge(w)
 		const cmd = this.drive(w, time)
-		this.evade(dt, cmd)
+		if (this.evadeTimer > 0) {
+			this.evadeTimer -= dt
+			evadeFrom(me, cmd, this.evadeFrom)
+		}
 		const reroute = this.avoidance.update(w, dt, this.path, this.wp, cmd.throttle, this.followsPath)
 		// A detour only matters to a bot on its route: one holding or fighting keeps its spot
 		if (reroute && this.followsPath) this.setPath(reroute, this.holdSpot)
@@ -225,31 +234,27 @@ export class BotBrain implements Bot {
 		if (this.gunner.halting && this.mode !== 'retreat' && this.evadeTimer <= 0) cmd.throttle = cmd.steer = 0
 		me.throttle = cmd.throttle
 		me.steer = cmd.steer
-
-		this.shoot(w, shells, time, dt, enemyNear)
 	}
 
-	/** The gun: the opening barrage, the target, else with no enemy tank in sight the enemy's supply station. */
+	// [air] /** Knocked out (nothing to do), or in the side's aircraft for this life (a pilot, not a crew). */
+	// [air] private offGround(w: WorldRefs, shells: Shells, time: number, dt: number): boolean {
+	// [air] 	if (!this.tank.alive) return true
+	// [air] 	if (!this.tank.def.air) return false
+	// [air] 	this.pilot ??= new Pilot(this.tank, this.skill)
+	// [air] 	this.pilot.update(w, shells, time, dt)
+	// [air] 	return true
+	// [air] }
+	// [air]
+	// [air] /**
+	// [air]  * The gun: an anti-aircraft vehicle's on an enemy aircraft first; then the opening barrage, the target, else with
+	// [air]  * no enemy tank in sight the enemy's supply station.
+	// [air]  */
 	private shoot(w: WorldRefs, shells: Shells, time: number, dt: number, enemyNear: number) {
-		const spot = this.role.barrage?.(this, w, time) ?? (this.target ? null : this.stationToShell(w, dt, enemyNear))
+		// [air] if (this.airGunner?.update(w, shells, time, dt)) return
+		const spot =
+			this.role.barrage?.(this, w, time) ?? (this.target ? null : this.stations.find(w, this.tank, dt, enemyNear))
 		if (spot) this.gunner.barrage(w, shells, spot, dt)
 		else this.gunner.update(w, shells, this.target, dt)
-	}
-
-	/** The enemy station to shell (`stationTarget`), looked for anew every `BOT_AI.core.stationRecheck` s. */
-	private stationToShell(w: WorldRefs, dt: number, enemyNear: number): Station | null {
-		const me = this.tank
-		if (!stationWanted(w, me, enemyNear)) {
-			this.station = null
-			return null
-		}
-		this.stationCheck -= dt
-		if (this.stationCheck <= 0) {
-			this.stationCheck = BOT_AI.core.stationRecheck
-			this.station = stationTarget(w, me, enemyNear)
-		}
-		if (this.station && !stationOpen(w, me, this.station)) this.station = null
-		return this.station
 	}
 
 	/** The target is gone: back to the route, or hold at its end. */
@@ -516,15 +521,5 @@ export class BotBrain implements Bot {
 		// Turn the hull so the gun arc (or, on a turreted tank, the front armour) covers the target, the spot where it
 		// went out of sight a moment ago, or the enemy base
 		faceToward(me, cmd, this.target?.pos ?? this.gunner.lost.spot ?? w.terrain.bases[1 - me.team])
-	}
-
-	/** Backing away from an unseen attacker, hull toward it (heavies just turn to face it: the armour is the answer). */
-	private evade(dt: number, cmd: DriveCommand) {
-		if (this.evadeTimer <= 0) return
-		const me = this.tank
-		this.evadeTimer -= dt
-		const want = wrapAngle(Math.atan2(this.evadeFrom.x - me.pos.x, this.evadeFrom.z - me.pos.z) - me.yaw)
-		cmd.throttle = me.def.role === 'heavy' ? 0 : -0.8
-		cmd.steer = clamp(want * 2, -1, 1) * (me.speed < -0.5 ? -1 : 1)
 	}
 }

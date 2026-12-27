@@ -15,6 +15,8 @@ export type { Bot, Frame, RoleAi, RoundPlan } from './types'
  * one, one module per class in this folder.
  */
 export function createRoleAi(tank: Tank, mode: BattleMode): RoleAi {
+	// An anti-aircraft vehicle uses the same ground tactics as a tank destroyer
+	if (tank.def.aa) return new TankDestroyerAi()
 	return MODE_AI[mode].role?.(tank) ?? sharedRole(tank)
 }
 
