@@ -98,7 +98,10 @@ export function summarize(
 		reason,
 		mode: match.mode,
 		map: mapTitle(terrain),
+		// [no-air] begin
 		vehicle: player.def.id,
+		// [no-air] end
+		// [air] vehicle: player.homeDef.id,
 		team: player.team,
 		online,
 		left,
@@ -125,7 +128,10 @@ export function summarize(
 		tankers: tanks
 			.map((t) => ({
 				name: t.name,
+				// [no-air] begin
 				vehicle: t.def.id,
+				// [no-air] end
+				// [air] vehicle: t.homeDef.id,
 				team: t.team,
 				score: r(scoreOf(t)),
 				kills: t.kills,

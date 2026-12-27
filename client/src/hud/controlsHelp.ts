@@ -1,3 +1,4 @@
+import { offered, TANKS } from '@game/config'
 import { t } from '../i18n'
 import { $ } from './dom'
 import { Modal } from './modal'
@@ -7,6 +8,9 @@ interface HelpRow {
 	keys: string[]
 	text: string
 }
+
+/** A siege mortar can be taken (the Karl is hidden for now): only then does X do anything. */
+const siegeOffered = () => Object.values(TANKS).some((d) => d.gun.siege && offered(d.id))
 
 /** The keyboard's and the mouse's groups (built on use: the text is the player's language). */
 const groups = (): { title: string; rows: HelpRow[] }[] => [
@@ -29,6 +33,7 @@ const groups = (): { title: string; rows: HelpRow[] }[] => [
 			{ keys: ['R'], text: t('garage.help.rows.repair') },
 			{ keys: ['E'], text: t('garage.help.rows.medkit') },
 			{ keys: ['F'], text: t('garage.help.rows.extinguisher') },
+			...(siegeOffered() ? [{ keys: ['X'], text: t('garage.help.rows.setUp') }] : []),
 		],
 	},
 	{

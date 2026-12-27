@@ -23,6 +23,13 @@ const hpColor = (frac: number) => (frac > 0.5 ? '#4caf3a' : frac > 0.25 ? '#e89a
 /** Shows a damage tag while its condition holds. */
 const tag = (el: HTMLElement, on: boolean) => show(el, on, 'inline-block')
 
+/** Rounds left in a magazine gun's magazines (none while they are changed); null for any other gun. */
+function magazineLeft(t: Tank): number | null {
+	const mag = t.def.gun.magazine
+	if (!mag) return null
+	return t.magLeft || (t.reload > 0 ? 0 : mag.size)
+}
+
 /**
  * The player's vehicle panel (the vehicle's diagram or the health bar, by `HUD.status.style`; modules, consumables,
  * ammo) and the hit flash.
@@ -92,6 +99,10 @@ export class StatusPanel {
 		setClass($('cRepair'), player.repairKit ? '' : 'used')
 		setClass($('cExt'), player.extinguisher ? '' : 'used')
 		setClass($('cMed'), player.crew.medkit ? '' : 'used')
+		// A siege mortar's set-up key: lit once the hull is down
+		const setUp = $('cSetUp')
+		if (setUp.hidden !== !d.gun.siege) setUp.hidden = !d.gun.siege
+		setClass(setUp, player.siege.setUp >= 1 ? 'on' : '')
 	}
 
 	/**
@@ -99,11 +110,16 @@ export class StatusPanel {
 	 * lit. A type the vehicle does not carry is hidden. Under them, the base top-up line.
 	 */
 	private updateAmmo(player: Tank, resupplying: Resupply, restock: boolean) {
+		const inMag = magazineLeft(player)
 		this.ammoEls.forEach((el, i) => {
 			const id = AMMO_IDS[i]
 			const cnt = player.ammoCount[id]
 			show(el, player.ammoFull[id] > 0, 'flex')
-			setText(this.ammoCounts[i], String(cnt))
+			// A magazine gun's loaded shell: the rounds left in its magazines before the rest
+			setText(
+				this.ammoCounts[i],
+				inMag !== null && id === player.ammo ? `${Math.min(inMag, cnt)} / ${cnt}` : String(cnt),
+			)
 			setClass(el, `chip ${id}${id === player.ammo ? ' on' : ''}${cnt <= 0 ? ' empty' : ''}`)
 		})
 		const low = player.alive && player.ammoShare < AMMO_LOAD.lowShare

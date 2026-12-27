@@ -1,4 +1,4 @@
-import { DEFAULT_TANK, TANKS } from '@game/config'
+import { DEFAULT_TANK, offered } from '@game/config'
 import { readChoice, type MapChoice } from '@game/world/choice'
 
 // What the garage remembers between visits, in the browser: the last battle choices and the last vehicle.
@@ -28,7 +28,7 @@ const TANK_KEY = 'tanks-web-arena.tank'
 export function loadTank(): string {
 	try {
 		const id = localStorage.getItem(TANK_KEY)
-		return id && Object.hasOwn(TANKS, id) ? id : DEFAULT_TANK.ussr
+		return id && offered(id) ? id : DEFAULT_TANK.ussr
 	} catch {
 		return DEFAULT_TANK.ussr
 	}

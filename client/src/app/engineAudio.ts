@@ -25,7 +25,10 @@ function engineState(t: Tank): EngineState {
 function engineSources(tanks: readonly Tank[], own: Tank | null): EngineSource[] {
 	const out: EngineSource[] = []
 	for (const t of tanks) {
+		// [no-air] begin
 		if (t === own || !t.alive || !t.view.group.visible) continue
+		// [no-air] end
+		// [air] if (t === own || !t.alive || !t.view.group.visible || t.def.air) continue
 		out.push({
 			...engineState(t),
 			traverse: 0,
@@ -50,8 +53,26 @@ export function playEngines(audio: Audio, garage: boolean, player: Tank, tanks: 
 	if (garage) {
 		audio.engine(player.def, ENGINE_OFF)
 		audio.traffic([])
+		// [air] audio.aircraft([])
 		return
 	}
+	// [no-air] begin
 	audio.engine(player.def, engineState(player))
+	// [no-air] end
+	// [air] // In an aircraft the tank's engine is off; the aircraft are heard by their own voice
+	// [air] audio.engine(player.homeDef, player.def.air ? ENGINE_OFF : engineState(player))
 	audio.traffic(engineSources(tanks, player))
+	// [air] audio.aircraft(
+	// [air] 	tanks
+	// [air] 	.filter((t) => t.def.air && t.alive && !t.crashed && (t === player || t.view.group.visible))
+	// [air] 	.map((t) => ({
+	// [air] 				key: t,
+	// [air] 				x: t.pos.x,
+	// [air] 				y: t.pos.y - player.pos.y,
+	// [air] 				z: t.pos.z,
+	// [air] 				throttle: t.throttle,
+	// [air] 				speed: t.speed,
+	// [air] 				own: t === player,
+	// [air] 	})),
+	// [air] )
 }

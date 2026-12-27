@@ -28,10 +28,14 @@ const when = (pick: RespawnTicket) => {
 }
 
 /** The slim lines while the player watches a teammate between looks at the map. */
+// [no-air] begin
 export function respawnFoldedHtml(pick: RespawnTicket): string {
+	// [no-air] end
+	// [air] export function respawnFoldedHtml(pick: RespawnTicket, air = ''): string {
 	return (
 		`<small>${cap(when(pick))}</small>` +
 		`<small class="keys">${t('hud.respawn.foldedKeys', { n: pick.options.length })}</small>` +
+		// [air] air +
 		`<small class="keys">${t('hud.respawn.end')}</small>`
 	)
 }
@@ -117,6 +121,9 @@ export class SpawnMap {
 	 * Once the camera stands where this frame is drawn from: the places laid over the ground they are on (drawn
 	 * before the camera moved, they would trail the field while it is dragged).
 	 */
+	// [air] /** The line of the choice of the side's aircraft (`airHtml`), empty in a battle without them. */
+	// [air] airLine = ''
+	// [air]
 	draw(camera: THREE.Camera, terrain: Terrain) {
 		const pick = this.pick
 		if (!pick) return
@@ -150,7 +157,11 @@ export class SpawnMap {
 		for (let i = pick.options.length; i < this.marks.length; i++) show(this.marks[i].root, false)
 		setHtml(
 			this.caption,
+			// [no-air] begin
 			`<b>${t('hud.respawn.destroyed')}</b> · ${when(pick)}<small class="keys">${t('hud.respawn.keys')}</small>`,
+			// [no-air] end
+			// [air] `<b>${t('hud.respawn.destroyed')}</b> · ${when(pick)}<small class="keys">${t('hud.respawn.keys')}</small>` +
+			// [air] this.airLine,
 		)
 	}
 

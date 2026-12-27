@@ -693,6 +693,13 @@
 				opacity: 0.3;
 				filter: grayscale(1);
 			}
+			#consum span[hidden] {
+				display: none;
+			}
+			/* a siege mortar set up: its tile framed like a selected one */
+			#consum span.on {
+				border-color: var(--khaki);
+			}
 			/* team signal ring (Q): equal sectors around a hub, the picked one in the accent */
 			#radial {
 				display: none;
@@ -1039,6 +1046,63 @@
 			#aimInfo.red {
 				color: #ff5a5a;
 			}
+			/* [air] begin: the aircraft's sight (course, nose, bomb fall), parked (docs/mechanics/aircraft.md)
+			#planeSight {
+				display: none;
+				position: absolute;
+				inset: 0;
+				pointer-events: none;
+			}
+			#planeAim,
+			#planeNose,
+			#planeBomb {
+				position: absolute;
+				left: 0;
+				top: 0;
+				box-sizing: border-box;
+				box-shadow:
+					0 0 2px #000,
+					0 0 2px #000 inset;
+				will-change: transform;
+			}
+			#planeAim {
+				left: 50%;
+				top: 50%;
+				width: 26px;
+				height: 26px;
+				border: 2px solid rgba(255, 255, 255, 0.9);
+				border-radius: 50%;
+				transform: translate(-50%, -50%);
+			}
+			#planeNose {
+				width: 16px;
+				height: 16px;
+				box-shadow: none;
+				background:
+					linear-gradient(rgba(255, 220, 150, 0.95), rgba(255, 220, 150, 0.95)) center / 100% 2px no-repeat,
+					linear-gradient(rgba(255, 220, 150, 0.95), rgba(255, 220, 150, 0.95)) center / 2px 100% no-repeat;
+				filter: drop-shadow(0 0 1px #000);
+			}
+			#planeBomb {
+				width: 30px;
+				height: 30px;
+				border: 2px dashed var(--khaki);
+				border-radius: 50%;
+			}
+			#planeInfo {
+				position: absolute;
+				left: 50%;
+				top: calc(50% + 34px);
+				transform: translateX(-50%);
+				font-size: 13px;
+				white-space: nowrap;
+				color: rgba(255, 255, 255, 0.9);
+				text-shadow: 0 0 3px #000;
+			}
+			#planeInfo.warn {
+				color: #f2d65a;
+			}
+			[air] end */
 			/* the dispersion circle on the gun's line of fire: its size and colour show the convergence */
 			#gunCircle {
 				position: absolute;
@@ -1782,6 +1846,10 @@
 			#choice .cards.small {
 				--tile: 156px;
 			}
+			#choice .cards.few {
+				--tile: 220px;
+				grid-template-columns: repeat(var(--cols), minmax(0, var(--tile)));
+			}
 			#choice .small .card b {
 				font-size: 12px;
 				letter-spacing: 0.04em;
@@ -1850,6 +1918,30 @@
 				fill: none;
 				stroke: var(--team-blue);
 				stroke-width: 2.5;
+			}
+			/* the graphics: a field drawn with its shadows and grass, or without */
+			#choice .view .sky {
+				fill: #8ea3b0;
+			}
+			#choice .view .field {
+				fill: #6f7a48;
+			}
+			#choice .view .shade {
+				fill: #454d2e;
+			}
+			#choice .view .blades {
+				fill: none;
+				stroke: #a3ab66;
+				stroke-width: 1.2;
+			}
+			#choice .view .trunk {
+				fill: #54422f;
+			}
+			#choice .view .crown {
+				fill: #3f5230;
+			}
+			#choice .view .tank {
+				fill: #2f3626;
 			}
 			/* a window too narrow for one row: four cards a row */
 			@media (max-width: 1279px) {
@@ -4738,6 +4830,14 @@
 			</svg>
 			<div id="gunCircle"></div>
 			<div id="aimInfo"></div>
+			<!-- [air] begin: the aircraft's sight, parked
+			<div id="planeSight">
+				<div id="planeAim"></div>
+				<div id="planeNose"></div>
+				<div id="planeBomb"></div>
+				<div id="planeInfo"></div>
+			</div>
+			[air] end -->
 			<div id="sightZoom"></div>
 			<div id="freeLook" data-i18n="page.hud.freeLook">обзор · наводка удерживается</div>
 			<div id="hitdir"></div>
@@ -4803,6 +4903,19 @@
 								<rect x="7.5" y="12" width="8" height="3" fill="#ece8dc" />
 							</svg>
 							<kbd>F</kbd>
+						</span>
+						<span
+							id="cSetUp"
+							data-key="KeyX"
+							hidden
+							title="Развернуть / свернуть мортиру"
+							data-i18n-title="page.hud.setUp"
+						>
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<path fill="#d9dccd" d="M10 3h4v7h3.5L12 15.5 6.5 10H10Z" />
+								<rect x="3.5" y="17.5" width="17" height="3" rx="1" fill="#d9dccd" />
+							</svg>
+							<kbd>X</kbd>
 						</span>
 					</div>
 				</div>
@@ -4975,6 +5088,23 @@
 									fill="none"
 									stroke="currentColor"
 									stroke-width="2"
+								/>
+							</svg>
+						</button>
+						<button
+							class="helpbtn"
+							id="gfxBtn"
+							title="Графика"
+							aria-label="Графика"
+							data-i18n-title="garage.choices.graphics.title"
+							data-i18n-aria-label="garage.choices.graphics.title"
+						>
+							<svg viewBox="0 0 18 18" aria-hidden="true">
+								<path
+									d="M1.5,2.5 H16.5 V12.5 H1.5 Z M6,16 H12 M3.5,10.5 L7,6.5 L9.5,9 L11.5,7 L14.5,10.5"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.8"
 								/>
 							</svg>
 						</button>

@@ -124,7 +124,10 @@ function rows(map: Map<Tank, Row>): ExchangeRow[] {
 	return [...map.values()]
 		.map((x) => ({
 			name: x.tank.name,
+			// [no-air] begin
 			vehicle: x.tank.def.id,
+			// [no-air] end
+			// [air] vehicle: x.tank.homeDef.id,
 			hits: x.hits,
 			pens: x.pens,
 			ricochets: x.ricochets,
