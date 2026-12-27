@@ -106,15 +106,18 @@ function wagon(ctx: BuildContext, rw: Railway, s: number, rot: number, kind: Kin
 	const p = rw.at(s)
 	const y0 = rw.railTop(s)
 	ctx.place('wagon', p.x, p.z, L, W.width, rot, y0 + 0.2, topOf(kind, load) + RAIL_HEAD - 0.2)
+	// Rolled even when nothing is drawn: what is built after the train must come out the same on the ranked server
+	const paint = look()
+	const open = kind === 'box' && look() < 0.25 // a door left open a little
 	// Nothing is drawn (the ranked server): the collider is all there is to a wagon
 	if (!ctx.b.visual) return
 	const pitch = Math.atan2(rw.railTop(s + L / 2) - rw.railTop(s - L / 2), L)
 	const f = new Frame(ctx, p.x, y0 + RAIL_HEAD, p.z, rot, pitch)
 	const floor = W.wheels
 	runningGear(f, floor)
-	if (kind === 'box') boxcar(f, floor, paints[Math.floor(look() * paints.length)], look)
-	else if (kind === 'open') openWagon(f, floor, paints[Math.floor(look() * paints.length)], load)
-	else tankWagon(f, floor, tankPaints[Math.floor(look() * tankPaints.length)])
+	if (kind === 'box') boxcar(f, floor, paints[Math.floor(paint * paints.length)], open)
+	else if (kind === 'open') openWagon(f, floor, paints[Math.floor(paint * paints.length)], load)
+	else tankWagon(f, floor, tankPaints[Math.floor(paint * tankPaints.length)])
 }
 
 /** Two bogies of two axles each (wheels, side frames with springs), the underframe, buffers and couplers. */
@@ -151,12 +154,12 @@ function runningGear(f: Frame, floor: number) {
 }
 
 /** A covered goods wagon: planked sides with ribs, sliding doors on their rails, vents, a low gable roof. */
-function boxcar(f: Frame, floor: number, paint: THREE.Color, look: () => number) {
+function boxcar(f: Frame, floor: number, paint: THREE.Color, open: boolean) {
 	const { length: L, width: Wd, height: H } = W
 	const dark = paint.clone().multiplyScalar(0.72)
 	const y = floor + H / 2
 	f.box(L, H, Wd, paint, 0, y, 0)
-	const door = look() < 0.25 ? 1 : 0 // a door left open a little
+	const door = open ? 1 : 0
 	for (const side of [-1, 1]) {
 		const z = side * (Wd / 2 + 0.03)
 		for (let x = -L / 2 + 0.05; x <= L / 2; x += 1.5) f.box(0.1, H - 0.05, 0.06, dark, x, y, z) // ribs

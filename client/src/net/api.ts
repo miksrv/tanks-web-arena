@@ -100,11 +100,14 @@ async function asPlayer<T>(method: Method, path: string, body?: object): Promise
 	}
 	const answer = await request<T>(method, path, body, who)
 	if (answer.status !== 401) return answer
+	/** The call again as the player this browser is now; a change meant for one account never lands on another. */
+	const again = (next: Identity) =>
+		method === 'PATCH' && next.id !== who.id ? answer : request<T>(method, path, body, next)
 	// Another tab has signed in or out since: this one follows it, or a new guest would take the account's place
 	const now = stored()
 	if (identity === asked && now && (now.id !== who.id || now.token !== who.token)) {
 		identity = Promise.resolve(now)
-		return request<T>(method, path, body, now)
+		return again(now)
 	}
 	// The hosting does not know this player (its database was made anew): the browser gets a new one, or it would
 	// never have a history again. Calls that were refused together share the one new player
@@ -114,7 +117,7 @@ async function asPlayer<T>(method: Method, path: string, body?: object): Promise
 	}
 	if (identity === asked) return answer
 	const fresh = await identity
-	return fresh ? request<T>(method, path, body, fresh) : NO_ANSWER
+	return fresh ? again(fresh) : NO_ANSWER
 }
 
 /** A registered player's account as the API describes it. */

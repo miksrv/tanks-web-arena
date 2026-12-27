@@ -139,7 +139,7 @@ docs/mechanics/   the rules and numbers behind combat, tanks, aircraft, the worl
 docs/online.md    online battles and statistics: requirements and how the parts fit
 docs/performance.md    how to profile a battle
 docs/design-system.md  the look of the interface: colours, type, panels, modals, buttons
-scripts/          map-previews.mjs (the garage's dialog shots), screenshots.mjs (the README's pictures), app-icons.mjs (the app icons), medal-icons.mjs (the medals' pictures), i18n-check.mjs (the translations), heatmap.mjs (where bot battles happen on the map), bot-check.mjs and network-check.mjs (`npm test`), vehicle-portraits.mjs (the garage's vehicle row), aviation-on.mjs (brings the parked aircraft back), the sound tools (sound-*, shot-*, squeak-*: see sound-recipes.md); lib/ holds what they share
+scripts/          map-previews.mjs (the garage's dialog shots), screenshots.mjs (the README's pictures), app-icons.mjs (the app icons), medal-icons.mjs (the medals' pictures), i18n-check.mjs (the translations), heatmap.mjs (where bot battles happen on the map), bot-check.mjs, network-check.mjs and map-check.mjs (`npm test`), vehicle-portraits.mjs (the garage's vehicle row), aviation-on.mjs (brings the parked aircraft back), the sound tools (sound-*, shot-*, squeak-*: see sound-recipes.md); lib/ holds what they share
 docs/TODO-*.md    deferred plans: progression, gameplay
 ```
 
@@ -153,7 +153,7 @@ npm run typecheck   # tsc for game/, client/ and server/
 npm run lint        # ESLint (typescript-eslint, type-aware)
 npm run format      # Prettier
 npm run i18n:check  # the same keys in every language, none unused, no player text left in the code
-npm test            # checks of the bots and of a network battle
+npm test            # checks of the bots, of a network battle and of the maps
 npm run check       # all of the above, run before committing
 npm run api:test    # the API's tests (PHPUnit)
 ```

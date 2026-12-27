@@ -8,9 +8,10 @@ A lighter first load and a round of fixes for bots, the aiming circle, battle re
 
 - The first load is lighter, and engine sounds are prepared in the background
 - The aiming circle stops at the first thing in the shell's way, not on the tank behind a wall
+- Network game: no more invisible walls on some maps with a railway
 - Battle results are kept in the browser until they are reported, so none is lost
 - Bots: in Breakthrough the defenders leave the start row by row again
-- Bots: in «Рубеж» (Line) they call to defend the base once, not over and over
+- Bots: in Line they call to defend the base once, not over and over
 - Network game: a short loss of connection no longer drops you from the battle
 - Installed game: the garage's music plays offline too
 - Dialogs: Tab stays inside, and Esc closes only the top one

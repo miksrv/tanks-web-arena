@@ -25,6 +25,7 @@ interface WorkerScope {
 	skipWaiting(): Promise<void>
 	readonly clients: { claim(): Promise<void> }
 	readonly location: Location
+	readonly navigator: { readonly onLine: boolean }
 }
 
 const scope = self as unknown as WorkerScope
@@ -60,9 +61,10 @@ scope.addEventListener('fetch', (e) => {
 	if (req.method !== 'GET') return
 	const url = new URL(req.url)
 	if (url.origin !== scope.location.origin || url.pathname.startsWith('/api/')) return
-	// A part of a file (the music's media element asks so): the network's, or cut out of the kept file offline
+	// A part of a file (the music's media element asks so): the browser's own business online, cut out of the kept file
+	// offline
 	if (req.headers.has('range')) {
-		if (url.pathname.startsWith('/assets/')) e.respondWith(part(req))
+		if (!scope.navigator.onLine && url.pathname.startsWith('/assets/')) e.respondWith(part(req))
 		return
 	}
 	if (req.mode === 'navigate') {

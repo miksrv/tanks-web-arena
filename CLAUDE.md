@@ -11,7 +11,7 @@ npm run typecheck    # tsc for game/, client/ and server/
 npm run lint         # / lint:fix
 npm run format       # / format:check
 npm run check        # typecheck + i18n:check + lint + format:check + test — before every commit
-npm test             # bot gunnery and objectives (scripts/bot-check.mjs), a network battle in one process (network-check.mjs)
+npm test             # bot gunnery and objectives (scripts/bot-check.mjs), a network battle in one process (network-check.mjs), the server's maps against the browser's (map-check.mjs)
 npm run i18n:check   # the translations: same keys in every language, none unused, no player-facing text left in the code
 npm run server       # build and run the ranked server here on :3100 (server:deploy puts it on the server machine)
 npm run api:install  # the API's PHP libraries (composer install in api/): once, before the first npm run dev
