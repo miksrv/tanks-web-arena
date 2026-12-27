@@ -8,9 +8,10 @@
 // difference: ~3–4 dB is the floor, two noises with one envelope differ that much; the blow, its first 20 points;
 // low / mid / high bands), and the first 60 ms broadband in 3 ms steps (the blow: within 1–2 dB). Needs ffmpeg.
 
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { decode } from './lib/audio.mjs'
 
 // `--cut`: the recordings are measured up to their last silence, as `shot-recipe.mjs --cut` made their recipes
 const cut = process.argv.includes('--cut')
@@ -26,13 +27,6 @@ const script = join(import.meta.dirname, 'shot-recipe.mjs')
 function measure(dir, flags = []) {
 	const ts = execFileSync('node', [script, dir, 'X', only, ...flags], { maxBuffer: 1 << 28 }).toString()
 	return new Function(`return ${ts.slice(ts.indexOf('= {') + 2)}`)().shots
-}
-
-function decode(file) {
-	const b = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 'f32le', '-ac', '1', '-ar', String(RATE), '-'], {
-		maxBuffer: 1 << 28,
-	}).stdout
-	return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))
 }
 
 const db = (v) => (20 * Math.log10(v)).toFixed(1)
@@ -73,8 +67,8 @@ for (const rec of recs) {
 			parts[b < 9 ? 0 : b < 19 ? 1 : 2].push(e)
 		}),
 	)
-	const x = decode(join(refs, rec.file)).subarray(0, Math.round(rec.length * RATE))
-	const y = decode(copyFile)
+	const x = decode(join(refs, rec.file), RATE).subarray(0, Math.round(rec.length * RATE))
+	const y = decode(copyFile, RATE)
 	const stat = (z) => {
 		let s = 0
 		let p = 0

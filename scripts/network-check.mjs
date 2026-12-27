@@ -1,17 +1,7 @@
 import assert from 'node:assert/strict'
-import { createServer } from 'vite'
-import { resolve } from 'node:path'
+import { withGameCode } from './lib/gameCode.mjs'
 
-const vite = await createServer({
-	configFile: false,
-	// A cache of its own: the dev server's (`node_modules/.vite`) would be emptied under it
-	cacheDir: 'node_modules/.vite-checks',
-	optimizeDeps: { noDiscovery: true },
-	server: { middlewareMode: true, hmr: false, watch: null },
-	resolve: { alias: { '@game': resolve('game') } },
-})
-try {
-	const load = (path) => vite.ssrLoadModule('/' + path + '.ts')
+await withGameCode(async (load) => {
 	const { Battle } = await load('server/src/battle')
 	const b = new Battle('t34_76', { mode: 'standard', season: 'spring', weather: 'clear' })
 	b.room = null
@@ -178,6 +168,4 @@ try {
 	} finally {
 		performance.now = real
 	}
-} finally {
-	await vite.close()
-}
+})

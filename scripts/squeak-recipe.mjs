@@ -10,9 +10,9 @@
 // never stops). Each squeak found is kept as a track: its pitch and its strength every `STEP` s, and how much wider
 // its line is than a pure tone. Needs ffmpeg.
 
-import { spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { decode, fft } from './lib/audio.mjs'
 
 const RATE = 44100
 /** Analysis window, samples: 23 ms, fine enough in time for a squeak, ~43 Hz between bins. */
@@ -34,51 +34,6 @@ const [dir, name = 'SQUEAKS'] = process.argv.slice(2)
 if (!dir) {
 	console.error('usage: node scripts/squeak-recipe.mjs <folder> [EXPORT_NAME]')
 	process.exit(1)
-}
-
-function decode(file) {
-	const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 'f32le', '-ac', '1', '-ar', String(RATE), '-'], {
-		maxBuffer: 1 << 28,
-	})
-	if (r.status !== 0) throw new Error(`ffmpeg failed on ${file}: ${r.stderr}`)
-	const b = r.stdout
-	return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))
-}
-
-/** In-place radix-2 FFT of `re`/`im` (length a power of two). */
-function fft(re, im) {
-	const n = re.length
-	for (let i = 1, j = 0; i < n; i++) {
-		let bit = n >> 1
-		for (; j & bit; bit >>= 1) j ^= bit
-		j ^= bit
-		if (i < j) {
-			;[re[i], re[j]] = [re[j], re[i]]
-			;[im[i], im[j]] = [im[j], im[i]]
-		}
-	}
-	for (let len = 2; len <= n; len <<= 1) {
-		const a = (-2 * Math.PI) / len
-		const wr = Math.cos(a)
-		const wi = Math.sin(a)
-		for (let i = 0; i < n; i += len) {
-			let cr = 1
-			let ci = 0
-			for (let k = 0; k < len / 2; k++) {
-				const p = i + k
-				const q = p + len / 2
-				const tr = re[q] * cr - im[q] * ci
-				const ti = re[q] * ci + im[q] * cr
-				re[q] = re[p] - tr
-				im[q] = im[p] - ti
-				re[p] += tr
-				im[p] += ti
-				const nr = cr * wr - ci * wi
-				ci = cr * wi + ci * wr
-				cr = nr
-			}
-		}
-	}
 }
 
 const round = (v, d = 3) => Math.round(v * 10 ** d) / 10 ** d
@@ -123,7 +78,7 @@ function extraWidth(fr, k) {
 }
 
 function squeaksOf(file) {
-	const x = decode(file)
+	const x = decode(file, RATE)
 	const level = rms(x)
 	const frames = spectra(x)
 	const [lo, hi] = BAND.map((f) => Math.round((f * N) / RATE))

@@ -26,9 +26,9 @@
 // at first, where the blow is, then ever more seldom along the tail. A file named `…<n>mm…` is the shot of an n mm gun.
 // Needs ffmpeg.
 
-import { spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { decode, fft } from './lib/audio.mjs'
 
 const RATE = 44100
 /** The bands: must match `SHOT_GRID` in `game/config/sounds/types.ts`. */
@@ -84,52 +84,6 @@ function shotTimes(length) {
 	}
 	out.push(Math.round(length * 1e4) / 1e4)
 	return out
-}
-
-function decode(file) {
-	const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 'f32le', '-ac', '1', '-ar', String(RATE), '-'], {
-		maxBuffer: 1 << 28,
-	})
-	if (r.status !== 0) throw new Error(`ffmpeg failed on ${file}: ${r.stderr}`)
-	const b = r.stdout
-	return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))
-}
-
-/** In-place radix-2 FFT (`inverse`: unscaled inverse transform). */
-function fft(re, im, inverse = false) {
-	const n = re.length
-	for (let i = 1, j = 0; i < n; i++) {
-		let bit = n >> 1
-		for (; j & bit; bit >>= 1) j ^= bit
-		j ^= bit
-		if (i < j) {
-			;[re[i], re[j]] = [re[j], re[i]]
-			;[im[i], im[j]] = [im[j], im[i]]
-		}
-	}
-	const sign = inverse ? 1 : -1
-	for (let len = 2; len <= n; len <<= 1) {
-		const a = (sign * 2 * Math.PI) / len
-		const wr = Math.cos(a)
-		const wi = Math.sin(a)
-		for (let i = 0; i < n; i += len) {
-			let cr = 1
-			let ci = 0
-			for (let k = 0; k < len / 2; k++) {
-				const p = i + k
-				const q = p + len / 2
-				const tr = re[q] * cr - im[q] * ci
-				const ti = re[q] * ci + im[q] * cr
-				re[q] = re[p] - tr
-				im[q] = im[p] - ti
-				re[p] += tr
-				im[p] += ti
-				const nr = cr * wr - ci * wi
-				ci = cr * wi + ci * wr
-				cr = nr
-			}
-		}
-	}
 }
 
 /**
@@ -246,7 +200,7 @@ function cutAtSilence(x) {
 }
 
 function measure(file) {
-	const whole = decode(file)
+	const whole = decode(file, RATE)
 	const x = cutWanted ? cutAtSilence(whole) : whole
 	const length = x.length / RATE
 	let n = 1
