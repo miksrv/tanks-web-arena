@@ -35,6 +35,8 @@ export const su76: TankDef = {
 		gunR: 0.05,
 		openTop: true,
 		hullLook: {
+			clearance: 0.32,
+			lowerTail: { run: 0.15 },
 			// The engine at the front: one long sloped plate from the nose up to the engine deck, the casemate behind
 			outline: [
 				[0.026, 0],
@@ -66,7 +68,8 @@ export const su76: TankDef = {
 			wheels: 6,
 			wheelR: 0.25,
 			trackW: 0.34,
-			span: 0.634,
+			span: 0.588,
+			trackZ: [0.454, -0.454],
 			shift: -0.014,
 			rollers: 3,
 			sprocket: 'front',

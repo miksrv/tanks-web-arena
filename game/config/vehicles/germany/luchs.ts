@@ -38,6 +38,8 @@ export const luchs: TankDef = {
 		gunR: 0.04,
 		openTop: false,
 		hullLook: {
+			clearance: 0.4,
+			lowerTail: { run: 0.5, knee: [-0.25, 0.51] },
 			// The hull side up to the raised fenders, a low deck ahead of the superstructure at their height, the
 			// superstructure from its vertical front plate to the tail
 			outline: [
@@ -80,10 +82,10 @@ export const luchs: TankDef = {
 			kind: 'tracks',
 			wheels: 5,
 			wheelR: 0.33,
-			span: 0.495,
+			span: 0.425,
 			shift: 0.026,
 			trackW: 0.36,
-			trackZ: [0.436, -0.383],
+			trackZ: [0.428, -0.375],
 			layout: 'interleaved',
 			sprocket: 'front',
 		},

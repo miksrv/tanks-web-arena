@@ -52,6 +52,8 @@ export const sherman: TankDef = {
 				[0.043, 0.5],
 			],
 			lowerNose: 0.3,
+			clearance: 0.51,
+			lowerTail: { run: 0.3, knee: [-0.03, 0.74] },
 		},
 		turretLook: {
 			// T23: round with a bustle, the commander's vision cupola on the right, the loader's hatch on the left
@@ -74,7 +76,8 @@ export const sherman: TankDef = {
 			kind: 'tracks',
 			wheels: 6,
 			wheelR: 0.255,
-			span: 0.645,
+			span: 0.659,
+			trackZ: [0.46, -0.46],
 			shift: 0.029,
 			layout: 'paired',
 			pairGap: 3.3,

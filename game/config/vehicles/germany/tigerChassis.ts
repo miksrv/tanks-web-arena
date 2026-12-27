@@ -12,11 +12,11 @@ export const TIGER_CHASSIS = {
 		kind: 'tracks',
 		wheels: 8,
 		wheelR: 0.39,
-		span: 0.61,
+		span: 0.563,
 		shift: -0.012,
 		layout: 'interleaved',
 		trackW: 0.72,
-		trackZ: [0.437, -0.45],
+		trackZ: [0.459, -0.472],
 		sprocket: 'front',
 	},
 } satisfies Chassis

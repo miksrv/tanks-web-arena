@@ -36,6 +36,8 @@ export const tiger: TankDef = {
 		gunR: 0.07,
 		openTop: false,
 		hullLook: {
+			clearance: 0.46,
+			lowerTail: { run: 0.5 },
 			bowMg: true,
 			outline: [
 				[0.004, 0],

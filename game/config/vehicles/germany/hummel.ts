@@ -35,6 +35,8 @@ export const hummel: TankDef = {
 		gunR: 0.1,
 		openTop: true,
 		hullLook: {
+			clearance: 0.42,
+			lowerTail: { run: 0.82, knee: [0.04, 0.59] },
 			// The nose plate, then the driver's cab: its front plate leaning back up to its roof, which runs back into the
 			// fighting compartment
 			outline: [

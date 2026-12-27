@@ -37,6 +37,8 @@ export const stug3: TankDef = {
 		gunR: 0.055,
 		openTop: false,
 		hullLook: {
+			clearance: 0.42,
+			lowerTail: { run: 0.6, knee: [-0.15, 0.6] },
 			// The Pz. III nose and low glacis up to the casemate, the engine deck falling a little behind it to the rear plate
 			outline: [
 				[0.005, 0],

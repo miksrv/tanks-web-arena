@@ -37,6 +37,8 @@ export const nashorn: TankDef = {
 		gunR: 0.065,
 		openTop: true,
 		hullLook: {
+			clearance: 0.42,
+			lowerTail: { run: 0.82, knee: [0.04, 0.59] },
 			// A low hull ahead of the fighting compartment (rising only under its full-width rear part), the nose plate under it
 			outline: [
 				[0.005, 0],

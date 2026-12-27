@@ -39,6 +39,8 @@ export const pz4h: TankDef = {
 		gunR: 0.06,
 		openTop: false,
 		hullLook: {
+			clearance: 0.42,
+			lowerTail: { run: 0.5 },
 			bowMg: true,
 			outline: [
 				[0.006, 0],

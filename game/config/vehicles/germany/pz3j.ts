@@ -38,6 +38,8 @@ export const pz3j: TankDef = {
 		gunR: 0.045,
 		openTop: false,
 		hullLook: {
+			clearance: 0.42,
+			lowerTail: { run: 0.6, knee: [-0.15, 0.6] },
 			bowMg: true,
 			// The nose plate below the fenders, a low glacis back to the vertical front plate, the roof falling a little
 			// to the rear plate

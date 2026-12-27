@@ -39,6 +39,8 @@ export const valentine: TankDef = {
 		gunR: 0.035,
 		openTop: false,
 		hullLook: {
+			clearance: 0.46,
+			lowerTail: { run: 0.13, knee: [0.03, 0.57] },
 			// The low nose plate up to the driver's upright front plate, the flat roof, the engine deck falling to the tail
 			outline: [
 				[0.004, 0],
@@ -70,10 +72,10 @@ export const valentine: TankDef = {
 			wheels: 6,
 			wheelR: 0.22,
 			layout: 'triples',
-			span: 0.578,
+			span: 0.567,
 			shift: -0.03,
 			trackW: 0.36,
-			trackZ: [0.496, -0.525],
+			trackZ: [0.475, -0.504],
 			rollers: 3,
 			sprocket: 'rear',
 		},

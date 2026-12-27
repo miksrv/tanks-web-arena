@@ -48,6 +48,8 @@ export const t70: TankDef = {
 			],
 			glacis: { run: 0.38, drop: 0.19 },
 			lowerNose: 0.2,
+			clearance: 0.32,
+			lowerTail: { run: 0.41 },
 			sideEngine: { side: -1, louvres: true, muffler: 'fender' },
 		},
 		turretLook: {
@@ -76,7 +78,8 @@ export const t70: TankDef = {
 			kind: 'tracks',
 			wheels: 5,
 			wheelR: 0.25,
-			span: 0.553,
+			span: 0.5,
+			trackZ: [0.439, -0.439],
 			trackW: 0.34,
 			rollers: 3,
 			sprocket: 'front',

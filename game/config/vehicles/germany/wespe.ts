@@ -38,6 +38,8 @@ export const wespe: TankDef = {
 		gunR: 0.07,
 		openTop: true,
 		hullLook: {
+			clearance: 0.34,
+			lowerTail: { run: 0.64, knee: [-0.11, 0.48] },
 			// The driver's front plate leaning back to the roof; a low glacis ahead of it
 			outline: [
 				[0.02, 0],
@@ -75,6 +77,6 @@ export const wespe: TankDef = {
 				{ y: -0.23, len: 1.18, r: 0.055 },
 			],
 		},
-		running: { ...PZ2_RUNNING, span: 0.488, shift: 0.045, rollers: 3, trackZ: [0.466, -0.418] },
+		running: { ...PZ2_RUNNING, span: 0.453, shift: 0.045, rollers: 3, trackZ: [0.461, -0.413] },
 	},
 }
