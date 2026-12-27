@@ -8,7 +8,9 @@ import { finite } from './snap'
 export interface Seat {
 	tank: number
 	name: string
-	/** Who they are on the hosting (null: a guest, nothing is recorded for them). */
+	/** Who their ticket names (null: nobody known to the hosting): one player has one seat. */
+	who: string | null
+	/** Whom the battle is recorded for: `who`, or null for one it is already counted for (they left and came back). */
 	player: string | null
 	send: (msg: ServerMsg) => void
 	/** The controls the vehicle is driven on now (the last input acted on). */
@@ -44,10 +46,17 @@ export interface Seat {
 type Input = Extract<ClientMsg, { t: 'input' }>
 
 /** A seat just taken: nothing asked yet. */
-export function newSeat(tank: number, name: string, player: string | null, send: Seat['send']): Seat {
+export function newSeat(
+	tank: number,
+	name: string,
+	who: string | null,
+	player: string | null,
+	send: Seat['send'],
+): Seat {
 	return {
 		tank,
 		name,
+		who,
 		player,
 		send,
 		input: null,

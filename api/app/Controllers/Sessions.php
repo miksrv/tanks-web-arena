@@ -3,8 +3,8 @@
 namespace App\Controllers;
 
 use App\Enums\PlayerStatus;
-use App\Filters\ThrottleFilter;
 use App\Libraries\Identity;
+use App\Libraries\PasswordTries;
 use App\Models\PlayerModel;
 use App\Models\SessionModel;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -15,35 +15,23 @@ class Sessions extends BaseController
     /**
      * POST v1/sessions `{name, password}`: `{id, token, account}` for the browser to keep in place of what it had.
      * Sent as the browser's guest (its `Authorization`), the guest's battles become the account's. Passwords are
-     * tried at a human pace: per address (the `throttle:signIns` filter) and, here, the wrong ones per name, from one
-     * address (`nameTriesFrom`) and from all of them (`nameTries`, higher: so nobody locks the owner out alone).
+     * tried at a human pace: per address (the `throttle:signIns` filter) and the wrong ones per name (`PasswordTries`).
      */
     public function create(): ResponseInterface
     {
-        $players   = model(PlayerModel::class);
-        $in        = $this->input();
-        $name      = trim((string) ($in['name'] ?? ''));
-        $game      = $this->game();
-        $throttler = service('throttler');
-        $tried     = 'name_' . md5(PlayerModel::nameKey($name));
-        $paced     = $name === '' ? [] : [
-            $tried                                                                      => $game->nameTries,
-            $tried . '_' . md5(ThrottleFilter::paced(Identity::address($this->request))) => $game->nameTriesFrom,
-        ];
+        $players = model(PlayerModel::class);
+        $in      = $this->input();
+        $name    = trim($this->text($in, 'name'));
+        $tries   = new PasswordTries($name, $this->request);
 
-        // Looked at (a cost of 0), not spent: only a wrong password uses a try up
-        foreach ($paced as $key => $tries) {
-            if (! $throttler->check($key, $tries, $game->nameTriesWindow, 0)) {
-                return $this->refuse(429, 'too many');
-            }
+        if ($tries->spent()) {
+            return $this->refuse(429, 'too many');
         }
 
         $account = $players->byName($name);
 
-        if (! PlayerModel::passwordFits($account, (string) ($in['password'] ?? ''))) {
-            foreach ($paced as $key => $tries) {
-                $throttler->check($key, $tries, $game->nameTriesWindow);
-            }
+        if (! PlayerModel::passwordFits($account, $this->text($in, 'password'))) {
+            $tries->wrong();
 
             return $this->refuse(403, 'wrong name or password');
         }

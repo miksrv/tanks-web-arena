@@ -771,6 +771,60 @@ final class ApiTest extends CIUnitTestCase
         $this->dontSeeInDatabase('sessions', ['player_id' => $player['id']]);
     }
 
+    public function testCountsOfPastCallsAreSweptOut(): void
+    {
+        $game             = config(Game::class);
+        $was              = $game->sweepEvery;
+        $game->sweepEvery = 1;
+        [$old, $new]      = [WRITEPATH . 'cache/throttler_test_old', WRITEPATH . 'cache/throttler_test_new'];
+        touch($old, time() - 2 * $game->signUpsWindow);
+        touch($new);
+
+        try {
+            $this->get('v1/server')->assertStatus(200);
+            $this->assertFileDoesNotExist($old);
+            $this->assertFileExists($new);
+        } finally {
+            $game->sweepEvery = $was;
+            @unlink($old);
+            @unlink($new);
+        }
+    }
+
+    public function testWrongPasswordsInTheAccountsSettingsCountAgainstItsName(): void
+    {
+        config(Game::class)->nameTriesFrom = 2;
+        $player = $this->signUp();
+        $this->register($player)->assertStatus(201);
+        $change = fn (string $current): TestResponse => $this->as($player)->withBodyFormat('json')
+            ->patch('v1/account', ['email' => 'ivan@example.com', 'current' => $current]);
+
+        $change('nope')->assertStatus(403);
+        $change('nope')->assertStatus(403);
+        $change('secret-7')->assertStatus(429);
+        // Signing in shares the count
+        $this->signIn('Ivan_1943', 'secret-7')->assertStatus(429);
+        // The name in the game needs no password
+        $this->as($player)->withBodyFormat('json')->patch('v1/account', ['displayName' => 'Tiger_Ace'])->assertStatus(200);
+    }
+
+    public function testAFieldThatIsNoTextIsABadRequest(): void
+    {
+        $this->withBodyFormat('json')->post('v1/sessions', ['name' => ['a'], 'password' => ['b']])->assertStatus(403);
+        $this->as($this->signUp())->withBodyFormat('json')->post('v1/account', ['name' => [], 'password' => 'secret-7'])->assertStatus(422);
+    }
+
+    public function testABattleLeftOpenTakesUpNoTime(): void
+    {
+        $player = $this->signUp();
+        $this->as($player)->withBodyFormat('json')->post('v1/battles', ['vehicle' => 'tiger'])->assertStatus(201);
+        // Two hours on, the next one begins; another was fought offline in between
+        $this->later(7200);
+        $this->as($player)->withBodyFormat('json')->post('v1/battles', ['vehicle' => 'tiger'])->assertStatus(201);
+        $this->later(7260);
+        $this->assertSame(1, $this->json($this->reportOffline($player, [$this->offlineBattle('r1', 3000, 2700)]))['kept']);
+    }
+
     public function testNobodyFloodsTheApi(): void
     {
         config(Game::class)->calls = 3;

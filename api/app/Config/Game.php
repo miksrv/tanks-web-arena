@@ -34,6 +34,9 @@ class Game extends BaseConfig
 
     public int $callsWindow = 60;
 
+    /** The counts of past calls are swept out of the cache once in this many calls (`ThrottleFilter::sweep`). */
+    public int $sweepEvery = 500;
+
     /** Battles one address may open or report (an offline report is one), and in how many seconds. */
     public int $reports = 30;
 

@@ -27,7 +27,8 @@ class BattleModel extends Model
 
     /**
      * A battle in the player's browser begins. One they left open (a closed tab, a reloaded page) is a loss by
-     * leaving if it had lasted long enough to count, and forgotten otherwise.
+     * leaving if it had lasted long enough to count, and forgotten otherwise. When it was left nobody knows, so it takes
+     * up no time (as in `abandon`): stretched to now it would refuse the battles fought offline meanwhile.
      *
      * @return string the id the battle is reported with
      */
@@ -35,7 +36,7 @@ class BattleModel extends Model
     {
         $unfinished = ['player_id' => $player, 'ended_at' => null];
         $this->where($unfinished)->where('started_at >', $now - $config->minBattle)->delete();
-        $this->where($unfinished)->set('ended_at', $now)->update();
+        $this->where($unfinished)->set('ended_at', 'started_at', false)->update();
 
         $id = bin2hex(random_bytes(16));
         $this->insert([

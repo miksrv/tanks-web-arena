@@ -36,14 +36,15 @@ class SessionModel extends Model
     }
 
     /**
-     * The session `$token` opens if it is a token of the player `$player`, else null: its id, where it was last seen
+     * The session `$token` opens if it is a token of the player `$player`, else null: its id, the player's
+     * id as it is stored (the database may match one written in another case), where it was last seen
      * (`ip`, `user_agent`, `seen_at`) and the player's `status`.
      *
      * @return array<string, mixed>|null
      */
     public function opens(string $player, string $token): ?array
     {
-        return $this->select('sessions.id, sessions.ip, sessions.user_agent, sessions.seen_at, players.status')
+        return $this->select('sessions.id, sessions.player_id, sessions.ip, sessions.user_agent, sessions.seen_at, players.status')
             ->join('players', 'players.id = sessions.player_id')
             ->where(['sessions.player_id' => $player, 'sessions.token_hash' => self::hash($token)])
             ->first();
