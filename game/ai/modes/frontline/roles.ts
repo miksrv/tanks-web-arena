@@ -85,7 +85,9 @@ export class FrontAi implements RoleAi {
 		// A side that rushes its circle: its lights and mediums do the same from the start
 		const rush = this.rushing(bot, job)
 		if (changed) this.waiting = false
-		if (this.fighting(bot, changed || late || rush) || this.guardTurn(bot, f.w, job)) return
+		// A guard must break off a duel outside the circle before the enemy completes the capture.
+		const urgent = job.kind === 'hold' && job.zone.capturing === 1 - bot.tank.team
+		if (this.guardTurn(bot, f.w, job) || this.fighting(bot, changed || late || rush || urgent)) return
 		if (this.gatherTurn(bot, f.w, job)) return
 		if (this.scout && !rush && this.scoutTurn(bot, f, job, changed)) return
 		// The fight (or a blocked spot) took it off its point: back to it
@@ -233,7 +235,7 @@ export class FrontAi implements RoleAi {
 		// A spot around the circle or short of it is its business only while it is sent to one below
 		this.covering = false
 		if (this.guarding(bot, job) && !this.pressed(w, bot, job)) this.guardSpot(bot, w, job)
-		else if (this.cover && !(job.kind === 'take' && (bot.tactics.late || this.rushing(bot, job))))
+		else if (this.cover && job.kind === 'take' && !bot.tactics.late && !this.rushing(bot, job))
 			this.takeCover(bot, w, job)
 		else bot.occupy(w, job.zone, this.via(bot, w, job))
 	}

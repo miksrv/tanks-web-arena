@@ -20,7 +20,8 @@
       "gun": "gun",
       "ring": "turret ring",
       "rack": "ammo rack"
-    }
+    },
+    "setUp": "Set up / pack up the mortar"
   },
   "room": {
     "title": "Gathering players",

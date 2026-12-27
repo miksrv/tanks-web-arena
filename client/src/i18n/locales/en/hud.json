@@ -94,5 +94,12 @@
     "score": "Score",
     "kills": "Kills",
     "deaths": "Deaths"
+  },
+  "air": {
+    "height": "Height {{n}} m",
+    "speed": "{{n}} km/h",
+    "rearming": "Loading the bomb…",
+    "bombReady": "Bomb: RMB or Space",
+    "noBomb": "No bomb: over your base"
   }
 }

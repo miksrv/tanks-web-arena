@@ -26,7 +26,7 @@ const BARRELS = {
 	tnsh: gun(20, 35, 14, 815), // 20 mm TNSh: T-60
 	k20: gun(45, 62, 55, 760), // 45 mm 20-K: T-70, BT-7
 	kt28: gun(76, 50, 115, 380), // 76 mm KT-28: T-28
-	f34: gun(76, 86, 115, 660), // 76 mm F-34 and ZiS-5: T-34-76, KV-1
+	f34: gun(76, 86, 115, 660), // 76 mm F-34 and ZiS-5: T-34-76, KV-1, KV-1S
 	qf2: gun(40, 64, 60, 790), // 2-pounder: Valentine
 	m3: gun(75, 90, 115, 620), // 75 mm M3: Sherman
 	m1: gun(57, 112, 90, 850), // 57 mm M1: T48
@@ -35,11 +35,16 @@ const BARRELS = {
 	d25: gun(122, 178, 390, 780), // 122 mm D-25T: IS-2
 	m10: gun(152, 75, 700, 430), // 152 mm M-10T howitzer: KV-2
 	ml20: gun(152, 130, 700, 600), // 152 mm ML-20S: SU-152, ISU-152
+	// [air] vya23: gun(23, 32, 12, 900), // 23 mm VYa-23 aircraft cannon, two in the wings: Il-2
+	m2hb: gun(12.7, 25, 8, 890), // 12.7 mm M2HB machine gun, four of them in the M45 mount: M17
 	// Germany
 	kwk30: gun(20, 35, 14, 780), // 2 cm KwK 30: Pz. II
+	// [air] mg151: gun(20, 28, 10, 800), // 2 cm MG 151/20 aircraft cannon, two in the wings: Ju 87 D
+	flak38: gun(20, 40, 14, 900), // 2 cm Flak 38, four of them in the Flakvierling: Wirbelwind
 	kwk38t: gun(37, 55, 42, 750), // 3.7 cm KwK 38(t): Pz. 38(t)
 	kwk38: gun(50, 72, 70, 685), // 5 cm KwK 38 L/42: Luchs
 	kwk39: gun(50, 85, 70, 835), // 5 cm KwK 39 L/60: Pz. III J
+	kwk40l43: gun(75, 106, 140, 740), // 7.5 cm KwK 40 L/43: Pz. IV G
 	kwk40: gun(75, 118, 140, 790), // 7.5 cm KwK 40 / StuK 40 L/48: Pz. IV, StuG III, KV-1 753(r)
 	kwk42: gun(75, 170, 140, 925), // 7.5 cm KwK 42 L/70: Panther
 	kwk36: gun(88, 150, 245, 810), // 8.8 cm KwK 36 L/56: Tiger

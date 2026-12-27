@@ -1,5 +1,7 @@
 import { AMBIENCE, birdsongShare, CAMERA, MATCH, RENDER } from '@game/config'
+import { graphics } from '../settings'
 import { ONLINE } from '@game/protocol'
+import { BattleProfile, profiling } from '../render/profile'
 import { FpsCounter, FramePacer } from '../render/framePacer'
 import { freezeShadows, onPixelRatioChange } from '../render/renderer'
 import { onViewport, viewport } from '../viewport'
@@ -11,6 +13,7 @@ import { GameRounds } from './gameRounds'
 
 /** Owns the renderer, the systems and the round lifecycle (`GameSetup`, `GameRounds`); `start()` runs the frame loop. */
 export class Game extends GameRounds {
+	private readonly profile = profiling ? new BattleProfile(this.renderer) : null
 	private last = performance.now()
 	private readonly pacer = new FramePacer()
 	/** The view last drawn while paused (empty while the battle runs). */
@@ -51,7 +54,7 @@ export class Game extends GameRounds {
 				e.returnValue = '' // what older Safari and Chrome ask by
 			}
 		})
-		onPixelRatioChange(() => this.resolution.setMax(Math.min(window.devicePixelRatio, RENDER.maxScale)))
+		onPixelRatioChange(() => this.resolution.setMax(Math.min(window.devicePixelRatio, graphics.maxScale)))
 		requestAnimationFrame(this.frame)
 	}
 
@@ -62,6 +65,8 @@ export class Game extends GameRounds {
 		// Frame cap: 60 fps in battle on any refresh rate; the garage (sound and HUD only; its scene has a loop of its own) runs at a low rate
 		const targetFps = this.match.phase === 'garage' ? RENDER.garageFps : RENDER.maxFps
 		if (!this.pacer.shouldRender(now, targetFps)) return
+		this.profile?.begin()
+		const interval = now - this.last
 		if (this.opts.debug) this.debugLog(now)
 		// rAF stamps can trail performance.now(): never step backwards
 		const raw = Math.max(0, Math.min(RENDER.maxRawFrame, (now - this.last) / 1000))
@@ -82,10 +87,13 @@ export class Game extends GameRounds {
 		const ticket = this.match.respawnTicket(this.player, this.tanks, this.map.terrain)
 		this.controller.respawn = ticket && this.online ? this.online.ticket(ticket, this.world.zones) : ticket
 		if (inBattle) this.controller.update(this.player, this.tanks, this.match.phase, this.time, dt, this.map.terrain)
+		this.particles.setDetail(this.rig.camera.position, this.resolution.detail)
 		if (this.online) this.stepOnline(dt, this.online)
 		else if (inBattle && !paused) this.simulate(dt)
 		this.render(dt, paused)
 		this.input.endFrame()
+		if (!paused && this.match.phase !== 'garage')
+			this.profile?.end(interval, this.particles.count, this.online?.ping ?? null)
 	}
 
 	/**
@@ -190,11 +198,16 @@ export class Game extends GameRounds {
 		this.particles.setScale(bufferHeight, rig.camera.fov)
 		this.precip.setScale(bufferHeight, rig.camera.fov)
 		this.precip.update(dt, rig.camera, overhead)
-		for (const f of this.foliage) f.update(performance.now() / 1000, rig.camera)
+		for (const f of this.foliage) f.update(performance.now() / 1000, rig.camera, this.resolution.detail)
 		// A paused battle stands still: the picture is drawn again only when the view changes (a shake settling, a
 		// resize, another render scale)
 		const view = paused ? this.viewKey() : ''
-		if (!paused || view !== this.pausedView) this.renderer.render(this.env.scene, rig.camera)
+		if (!paused || view !== this.pausedView) {
+			const profile = paused || this.match.phase === 'garage' ? null : this.profile
+			const timed = profile?.draw()
+			this.renderer.render(this.env.scene, rig.camera)
+			profile?.endDraw(!!timed)
+		}
 		this.pausedView = view
 	}
 

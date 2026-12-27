@@ -25,7 +25,11 @@ const launch = (label: string, caliber: number, file: string, refs = LAUNCHES.re
 export const GUN_SOUNDS = {
 	// Autocannons: under the smallest recording, so the 40 mm made smaller
 	tnsh: cannon('20 mm TNSh: T-60', 20, 40),
+	// [air] vya23: cannon('23 mm VYa-23: Il-2', 23, 40),
+	// [air] mg151: cannon('2 cm MG 151/20: Ju 87', 20, 40),
+	m2hb: cannon('12.7 mm M2HB, the M45 mount: M17', 13, 40),
 	kwk30: cannon('2 cm KwK 30: Pz. II', 20, 40),
+	flak38: cannon('2 cm Flakvierling 38: Wirbelwind', 20, 40),
 	kwk38t: cannon('3.7 cm KwK 38(t): Pz. 38(t)', 37, 40),
 	qf2: cannon('40 mm 2-pounder: Valentine', 40, 40),
 	k20: cannon('45 mm 20-K: T-70, BT-7', 45, 45),
@@ -33,10 +37,11 @@ export const GUN_SOUNDS = {
 	kwk39: cannon('5 cm KwK 39 L/60: Pz. III J', 50, 50),
 	m1: cannon('57 mm M1: SU-57', 57, 55),
 	m3: cannon('75 mm M3: Sherman', 75, 75),
+	kwk40l43: cannon('7.5 cm KwK 40 L/43: Pz. IV G', 75, 75),
 	kwk40: cannon('7.5 cm KwK 40 / StuK 40: Pz. IV, StuG III, KV-1 753(r)', 75, 75),
 	kwk42: cannon('7.5 cm KwK 42 L/70: Panther', 75, 75),
 	kt28: cannon('76 mm KT-28: T-28', 76, 75),
-	f34: cannon('76 mm F-34 / ZiS-5: T-34-76, KV-1', 76, 75),
+	f34: cannon('76 mm F-34 / ZiS-5: T-34-76, KV-1, KV-1S', 76, 75),
 	pak36r: cannon('7.62 cm Pak 36(r): Marder III', 76, 75),
 	zis3sh: cannon('76 mm ZiS-3Sh: SU-76', 76, 75),
 	d5: cannon('85 mm D-5S / ZiS-S-53: SU-85, T-34-85', 85, 85),
@@ -53,6 +58,8 @@ export const GUN_SOUNDS = {
 	ml20: cannon('152 mm ML-20S: SU-152, ISU-152', 152, 135),
 	// The rocket mortar: the heavy shot of the first set (`Shots/300mm.wav`), made larger
 	rw61: { label: '38 cm RW 61 rocket mortar: Sturmtiger', refs: SHOTS.refs, file: '300mm.wav', caliber: 380 },
+	// The siege mortar: the same heavy shot, made larger still
+	karl: { label: '60 cm Gerät 040 siege mortar: Karl', refs: SHOTS.refs, file: '300mm.wav', caliber: 600 },
 	// Rocket launchers: one launch per rocket of a salvo
 	nebelwerfer: launch('15 cm Panzerwerfer 42: Pz. Werfer', 150, 'Nibelwerfer01.wav'),
 	bm13: launch('132 mm M-13 rockets: BM-13', 132, 'katusha.wav', CANNONS.refs),

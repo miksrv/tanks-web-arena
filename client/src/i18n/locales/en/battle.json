@@ -152,5 +152,22 @@
     "returnInBig": "Returning in",
     "nextAlly": "Space — next ally",
     "watching": "Spectating"
+  },
+  "siege": {
+    "down": "Setting the mortar down",
+    "up": "Raising the mortar: free to move",
+    "notSetUp": "The mortar is not set up: X",
+    "laying": "The mortar is still laying"
+  },
+  "air": {
+    "rearmed": "Bomb loaded, rounds refilled",
+    "wantPlane": "You return in the aircraft if it is free",
+    "wantTank": "You return in your own vehicle",
+    "noBomb": "No bomb: fly low over your base",
+    "busy": "{{plane}} is up: you return in your own vehicle",
+    "backInPlane": "You return in the {{plane}}",
+    "backInTank": "You return in the {{vehicle}}",
+    "keyTank": "V — return in your own vehicle",
+    "keyPlane": "V — take the {{plane}}"
   }
 }

@@ -18,10 +18,19 @@ export class Spotting {
 		this.timer -= dt
 		if (this.timer > 0) return
 		this.timer = SPOTTING.interval
+		// [no-air] begin
 		const tanks = w.tanks
+		// [no-air] end
+		// [air] // The aircraft see and are seen as any vehicle (`Tank.camo`: nothing hides them up there)
+		// [air] const tanks = w.air.length ? [...w.tanks, ...w.air] : w.tanks
 		for (const t of tanks) {
 			t.spottedBy[0] = t.team === 0
 			t.spottedBy[1] = t.team === 1
+			// The flash of a siege mortar's shot shows it to the enemy wherever it stands
+			if (t.alive && t.siege.revealed > 0) {
+				t.spottedBy[1 - t.team] = true
+				t.lastSeen[1 - t.team] = time
+			}
 		}
 		// A winter bush is bare rods: it hides nobody outright
 		const leafy = w.terrain.season !== 'winter'

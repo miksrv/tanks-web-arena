@@ -47,11 +47,16 @@ export function halfTrackHull(b: TankBuilder, d: HullDims, base: THREE.Color, w:
 	const W = s.hullW
 	const L = s.hullL
 	const top = d.top
-	const roof = top + s.tH
+	// An open body round a turret (M17): the hull's top is its walls' edge, the floor lower; otherwise the body's
+	// upper part is the casemate on the hull
+	const open = s.turret ? s.hullLook.openBody : undefined
+	const roof = open ? top + 0.05 : top + s.tH
+	const floor = open ? top - open.depth : top
 	// Just over the track's top run: the band runs under the body without cutting into it
 	const bot = d.y0 + 0.01
-	const bodyRear = s.tZ - s.tL / 2
-	const cabRear = s.tZ + s.tL / 2
+	const bodyRear = open ? open.z0 : s.tZ - s.tL / 2
+	const cabRear = open ? open.z1 : s.tZ + s.tL / 2
+	const bodyMid = (bodyRear + cabRear) / 2
 	const nose = L / 2 - 0.2
 	const cabFront = nose - bonnet.len
 	// Body: the lower part, closed; the cab, open, its windscreen armour leaning back to the body's height, its rear
@@ -63,13 +68,22 @@ export function halfTrackHull(b: TankBuilder, d: HullDims, base: THREE.Color, w:
 		[
 			[bodyRear, bot],
 			[cabRear, bot],
-			[cabRear, top],
-			[bodyRear, top],
+			[cabRear, floor],
+			[bodyRear, floor],
 		],
 		W,
 		W,
 		base,
 	)
+	if (open) {
+		const walls: [number, number][] = [
+			[bodyRear, floor],
+			[cabRear, floor],
+			[cabRear, top],
+			[bodyRear, top],
+		]
+		b.prism(walls, W, W, base, 0, C.interior, true)
+	}
 	b.prism(
 		[
 			[cabBack, bot],
@@ -85,7 +99,7 @@ export function halfTrackHull(b: TankBuilder, d: HullDims, base: THREE.Color, w:
 		C.interior,
 	)
 	b.box(W - 0.06, 0.04, cabFront - cabRear - 0.02, C.interior, 0, top - 0.3, (cabFront + cabRear) / 2)
-	b.box(W - 0.02, 0.02, cabRear - bodyRear - 0.02, C.interior, 0, top + 0.01, s.tZ)
+	b.box(W - 0.02, 0.02, cabRear - bodyRear - 0.02, C.interior, 0, floor + 0.01, bodyMid)
 	// The windscreen's two vision flaps
 	const fz = cabFront - 0.085 + Math.cos(lean) * 0.025
 	const fy = (ws + roof) / 2 + Math.sin(lean) * 0.025
@@ -151,10 +165,10 @@ export function halfTrackHull(b: TankBuilder, d: HullDims, base: THREE.Color, w:
 	for (const side of [1, -1])
 		b.box(0.1, 0.18, nose - bodyRear, C.steel, side * 0.42, fw.y + 0.1, (nose + bodyRear) / 2)
 	b.box(Math.abs(fw.x) * 2 - 0.3, 0.1, 0.12, C.steel, 0, fw.y, fw.z)
-	b.box(W - 2 * d.trackW - 0.04, bot - fw.y * 0.9, cabRear - bodyRear, base, 0, (bot + fw.y * 0.9) / 2, s.tZ, true)
+	b.box(W - 2 * d.trackW - 0.04, bot - fw.y * 0.9, cabRear - bodyRear, base, 0, (bot + fw.y * 0.9) / 2, bodyMid, true)
 
 	// Rear plate: two stowage boxes and a jerrycan, standing a little off it (the open body shows the plate's inner face)
-	const by = top + (roof - top) * 0.3
+	const by = open ? floor + (top - floor) * 0.3 : top + (roof - top) * 0.3
 	for (const side of [1, -1]) b.box(W * 0.19, 0.5, 0.15, base, side * W * 0.31, by, bodyRear - 0.09, true)
 	b.box(W * 0.15, 0.47, 0.16, base, 0, by - 0.02, bodyRear - 0.095, true)
 }

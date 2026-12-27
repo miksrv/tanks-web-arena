@@ -2,9 +2,11 @@
   "vehicles": {
     "bm13": "БМ-13 «Катюша»",
     "bt7": "БТ-7",
+    "m17": "M17 MGMC",
     "is2": "ИС-2",
     "isu152": "ИСУ-152",
     "kv1": "КВ-1",
+    "kv1s": "КВ-1С",
     "kv2": "КВ-2",
     "sherman": "М4А2 «Шерман»",
     "su100": "СУ-100",
@@ -21,6 +23,7 @@
     "valentine": "Mk III «Валентайн»",
     "ferdinand": "Ferdinand",
     "hummel": "Hummel",
+    "karl": "Karl-Gerät 040",
     "kv1r": "KV-1 753(r)",
     "luchs": "Pz. II Luchs",
     "marder3": "Marder III",
@@ -30,14 +33,18 @@
     "pz38t": "Pz. 38(t)",
     "pz3j": "Pz. III J",
     "pz4h": "Pz. IV H",
+    "wirbelwind": "Pz. IV Wirbelwind",
     "pz4j": "Pz. IV J",
+    "pz4g": "Pz. IV G",
     "pzwerfer": "Panzerwerfer 42",
     "stug3": "StuG III G",
     "stug3f": "StuG III F",
     "stuh42": "StuH 42",
     "sturmtiger": "Sturmtiger",
     "tiger": "Tiger I",
-    "wespe": "Wespe"
+    "wespe": "Wespe",
+    "il2": "Ил-2",
+    "ju87": "Ju 87"
   },
   "nations": {
     "ussr": "СССР",
@@ -156,7 +163,8 @@
     "visor": "люк водителя",
     "mg": "курсовой пулемёт",
     "links": "запасные траки",
-    "deck": "моторный отсек"
+    "deck": "моторный отсек",
+    "open": "открытая рубка"
   },
   "armorZones": {
     "lower": "нижний лист",
@@ -167,7 +175,8 @@
     "visor": "люк водителя",
     "mg": "пулемёт",
     "links": "траки",
-    "deck": "мотор"
+    "deck": "мотор",
+    "open": "открытая рубка"
   },
   "medals": {
     "kolobanov": {

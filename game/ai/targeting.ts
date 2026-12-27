@@ -89,13 +89,18 @@ function shootsAtFriends(w: WorldRefs, me: Tank, o: Tank): boolean {
  * Artillery priorities: a target that has stood still a while (camping, sniping, tracked) is worth far more than a
  * runner — the shell is seconds in the air; thin roofs take the blast.
  */
-function artilleryFactor(w: WorldRefs, me: Tank, o: Tank): number {
+function artilleryFactor(o: Tank): number {
 	const speed = Math.abs(o.speed)
 	let k = o.tracked > 0 || o.stillTime > 3 ? 0.25 : speed < 1 ? 0.5 : speed > 4 ? 3 : 1.5
 	if (o.def.armor.top <= 15) k *= 0.75
 	if (o.def.role === 'spg' || o.def.role === 'td') k *= 0.85
-	if (friendNear(w, me, o, splashClear(me))) k *= 3
 	return k
+}
+
+/** Shared between target selection and the final trigger check. */
+export function artilleryHold(w: WorldRefs, me: Tank, t: Tank) {
+	if (Math.abs(t.speed) > BOT_AI.gunner.artyMaxMovingSpeed && t.tracked <= 0) return 'moving'
+	return friendNear(w, me, t, splashClear(me)) ? 'friend-near' : null
 }
 
 /** Other enemies our side sees within `r` of `o`: a scout keeps away from a group. */
@@ -120,7 +125,11 @@ function targetScore(w: WorldRefs, me: Tank, o: Tank, current: Tank | null, d: n
 	if (!howitzer) {
 		// prefer what we can actually hurt
 		const pen = me.def.gun.pen * (me.ammoCount.apcr > 0 ? AMMO.apcr.penMult : 1)
-		score *= 1.6 - penChance(pen, facingArmor(me, o))
+		const chance = penChance(pen, facingArmor(me, o))
+		score *= 1.6 - chance
+		// A machine gun can still immobilise a heavy from the flank. Avoid wasting belts on its glacis.
+		if (me.def.aa && chance < BOT_AI.gunner.hopelessPenChance)
+			score *= o.tracked <= 0 && trackSide(me, o) ? 0.85 : 2
 	}
 	if (o === me.lastHitBy) score *= 0.7 // the one shooting at us
 	if (shootsAtFriends(w, me, o)) score *= me.def.role === 'heavy' ? 0.65 : 0.85 // heavies cover the team
@@ -135,7 +144,7 @@ function targetScore(w: WorldRefs, me: Tank, o: Tank, current: Tank | null, d: n
 	}
 	if (o === current) score *= 0.8
 	if (o.isPlayer) score *= 0.95
-	if (howitzer) score *= artilleryFactor(w, me, o)
+	if (howitzer) score *= artilleryFactor(o)
 	return score
 }
 
@@ -153,12 +162,16 @@ export function pickTarget(
 ): Tank | null {
 	let best: Tank | null = null
 	let bs = Infinity
+	let canFire = false
 	for (const o of w.tanks) {
 		if (o.team === me.team || !o.alive || !Spotting.visibleTo(me.team, o, time)) continue
 		const d = distXZ(me, o)
 		if (!inReach(me, d)) continue
 		const score = targetScore(w, me, o, current, d, mates(o)) * (o === focus ? 0.45 : 1)
-		if (score < bs) {
+		// A howitzer tracks a moving or unsafe target only when no safe shot is available.
+		const ready = !me.def.gun.howitzer || artilleryHold(w, me, o) === null
+		if (ready !== canFire ? ready : score < bs) {
+			canFire = ready
 			bs = score
 			best = o
 		}
@@ -172,7 +185,7 @@ export function pickTarget(
  * must (an SPG does not shell what nobody can see). Not for a scout (it keeps hidden) nor with few shells left. Null
  * when there is none.
  */
-export function stationTarget(w: WorldRefs, me: Tank, enemyNear: number): Station | null {
+function stationTarget(w: WorldRefs, me: Tank, enemyNear: number): Station | null {
 	const st = w.stations
 	if (!st || !stationWanted(w, me, enemyNear)) return null
 	const spg = me.def.role === 'spg'
@@ -195,12 +208,12 @@ export function stationTarget(w: WorldRefs, me: Tank, enemyNear: number): Statio
 }
 
 /** `me` would shell an enemy station now: no enemy tank in sight, not a scout, shells to spare (`stationTarget`). */
-export function stationWanted(w: WorldRefs, me: Tank, enemyNear: number): boolean {
+function stationWanted(w: WorldRefs, me: Tank, enemyNear: number): boolean {
 	return !!w.stations && enemyNear === Infinity && me.def.role !== 'light' && me.ammoShare >= BOT_AI.core.stationAmmo
 }
 
 /** The station `s` is still one for `me` to shell: standing and working for the enemy. */
-export function stationOpen(w: WorldRefs, me: Tank, s: Station): boolean {
+function stationOpen(w: WorldRefs, me: Tank, s: Station): boolean {
 	const st = w.stations
 	const owner = st ? st.owner(s) : -1
 	return !!st && st.working(s) && owner !== me.team && owner !== -1
@@ -215,4 +228,32 @@ function seesStation(w: WorldRefs, t: Tank, s: Pt, range: number): boolean {
 		w.terrain.lineOfSight(t.pos.x, eye, t.pos.z, s.x, y, s.z) &&
 		!w.buildings.blocksLos(t.pos.x, eye, t.pos.z, s.x, y, s.z)
 	)
+}
+
+/** A bot's look for an enemy supply station to shell when no enemy is in sight. */
+export class StationSearch {
+	/** The enemy station being shelled and s until the next look for one. */
+	private station: Station | null = null
+	private stationCheck = 0
+
+	/** A new round, or the bot back in the battle. */
+	reset() {
+		this.station = null
+		this.stationCheck = 0
+	}
+
+	/** The enemy station to shell (`stationTarget`), looked for anew every `BOT_AI.core.stationRecheck` s. */
+	find(w: WorldRefs, me: Tank, dt: number, enemyNear: number): Station | null {
+		if (!stationWanted(w, me, enemyNear)) {
+			this.station = null
+			return null
+		}
+		this.stationCheck -= dt
+		if (this.stationCheck <= 0) {
+			this.stationCheck = BOT_AI.core.stationRecheck
+			this.station = stationTarget(w, me, enemyNear)
+		}
+		if (this.station && !stationOpen(w, me, this.station)) this.station = null
+		return this.station
+	}
 }

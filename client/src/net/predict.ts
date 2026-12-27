@@ -82,6 +82,27 @@ export class Predictor {
 
 	constructor(private readonly tank: Tank) {}
 
+	/** Start prediction at the confirmed spawn even if interpolation still shows the old life. */
+	readServerPose(s: Exclude<TankSnap, 0>) {
+		const t = this.tank
+		write(t, {
+			x: s[0],
+			z: s[1],
+			yaw: s[2],
+			turretYaw: s[3],
+			gunPitch: s[4],
+			speed: s[5],
+			yawRate: s[6],
+		})
+	}
+
+	/** The same prediction for another vehicle object (the player back in a new one): the controls' count goes on. */
+	switchTo(t: Tank) {
+		const next = new Predictor(t)
+		next.seq = this.seq
+		return next
+	}
+
 	/** Driving ahead of the server now: a live vehicle in the battle. */
 	get active(): boolean {
 		return this.cur !== null
@@ -127,7 +148,7 @@ export class Predictor {
 		const th = t.throttle
 		const st = t.steer
 		const aim = t.aimTarget.clone()
-		write(t, { x: s[0], z: s[1], yaw: s[2], turretYaw: s[3], gunPitch: s[4], speed: s[5], yawRate: s[6] })
+		this.readServerPose(s)
 		for (const p of this.pending) {
 			t.throttle = p.th
 			t.steer = p.st

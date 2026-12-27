@@ -13,6 +13,7 @@ import {
 	type TankDef,
 } from '../config'
 import { pickOne, shuffled } from '../core/math'
+// [air] import { airMode, refitFor } from '../air/fleet'
 import { Tank, type WorldRefs } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 
@@ -35,7 +36,8 @@ const nationOfTeam: Nation[] = ['ussr', 'germany']
 
 /** Vehicles of a role for one nation rated within the spread of `rating`, or the nearest-rated ones if none is. */
 function candidates(nation: Nation, role: Role, rating: number): string[] {
-	const pool = tanksOf(nation).filter((id) => TANKS[id].role === role)
+	// An anti-aircraft vehicle is the player's own pick: bots get one only in the slot a battle with aircraft gives it
+	const pool = tanksOf(nation).filter((id) => TANKS[id].role === role && !TANKS[id].aa)
 	if (!pool.length) return tanksOf(nation).slice(0, 1)
 	const off = (id: string) => Math.abs(TANKS[id].rating - rating)
 	const near = pool.filter((id) => off(id) <= MATCH.ratingSpread)
@@ -51,18 +53,31 @@ const ratingOf = (ids: string[]) => ids.reduce((sum, id) => sum + TANKS[id].rati
  * Vehicle ids for both teams (the player's own vehicle first on its side). Both sides get the same roles; every bot
  * vehicle is rated near the player's, picked at random, then single swaps bring the two rating sums together.
  */
+// [no-air] begin
 function pickRosters(playerDef: TankDef, playerTeam: 0 | 1): string[][] {
+	// [no-air] end
+	// [air] function pickRosters(playerDef: TankDef, playerTeam: 0 | 1, mode: BattleMode): string[][] {
 	const roles: Role[] = []
 	;(Object.keys(MATCH.composition) as Role[]).forEach((r) => {
 		for (let i = 0; i < MATCH.composition[r]; i++) roles.push(r)
 	})
-	while (roles.length < MATCH.teamSize) roles.push(Math.random() < 0.5 ? 'medium' : 'heavy')
+	const ground = MATCH.teamSize
+	while (roles.length < ground) roles.push(Math.random() < 0.5 ? 'medium' : 'heavy')
 	const options = ([0, 1] as const).map((team) => {
-		const list = roles.slice(0, MATCH.teamSize)
+		const list = roles.slice(0, ground)
 		// The player's side: the player's slot is taken out of its role and put first
-		if (team === playerTeam) list.splice(Math.max(0, list.indexOf(playerDef.role)), 1)
+		const own = team === playerTeam
+		// [no-air] begin
+		if (own) list.splice(Math.max(0, list.indexOf(playerDef.role)), 1)
+		// [no-air] end
+		// [air] if (own) list.splice(Math.max(0, list.indexOf(playerDef.aa ? 'medium' : playerDef.role)), 1)
 		const slots = list.map((role) => candidates(nationOfTeam[team], role, playerDef.rating))
-		return team === playerTeam ? [[playerDef.id], ...slots] : slots
+		// [air] // A battle with aircraft: one medium of each side is its anti-aircraft vehicle (the player's, if it is one)
+		// [air] const aa = tanksOf(nationOfTeam[team]).filter((id) => TANKS[id].aa)
+		// [air] if (airMode(mode) && aa.length && !(team === playerTeam && playerDef.aa)) {
+		// [air] 	slots[Math.max(0, list.indexOf('medium'))] = aa
+		// [air] }
+		return own ? [[playerDef.id], ...slots] : slots
 	})
 	const rosters = options.map((slots) => slots.map((ids) => pickOne(ids)))
 	for (let pass = 0; pass < MATCH.balancePasses; pass++) {
@@ -130,6 +145,9 @@ export class Match {
 	private camp: { x: number; z: number } | null = null
 	/** A mode with returns: the tanks whose wait ended in the last `update` (the game puts them back). */
 	returning: Tank[] = []
+
+	// [air] /** Vehicles may come back in their side's aircraft (not online yet: the ranked server turns it off). */
+	// [air] aircraft = true
 	/** Per person's vehicle: most enemies alive while it was the last of its team (the Kolobanov medal). */
 	private readonly lastStands = new Map<Tank, number>()
 
@@ -137,7 +155,10 @@ export class Match {
 	compose(playerDef: TankDef, terrain: Terrain): Tank[] {
 		const playerTeam: 0 | 1 = playerDef.nation === 'ussr' ? 0 : 1
 		this.enter(terrain)
+		// [no-air] begin
 		const rosters = pickRosters(playerDef, playerTeam)
+		// [no-air] end
+		// [air] const rosters = pickRosters(playerDef, playerTeam, terrain.mode)
 		const tanks: Tank[] = []
 		for (const team of [0, 1] as const) {
 			const names = shuffled(BOT_NAMES[nationOfTeam[team]])
@@ -264,15 +285,23 @@ export class Match {
 		const terrain = w.terrain
 		const base = this.returnBase(terrain, t.team)
 		const enemy = terrain.bases[1 - t.team]
+		// [no-air] begin
 		const taken = tanks.filter((o) => o !== t && o.alive).map((o) => ({ x: o.pos.x, z: o.pos.z }))
+		// [no-air] end
+		// [air] const taken = tanks.filter((o) => o !== t && o.alive && !o.def.air).map((o) => ({ x: o.pos.x, z: o.pos.z }))
 		let zone: ReturnType<Reserves['spawnZone']> = null
-		if (this.reserves) zone = this.reserves.spawnZone(t, base, this.capture.zones, tanks)
+		if (this.reserves) zone = this.reserves.spawnZone(t, base, this.capture.zones, w.tanks)
 		// A breakthrough: the attackers at their base, the defenders on a point of theirs; not while it is closed
-		else if (this.breakthrough) zone = this.breakthrough.spawnPlace(t, this.capture.zones, tanks)?.zone
+		else if (this.breakthrough) zone = this.breakthrough.spawnPlace(t, this.capture.zones, w.tanks)?.zone
 		if (zone === undefined) return false
 		this.reserves?.returned(t)
 		this.breakthrough?.returned(t)
+		// [no-air] begin
 		const at = zone ?? base
+		// [no-air] end
+		// [air] // Into its side's aircraft, if it asked for it and it is free (it takes off over the base), or its own again
+		// [air] if (this.aircraft) refitFor(t, tanks, this.mode)
+		// [air] const at = t.def.air ? base : (zone ?? base)
 		const reach = at === base ? MATCH.spawn.colGap * 3 : RETURNS.spawnRadius
 		const r = t.radius + 1
 		const blocked = (x: number, z: number) =>
@@ -290,6 +319,7 @@ export class Match {
 
 	/** The player's wait for the return (null while the tank is in the battle, and in a skirmish). */
 	respawnTicket(player: Tank, tanks: readonly Tank[], terrain: Terrain) {
+		if (player.alive) return null
 		const base = this.returnBase(terrain, player.team)
 		const own = this.reserves?.ticket(player, base, this.capture.zones, tanks)
 		if (own !== undefined) return own
@@ -405,10 +435,19 @@ export class Match {
 		}
 		if (this.phase === 'battle') {
 			this.roundLeft -= dt
+			// [no-air] begin
 			this.stations?.update(dt, tanks)
 			if (this.reserves) this.updateReserves(dt, tanks, terrain, this.reserves)
 			else if (this.breakthrough) this.updateBreakthrough(dt, tanks, this.breakthrough)
 			else this.updateSkirmish(tanks)
+			// [no-air] end
+			// [air] // An aircraft up takes no circle, gets nothing at a station and closes no place; shot down, it waits for
+			// [air] // its return as any vehicle does
+			// [air] const field = tanks.filter((t) => !(t.def.air && t.alive))
+			// [air] this.stations?.update(dt, field)
+			// [air] if (this.reserves) this.updateReserves(dt, field, terrain, this.reserves)
+			// [air] else if (this.breakthrough) this.updateBreakthrough(dt, field, this.breakthrough)
+			// [air] else this.updateSkirmish(field)
 			return this.phase !== 'battle'
 		}
 		if (this.phase === 'result') {

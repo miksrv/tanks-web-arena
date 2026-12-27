@@ -30,6 +30,16 @@ export interface GunDef {
 	bloomShot?: number // reticle bloom per shot (default DRIVE.bloomShot); small for autocannons
 	splash?: number // m, HE splash radius
 	rounds?: number // rounds carried (default from the reload, AMMO_LOAD)
+	/**
+	 * Siege mortar (Karl): HE only, a slower and steeper arc than the other howitzers; it fires only set up, the hull
+	 * let down onto the ground, and a set-up vehicle does not drive (`SIEGE`); its flash gives it away.
+	 */
+	siege?: boolean
+	/**
+	 * A magazine-fed automatic gun (Wirbelwind): while the trigger is held it fires `rate` rounds a second until the
+	 * `size` rounds of its magazines are gone, then `reload` s goes on changing them; a pause keeps what is left.
+	 */
+	magazine?: { size: number; rate: number }
 }
 
 export interface ArmorDef {
@@ -71,8 +81,14 @@ export interface HullLook {
 	 * `w` of hullW at `y` of the side height, the upper ones leaning in from there to the roof (`roofW`).
 	 */
 	waist?: { y: number; w: number }
-	/** Height of the hull's belly over the ground, m (a fifth of trackH by default; higher on a half-track's chassis). */
+	/** Height of the hull's belly over the ground, m (0.36 of trackH by default; higher on a half-track's chassis). */
 	clearance?: number
+	/**
+	 * The lower rear plate between the tracks, from the upper hull's tail at the fender line down to the belly: it meets
+	 * the belly `run` m forward of that tail, bending on the way at `knee` (m behind the tail, negative forward of it;
+	 * m over the ground): the T-34's beak, the KV's rounded tail. Default: straight down, `run` 0.25.
+	 */
+	lowerTail?: { run: number; knee?: readonly [back: number, y: number] }
 	/**
 	 * Vision ports of a raised driver's cab (Panzerwerfer 42): two visors in the plate rising to the front of the roof
 	 * and one in each side under the roof.
@@ -91,6 +107,11 @@ export interface HullLook {
 	exhaustPipes?: boolean | 'covered'
 	/** Thin fenders raised to this height (m) over the tracks, the hull side showing under them, sloping down at both ends (Luchs). */
 	raisedFenders?: number
+	/**
+	 * Walkways with handrails along both fenders (Karl): posts about every metre from the fender's outer edge up to `h`
+	 * m over it, a rail along their tops and one halfway up, a ladder at each end.
+	 */
+	railings?: { h: number }
 	/** Spare road wheels lying in stacks of two on the left fender, at these z (m). */
 	spareWheels?: number[]
 	/** Stowage bins with pressed X's on the fender along the left side of the superstructure (Luchs). */
@@ -142,6 +163,12 @@ export interface HullLook {
 	 */
 	bonnet?: { len: number; w: number }
 	/**
+	 * A half-track's open armoured body round a turret standing in it (M17): from `z0` (its rear) to `z1` (the cab's
+	 * rear), m from the origin, its floor `depth` m under the hull's top, the walls' upper edge; the turret stands on
+	 * the walls' height and reaches down to the floor on a pedestal.
+	 */
+	openBody?: { z0: number; z1: number; depth: number }
+	/**
 	 * The engine beside the turret on `side` (+1 = left; T-60, T-70): its long hatch next to the turret (`louvres`: an
 	 * air intake grille instead), the radiator at the rear of that side, along the deck even where it slopes down to
 	 * the tail, round hatches across from it, and the muffler: on the rear plate (default) or on that side's fender.
@@ -152,9 +179,20 @@ export interface HullLook {
 /**
  * Turret or casemate. `welded`: the side outline extruded across the width, narrowing to `roofW` at the roof.
  * `round`: a cast or faceted turret, a `facets`-sided cylinder in plan (6 = the T-34 "nut", 12 = cast).
+ * `plated`: plates welded round a plan of any shape, the walls breaking outward or inward up their height
+ * (`platedPlan`, `platedProfile`: the Wirbelwind's open turret).
  */
 export interface TurretLook {
-	kind: 'welded' | 'round'
+	kind: 'welded' | 'round' | 'plated'
+	/**
+	 * A plated turret's plan: one side's corners from the front to the rear, `x` across and `z` along as shares of tW
+	 * and tL from the turret's middle (+z forward); the other side mirrors them.
+	 */
+	platedPlan?: readonly (readonly [x: number, z: number])[]
+	/** …and its walls: at each share of tH up from the foot, the plan's scale there (the breaks between the plates). */
+	platedProfile?: readonly (readonly [y: number, k: number])[]
+	/** m from the turret's middle forward to the gun's trunnions (a plated turret; its front plate by default). */
+	mountZ?: number
 	/** Side outline normalised to tL × tH (welded turrets and every casemate). */
 	outline?: OutlinePoint[]
 	/** Roof width as a fraction of the base: sloped side plates. */
@@ -163,6 +201,8 @@ export interface TurretLook {
 	facets?: number
 	/** Rear overhang of a round turret, m. */
 	bustle?: number
+	/** A round turret's pedestal down to the floor of the open body it stands in, m (the M45 mount). */
+	pedestal?: number
 	/**
 	 * Turret ring offset sideways, m (+ = to the left; the T-60 and T-70 turrets sit left of the centre line); for a
 	 * casemate, its gun mount's (ISU-152: to the right).
@@ -249,6 +289,11 @@ export interface GunLook {
 	ballR?: number
 	/** A wide open tube (rocket mortar): a straight barrel with a dark bore and a thick muzzle ring. */
 	bore?: boolean
+	/**
+	 * Four barrels in a square on one cradle (Flakvierling): `dx` m apart across, `dy` m apart up and down; `chests`:
+	 * the belts' ammunition chests outboard of each pair and the gunner's shield between them (the M45 mount).
+	 */
+	quad?: { dx: number; dy: number; chests?: boolean }
 }
 
 export interface RunningGear {
@@ -345,7 +390,49 @@ export interface TankDef {
 	 */
 	sight?: number
 	camo: number // 0..1 base concealment
+	/**
+	 * Offered to nobody: not in the garage, never in a bot's hands, refused by the ranked server (an experiment kept
+	 * in the code: the Karl). The dev server's `?tank=` still opens it.
+	 */
+	hidden?: true
+	// [no-air] begin
+	/** Anti-aircraft mount with ground burst fire. */
+	// [no-air] end
+	// [air] /**
+	// [air]  * An anti-aircraft vehicle: in a battle with aircraft (`AIR.modes`) each side has one in a slot of its own, and
+	// [air]  * it is kept out of the other slots of its class.
+	// [air]  */
+	aa?: true
+	// [air] /** An aircraft: flies instead of driving (`game/air/`); taken only on coming back into a battle, never in the garage. */
+	// [air] air?: AirDef
 	shape: ShapeDef
+	// [air] }
+	// [air]
+	// [air] /**
+	// [air]  * An aircraft's flight and weapons. The numbers are the game's, not the real machine's: the speeds are scaled down to
+	// [air]  * the 900 m map, so a pass over a target lasts a few seconds and a turn stays inside the field.
+	// [air]  */
+	// [air] export interface AirDef {
+	// [air] 	/** Cruising speed at full throttle in level flight, and the slowest it flies (no stall: it only turns wider), m/s. */
+	// [air] 	cruise: number
+	// [air] 	min: number
+	// [air] 	/** The fastest it goes in a dive, m/s. */
+	// [air] 	dive: number
+	// [air] 	/** m/s² it gains or loses toward the throttle's speed. */
+	// [air] 	accel: number
+	// [air] 	/** Turn rate at cruising speed, rad/s (a full circle in 2π / turn s). */
+	// [air] 	turn: number
+	// [air] 	/** How fast the nose comes up or down, rad/s. */
+	// [air] 	pitchRate: number
+	// [air] 	/** Bank in a full-rate turn, rad. */
+	// [air] 	bank: number
+	// [air] 	/** Wingspan and length, m (the hit box and the model). */
+	// [air] 	span: number
+	// [air] 	length: number
+	// [air] 	/** The bomb it carries (one), dropped from under the fuselage. */
+	// [air] 	bomb: { caliber: number; pen: number; dmg: number; splash: number }
+	// [air] 	/** Seconds over its own base, low, to get the bomb and the rounds back. */
+	// [air] 	rearm: number
 }
 
 // Shells: multipliers on the gun's stock values. Howitzers treat HE as stock and AP as the alternative.

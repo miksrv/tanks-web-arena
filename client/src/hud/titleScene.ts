@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GRADE, TANKS, TITLE_SCENE, tanksOf, type Nation, type TankDef } from '@game/config'
+import { graphics } from '../settings'
 // The graded tone mapping the battle uses is patched into three.js by this module
 import '../render/renderer'
 import type { TankView } from '@game/tank/tankView'
@@ -67,9 +68,9 @@ export class TitleScene {
 	private time = 0
 
 	constructor(private readonly canvas: HTMLCanvasElement) {
-		this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+		this.renderer = new THREE.WebGLRenderer({ canvas, antialias: graphics.antialias })
 		this.renderer.setPixelRatio(1) // sizes are given in device pixels
-		this.renderer.shadowMap.enabled = true
+		this.renderer.shadowMap.enabled = graphics.shadows
 		this.renderer.shadowMap.type = THREE.PCFShadowMap
 		// Nothing that casts a shadow moves (the flag's wave is not in its shadow): drawn again only on a change
 		this.renderer.shadowMap.autoUpdate = false
@@ -84,7 +85,7 @@ export class TitleScene {
 		// The low sun behind the field: long shadows toward the camera, a rim of light round the vehicle
 		const sun = (this.sun = new THREE.DirectionalLight(L.sun, L.sunPower))
 		sun.position.copy(sunDirection()).multiplyScalar(200)
-		sun.castShadow = true
+		sun.castShadow = graphics.shadows
 		sun.shadow.mapSize.setScalar(L.shadowMap)
 		const sh = sun.shadow.camera
 		sh.left = sh.bottom = -L.shadowHalf
@@ -118,7 +119,8 @@ export class TitleScene {
 			this.stale.push(w)
 		}
 		const enemy: Nation = nation === 'ussr' ? 'germany' : 'ussr'
-		const ids = tanksOf(enemy)
+		// The enemy's line vehicles: an anti-aircraft one, which only a player fields, is not among the wrecks
+		const ids = tanksOf(enemy).filter((id) => !TANKS[id].aa)
 		this.wrecks = S.wrecks.map((w, i) => {
 			const view = showcaseModel(TANKS[ids[(i * 3 + 1) % ids.length]], 'autumn')
 			view.setWreck(true)
@@ -164,7 +166,7 @@ export class TitleScene {
 	/** The canvas has a new size, or the panels over the scene have moved. */
 	resize(free: FreeArea) {
 		this.free = free
-		this.ratio = Math.min(window.devicePixelRatio, S.maxScale)
+		this.ratio = Math.min(window.devicePixelRatio, graphics.garageScale)
 		const w = Math.round(this.canvas.clientWidth * this.ratio)
 		const h = Math.round(this.canvas.clientHeight * this.ratio)
 		if (!w || !h) return

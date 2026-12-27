@@ -36,6 +36,9 @@ export interface Member {
 	readonly resupplying: boolean
 }
 
+// Prefer free crews to those already fighting. Keep AA on overwatch when another tank is close.
+const responseTime = (z: CaptureZone, m: Member) =>
+	zoneDist(z, m.tank) / m.tank.def.speed + (m.mode === 'engage' ? 12 : 0) + (m.tank.def.aa ? 8 : 0)
 const zoneDist = (z: CaptureZone, t: Tank) => Math.hypot(z.x - t.pos.x, z.z - t.pos.z)
 
 const pushTmp = { x: 0, z: 0 }
@@ -205,7 +208,7 @@ export class TeamTactics {
 
 	/**
 	 * A mode without a plan («Рубеж»): an enemy stands in our base, which nobody can take but which it closes to our
-	 * returns. The nearest bots not busy fighting go back to it (artillery never does), `defenders` of them at least,
+	 * returns. The quickest available bots go back to it (artillery never does), `defenders` of them at least,
 	 * and as many as it takes to outweigh the enemies in it (ratings summed, `weightOf`); they are released once it is
 	 * clear.
 	 */
@@ -227,9 +230,9 @@ export class TeamTactics {
 			let weight = weightOf(sent)
 			const free = members
 				.filter((m) => onTheWay(m) && !this.defenders.has(m.tank) && m.tank.def.role !== 'spg')
-				.filter((m) => m.mode !== 'engage')
-				// By time to get there, not distance: a nearby medium goes before a slow heavy
-				.sort((a, b) => zoneDist(z, a.tank) / a.tank.def.speed - zoneDist(z, b.tank) / b.tank.def.speed)
+				// Break a distant duel if nobody else can reopen the base. Do not redirect player orders.
+				.filter((m) => !m.onOrder)
+				.sort((a, b) => responseTime(z, a) - responseTime(z, b))
 			for (const m of free) {
 				if (count >= BOT_AI.team.defenders && weight > need) break
 				this.defenders.add(m.tank)
@@ -380,20 +383,13 @@ export class TeamTactics {
 		this.fewEnemies = final && enemies.length <= Math.ceil(this.enemyStart * BOT_AI.team.fewEnemies)
 		this.late = this.fewEnemies || time - this.start > this.stance.lateTime
 		this.defendBases(w, members)
-		this.fronts = this.groupLanes.map(() => [])
-		for (const m of members) {
-			const g = this.groupOf.get(m.tank)
-			// Only the tanks still in the push: not those fallen back hurt, defending a base or gone for shells
-			if (g === undefined || !m.tank.alive || m.mode === 'retreat' || m.fellBack) continue
-			if (m.defending || m.resupplying) continue
-			this.fronts[g].push({ tank: m.tank, progress: this.progress(w, m.tank.pos.x, m.tank.pos.z) })
-		}
+		this.updateFronts(w, members)
 	}
 
 	/**
-	 * A mode with a plan of its own (frontline, encounter, assault, breakthrough): nobody is ever the last enemy and no side is thinned out for good
-	 * (tanks come back), so there is no hunt and no scouts' raid; the plan deals the bots over its objectives, and
-	 * after the stance's `lateTime` everyone closes in.
+	 * A mode with a plan of its own (frontline, encounter, assault, breakthrough): nobody is ever the last enemy and no
+	 * side is thinned out for good (tanks come back), so there is no hunt and no scouts' raid; the plan deals the bots
+	 * over its objectives, and after the stance's `lateTime` everyone closes in.
 	 */
 	private updateWithPlan(plan: TeamPlan, w: WorldRefs, members: readonly Member[], time: number, dt: number) {
 		this.start ??= time
@@ -405,10 +401,18 @@ export class TeamTactics {
 		this.timer -= dt
 		if (this.timer > 0) return
 		this.timer = BOT_AI.team.updateInterval
+		this.updateFronts(w, members)
+	}
+
+	/**
+	 * Where each group's pushing vehicles stand along its lane; crews on a supply run do not set the pace of a column.
+	 */
+	private updateFronts(w: WorldRefs, members: readonly Member[]) {
 		this.fronts = this.groupLanes.map(() => [])
 		for (const m of members) {
 			const g = this.groupOf.get(m.tank)
-			if (g === undefined || !m.tank.alive) continue
+			if (g === undefined || !m.tank.alive || m.resupplying) continue
+			if (!this.plan && (m.mode === 'retreat' || m.fellBack || m.defending)) continue
 			this.fronts[g].push({ tank: m.tank, progress: this.progress(w, m.tank.pos.x, m.tank.pos.z) })
 		}
 	}
@@ -487,7 +491,9 @@ export class TeamTactics {
 		const s = prey && this.lastSighting(prey)
 		if (s && time - s.t < BOT_AI.team.leadFresh) {
 			const a = (slot / Math.max(1, slots)) * Math.PI * 2 + Math.random() * 0.8
-			const r = 40 + Math.random() * 90
+			// Start near the report and widen the search as it ages. Keep one hunter on the last position.
+			const age = Math.min(1, (time - s.t) / BOT_AI.team.leadFresh)
+			const r = slot === 0 ? 0 : 35 + age * 100 + Math.random() * 35
 			return scatterNear(w.terrain, s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, 30, half)
 		}
 		const enemy = w.terrain.bases[1 - this.team]
@@ -502,5 +508,5 @@ export class TeamTactics {
 
 /** A defender still heading for (or holding) the base: alive, not falling back, not on a broken track. */
 function onTheWay(m: Member): boolean {
-	return m.tank.alive && m.mode !== 'retreat' && m.tank.tracked <= 0
+	return m.tank.alive && !m.resupplying && m.mode !== 'retreat' && m.tank.tracked <= 0
 }

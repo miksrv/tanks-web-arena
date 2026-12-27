@@ -47,6 +47,15 @@ export const AUDIO_FX = {
 /** CPU-simulated point particles. */
 export const PARTICLES = {
 	max: 6000, // particles alive at once
+	/**
+	 * Particles further than `from` m from the camera, the furthest band first: `room` is the share of `max` they may
+	 * fill (the rest is kept for close effects), `keep` the share of them still emitted at the lowest render detail
+	 * (`RENDER_DETAIL.min`; at full detail all are). Glowing ones are never dropped.
+	 */
+	far: [
+		{ from: 180, room: 0.65, keep: 0.13 },
+		{ from: 65, room: 0.85, keep: 0.28 },
+	],
 	maxScreenShare: 0.45, // largest sprite on screen, as a share of the drawing buffer's height
 	/** Field values of a fresh particle; `emit` overrides what it is given. */
 	defaults: {
@@ -107,6 +116,7 @@ export const ARTY_VIEW = {
 	arcSegments: 48, // …of the planned trajectory
 	gunSegments: 32, // …of the gun marker ring
 	markers: 16, // the player's shells in flight that carry a marker
+	traceTime: 15, // s of flight the gun marker's arc is traced over (the siege mortar's longest)
 	/** m: the planned arc counts as blocked when it comes down further than this (or the splash) from the aim point. */
 	blockSlack: 5,
 	colors: {
@@ -457,4 +467,9 @@ export const FIELDWORKS = {
 	gun: { share: 0.4, color: '#4b5140', flat: 0.3 }, // the share of the sites with an abandoned gun
 	crates: { share: 0.6, color: '#6d5a3a', flat: 0.2 },
 	crush: 0.4, // m: how far past its outline a hull flattens things
+}
+
+/** A shot's muzzle blast. */
+export const FX_SHOT = {
+	rapidSmoke: 0.12, // × the smoke of each round of a gun firing on from its magazines (Wirbelwind)
 }

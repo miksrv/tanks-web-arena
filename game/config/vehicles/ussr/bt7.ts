@@ -39,6 +39,8 @@ export const bt7: TankDef = {
 		gunR: 0.04,
 		openTop: false,
 		hullLook: {
+			clearance: 0.4,
+			lowerTail: { run: 0.29, knee: [-0.08, 0.6] },
 			// The rear plate sloping in at the bottom, the flat roof over the engine and fighting compartment, the long
 			// nose plate falling to the point between the idlers
 			outline: [
@@ -71,10 +73,10 @@ export const bt7: TankDef = {
 			kind: 'tracks',
 			wheels: 4,
 			wheelR: 0.39,
-			span: 0.578,
+			span: 0.53,
 			shift: 0.002,
 			trackW: 0.27,
-			trackZ: [0.49, -0.49],
+			trackZ: [0.469, -0.469],
 			rollers: 0,
 			sprocket: 'rear',
 		},

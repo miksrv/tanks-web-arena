@@ -29,5 +29,5 @@ export const GW34_CHASSIS = {
 	hullL: 6.24,
 	hullW: 2.95,
 	trackH: 1.12,
-	running: { ...PZ4_RUNNING, span: 0.564, shift: 0.006, trackZ: [0.442, -0.421] },
+	running: { ...PZ4_RUNNING, span: 0.548, shift: 0.006, trackZ: [0.45, -0.429] },
 } satisfies Chassis

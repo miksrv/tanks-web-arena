@@ -4,7 +4,7 @@ import { rivalEdge } from '@game/ai/rivals'
 import { TeamTactics } from '@game/ai/team'
 import { CameraRig } from '../camera'
 import { Shells } from '@game/combat/shells'
-import { CAMERA, GRASS, INCOMING_SOUND, MATCH, RENDER, TANKS, weatherSight } from '@game/config'
+import { CAMERA, GRASS, INCOMING_SOUND, MATCH, TANKS, weatherSight } from '@game/config'
 import { Ambience } from '../fx/ambience'
 import { ArtyView } from '../fx/artyView'
 import { Audio } from '../fx/audio'
@@ -22,9 +22,11 @@ import { Environment } from '../render/environment'
 import { Foliage } from '../render/foliage'
 import { shadeGroundMaterial, shadeUniforms } from '../render/groundShade'
 import { createRenderer } from '../render/renderer'
+import { graphics } from '../settings'
 import type { Resupply } from '@game/tank/ammo'
 import type { Tank, WorldRefs } from '@game/tank/tank'
 import { zonesFor } from '@game/match/capture'
+// [air] import { sortFleet } from '@game/air/fleet'
 import { CombatFeedback } from './combatFeedback'
 import { IncomingShells } from './incoming'
 import { Match, departDelay } from '@game/match/match'
@@ -69,8 +71,8 @@ export abstract class GameSetup {
 	protected readonly shade = shadeUniforms()
 	/** The grass, and the undergrowth of the woods. */
 	protected readonly foliage = [
-		new Foliage(GRASS.layers.grass, 7, this.touchOn, this.shade),
-		new Foliage(GRASS.layers.fern, 11, this.touchOn, this.shade),
+		new Foliage(GRASS.layers.grass, 7, this.touchOn || graphics.thinFoliage, this.shade),
+		new Foliage(GRASS.layers.fern, 11, this.touchOn || graphics.thinFoliage, this.shade),
 	]
 	protected readonly artyView = new ArtyView()
 	protected readonly shells = new Shells()
@@ -119,9 +121,9 @@ export abstract class GameSetup {
 	protected introPending = false
 
 	constructor(protected readonly opts: TestOptions) {
-		const maxScale = Math.min(window.devicePixelRatio, RENDER.maxScale)
+		const maxScale = Math.min(window.devicePixelRatio, graphics.maxScale)
 		this.renderer = createRenderer(maxScale)
-		this.resolution = new AdaptiveResolution(this.renderer, maxScale, RENDER.minScale, () => {
+		this.resolution = new AdaptiveResolution(this.renderer, maxScale, graphics.minScale, graphics.detail, () => {
 			this.env.lowerShadowQuality(this.renderer)
 			for (const f of this.foliage) f.lower()
 		})
@@ -200,7 +202,7 @@ export abstract class GameSetup {
 		for (const f of this.foliage) f.setMap(terrain)
 		this.hud.setMap(this.map.minimap)
 		this.worldGroup.add(terrain.mesh, terrain.water, props.group, buildings.group, works.group)
-		buildings.onState = (s, _from, quiet) => this.structureHit(s, quiet)
+		buildings.onState = (s, from, quiet) => this.structureHit(s, from, quiet)
 		if (old) {
 			// The new map takes the shader programs before the old one lets go of them: the last user gone, they would
 			// be deleted and compiled again in the round's first frame (a long one, on a phone above all)
@@ -227,8 +229,18 @@ export abstract class GameSetup {
 		const { terrain, props, buildings } = this.map
 		this.tanks = tanks
 		this.player = player
-		this.world = { terrain, props, buildings, tanks: this.tanks, zones: [], stations: null }
-		for (const t of this.tanks) this.env.scene.add(t.view.group)
+		// [no-air] begin
+		this.world = { terrain, props, buildings, tanks, zones: [], stations: null }
+		// [no-air] end
+		// [air] this.world = { terrain, props, buildings, tanks: [], air: [], zones: [], stations: null }
+		// [air] sortFleet(this.tanks, this.world)
+		for (const tk of this.tanks) {
+			this.env.scene.add(tk.view.group)
+			// [air] tk.onCrash = () => this.planeDown(tk)
+			// [air] tk.onRearm = () => {
+			// [air] 	if (tk === this.player) this.hud.log(t('battle.air.rearmed'), COLOR.good)
+			// [air] }
+		}
 		exposeOnWindow('__tanks', this.tanks)
 	}
 
@@ -368,6 +380,7 @@ export abstract class GameSetup {
 	/** A mode with returns: `t` comes back (its base, its start or a point); a bot plans its battle anew from there, the player gets the camera back. */
 	protected putBack(t: Tank) {
 		if (!this.match.respawn(t, this.tanks, this.world)) return
+		// [air] sortFleet(this.tanks, this.world)
 		const bot = this.bots.find((b) => b.tank === t)
 		if (bot) this.brief(bot)
 		else this.playerBack(t)
@@ -375,15 +388,23 @@ export abstract class GameSetup {
 
 	/** The player's tank is back in the battle: the camera and the HUD with it. */
 	protected playerBack(tank: Tank) {
+		this.signals.follow(tank)
 		this.controller.respawned(tank)
 		this.hud.playerBack(tank)
-		this.hud.log(t('battle.backInBattle'), COLOR.good)
+		if (tank.alive) this.hud.log(t('battle.backInBattle'), COLOR.good)
 	}
 
 	/** A bot plans its battle from where it stands (round start, back at the base, the front has moved). */
 	private brief(b: BotBrain, wait = 0) {
 		const mates = this.teamBots[b.tank.team]
 		b.plan(this.world, this.tactics[b.tank.team], mates.indexOf(b), mates.length, wait, this.time)
+		// [air] }
+		// [air]
+		// [air] /** An aircraft struck the ground: a blast where it came down. */
+		// [air] private planeDown(t: Tank) {
+		// [air] 	this.particles.explosion(t.pos.x, t.pos.y, t.pos.z, 1.1)
+		// [air] 	this.audio.explosion(t.pos, 1.2)
+		// [air] 	this.rig.blast(t.pos.x, t.pos.y, t.pos.z, 0.6)
 	}
 
 	/** A supply station is destroyed: a blast where it stood, and a line in the feed for both sides. */
@@ -401,12 +422,18 @@ export abstract class GameSetup {
 	 * A building or a bridge went down a state: a cloud of dust over it (the look changes under it), and a line in the
 	 * feed when a bridge falls.
 	 */
-	private structureHit(s: Structure, quiet: boolean) {
+	private structureHit(s: Structure, from: Structure['state'], quiet: boolean) {
 		if (quiet) return
 		const a = s.area
-		const h = Math.min(s.top - s.base, 14)
-		this.particles.collapse(a.x, s.base, a.z, a.hw, a.hd, a.rot, h, s.state === 1 ? 1 : 0.6)
-		this.audio.explosion(a)
+		if (from <= s.state) return
+		// Dust starts on the storeys actually lost. A bridge breaks at deck level.
+		const top = s.bridge || from === 4 ? s.top : from === 3 ? s.cut3 : s.cut2
+		const base = s.bridge ? s.bridge.h - 0.6 : s.state === 3 ? s.cut3 : s.state === 2 ? s.cut2 : s.base
+		const h = Math.max(0.5, Math.min(top - base, 14))
+		const strength = (s.state === 1 ? 0.85 : 0.42) + 0.12 * (from - s.state - 1)
+		this.particles.collapse(a.x, base, a.z, a.hw, a.hd, a.rot, h, strength, s.material)
+		this.audio.collapse(a, strength, s.material === 'wood')
+		if (s.state === 1) this.rig.blast(a.x, base, a.z, 0.35 * strength)
 		if (s.bridge && s.state === 1) this.hud.log(t('battle.bridgeDestroyed'), COLOR.warn)
 	}
 

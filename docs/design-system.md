@@ -74,7 +74,7 @@ One look for the battle screen, the garage and every dialog. The rules live in `
 
 ### Modal
 
-Every dialog of the garage and the battle (controls, sign-in, season, mode, weather) is one modal. Do not build another.
+Every dialog of the garage and the battle (controls, sign-in, season, mode, weather, graphics) is one modal. Do not build another.
 
 ```html
 <div id="help" class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
@@ -97,7 +97,7 @@ modal.open()
 
 ### Picker (cards)
 
-The season, mode and weather dialogs (`client/src/hud/choiceDialog.ts`, items in `client/src/hud/battleChoices.ts`): one row of cards, a picture (4:3) and a name. The picked card has the selected frame. One line under the row says what the card under the pointer is (or the picked one); a card without a note has none. Five cards are 176px wide; six or more are 156px with a smaller name. A random pick's picture is the other pictures side by side as vertical strips.
+The season, mode, weather and graphics dialogs (`client/src/hud/choiceDialog.ts`, items in `client/src/hud/battleChoices.ts`): one row of cards, a picture (4:3) and a name. The picked card has the selected frame. One line under the row says what the card under the pointer is (or the picked one); a card without a note has none. Five cards are 176px wide; six or more are 156px with a smaller name; two or three are 220px. A random pick's picture is the other pictures side by side as vertical strips.
 
 ### Buttons
 

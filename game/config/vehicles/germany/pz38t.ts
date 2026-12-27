@@ -39,6 +39,8 @@ export const pz38t: TankDef = {
 		gunR: 0.03,
 		openTop: false,
 		hullLook: {
+			clearance: 0.42,
+			lowerTail: { run: 0.39 },
 			// The nose, the low deck over the transmission up to the upright driver's plate, the roof, the engine deck a
 			// little lower behind it and falling to the rear plate
 			outline: [

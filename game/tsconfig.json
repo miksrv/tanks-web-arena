@@ -1,5 +1,9 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2022"], "types": [] },
-  "include": ["."]
+  "include": ["."],
+  // [no-air] begin
+  // The aircraft are parked (docs/mechanics/aircraft.md): their own files stay out of the checks and the build
+  "exclude": ["air", "ai/airGunner.ts", "ai/pilot.ts", "config/air.ts", "config/vehicles/air", "tank/model/plane.ts"]
+  // [no-air] end
 }

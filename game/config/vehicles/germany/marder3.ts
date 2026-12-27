@@ -36,6 +36,8 @@ export const marder3: TankDef = {
 		gunR: 0.045,
 		openTop: true,
 		hullLook: {
+			clearance: 0.42,
+			lowerTail: { run: 0.39 },
 			outline: [
 				[0, 0],
 				[1, 0],

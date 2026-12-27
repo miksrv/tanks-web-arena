@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { TITLE_SCENE, type TreeSpecies } from '@game/config'
+import { graphics } from '../settings'
 import { mulberry32 } from '@game/core/noise'
 import { crownColor, crownGeometry, SPECIES } from '@game/world/props/species'
 import { onHill, riverZ, roadZ, streetOff, type Height } from './titleSceneBuild'
@@ -206,7 +207,8 @@ diffuseColor.rgb = mix(uRoot, diffuseColor.rgb, smoothstep(0.0, 0.8, vTip));`,
 		mesh.setColorAt(shown, tint)
 		shown++
 	}
-	mesh.count = shown
+	// Scattered at random: the first ones are as even a field as all of them
+	mesh.count = Math.round(shown * graphics.garageGrass)
 	mesh.receiveShadow = true
 	return { mesh, time }
 }

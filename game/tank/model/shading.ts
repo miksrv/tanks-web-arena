@@ -43,7 +43,48 @@ export function shadeRecesses(key: string, geo: THREE.BufferGeometry, groundY: n
 	}
 }
 
-function occlusion(geo: THREE.BufferGeometry, groundY: number, others: Occluder[]): Float32Array {
+function nearestShade(
+	tris: number[],
+	near: number[],
+	ox: number,
+	oy: number,
+	oz: number,
+	dx: number,
+	dy: number,
+	dz: number,
+	hit: number,
+) {
+	for (let j = 0; j < near.length && hit > 0; j++) {
+		const t = near[j]
+		// Möller–Trumbore, both faces
+		const e1x = tris[t + 3]
+		const e1y = tris[t + 4]
+		const e1z = tris[t + 5]
+		const e2x = tris[t + 6]
+		const e2y = tris[t + 7]
+		const e2z = tris[t + 8]
+		const px = dy * e2z - dz * e2y
+		const py = dz * e2x - dx * e2z
+		const pz = dx * e2y - dy * e2x
+		const det = e1x * px + e1y * py + e1z * pz
+		if (det > -1e-9 && det < 1e-9) continue
+		const inv = 1 / det
+		const sx = ox - tris[t]
+		const sy = oy - tris[t + 1]
+		const sz = oz - tris[t + 2]
+		const u = (sx * px + sy * py + sz * pz) * inv
+		if (u < 0 || u > 1) continue
+		const qx = sy * e1z - sz * e1y
+		const qy = sz * e1x - sx * e1z
+		const qz = sx * e1y - sy * e1x
+		const w = (dx * qx + dy * qy + dz * qz) * inv
+		if (w < 0 || u + w > 1) continue
+		const d = (e2x * qx + e2y * qy + e2z * qz) * inv
+		if (d > 0 && d < hit) hit = d
+	}
+	return hit
+}
+function occlusionGrid(geo: THREE.BufferGeometry, others: Occluder[]) {
 	const R = O.reach
 	// Every triangle that may shade the part, in its frame: a corner and two edges each
 	const tris: number[] = []
@@ -95,6 +136,11 @@ function occlusion(geo: THREE.BufferGeometry, groundY: number, others: Occluder[
 		)
 		ball.set([cx, cy, cz, r], (t / 9) * 4)
 	}
+	return { tris, n, cell, cells, seen, ball }
+}
+function occlusion(geo: THREE.BufferGeometry, groundY: number, others: Occluder[]): Float32Array {
+	const R = O.reach
+	const { tris, n, cell, cells, seen, ball } = occlusionGrid(geo, others)
 	const near: number[] = []
 
 	const pos = geo.attributes.position.array as Float32Array
@@ -148,34 +194,7 @@ function occlusion(geo: THREE.BufferGeometry, groundY: number, others: Occluder[
 			const dy = ty * rx + by * ry + ny * rz
 			const dz = tz * rx + bz * ry + nz * rz
 			let hit = dy < -1e-4 ? Math.max(0, (oy + groundY) / -dy) : R
-			for (let j = 0; j < near.length && hit > 0; j++) {
-				const t = near[j]
-				// Möller–Trumbore, both faces
-				const e1x = tris[t + 3]
-				const e1y = tris[t + 4]
-				const e1z = tris[t + 5]
-				const e2x = tris[t + 6]
-				const e2y = tris[t + 7]
-				const e2z = tris[t + 8]
-				const px = dy * e2z - dz * e2y
-				const py = dz * e2x - dx * e2z
-				const pz = dx * e2y - dy * e2x
-				const det = e1x * px + e1y * py + e1z * pz
-				if (det > -1e-9 && det < 1e-9) continue
-				const inv = 1 / det
-				const sx = ox - tris[t]
-				const sy = oy - tris[t + 1]
-				const sz = oz - tris[t + 2]
-				const u = (sx * px + sy * py + sz * pz) * inv
-				if (u < 0 || u > 1) continue
-				const qx = sy * e1z - sz * e1y
-				const qy = sz * e1x - sx * e1z
-				const qz = sx * e1y - sy * e1x
-				const w = (dx * qx + dy * qy + dz * qz) * inv
-				if (w < 0 || u + w > 1) continue
-				const d = (e2x * qx + e2y * qy + e2z * qz) * inv
-				if (d > 0 && d < hit) hit = d
-			}
+			hit = nearestShade(tris, near, ox, oy, oz, dx, dy, dz, hit)
 			if (hit < R) closed += 1 - hit / R
 		}
 		const k = Math.max(O.floor, 1 - (O.strength * closed) / RAYS.length)
@@ -208,10 +227,7 @@ export function markEdges(geo: THREE.BufferGeometry) {
 
 const edges = new Map<string, Float32Array>()
 
-function findEdges(geo: THREE.BufferGeometry): Float32Array {
-	const pos = geo.attributes.position.array as Float32Array
-	const nrm = geo.attributes.normal.array as Float32Array
-	const count = pos.length / 9
+function meshTopology(pos: Float32Array, count: number) {
 	const face = new Float32Array(count * 3)
 	const mid = new Float32Array(count * 3)
 	const area = new Float32Array(count)
@@ -245,6 +261,13 @@ function findEdges(geo: THREE.BufferGeometry): Float32Array {
 			else sides.set(key, [[t, t * 3 + p, t * 3 + q]])
 		}
 	}
+	return { face, mid, area, sides }
+}
+function findEdges(geo: THREE.BufferGeometry): Float32Array {
+	const pos = geo.attributes.position.array as Float32Array
+	const nrm = geo.attributes.normal.array as Float32Array
+	const count = pos.length / 9
+	const { face, mid, area, sides } = meshTopology(pos, count)
 	const cos = Math.cos((E.angle * Math.PI) / 180)
 	const same = (a: number, b: number) =>
 		nrm[a * 3] * nrm[b * 3] + nrm[a * 3 + 1] * nrm[b * 3 + 1] + nrm[a * 3 + 2] * nrm[b * 3 + 2] > 0.98

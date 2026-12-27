@@ -8,6 +8,7 @@ import {
 	type ServerStatus,
 	type Mismatch,
 } from '@game/protocol'
+import { traffic } from '../render/profile'
 import { t } from '../i18n'
 import { refusalText } from '../i18n/names'
 
@@ -75,8 +76,14 @@ export function connect(address: string, request: Extract<ClientMsg, { t: 'creat
 		let link: Link | null = null
 		let closed = false
 		const timer = setTimeout(() => ws.close(), 5000)
-		ws.onopen = () => ws.send(JSON.stringify(request))
+		const send = (msg: ClientMsg) => {
+			const data = JSON.stringify(msg)
+			ws.send(data)
+			if (traffic) traffic.sent += traffic.encoder.encode(data).length
+		}
+		ws.onopen = () => send(request)
 		ws.onmessage = (e) => {
+			if (traffic) traffic.received += traffic.encoder.encode(e.data as string).length
 			let msg: ServerMsg
 			try {
 				msg = JSON.parse(e.data as string) as ServerMsg
@@ -100,7 +107,7 @@ export function connect(address: string, request: Extract<ClientMsg, { t: 'creat
 			ws.addEventListener('close', () => clearInterval(pinger))
 			link = {
 				welcome: msg,
-				send: (m) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m)),
+				send: (m) => ws.readyState === WebSocket.OPEN && send(m),
 				close: () => {
 					closed = true
 					ws.close()

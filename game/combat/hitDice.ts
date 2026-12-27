@@ -46,3 +46,25 @@ export function rollFragments(t: Tank, f: (typeof HE_FRAG.kinds)[FragKind], k: n
 	}
 	return { tracked, ring, crew }
 }
+
+/** What the hit does to the vehicle: its modules, crew and racks, then the damage (a detonation takes all that is left). */
+export function applyDamage(s: Shell, target: Tank, hit: HitResult) {
+	if (hit.damage > 0 || hit.frag) {
+		if (hit.tracked && target.tracked <= 0) target.tracked = COMBAT.trackRepair
+		if (hit.fire && target.burning <= 0) target.burning = COMBAT.fireTime
+		if (hit.gunHit) target.gunDamaged = COMBAT.gunDamageTime
+		if (hit.engine) target.engineDamaged = COMBAT.engineTime
+		if (hit.ring) target.ringDamaged = COMBAT.ringTime
+		if (hit.crew) target.crew.wound(hit.crew)
+		if (hit.crew2) target.crew.wound(hit.crew2)
+		if (hit.ammoRack === 'damaged') target.rackDamaged = COMBAT.rackDamageTime
+		// A detonation takes whatever is left of the tank
+		if (hit.ammoRack === 'boom') {
+			target.detonated = true
+			hit.damage = Math.max(hit.damage, target.hp)
+		}
+		if (hit.damage > 0) target.damage(hit.damage, s.owner)
+	} else if (hit.tracked && target.tracked <= 0 && hit.part === 'tracks') {
+		target.tracked = COMBAT.trackRepair
+	}
+}

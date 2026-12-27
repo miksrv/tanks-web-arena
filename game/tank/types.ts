@@ -12,7 +12,10 @@ export interface WorldRefs {
 	terrain: Terrain
 	props: Props
 	buildings: Buildings
+	/** The vehicles on the ground, alive and knocked out: what drives, collides, takes circles and is seen there. */
 	tanks: Tank[]
+	// [air] /** The aircraft (`TankDef.air`), up or shot down: what flies over all that and is struck in the air. */
+	// [air] air: Tank[]
 	/** Base circles of the battle (empty outside it). */
 	zones: CaptureZone[]
 	/** The supply stations of the battle (null outside it). */
@@ -35,4 +38,6 @@ export interface ShotParams {
 	rocket: boolean
 	/** Rocket mortar round: a smoke trail in flight and a shock-wave blast. */
 	shock: boolean
+	// [air] /** s it flies at most, if not the shells' usual (an aircraft's bomb falls longer). */
+	// [air] life?: number
 }

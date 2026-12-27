@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { FLASH_LIGHT, FRAGMENTS, PARTICLES } from '@game/config'
+import { FLASH_LIGHT, FRAGMENTS, PARTICLES, RENDER_DETAIL } from '@game/config'
 import { GroundMarks } from './groundMarks'
 import { PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './particleShader'
 
@@ -76,6 +76,8 @@ export class ParticlePool {
 	private alpha = new Float32Array(maxParticles)
 	private fx = new Float32Array(maxParticles * 2)
 	private readonly fragments: Fragment[] = []
+	private eye: THREE.Vector3 | null = null
+	private detail = 1
 	/** The light a blast or a muzzle flash casts around: one lamp, taken by the brightest flash going. */
 	readonly flash = new THREE.PointLight(FLASH_LIGHT.color, 0, FLASH_LIGHT.reach, 2)
 	private flashPeak = 0
@@ -103,6 +105,23 @@ export class ParticlePool {
 		this.points.frustumCulled = false
 	}
 
+	/** The camera and the render's detail (`AdaptiveResolution.detail`): the lower it is, the fewer far particles. */
+	setDetail(eye: THREE.Vector3, detail: number) {
+		this.eye = eye
+		this.detail = detail
+	}
+
+	/** No room for a particle at `p`, or it is one of the far ones left out at a low detail (`PARTICLES.far`). */
+	private skipped(p: { x: number; y: number; z: number }): boolean {
+		if (!this.eye) return false
+		const d2 = this.eye.distanceToSquared(p)
+		const band = PARTICLES.far.find((b) => d2 > b.from ** 2)
+		if (this.live >= maxParticles * this.detail * (band?.room ?? 1)) return true
+		if (!band) return false
+		const low = (1 - this.detail) / (1 - RENDER_DETAIL.min)
+		return Math.random() < (1 - band.keep) * low
+	}
+
 	get count() {
 		return this.live
 	}
@@ -113,6 +132,7 @@ export class ParticlePool {
 	}
 
 	emit(p: Partial<P> & { x: number; y: number; z: number }) {
+		if (!p.hot && this.skipped(p)) return
 		let q: P
 		if (this.live < maxParticles) {
 			q = this.list[this.live] ??= { ...defaults, x: 0, y: 0, z: 0, maxLife: 1 }

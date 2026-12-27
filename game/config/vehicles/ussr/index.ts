@@ -10,6 +10,7 @@ import { su122 } from './su122'
 import { t60 } from './t60'
 import { t34_76 } from './t34_76'
 import { kv1 } from './kv1'
+import { kv1s } from './kv1s'
 import { kv2 } from './kv2'
 import { su85 } from './su85'
 import { su76 } from './su76'
@@ -18,6 +19,7 @@ import { bm13 } from './bm13'
 import { isu152 } from './isu152'
 import { sherman } from './sherman'
 import { su57 } from './su57'
+import { m17 } from './m17'
 
 /**
  * Soviet vehicles in garage order: by class (light, medium, heavy, tank destroyers, artillery), within a class by
@@ -27,12 +29,14 @@ export const USSR_TANKS: TankDef[] = [
 	t60,
 	t70,
 	bt7,
+	m17,
 	t28,
 	valentine,
 	t34_76,
 	t34_85,
 	sherman,
 	kv1,
+	kv1s,
 	kv2,
 	is2,
 	su57,

@@ -9,7 +9,6 @@
  */
 export const TITLE_SCENE = {
 	seed: 1943, // the same field every time
-	maxScale: 1.5, // device pixels per CSS pixel at most: the scene is drawn all the time the main screen is open
 	camera: {
 		fov: 40, // deg
 		/** The vehicle's heading off the camera: a three-quarter view of its front, the gun toward the left. */

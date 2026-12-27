@@ -1,4 +1,4 @@
-import { DRIVE } from '../config'
+import { DRIVE, SUSPENSION } from '../config'
 import type { Terrain } from '../world/terrain'
 import { hullPose, type HullPose } from './suspension'
 import type { Tank } from './tank'
@@ -42,4 +42,10 @@ export function updatePose(me: Tank, t: Terrain, dt = 1 / 60, snap = false) {
 
 function placeView(me: Tank) {
 	me.view.place(me.pos, me.pitch, me.yaw, me.roll, me.rock.pitch, me.rock.roll)
+}
+
+/** Distance travelled by each track, including the extra travel on the outside of a turn. */
+export function spinTracks(t: Tank, dt: number) {
+	const swing = t.yawRate * dt * t.def.shape.hullW * SUSPENSION.trackInset
+	t.view.spin(t.speed * dt - swing, t.speed * dt + swing)
 }

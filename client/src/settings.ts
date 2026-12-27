@@ -1,5 +1,6 @@
 // The player's settings in this browser: one record in `localStorage`, which the settings to come join.
 
+import { GRAPHICS, type GraphicsId } from '@game/config'
 import { isLang, type Lang } from './i18n/langs'
 
 const STORE_KEY = 'tanks-web-arena.settings'
@@ -9,9 +10,11 @@ export interface Settings {
 	sound: boolean
 	/** The language the player chose in the garage; null: the browser's (`client/src/i18n`). */
 	lang: Lang | null
+	/** How the picture is drawn (`GRAPHICS`); read once on start, a change reloads the page. */
+	graphics: GraphicsId
 }
 
-const DEFAULTS: Settings = { sound: true, lang: null }
+const DEFAULTS: Settings = { sound: true, lang: null, graphics: 'standard' }
 
 /** The stored record over the defaults: a missing, broken or blocked storage gives the defaults. */
 function load(): Settings {
@@ -21,6 +24,7 @@ function load(): Settings {
 		if (raw && typeof raw === 'object') {
 			if (typeof raw.sound === 'boolean') s.sound = raw.sound
 			if (isLang(raw.lang)) s.lang = raw.lang
+			if (raw.graphics && Object.hasOwn(GRAPHICS, raw.graphics)) s.graphics = raw.graphics
 		}
 	} catch {
 		/* blocked or broken: the defaults */
@@ -30,6 +34,9 @@ function load(): Settings {
 
 /** The settings now; changed only through `saveSettings`. */
 export const settings: Readonly<Settings> = load()
+
+/** What the chosen graphics mean for this page. */
+export const graphics = GRAPHICS[settings.graphics]
 
 /**
  * Change some settings and keep the whole record; false when the browser keeps nothing (a blocked storage: they last

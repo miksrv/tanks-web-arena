@@ -38,6 +38,8 @@ export const ferdinand: TankDef = {
 		gunR: 0.07,
 		openTop: false,
 		hullLook: {
+			clearance: 0.49,
+			lowerTail: { run: 0.47 },
 			// The upper front plate leaning a little back over a short sloped lower one; behind it the deck up to the casemate
 			outline: [
 				[0.02, 0],
@@ -74,13 +76,13 @@ export const ferdinand: TankDef = {
 			kind: 'tracks',
 			wheels: 6,
 			wheelR: 0.33,
-			span: 0.603,
+			span: 0.551,
 			shift: -0.007,
 			layout: 'paired',
 			pairGap: 2.24,
 			rollers: 0,
 			trackW: 0.64,
-			trackZ: [0.456, -0.449],
+			trackZ: [0.45, -0.443],
 			sprocket: 'rear',
 		},
 	},

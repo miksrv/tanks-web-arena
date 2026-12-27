@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.13.0
+
+Four new vehicles, light graphics for weak devices, truer tank models, better collapses, and sharper bots.
+
+### Minor Changes
+
+- New heavy tank: KV-1S, faster than the KV-1 with thinner armour
+- New medium tank: Pz. IV G
+- New anti-aircraft vehicles: M17 MGMC and Wirbelwind, four barrels that fire while you hold the trigger
+- Graphics: a light mode for weak devices, in the garage's top bar; the map and the view range stay the same
+- Hulls, tracks and wheels of most vehicles are closer to the real ones, with new garage pictures
+- Open compartments: a shell from above meets no armour and may hit two of the crew or the ammunition
+- Shells that strike the tracks from the front or the rear meet the thinner side armour
+- Collapsing buildings: the dust and the sound follow the material and the storeys lost
+- Heavy shells throw up a tall plume of earth
+- Bots: artillery picks targets it can safely hit, and crews rush to a point under attack
+- Bots: a gathered attack follows a player who is already on the point
+- Network game: smoother return to the battle, and team signals that point at the right vehicle
+
 ## 0.12.0
 
 Overtime in Breakthrough, a faster garage, and a round of fixes across the game, the server and the API.

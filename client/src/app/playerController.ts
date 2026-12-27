@@ -1,4 +1,9 @@
+// [no-air] begin
 import { AMMO, AMMO_IDS, CAMERA, CONTROLS, DRIVE, MATCH, type AmmoId } from '@game/config'
+// [no-air] end
+// [air] import { AIR, AMMO, AMMO_IDS, CAMERA, CONTROLS, DRIVE, MATCH, PLANES, type AmmoId } from '@game/config'
+// [air] import { dropBomb } from '@game/air/arms'
+// [air] import { airFree, airMode } from '@game/air/fleet'
 import type { CameraRig } from '../camera'
 import type { Shells } from '@game/combat/shells'
 import type { Audio } from '../fx/audio'
@@ -9,10 +14,16 @@ import { respawnFoldedHtml } from '../hud/spawnMap'
 import type { RespawnTicket } from '@game/match/reserves'
 import type { Phase } from '@game/match/match'
 import type { Terrain } from '@game/world/terrain'
+// [no-air] begin
 import { COLOR, spectateHtml, respawnHtml, wreckHtml } from './messages'
+// [no-air] end
+// [air] import { COLOR, airHtml, spectateHtml, respawnHtml, wreckHtml } from './messages'
 import { Spotting } from '@game/match/spotting'
 import { t } from '../i18n'
+// [no-air] begin
 import { ammoName } from '../i18n/names'
+// [no-air] end
+// [air] import { ammoName, vehicleName } from '../i18n/names'
 import type { Signal, SignalAim } from '@game/ai/comms'
 
 /** Held, opens the ring of team signals (`game/ai/comms.ts`); released, sends the one picked. */
@@ -23,6 +34,10 @@ interface RemoteControls {
 	fire(shells: Shells): void
 	ammo(id: AmmoId): void
 	kit(kit: 'repair' | 'medkit' | 'extinguisher'): void
+	setUp(): void
+	// [air] /** Not online yet: aircraft are offline only for now. */
+	// [air] bomb?(): void
+	// [air] air?(want: boolean): void
 }
 
 /**
@@ -99,7 +114,10 @@ export class PlayerController {
 	respawned(player: Tank) {
 		this.resetRound()
 		this.rig.setMode('chase', player)
+		// [no-air] begin
 		this.rig.snap(player.yaw, CAMERA.pitch)
+		// [no-air] end
+		// [air] this.rig.snap(player.yaw, player.def.air ? AIR.camera.pitch : CAMERA.pitch)
 		this.rig.glide(CAMERA.glide.back)
 		this.hud.center('')
 	}
@@ -112,6 +130,7 @@ export class PlayerController {
 	/** `dt` is the simulation step: 0 while the battle is paused. */
 	update(player: Tank, tanks: Tank[], phase: Phase, time: number, dt: number, terrain: Terrain) {
 		this.terrain = terrain
+		// [air] this.tanks = tanks
 		this.globalKeys()
 		this.wreckWatch(player, phase, dt)
 		this.sixthSense(player, time)
@@ -123,6 +142,7 @@ export class PlayerController {
 		}
 		if (!player.alive) {
 			this.queuedShot = false
+			// [air] this.airKey(player, phase)
 			if (phase === 'result') this.rig.turn(0, 0, 0, null)
 			else this.spectate(player, tanks, phase, dt)
 			if (phase === 'battle' && this.input.justPressed('Enter')) this.onLeave?.()
@@ -135,15 +155,26 @@ export class PlayerController {
 		if (menu || count) this.rig.turn(0, 0, 0, player)
 		else this.rig.turn(this.input.mouseDx, this.input.mouseDy, this.input.wheel, player)
 		if (!count) this.cameraModeKeys(player)
+		// [no-air] begin
 		this.drive(player, phase)
+		// [no-air] end
+		// [air] this.drive(player, phase, dt)
 		if (phase === 'result') {
 			this.queuedShot = false
 			return
 		}
+		// [air] if (player.def.air) {
+		// [air] 	// An aircraft flies where the view looks; the bomb goes on Space or the right button
+		// [air] 	if (!count) player.aimTarget.copy(this.rig.aimPoint)
+		// [air] 	if (phase === 'battle' && (this.input.justPressed('Space') || this.input.rightClicked)) this.bomb(player)
+		// [air] 	if (!menu) this.trigger(player, phase)
+		// [air] 	return
+		// [air] }
 		if (!this.freeLook && !count) player.aimTarget.copy(this.rig.aimPoint)
 		// The crew looks along the turret (Tank.viewYaw), not the camera; the gun sight narrows the sector
 		player.sightStep = this.rig.mode === 'sniper' ? this.rig.zoomLevel + 1 : 0
 		this.consumables(player)
+		this.setUpKey(player)
 		this.ammoKeys(player)
 		if (!menu) this.trigger(player, phase)
 	}
@@ -183,6 +214,8 @@ export class PlayerController {
 	private wreckWatch(player: Tank, phase: Phase, dt: number) {
 		const choice = this.choice(player, phase)
 		const onMap = choice !== null && this.view === 'map'
+		// [air] const air = this.airLine(player, phase)
+		// [air] this.hud.spawnMap.airLine = air
 		// The captured mouse moves a cursor over the places; a finger or a free mouse taps them
 		const aiming = this.input.locked && !this.input.touch
 		// The places come up once the camera is up there, not on the way (the HUD draws them, after the camera's move)
@@ -200,12 +233,29 @@ export class PlayerController {
 		if (choice) {
 			this.wreckView -= dt
 			if (this.view === 'wreck' && this.wreckView <= 0) this.toMap(choice, player)
+			// [no-air] begin
 			if (this.view === 'wreck') this.hud.center(respawnHtml(choice.timer, false, choice.nowhere))
+			// [no-air] end
+			// [air] if (this.view === 'wreck') this.hud.center(respawnHtml(choice.timer, false, choice.nowhere, air))
 			else if (this.view === 'map') this.hud.center('')
 			// With a teammate: the slim line keeps the count and the way back to the map
+			// [no-air] begin
 			else this.hud.centerSlim(respawnFoldedHtml(choice))
+			// [no-air] end
+			// [air] else this.hud.centerSlim(respawnFoldedHtml(choice, air))
 			return
 		}
+		// [no-air] begin
+		this.watchAlly(phase, dt)
+		// [no-air] end
+		// [air] this.watchAlly(phase, dt, air)
+	}
+	// [no-air] begin
+	private watchAlly(phase: Phase, dt: number) {
+		// [no-air] end
+		// [air]
+		// [air] /** No choice of places (any more): the wreck, then a teammate, with the count to the base if there is one. */
+		// [air] private watchAlly(phase: Phase, dt: number, air: string) {
 		// No choice (any more): off the map, down to a teammate; not once the battle is over (the camera is the
 		// result's: it rises over the field)
 		if (this.view === 'map') {
@@ -216,14 +266,21 @@ export class PlayerController {
 		const blocked = !!this.respawn?.nowhere
 		if (this.wreckView <= 0) {
 			// The wait for the base is counted down on the slim line too
+			// [no-air] begin
 			if (wait !== null && phase === 'battle') this.hud.centerSlim(respawnHtml(wait, true, blocked))
+			// [no-air] end
+			// [air] if (wait !== null && phase === 'battle') this.hud.centerSlim(respawnHtml(wait, true, blocked, air))
 			return
 		}
 		this.wreckView -= dt
 		if (phase !== 'battle') return
 		if (wait !== null) {
+			// [no-air] begin
 			if (this.wreckView > 0) this.hud.center(respawnHtml(wait, false, blocked))
 			else this.hud.centerSlim(respawnHtml(wait, true, blocked))
+			// [no-air] end
+			// [air] if (this.wreckView > 0) this.hud.center(respawnHtml(wait, false, blocked, air))
+			// [air] else this.hud.centerSlim(respawnHtml(wait, true, blocked, air))
 		} else if (this.wreckView > 0) this.hud.center(wreckHtml(this.wreckView))
 		else this.hud.centerSlim(spectateHtml())
 	}
@@ -273,10 +330,51 @@ export class PlayerController {
 		this.view = 'ally'
 	}
 
+	// [no-air] begin
 	/** Right button held: look around while the gun stays laid where it was. */
+	// [no-air] end
+	// [air] /** Right button held: look around while the gun stays laid where it was (not in an aircraft: it drops the bomb). */
 	get freeLook(): boolean {
+		// [no-air] begin
 		return this.input.rightDown && this.input.locked
+		// [no-air] end
+		// [air] return this.input.rightDown && this.input.locked && !this.flying
 	}
+
+	// [air] /** The battle's vehicles, as of the last frame. */
+	// [air] private tanks: readonly Tank[] = []
+	// [air] /** The player is up in an aircraft (as of the last frame). */
+	// [air] private flying = false
+
+	// [air] /**
+	// [air]  * Knocked out in a battle with aircraft: V asks for the side's aircraft at the return, or for the own vehicle
+	// [air]  * again (`Tank.wantsAir`, taken at `Match.respawn` if the aircraft is free then). Not on a touch screen yet.
+	// [air]  */
+	// [air] private airKey(player: Tank, phase: Phase) {
+	// [air] 	if (phase !== 'battle' || !this.respawn || this.remote || this.input.touch) return
+	// [air] 	if (!this.terrain || !airMode(this.terrain.mode) || !this.input.justPressed('KeyV')) return
+	// [air] 	player.wantsAir = !player.wantsAir
+	// [air] 	this.hud.log(t(player.wantsAir ? 'battle.air.wantPlane' : 'battle.air.wantTank'))
+	// [air] 	this.audio.click()
+	// [air] }
+	// [air]
+	// [air] /** The aircraft's line on the panel of the wait for the return; empty where V does nothing. */
+	// [air] private airLine(player: Tank, phase: Phase): string {
+	// [air] 	if (player.alive || phase !== 'battle' || !this.respawn || this.remote || this.input.touch) return ''
+	// [air] 	if (!this.terrain || !airMode(this.terrain.mode)) return ''
+	// [air] 	const plane = vehicleName(PLANES[player.homeDef.nation])
+	// [air] 	return airHtml(player.wantsAir, airFree(player.team, this.tanks), plane, vehicleName(player.homeDef))
+	// [air] }
+	// [air]
+	// [air] /** The bomb leaves the aircraft, or the pilot hears there is none (rearm over the base). */
+	// [air] private bomb(player: Tank) {
+	// [air] 	const shot = dropBomb(player)
+	// [air] 	if (shot) this.shells.fire(player, shot)
+	// [air] 	else {
+	// [air] 		this.hud.log(t('battle.air.noBomb'), COLOR.warn)
+	// [air] 		this.audio.click()
+	// [air] 	}
+	// [air] }
 
 	/** WoT's "aimed" tick: once the reticle has opened up, a soft cue the moment it is fully converged again. */
 	private aimCue(player: Tank) {
@@ -352,8 +450,19 @@ export class PlayerController {
 		else if (!(input.touch && rig.stepIn())) rig.setMode(rig.mode === 'sniper' ? 'chase' : 'sniper', player)
 	}
 
+	// [no-air] begin
 	private drive(player: Tank, phase: Phase) {
+		// [no-air] end
+		// [air] private drive(player: Tank, phase: Phase, dt: number) {
 		const axis = (plus: string, minus: string) => (this.input.down(plus) ? 1 : 0) - (this.input.down(minus) ? 1 : 0)
+		// [air] this.flying = !!player.def.air
+		// [air] if (player.def.air) {
+		// [air] 	// The throttle stays where it was put: W opens it, S closes it
+		// [air] 	const k = axis('KeyW', 'KeyS') * AIR.throttleRate * dt
+		// [air] 	player.throttle = Math.min(1, Math.max(0, player.throttle + k))
+		// [air] 	player.steer = 0
+		// [air] 	return
+		// [air] }
 		player.throttle = axis('KeyW', 'KeyS')
 		player.steer = axis('KeyA', 'KeyD')
 		if (phase !== 'battle') player.throttle = player.steer = 0
@@ -384,6 +493,14 @@ export class PlayerController {
 		}
 	}
 
+	/** X: a siege mortar lets its hull down to fire, or raises it to drive. */
+	private setUpKey(player: Tank) {
+		if (!this.input.justPressed('KeyX') || !player.siege.toggle(player)) return
+		this.remote?.setUp()
+		this.hud.log(t(player.siege.want ? 'battle.siege.down' : 'battle.siege.up'))
+		this.audio.click()
+	}
+
 	private ammoKeys(player: Tank) {
 		for (const id of AMMO_IDS) {
 			if (!this.input.justPressed(`Digit${AMMO[id].key}`) || !player.setAmmo(id)) continue
@@ -394,22 +511,34 @@ export class PlayerController {
 		}
 	}
 
-	/** LMB fires; a click in the last moments of the reload is kept and fires as soon as the gun is loaded. */
+	/**
+	 * LMB fires; a click in the last moments of the reload is kept and fires as soon as the gun is loaded. A magazine
+	 * gun fires on while it is held.
+	 */
 	private trigger(player: Tank, phase: Phase) {
 		const loaded = this.loading && player.reload <= 0
 		if (phase !== 'battle') this.queuedShot = false
-		else if (this.input.leftClicked) {
+		else if (player.def.gun.magazine && this.input.leftDown) {
+			if (player.reload <= 0) this.fire(player)
+		} else if (this.input.leftClicked) {
 			if (player.reload > 0 && player.reload <= CONTROLS.shotBuffer) this.queuedShot = true
 			else this.fire(player)
 		} else if (this.queuedShot && player.reload <= 0) {
 			this.queuedShot = false
 			this.fire(player)
 		}
-		if (loaded && player.reload <= 0 && player.def.gun.reload >= CONTROLS.reloadCueMin) this.audio.reloaded()
+		// Not between the rounds of a magazine gun: only after a reload worth the cue (its magazines changed)
+		if (loaded && player.reload <= 0 && player.reloadFull >= CONTROLS.reloadCueMin) this.audio.reloaded()
 		this.loading = player.reload > 0
 	}
 
 	private fire(player: Tank) {
+		const hold = player.siege.hold(player)
+		if (hold) {
+			this.hud.log(t(hold === 'setUp' ? 'battle.siege.notSetUp' : 'battle.siege.laying'), COLOR.warn)
+			this.audio.click()
+			return
+		}
 		if (this.remote) {
 			// The server fires the gun; the shot is shown here at once (`OnlineSession.fire`)
 			if (player.reload <= 0) this.remote.fire(this.shells)

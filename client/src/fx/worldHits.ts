@@ -37,6 +37,12 @@ export class WorldHits {
 		this.wall.play(at, W.reach, W.level, rateOf(W.caliber, caliber, W.pitch, W.rate, W.vary))
 	}
 
+	/** Lower, slower debris layer. Never force unfinished audio synthesis during a collapse. */
+	collapse(at: At, strength: number, wood: boolean) {
+		const sound = wood ? this.fall : this.wall
+		const bank = wood ? FALL_SOUND : WALL_HIT_SOUND
+		if (sound.ready()) sound.play(at, bank.reach, bank.level * strength * 0.75, 0.85 - 0.23 * strength)
+	}
 	/** A shell of `caliber` mm comes down in water at `at`. */
 	splash(at: At, caliber: number) {
 		const W = WATER_HIT_SOUND

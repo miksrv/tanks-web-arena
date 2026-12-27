@@ -1,4 +1,5 @@
-import { HUD, RENDER, TANKS, tanksOf, DEFAULT_TANK, type Nation, type TankDef } from '@game/config'
+import { HUD, RENDER, TANKS, tanksOf, DEFAULT_TANK, type GraphicsId, type Nation, type TankDef } from '@game/config'
+import { saveSettings, settings } from '../settings'
 import type { Records } from '../records'
 import type { MapChoice } from '@game/world/choice'
 import type { Mismatch, ServerStatus } from '@game/protocol'
@@ -6,7 +7,7 @@ import { sightTop } from '@game/tank/sight'
 import { FramePacer } from '../render/framePacer'
 import { cap, clock, lang, LANGS, num, setLang, t } from '../i18n'
 import { modeName, roleName, roleNote, vehicleName } from '../i18n/names'
-import { MAP_ITEMS, MODE_ITEMS, WEATHER_ITEMS } from './battleChoices'
+import { MAP_ITEMS, GRAPHICS_ITEMS, MODE_ITEMS, WEATHER_ITEMS } from './battleChoices'
 import { ChoiceDialog } from './choiceDialog'
 import { loadChoice, loadTank, saveChoice, saveTank } from './garageStore'
 import { $, show } from './dom'
@@ -113,6 +114,7 @@ export class Garage {
 		$('appVersion').textContent = __APP_VERSION__
 		this.buildChoices()
 		this.buildLang()
+		this.buildGraphics()
 		$('carPrev').onclick = () => this.step(-1)
 		$('carNext').onclick = () => this.step(1)
 		// A vertical wheel scrolls the row sideways
@@ -197,6 +199,15 @@ export class Garage {
 		btn.title = t('garage.lang.title')
 		btn.setAttribute('aria-label', t('garage.lang.title'))
 		btn.onclick = () => setLang(other)
+	}
+
+	/** The graphics button in the top bar: a dialog of the two ways to draw the picture; another one reloads the page. */
+	private buildGraphics() {
+		$('gfxBtn').onclick = () =>
+			this.picker.open(t('garage.choices.graphics.title'), GRAPHICS_ITEMS, settings.graphics, (id) => {
+				// With the storage blocked nothing would be left of the choice after the reload
+				if (id !== settings.graphics && saveSettings({ graphics: id as GraphicsId })) location.reload()
+			})
 	}
 
 	private pick(c: MapChoice) {

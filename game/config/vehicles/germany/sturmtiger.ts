@@ -37,6 +37,8 @@ export const sturmtiger: TankDef = {
 		gunR: 0.25,
 		openTop: false,
 		hullLook: {
+			clearance: 0.46,
+			lowerTail: { run: 0.5 },
 			// The nose plate, a short glacis, then the casemate's front plate carried on down to it
 			outline: [
 				[0.004, 0],

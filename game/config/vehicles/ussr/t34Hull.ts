@@ -21,12 +21,15 @@ export const T34_HULL = {
 		],
 		roofW: 0.68,
 		lowerNose: 0.55,
+		clearance: 0.38,
+		lowerTail: { run: 0.35, knee: [0.16, 0.83] },
 	},
 	running: {
 		kind: 'tracks',
 		wheels: 5,
 		wheelR: 0.41,
-		span: 0.62,
+		span: 0.561,
+		trackZ: [0.453, -0.453],
 		sprocket: 'rear',
 	},
 } satisfies Hull

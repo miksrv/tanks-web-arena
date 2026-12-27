@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import { ADAPTIVE_RESOLUTION } from '@game/config'
+import { ADAPTIVE_RESOLUTION, RENDER_DETAIL } from '@game/config'
 
 const { windowFrames, step, slowRatio, cleanRatio, cooldownAfterDrop, maxRetry } = ADAPTIVE_RESOLUTION
 
@@ -13,6 +13,7 @@ const { windowFrames, step, slowRatio, cleanRatio, cooldownAfterDrop, maxRetry }
 export class AdaptiveResolution {
 	private current: number
 	private frames = 0
+	private windowSeconds = 0
 	private spent = 0
 	private budget = 0
 	private cooldown = 2
@@ -23,11 +24,22 @@ export class AdaptiveResolution {
 		private readonly renderer: THREE.WebGLRenderer,
 		private max: number,
 		private readonly min: number,
+		/** The detail at the full resolution (`GraphicsDef.detail`). */
+		private readonly fullDetail: number,
 		private readonly onLowestScaleTooSlow: () => void,
 	) {
 		this.current = max
 	}
 
+	/** Reduce decorative work with each resolution drop, including on devices starting at the floor. */
+	get detail() {
+		return Math.max(
+			RENDER_DETAIL.min,
+			this.fullDetail -
+				RENDER_DETAIL.step * Math.round((this.max - this.current) / step) -
+				(this.lowShadow && this.current <= this.min ? RENDER_DETAIL.floor : 0),
+		)
+	}
 	get scale() {
 		return this.current
 	}
@@ -38,11 +50,18 @@ export class AdaptiveResolution {
 	 */
 	update(raw: number, targetFps: number) {
 		this.frames++
+		this.windowSeconds += raw
 		// One long frame (a round start, a map upload) is the main thread, not the GPU: it counts as two at most
 		this.spent += Math.min(raw, 2 / targetFps)
 		this.budget += 1 / targetFps
 		this.cooldown -= raw
-		if (this.frames < windowFrames) return
+		// Severe stalls make a fixed 60-frame window last several seconds. Require a run of slow frames.
+		if (
+			this.frames < windowFrames &&
+			(this.frames < 10 || this.windowSeconds < 1.25 || this.spent <= slowRatio * this.budget)
+		)
+			return
+		this.windowSeconds = 0
 		const ratio = this.spent / this.budget
 		this.frames = this.spent = this.budget = 0
 		if (this.cooldown > 0) return

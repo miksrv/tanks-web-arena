@@ -11,6 +11,7 @@ import { backText, COLOR, countdownHtml, joinedHtml, resultHtml, roomBriefHtml }
 import { summarize } from './battleSummary'
 import { careerTotals } from '../records'
 import { t } from '../i18n'
+import { tankName, vehicleName } from '../i18n/names'
 import { Spotting } from '@game/match/spotting'
 import { afterPaint, disposeMap, generateMap } from './world'
 import { GameSetup } from './gameSetup'
@@ -93,13 +94,22 @@ export abstract class GameRounds extends GameSetup {
 			match,
 			shells: this.shells,
 			world: this.world,
-			log: (t, c) => hud.log(t, c),
+			seatChanged: (tank) =>
+				hud.log(
+					tank.human
+						? t('battle.online.joined', { name: tankName(tank.name), vehicle: vehicleName(tank.def) })
+						: t('battle.online.botTookOver', { vehicle: vehicleName(tank.def) }),
+					COLOR.warn,
+				),
 			swap: (old, fresh) => {
 				this.env.scene.remove(old.view.group)
 				old.dispose()
 				this.env.scene.add(fresh.view.group)
 			},
-			back: (t) => this.playerBack(t),
+			back: (t) => {
+				this.player = t
+				this.playerBack(t)
+			},
 			signal: (ev) => this.signals.receive(ev, this.tanks, this.world.zones, this.time),
 		})
 		this.signals.age(this.time)
@@ -207,7 +217,10 @@ export abstract class GameRounds extends GameSetup {
 		this.rig.outro(this.player)
 		// Automated runs (`?autostart`) and changed rules (`?round`, `?speed`) leave the history alone; so does an
 		// online battle: its statistics are the server's to keep (docs/online.md)
+		// [no-air] begin
 		const kept = this.records.all[this.player.def.id]
+		// [no-air] end
+		// [air] const kept = this.records.all[this.player.homeDef.id]
 		const before = this.opts.unrecorded || !kept ? null : structuredClone(kept)
 		const xpBefore = this.opts.unrecorded ? null : experienceOf(Object.values(this.records.all))
 		// The medals of a career: the totals as they stand, before this battle is added to them
@@ -247,7 +260,7 @@ export abstract class GameRounds extends GameSetup {
 		} else this.signals.age(this.time) // the marks still go on the result screen
 		for (const t of tanks) t.update(dt, world)
 		// Tanks at a supply station of their side take on shells and are repaired; the player hears when it is done
-		const topUp = this.match.phase === 'battle' ? resupplyAll(tanks, world.stations, dt) : null
+		const topUp = this.match.phase === 'battle' ? resupplyAll(world.tanks, world.stations, dt) : null
 		if (this.resupplying && !topUp && this.player.ammoShare >= 1) this.hud.log(t('battle.resupplied'), COLOR.good)
 		this.resupplying = topUp
 		for (const t of tanks) {
@@ -267,15 +280,19 @@ export abstract class GameRounds extends GameSetup {
 		this.stationMarkers.update(dt)
 		this.map.props.update(dt)
 		this.map.buildings.update(dt)
-		this.map.works.update(this.tanks)
-		this.birds.pass(this.tanks, this.rig.camera.position)
+		this.map.works.update(this.world.tanks)
+		this.birds.pass(this.world.tanks, this.rig.camera.position)
 		this.birds.update(dt)
 		// Heard where the rest of the sound is (`Audio.listen`): at the tank, not at an artillery view's camera
 		const ear = this.controller.cameraTarget(this.player).pos
 		this.ambience.update(dt, ear, this.map.terrain, this.tanks, this.shells.list)
 		this.incoming.update(this.shells.list, ear, (x, z) => this.map.terrain.height(x, z))
 		// Visibility: enemies are drawn only while the team sees them, and so are their dust, exhaust and fire
+		// [no-air] begin
 		for (const t of this.tanks) t.view.group.visible = Spotting.visibleTo(this.player.team, t, this.time)
+		// [no-air] end
+		// [air] for (const t of this.tanks)
+		// [air] t.view.group.visible = !t.crashed && Spotting.visibleTo(this.player.team, t, this.time)
 		const { terrain } = this.map
 		const dust = mapDust(terrain)
 		for (const t of this.tanks) if (t.view.group.visible) emitTankFx(this.particles, t, dt, terrain, dust)
