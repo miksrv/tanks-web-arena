@@ -41,7 +41,7 @@ export const COMBAT = {
 	rackDamageTime: 15,
 	ramDamageMult: 1.4, // × relative speed × mass ratio (wrecks stay as cover until the round ends)
 	shellLife: 6, // s, max flight
-	howitzerShellLife: 12, // s, howitzer shells fly longer arcs
+	howitzerShellLife: 18, // s, howitzer shells fly longer arcs (the siege mortar's longest)
 	tracerLen: 10, // m
 	maxShells: 128,
 	groundStep: 1, // m between ground samples along a shell's step (a crest narrower than this can be missed)
@@ -77,6 +77,19 @@ export const MORTAR = {
 	trailStep: 0.03, // s between the smoke puffs behind the rocket
 	shake: 0.9, // camera shake of the shot for the player
 	shellLife: 12, // s of flight: the slow round (153 m/s) still crosses the whole map
+}
+
+/**
+ * Siege mortar (`gun.siege`, the Karl): before it fires the crew lets the hull down onto the ground, and it must be
+ * raised again before the vehicle can move; the shell flies a slower, steeper arc than a howitzer's, and the flash of
+ * the shot shows the vehicle to the enemy wherever it stands.
+ */
+export const SIEGE = {
+	setUp: 4, // s to let the hull down (and as long to raise it)
+	drop: 0.15, // m the hull and the mortar sink when set up (looks only)
+	flight: 1.5, // × the howitzer's time of flight (`HOWITZER`): 900 m → 12 s
+	reveal: 6, // s the enemy sees the vehicle after its shot
+	laid: 0.05, // rad: the barrel this close to the aim point's elevation may fire
 }
 
 /** What kind of HE a shell is, for its fragments (`HE_FRAG`). */
@@ -161,6 +174,10 @@ export const ZONES = {
 	ring: 0.85, // × the turret plate there
 	ringJam: 0.7, // chance a shell through it jams the ring (`COMBAT.ringChance` above the band)
 	ringDamage: 1.15, // × the damage of a shell through it
+	// The open top of a fighting compartment (`ShapeDef.openTop`): a shell that comes in from above meets no plate
+	openWound: 0.9, // chance it wounds a man…
+	openWound2: 0.5, // …and a second one
+	openRack: 0.25, // chance it reaches the ready rounds (blown up at `COMBAT.ammoRackChance` of it, damaged otherwise)
 	/**
 	 * A round (cast) turret is not the box it is hit by: how far its plates turn away from a shell that strikes off
 	 * its middle, between the box's flat face (0) and a true cylinder (1). A shell at the edge glances off; one from
