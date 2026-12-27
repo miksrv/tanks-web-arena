@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { OutlinePoint, ShapeDef, TurretLook } from '../../config'
 import { C, hullDims, outlineEdgeAt, outlineTopAt, roofRun, scaleOutline, type TankBuilder } from './builder'
+import { platedBody } from './platedTurret'
 import { strut } from './truck'
 
 /** Where the gun pivots, in the frame of the part that carries it. */
@@ -125,7 +126,66 @@ export function castProfile(look: TurretLook, tw: number, th: number) {
 	return { shoulder, rTop, rMid }
 }
 
-/** Rotating turret: welded from plates or a cast / faceted round one; cupola, stowage bin, Schürzen. */
+/**
+ * The inside of an open round turret (Wirbelwind): its walls seen from within, a thin plate in from the outside, and
+ * the floor; `r0` and `r1` the outer radii at the foot and the top, `stretch` the plan's length over its width.
+ */
+function openWalls(tb: TankBuilder, n: number, r0: number, r1: number, th: number, stretch: number, zc: number) {
+	const at = new THREE.Matrix4().makeTranslation(0, th / 2, zc)
+	const inner = new THREE.CylinderGeometry(r1 - 0.03, r0 - 0.03, th, n, 1, true)
+	inner.rotateY(Math.PI / n)
+	// Mirrored, so its faces look inward; their normals turned to match
+	inner.scale(-1, 1, stretch)
+	const nrm = inner.getAttribute('normal')
+	for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, -nrm.getX(i), -nrm.getY(i), -nrm.getZ(i))
+	tb.part(inner, C.interior, at, false)
+	const floor = new THREE.CircleGeometry(r0 - 0.03, n)
+	floor.rotateX(-Math.PI / 2)
+	floor.rotateY(Math.PI / n)
+	floor.scale(1, 1, stretch)
+	tb.part(floor, C.interior, new THREE.Matrix4().makeTranslation(0, 0.12, zc), false)
+}
+
+/**
+ * A cast or faceted round turret: a faceted cylinder stretched to the turret length (less the bustle), flat face
+ * forward, open at the top over an open compartment; returns where its front and its roof's front edge are.
+ */
+function roundBody(tb: TankBuilder, s: ShapeDef, look: TurretLook, base: THREE.Color) {
+	const { tW: tw, tL: tl, tH: th } = s
+	const bustle = look.bustle ?? 0
+	const n = look.facets ?? 12
+	const bodyL = tl - bustle
+	// A rounded cast turret (many faces, sloped sides) turns in more steeply toward the roof: a shoulder band
+	// over the body instead of one straight cone, so it reads as cast steel rather than a can.
+	const zc = bustle / 2
+	const stretch = bodyL / tw / Math.cos(Math.PI / n)
+	const { shoulder, rTop, rMid } = castProfile(look, tw, th)
+	const band = (r0: number, r1: number, y0: number, y1: number) => {
+		const g = new THREE.CylinderGeometry(r1, r0, y1 - y0, n, 1, s.openTop)
+		g.rotateY(Math.PI / n)
+		g.scale(1, 1, stretch)
+		tb.part(g, base, new THREE.Matrix4().makeTranslation(0, (y0 + y1) / 2, zc), true)
+	}
+	band(tw / 2, rMid, 0, th - shoulder)
+	if (shoulder) band(rMid, rTop, th - shoulder, th)
+	if (s.openTop) openWalls(tb, n, tw / 2, rTop, th, stretch, zc)
+	if (look.pedestal) tb.cyl(tw * 0.22, tw * 0.3, look.pedestal, 10, C.steel, 0, -look.pedestal / 2, zc)
+	if (bustle > 0) {
+		tb.prism(
+			[
+				[-tl / 2, th * 0.3],
+				[zc - bodyL * 0.2, th * 0.1],
+				[zc - bodyL * 0.2, th * 0.92],
+				[-tl / 2 + 0.05, th * 0.85],
+			],
+			tw * 0.62,
+			tw * 0.56,
+			base,
+		)
+	}
+	return { front: zc + bodyL / 2 - 0.1, roofFront: zc + (bodyL / 2) * (look.roofW ?? 1) }
+}
+
 /** A big square door in the turret's rear plate with a ball-mounted machine gun beside it (KV-2), the plate at z. */
 function rearDoor(tb: TankBuilder, tw: number, th: number, z: number, base: THREE.Color) {
 	tb.box(tw * 0.48, th * 0.6, 0.06, base, 0, th * 0.58, z - 0.03, true)
@@ -154,6 +214,7 @@ function mountCasting(b: TankBuilder, cheeks: number, tw: number, th: number, y:
 	b.cyl(r, r, tw * cheeks, 10, base, 0, y, z - r * 0.3, true, 0, Math.PI / 2)
 }
 
+/** Rotating turret: welded from plates or a cast / faceted round one; cupola, stowage bin, Schürzen. */
 function turret(tb: TankBuilder, s: ShapeDef, base: THREE.Color): GunMount {
 	const { tW: tw, tL: tl, tH: th } = s
 	const look = turretLook(s)
@@ -161,40 +222,9 @@ function turret(tb: TankBuilder, s: ShapeDef, base: THREE.Color): GunMount {
 	const mountY = th * (look.mountY ?? 0.5)
 	let front: number
 	let roofFront: number
-	if (look.kind === 'round') {
-		// Cast body: a faceted cylinder stretched to the turret length (less the bustle), flat face forward.
-		const bustle = look.bustle ?? 0
-		const n = look.facets ?? 12
-		const bodyL = tl - bustle
-		// A rounded cast turret (many faces, sloped sides) turns in more steeply toward the roof: a shoulder band
-		// over the body instead of one straight cone, so it reads as cast steel rather than a can.
-		const zc = bustle / 2
-		const stretch = bodyL / tw / Math.cos(Math.PI / n)
-		const { shoulder, rTop, rMid } = castProfile(look, tw, th)
-		const band = (r0: number, r1: number, y0: number, y1: number) => {
-			const g = new THREE.CylinderGeometry(r1, r0, y1 - y0, n)
-			g.rotateY(Math.PI / n)
-			g.scale(1, 1, stretch)
-			tb.part(g, base, new THREE.Matrix4().makeTranslation(0, (y0 + y1) / 2, zc), true)
-		}
-		band(tw / 2, rMid, 0, th - shoulder)
-		if (shoulder) band(rMid, rTop, th - shoulder, th)
-		if (bustle > 0) {
-			tb.prism(
-				[
-					[-tl / 2, th * 0.3],
-					[zc - bodyL * 0.2, th * 0.1],
-					[zc - bodyL * 0.2, th * 0.92],
-					[-tl / 2 + 0.05, th * 0.85],
-				],
-				tw * 0.62,
-				tw * 0.56,
-				base,
-			)
-		}
-		front = zc + bodyL / 2 - 0.1
-		roofFront = zc + (bodyL / 2) * roofW
-	} else {
+	if (look.kind === 'round') ({ front, roofFront } = roundBody(tb, s, look, base))
+	else if (look.kind === 'plated') ({ front, roofFront } = platedBody(tb, s, look, base))
+	else {
 		const o = scaleOutline(look.outline ?? DEFAULT_OUTLINE, tl, th)
 		// A turret narrowing in plan toward its front plate (T-70) closes in ahead of `plan[0]`
 		const taper = look.plan && { z: (look.plan[0] - 0.5) * tl, k: look.plan[1], kRear: look.plan[2] }
@@ -220,7 +250,7 @@ function turret(tb: TankBuilder, s: ShapeDef, base: THREE.Color): GunMount {
 			tb.box(0.02, 0.05, 0.24, C.window, side * x * k, y, sz, false, -side * yaw, 0, side * lean)
 		if (look.cheeks) mountCasting(tb, look.cheeks, tw, th, mountY, front, base)
 	}
-	roofFittings(tb, look, tw, tl, th, 0, base, tw * roofW, roofFront)
+	if (!s.openTop) roofFittings(tb, look, tw, tl, th, 0, base, tw * roofW, roofFront)
 	if (look.sideDoors) sideDoors(tb, tw, th, roofW, base)
 	if (look.stowage) stowageBin(tb, look, tw, tl, th, base)
 	if (look.smoke) smokeDischargers(tb, look, tw, tl, th)

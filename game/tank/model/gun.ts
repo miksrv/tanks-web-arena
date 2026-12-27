@@ -179,10 +179,36 @@ function recoilTubes(gb: TankBuilder, look: GunLook, base: THREE.Color) {
 	}
 }
 
+/**
+ * Four light barrels on one cradle (Flakvierling): the cradle and the breeches behind the trunnions, a curved
+ * magazine on each breech, the barrels with flash hiders `quad.dx` apart across and `quad.dy` up and down.
+ */
+function quadGuns(gb: TankBuilder, s: TankDef['shape'], quad: NonNullable<GunLook['quad']>, base: THREE.Color) {
+	const r = s.gunR
+	const end = s.gunLen
+	if (quad.chests) {
+		// The M45: the gunner's armoured shield between the pairs, a cradle arm out to each pair, the chests outboard
+		gb.box(quad.dx * 0.62, 0.6, 0.03, base, 0, 0.05, 0.12, true)
+		gb.box(quad.dx, 0.08, 0.14, C.steel, 0, -0.05, -0.15)
+		for (const side of [1, -1]) gb.box(0.2, 0.42, 0.42, base, side * (quad.dx / 2 + 0.2), 0, -0.2, true)
+	} else gb.box(quad.dx * 0.55, quad.dy * 1.4, 0.9, base, 0, 0, -0.45, true)
+	for (const x of [-quad.dx / 2, quad.dx / 2])
+		for (const y of [-quad.dy / 2, quad.dy / 2]) {
+			gb.box(r * 3.4, r * 3.4, 0.75, C.steel, x, y, -0.35)
+			gb.box(r * 1.4, r * 5.5, r * 4.5, C.steel, x - Math.sign(x) * r * 2.3, y, -0.25)
+			gb.cyl(r, r * 1.1, end + 0.2, 6, C.steel, x, y, (end - 0.2) / 2, false, Math.PI / 2)
+			gb.cyl(r * 1.6, r * 1.6, 0.16, 6, C.steel, x, y, end - 0.08, false, Math.PI / 2)
+		}
+}
+
 /** Mantlet, recoil sleeve, tapered barrel and muzzle brake as the vehicle's gun look describes them. */
 function cannon(gb: TankBuilder, def: TankDef, base: THREE.Color) {
 	const s = def.shape
 	const look = s.gunLook ?? DEFAULT_GUN
+	if (look.quad) {
+		quadGuns(gb, s, look.quad, base)
+		return
+	}
 	const r = s.gunR
 	const mw = s.tW * (look.mantletW ?? 0.4)
 	const mh = look.mantletH ?? Math.min(s.tH * 0.62, r * 5 + 0.3)

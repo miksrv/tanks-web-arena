@@ -6,6 +6,9 @@ import { markEdges } from './shading'
 
 // Local frame: forward = +z, up = +y, +x = the vehicle's left side; origin on the ground under the hull centre.
 
+/** A track's width where the chassis gives none (`RunningGear.trackW`), m. */
+export const TRACK_W = 0.55
+
 /** Tank palette. `paint` is the tint of painted parts: their colour comes from the nation's paint texture. */
 export const C = {
 	paint: new THREE.Color('#ffffff'),
@@ -317,7 +320,7 @@ export function hullDims(s: ShapeDef): HullDims {
 	const y0 = Math.min(top - 0.3, Math.max((s.running.bandH ?? s.trackH) * 0.97, s.running.wheelR * 2 + 0.06))
 	return {
 		shape: s,
-		trackW: s.running.kind === 'truck' ? 0.3 : (s.running.trackW ?? 0.55),
+		trackW: s.running.kind === 'truck' ? 0.3 : (s.running.trackW ?? TRACK_W),
 		y0,
 		top,
 		sideH: top - y0,

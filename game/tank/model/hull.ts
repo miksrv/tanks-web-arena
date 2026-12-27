@@ -123,6 +123,18 @@ function leafSprings(b: TankBuilder, w: WheelLayout, side: number, x: number, wh
 	}
 }
 
+/** Handrails along a fender's outer edge at `x`, from `z0` to `z1` (`HullLook.railings`), with a ladder at each end. */
+function railings(b: TankBuilder, x: number, y: number, z0: number, z1: number, h: number) {
+	const n = Math.max(2, Math.round((z1 - z0) / 1.1))
+	for (let i = 0; i <= n; i++) b.box(0.05, h, 0.05, C.steel, x, y + h / 2, z0 + ((z1 - z0) * i) / n)
+	for (const k of [1, 0.5]) b.box(0.04, 0.04, z1 - z0, C.steel, x, y + h * k, (z0 + z1) / 2)
+	// Ladders down from the walkway at both ends
+	for (const z of [z0 + 0.15, z1 - 0.15]) {
+		for (const dz of [-0.17, 0.17]) b.box(0.04, y, 0.04, C.steel, x, y / 2, z + dz)
+		for (let r = 0.3; r < y; r += 0.3) b.box(0.03, 0.03, 0.34, C.steel, x, r, z)
+	}
+}
+
 /** Fenders with mud flaps at both ends, Schürzen in separate plates, return rollers, a tool box. */
 function fenders({ b, d, base }: HullParts, w: WheelLayout, t: TrackRun) {
 	const { hullL: L, hullW: W, trackH: TH, hullLook: look } = d.shape
@@ -145,6 +157,7 @@ function fenders({ b, d, base }: HullParts, w: WheelLayout, t: TrackRun) {
 			}
 		}
 		if (look.fenderBoxes && side > 0) fenderBoxes(b, base, d, look.fenderBoxes, fy)
+		if (look.railings) railings(b, side * (W / 2 + 0.03), fy, z0, z1, look.railings.h)
 		if (look.spareWheels && side > 0) spareWheels(b, base, d, fy, x, look.spareWheels)
 		if (look.skirts === 'tall') tallSkirts(b, base, d, side)
 		else if (look.skirts) {
@@ -371,7 +384,8 @@ function trackedHull(b: TankBuilder, d: HullDims, base: THREE.Color, w: WheelLay
 	const section = upperHull(b, d, baseW, roofW, base)
 
 	// Lower hull: the nose plate runs from the upper hull's nose down to the belly.
-	const belly = s.hullLook.clearance ?? s.trackH * 0.22
+	const belly = s.hullLook.clearance ?? s.trackH * 0.36
+	const tail = s.hullLook.lowerTail
 	const noseZ = outlineEdgeAt(outline, y0 + 0.01, 1)
 	const tailZ = outlineEdgeAt(outline, y0 + 0.01, -1)
 	const glacis = s.hullLook.glacis
@@ -379,11 +393,12 @@ function trackedHull(b: TankBuilder, d: HullDims, base: THREE.Color, w: WheelLay
 	const tipY = y0 + 0.02 - (glacis?.drop ?? 0)
 	b.prism(
 		[
-			[tailZ + 0.25, belly],
+			[tailZ + (tail?.run ?? 0.25), belly],
 			[tipZ - (s.hullLook.lowerNose ?? 0.35), belly],
 			[tipZ, tipY],
 			...(glacis ? [[noseZ, y0 + 0.02] as [number, number]] : []),
 			[tailZ, y0 + 0.02],
+			...(tail?.knee ? [[tailZ - tail.knee[0], tail.knee[1]] as [number, number]] : []),
 		],
 		W - 2 * trackW + 0.02,
 		W - 2 * trackW + 0.02,
