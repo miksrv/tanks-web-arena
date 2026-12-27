@@ -3,7 +3,7 @@ import type { SeasonId } from './world'
 
 export const RENDER = {
 	maxFps: 60, // frame-rate cap on any refresh rate (high-refresh displays would otherwise multiply the GPU load and heat)
-	garageFps: 10, // the garage loop: sound and HUD only, the battle scene is not drawn behind it (the hangar runs at maxFps)
+	garageFps: 10, // the garage loop: sound and HUD only, the battle scene is not drawn behind it (the garage's own scene runs at maxFps)
 	earlySlack: 2, // ms: a frame may come this early and still count as on time (rAF stamps jitter)
 	nearRate: 0.1, // a panel at most this much faster than the target renders every refresh (60.5 Hz: no skipped frame)
 	maxStep: 0.05, // s: longer frames are simulated slower rather than in one big step
@@ -149,7 +149,7 @@ export interface CloudLook {
 	light: string // the side lit by the sun
 	shade: string // the thick middle and the side away from the sun
 	speed: number // m/s of drift
-	/** Cartoon clouds instead of the noise layer: how many heaps drift over the map (`src/render/puffs.ts`). */
+	/** Cartoon clouds instead of the noise layer: how many heaps drift over the map (`client/src/render/puffs.ts`). */
 	puffs?: number
 }
 /** Weathers with clouds; fog and snowfall hide the sky behind a solid haze and have none. */
@@ -160,7 +160,7 @@ export const CLOUD_LOOK: Partial<Record<Weather, CloudLook>> = {
 	dusk: { cover: 0.52, soft: 0.14, light: '#ffb878', shade: '#8a6a80', speed: 5, puffs: 26 },
 	rain: { cover: 0.9, soft: 0.32, light: '#8d969d', shade: '#565e66', speed: 20 },
 }
-/** The cloud layer as a whole (`src/render/clouds.ts`). */
+/** The cloud layer as a whole (`client/src/render/clouds.ts`). */
 export const CLOUDS = {
 	noiseSize: 256, // px: side of the noise texture drawn at start
 	octaves: 5,

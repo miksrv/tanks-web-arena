@@ -61,7 +61,7 @@ export class TankView {
 	 */
 	readonly spots: { hull: readonly ArmorSpot[]; turret: readonly ArmorSpot[] }
 	/**
-	 * The barrel as shells meet it (`barrelHit` in `combat/armor.ts`), null when it is not struck apart from its mount
+	 * The barrel as shells meet it (`barrelHit` in `combat/barrel.ts`), null when it is not struck apart from its mount
 	 * (a short one, a rocket launcher): the turret's pivot in the hull's frame (`px`, `py`, `pz`), the trunnions in the
 	 * turret's (`gy` up, `gz` forward), the bore `y` over them, struck `from` … `to` m along it within `r` m.
 	 */

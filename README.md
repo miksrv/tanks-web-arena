@@ -80,6 +80,7 @@ Everywhere but Skirmish knocked-out tanks come back in waves while their side's 
 | Q (hold)        | team signals: Attack, Artillery here, Need help, Defend the base, Affirmative, Negative |
 | Tab / H / M / P | scoreboard / help / sound / fps                                                         |
 | Space / Enter   | after your tank is lost: next ally / leave the battle (a defeat)                        |
+| 1 … 5, click    | after your tank is lost: the place to come back at                                      |
 | Esc             | pause and release the mouse; click to continue, or leave the battle (a defeat)          |
 
 On a tablet or a phone held on its side (held upright, a phone asks to be turned): a stick under the left thumb, a swipe on the right to aim, buttons for fire, the sight and team signals; shells and consumables are tapped on their icons.
@@ -104,7 +105,7 @@ npm run build    # typecheck + vite build → dist/
 
 Battle history needs the API: PHP 8.3+ and [Composer](https://getcomposer.org/), then `npm run api:install` once; `npm run dev` starts it beside the game (an SQLite file, no settings). Without it the game still plays, with no history.
 
-URL parameters for testing: `?autostart&seed=N&tank=t34_85&map=steppe&mode=encounter&weather=fog&speed=2&lang=en&debug` (the full list in `client/src/app/testHooks.ts`); `?debrief` shows the battle summary of a made-up battle. Dev server only: the build ignores them.
+URL parameters for testing: `?autostart&seed=N&tank=t34_85&map=steppe&mode=encounter&weather=fog&speed=2&lang=en&debug` (the full list in `client/src/app/testHooks.ts`); `?debrief` shows the battle summary of a made-up battle, `?profile` prints frame timings ([docs/performance.md](docs/performance.md)). Dev server only: the build ignores them.
 
 <details>
 <summary><b>Project structure</b></summary>
@@ -134,10 +135,11 @@ client/           the browser game (Vite)
     fx/           particles, ground marks, precipitation, birds, procedural audio, music, the war beyond the map
 server/           the ranked server (Node): runs whole battles with the simulation and reports their results
 api/              the API (PHP, CodeIgniter 4): players and accounts, battle history, results of the ranked server; see api/README.md
-docs/mechanics/   the rules and numbers behind combat, tanks, aircraft, the world, spotting and bots
+docs/mechanics/   the rules and numbers behind combat, tanks, aircraft, the world, spotting, bots, the match and its screens
 docs/online.md    online battles and statistics: requirements and how the parts fit
+docs/performance.md    how to profile a battle
 docs/design-system.md  the look of the interface: colours, type, panels, modals, buttons
-scripts/          map-previews.mjs (the garage's dialog shots), screenshots.mjs (the README's pictures), app-icons.mjs (the app icons), medal-icons.mjs (the medals' pictures), i18n-check.mjs (the translations), heatmap.mjs (where bot battles happen on the map), bot-check.mjs and network-check.mjs (`npm test`), aviation-on.mjs (brings the parked aircraft back)
+scripts/          map-previews.mjs (the garage's dialog shots), screenshots.mjs (the README's pictures), app-icons.mjs (the app icons), medal-icons.mjs (the medals' pictures), i18n-check.mjs (the translations), heatmap.mjs (where bot battles happen on the map), bot-check.mjs and network-check.mjs (`npm test`), vehicle-portraits.mjs (the garage's vehicle row), aviation-on.mjs (brings the parked aircraft back), the sound tools (sound-*, shot-*, squeak-*: see sound-recipes.md); lib/ holds what they share
 docs/TODO-*.md    deferred plans: progression, gameplay
 ```
 

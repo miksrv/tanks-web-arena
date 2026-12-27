@@ -36,7 +36,7 @@ All under `v1/`, JSON in and out. An error is `{"error": "<what>"}` with a fitti
 | `DELETE sessions` | a registered player | Sign this browser out (its token stops working); it plays as a new guest |
 | `POST results` | the ranked server | A network battle's results, one row per person |
 
-A player sends `Authorization: Bearer <id>.<token>`: the player's id and the token of this browser (a player has one per browser it is signed in on, in `sessions`; at most 10, one more signs the longest unseen out). A banned player (`players.status`, set by hand in the database) is refused wherever a player is asked for and cannot sign in: `banned` (403); the ranked server's rows about them are left out. The ranked server signs the request's body with the secret it shares with the API (`X-Signature`: HMAC-SHA256, hex) and put the time in it (`at`, Unix s): a request older than five minutes is refused.
+A player sends `Authorization: Bearer <id>.<token>`: the player's id and the token of this browser (a player has one per browser it is signed in on, in `sessions`; at most 10, one more signs the longest unseen out). A banned player (`players.status`, set by hand in the database) is refused wherever a player is asked for and cannot sign in: `banned` (403); the ranked server's rows about them are left out. The ranked server signs the request's body with the secret it shares with the API (`X-Signature`: HMAC-SHA256, hex) and puts the time in it (`at`, Unix s): a request older than five minutes is refused.
 
 ## Limits
 
@@ -49,7 +49,7 @@ Every call but `POST results` counts against the pace of the address it comes fr
 | `POST sessions`, `POST account`, `PATCH account` | 10 a minute |
 | `POST battles`, `PUT battles/<id>`, `POST battles/offline` | 30 a minute |
 
-Wrong passwords are also counted per name: 10 in 15 minutes on one account's name from one address, 100 from all of them (a right one uses nothing up, so nobody locks the owner out). A request body longer than 64 KB is refused unread: `too large` (413). The numbers are in `app/Config/Game.php`.
+Wrong passwords are also counted per name, at a sign-in and in `PATCH account` together: 10 in 15 minutes on one account's name from one address, 100 from all of them (a right one uses nothing up, so nobody locks the owner out). A request body longer than 64 KB is refused unread: `too large` (413). The numbers are in `app/Config/Game.php`.
 
 The address is the one the request comes from. If the hosting puts a proxy in front of PHP, every player would share the proxy's address (and one limit): name the proxy in `game.proxies` and the address is read from its `X-Forwarded-For`: the last one in it that is not a proxy's (what the proxy saw itself; the rest of the header is the caller's word). An IPv6 address is paced by its /64. The dev server does that by itself.
 
@@ -102,7 +102,7 @@ The deploy workflow uploads `app/`, `vendor/`, `public/` and `spark` into `/api`
 Once, by hand:
 
 1. Create the database and a user for it.
-2. Put `/api/.env` on the hosting (from `env`): `CI_ENVIRONMENT = production`, `app.baseURL`, `database.default.*`, `game.server`, `game.secret` (and `game.proxies`, if players' addresses all come out the same).
+2. Put `/api/.env` on the hosting (from `env`): `CI_ENVIRONMENT = production`, `app.baseURL`, `database.default.*`, `game.server`, `game.secret` (and `game.proxies`, if players' addresses all come out the same; `game.origins`, if the game is served from another host than the API).
 3. Give the ranked server `API_URL` and `API_SECRET` (the value of `game.secret`) in `server/.env`.
 
 After every deploy that adds a migration, in the hosting's console: `php spark migrate` in `/api`.
@@ -111,6 +111,6 @@ The hosting must run PHP 8.3 or newer (it runs 8.4) with `intl`, `mbstring`, `js
 
 ## Later
 
-Restoring a forgotten password by email; progression (experience, levels, supply points, upgrades of vehicles and crews, modules, ranks, seasonal rewards, tasks), which will need an account, gets tables of its own through migrations. What it can stand on today: a battle is one row per player, stored once (the unique `player_id, battle_id`), so what it earns can be granted once; `source` says which rows to trust (`server` only, for anything compared between players); a player deleted takes their sessions and battles along (foreign keys), so will the tables to come; `status` bans a cheat. The `identity` service is what controllers ask who the caller is.
+Restoring a forgotten password by email; progression (experience per vehicle, currency, upgrades of vehicles and crews, tasks; the player's rank is there already, counted from the battles' scores), which will need an account, gets tables of its own through migrations. What it can stand on today: a battle is one row per player, stored once (the unique `player_id, battle_id`), so what it earns can be granted once; `source` says which rows to trust (`server` only, for anything compared between players); a player deleted takes their sessions and battles along (foreign keys), so will the tables to come; `status` bans a cheat. The `identity` service is what controllers ask who the caller is.
 
 Guests that never came back and sessions long unseen are not cleaned up yet: `seen_at` is there for it.

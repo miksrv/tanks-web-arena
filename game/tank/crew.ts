@@ -84,7 +84,7 @@ export function freshStats() {
 		blocked: 0,
 		blockedHits: 0,
 		rams: 0,
-		/** Base capture points earned, and capture points taken off the enemy (hits on capturers). */
+		/** Base capture points earned, and capture points taken off the enemy (by standing in the circle). */
 		capture: 0,
 		defense: 0,
 		/** Enemies this tank damaged (in their current life) that someone else knocked out. */

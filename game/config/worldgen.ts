@@ -330,7 +330,7 @@ export const TWIGS = {
 	},
 }
 
-/** Tree species: trunk proportions and colours (the crown meshes are in src/world/props/species.ts). */
+/** Tree species: trunk proportions and colours (the crown meshes are in game/world/props/species.ts). */
 export const TREES: Record<TreeSpecies, TreeLook> = {
 	pine: { conifer: true, trunk: [1, 1], bark: '#6a4630', leaf: '#3a7436', autumn: [0, 0, 0], winter: '#4f6a52' },
 	spruce: {
