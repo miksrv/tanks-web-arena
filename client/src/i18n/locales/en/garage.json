@@ -22,6 +22,13 @@
       "random": "Random",
       "randomNote": "Weather and time of day are drawn before the battle: mostly clear, sometimes fog or rain.",
       "note": "{{note}} View range {{view}}%."
+    },
+    "graphics": {
+      "title": "Graphics",
+      "standard": "Standard",
+      "standardNote": "Shadows, thick grass, a sharp picture.",
+      "light": "Light",
+      "lightNote": "No shadows, thinner grass, a softer picture: for weak devices. The map and the view range stay the same."
     }
   },
   "server": {
@@ -91,6 +98,7 @@
       "repair": "Repair kit: tracks, engine, turret ring, gun",
       "medkit": "First aid kit: crew",
       "extinguisher": "Fire extinguisher",
+      "setUp": "Karl mortar: set it down to fire, raise it to move",
       "signals": "Hold: commands to allies, pick one with the mouse and release",
       "scores": "Team scores",
       "help": "This help",

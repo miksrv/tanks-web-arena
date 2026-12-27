@@ -2,9 +2,11 @@
   "vehicles": {
     "bm13": "BM-13 Katyusha",
     "bt7": "BT-7",
+    "m17": "M17 MGMC",
     "is2": "IS-2",
     "isu152": "ISU-152",
     "kv1": "KV-1",
+    "kv1s": "KV-1S",
     "kv2": "KV-2",
     "sherman": "M4A2 Sherman",
     "su100": "SU-100",
@@ -21,6 +23,7 @@
     "valentine": "Mk III Valentine",
     "ferdinand": "Ferdinand",
     "hummel": "Hummel",
+    "karl": "Karl-Gerät 040",
     "kv1r": "KV-1 753(r)",
     "luchs": "Pz. II Luchs",
     "marder3": "Marder III",
@@ -30,14 +33,18 @@
     "pz38t": "Pz. 38(t)",
     "pz3j": "Pz. III J",
     "pz4h": "Pz. IV H",
+    "wirbelwind": "Pz. IV Wirbelwind",
     "pz4j": "Pz. IV J",
+    "pz4g": "Pz. IV G",
     "pzwerfer": "Panzerwerfer 42",
     "stug3": "StuG III G",
     "stug3f": "StuG III F",
     "stuh42": "StuH 42",
     "sturmtiger": "Sturmtiger",
     "tiger": "Tiger I",
-    "wespe": "Wespe"
+    "wespe": "Wespe",
+    "il2": "Il-2",
+    "ju87": "Ju 87"
   },
   "nations": {
     "ussr": "USSR",
@@ -156,7 +163,8 @@
     "visor": "driver's hatch",
     "mg": "bow machine gun",
     "links": "spare track links",
-    "deck": "engine deck"
+    "deck": "engine deck",
+    "open": "open compartment"
   },
   "armorZones": {
     "lower": "lower plate",
@@ -167,7 +175,8 @@
     "visor": "driver's hatch",
     "mg": "machine gun",
     "links": "track links",
-    "deck": "engine"
+    "deck": "engine",
+    "open": "open top"
   },
   "medals": {
     "kolobanov": {
