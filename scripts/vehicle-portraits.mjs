@@ -37,7 +37,12 @@ const shots = await page.evaluate(
 		canvas.height = 1024
 		const scene = new TitleScene(canvas)
 		const out = {}
-		for (const def of Object.values(TANKS)) {
+		// A hidden vehicle is offered to nobody: no picture
+		// [no-air] begin
+		for (const def of Object.values(TANKS).filter((d) => !d.hidden)) {
+			// [no-air] end
+			// [air] // Nor are the aircraft offered in the garage
+			// [air] for (const def of Object.values(TANKS).filter((d) => !d.hidden && !d.air)) {
 			const target = document.createElement('canvas')
 			target.width = width
 			target.height = height
