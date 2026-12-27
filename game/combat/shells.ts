@@ -6,7 +6,7 @@ import type { ShotParams, Tank, WorldRefs } from '../tank/tank'
 import { hitBoxes, skirted, testShell, type HitResult, type ShellSpec } from './armor'
 import { HOWITZER } from './ballistics'
 import { dropFromFallen } from './bridgeFall'
-import { rollFragments, tallyHit } from './hitDice'
+import { applyDamage, rollFragments, tallyHit } from './hitDice'
 
 export interface Shell {
 	/** Its number in the battle (an online battle names the shell in what it sends about it). */
@@ -88,7 +88,10 @@ export interface SplashHit {
  */
 function fellRadius(s: Shell): number {
 	if (s.shock) return s.splash * MORTAR.fellRadius
+	// [no-air] begin
 	return s.he && s.owner.def.role === 'spg' ? s.splash : 0
+	// [no-air] end
+	// [air] return s.he && (s.owner.def.role === 'spg' || !!s.owner.def.air) ? s.splash : 0
 }
 
 /** The fragments' kind of a shot: by the gun that fired it. */
@@ -170,7 +173,10 @@ export class Shells {
 			frag: fragKind(p),
 			howitzer: p.howitzer,
 			gravity: p.howitzer ? HOWITZER.gravity : GRAVITY,
+			// [no-air] begin
 			life: p.howitzer ? COMBAT.howitzerShellLife : p.shock ? MORTAR.shellLife : COMBAT.shellLife,
+			// [no-air] end
+			// [air] life: p.life ?? (p.howitzer ? COMBAT.howitzerShellLife : p.shock ? MORTAR.shellLife : COMBAT.shellLife),
 			dist: 0,
 			shock: p.shock,
 			trail: 0,
@@ -320,6 +326,12 @@ export class Shells {
 			if (t === s.owner || !t.nearSegment(ax, az, bx, bz, true)) continue
 			const h = hitBoxes(t, ax, ay, az, bx, by, bz)
 			if (h && h.t < (best?.t ?? 2)) best = { t: h.t, kind: t.alive ? 'tank' : 'wreck', tank: t, hit: null }
+			// [air] }
+			// [air] // An aircraft in the air: only while it flies (shot down, it falls through what is shot at it)
+			// [air] for (const t of w.air) {
+			// [air] 	if (t === s.owner || !t.alive || t.crashed || !t.nearSegment(ax, az, bx, bz)) continue
+			// [air] 	const h = hitBoxes(t, ax, ay, az, bx, by, bz)
+			// [air] 	if (h && h.t < (best?.t ?? 2)) best = { t: h.t, kind: 'tank', tank: t, hit: null }
 		}
 		return best
 	}
@@ -401,24 +413,7 @@ export class Shells {
 		}
 		if (s.he && !hit.penetrated && !hit.ricochet) this.fragments(s, target, hit)
 		tallyHit(s, target, hit)
-		if (hit.damage > 0 || hit.frag) {
-			if (hit.tracked && target.tracked <= 0) target.tracked = COMBAT.trackRepair
-			if (hit.fire && target.burning <= 0) target.burning = COMBAT.fireTime
-			if (hit.gunHit) target.gunDamaged = COMBAT.gunDamageTime
-			if (hit.engine) target.engineDamaged = COMBAT.engineTime
-			if (hit.ring) target.ringDamaged = COMBAT.ringTime
-			if (hit.crew) target.crew.wound(hit.crew)
-			if (hit.crew2) target.crew.wound(hit.crew2)
-			if (hit.ammoRack === 'damaged') target.rackDamaged = COMBAT.rackDamageTime
-			// A detonation takes whatever is left of the tank
-			if (hit.ammoRack === 'boom') {
-				target.detonated = true
-				hit.damage = Math.max(hit.damage, target.hp)
-			}
-			if (hit.damage > 0) target.damage(hit.damage, s.owner)
-		} else if (hit.tracked && target.tracked <= 0 && hit.part === 'tracks') {
-			target.tracked = COMBAT.trackRepair
-		}
+		applyDamage(s, target, hit)
 		this.onTankHit?.(target, s.owner, hit, s.spec)
 	}
 
