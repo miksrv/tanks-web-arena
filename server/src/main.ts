@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { OFFLINE_MODES, TANKS } from '@game/config'
+import { OFFLINE_MODES, offered } from '@game/config'
 import { readChoice } from '@game/world/choice'
 import {
 	DEFAULT_PORT,
@@ -19,6 +19,9 @@ import { playerOf, report, apiOn, flush } from './api'
 
 const PORT = Number(process.env.PORT) || DEFAULT_PORT
 const STEP = 1 / TICK_RATE
+const profile = process.env.TANKS_PROFILE === '1'
+const timings: number[] = []
+let bytes = 0
 /** s a new connection has to ask for a seat before it is closed. */
 const HELLO_TIME = 10
 /** s between two checks that every connection is still there; one that has not answered the last check is closed. */
@@ -86,7 +89,9 @@ wss.on('connection', (ws: WebSocket, req) => {
 		if (ws.readyState !== ws.OPEN) return
 		// A link that takes nothing in: its snapshots would pile up here for the whole battle. Closed, a bot drives on
 		if (ws.bufferedAmount > MAX_BUFFERED) return ws.terminate()
-		ws.send(JSON.stringify(msg))
+		const data = JSON.stringify(msg)
+		if (profile) bytes += Buffer.byteLength(data)
+		ws.send(data)
 	}
 	const refuse = (code: RefusalCode) => {
 		send({ t: 'refused', code })
@@ -110,7 +115,7 @@ wss.on('connection', (ws: WebSocket, req) => {
 		}
 		if (msg.t !== 'create' && msg.t !== 'join') return
 		if (msg.protocol !== PROTOCOL) return refuse('outdated')
-		if (typeof msg.tank !== 'string' || !Object.hasOwn(TANKS, msg.tank)) return refuse('unknownVehicle')
+		if (typeof msg.tank !== 'string' || !offered(msg.tank)) return refuse('unknownVehicle')
 		if (msg.t === 'create') {
 			if (battle) return refuse('battleRunning')
 			const choice = readChoice(msg.choice)
@@ -176,7 +181,24 @@ wss.on('connection', (ws: WebSocket, req) => {
 /** One step of the battle; a battle that has ended by its rules is reported and the server is free again. */
 function step() {
 	if (!battle) return
+	const start = profile ? performance.now() : 0
 	battle.step(STEP)
+	if (profile) {
+		timings.push(performance.now() - start)
+		if (timings.length === TICK_RATE * 5 || battle.over) {
+			timings.sort((a, b) => a - b)
+			log('profile', {
+				ticks: timings.length,
+				humans: battle.humans,
+				p95ms: timings[Math.ceil(0.95 * timings.length) - 1],
+				maxMs: timings.at(-1),
+				overBudget: timings.filter((t) => t > STEP * 1000).length,
+				bytesPerTick: Math.round(bytes / timings.length),
+				heapMiB: Math.round(process.memoryUsage().heapUsed / 1048576),
+			})
+			timings.length = bytes = 0
+		}
+	}
 	if (!battle.over) return
 	// Statistics come only from here: the server's own count, signed on its way to the hosting
 	const rows = battle.rows()
