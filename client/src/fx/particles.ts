@@ -1,13 +1,15 @@
+import type { Material } from '@game/config'
 import type * as THREE from 'three'
 import { ParticlePool, rnd, TAU } from './particlePool'
 import { burst, dustColumn, earth, fireball, skirt, sparks } from './puffs'
 
 /** The game's effects, each a method: muzzle blast, hits, shell bursts, vehicles going up, fire, smoke, dust. */
 export class Particles extends ParticlePool {
-	muzzle(at: THREE.Vector3, dir: THREE.Vector3, caliber: number) {
+	/** `smoke`: × the smoke of one shot (a gun firing on from its magazines would bury itself in it). */
+	muzzle(at: THREE.Vector3, dir: THREE.Vector3, caliber: number, smoke = 1) {
 		const k = caliber / 75
 		this.light(at.x, at.y, at.z, Math.min(0.5, 0.16 * k), 0.5)
-		for (let i = 0; i < 18; i++) {
+		for (let i = 0; i < Math.ceil(18 * smoke); i++) {
 			const s = 6 + Math.random() * 14
 			this.emit({
 				x: at.x,
@@ -28,7 +30,7 @@ export class Particles extends ParticlePool {
 				glow: 0.8,
 			})
 		}
-		for (let i = 0; i < 10; i++)
+		for (let i = 0; i < Math.round(10 * smoke); i++)
 			this.emit({
 				x: at.x,
 				y: at.y - 0.5,
@@ -235,7 +237,19 @@ export class Particles extends ParticlePool {
 	 * and up it, thick enough to hide the moment its look changes, with chunks and smoke in it. `k`: how hard, 1 for
 	 * a building destroyed.
 	 */
-	collapse(x: number, y: number, z: number, hw: number, hd: number, rot: number, h: number, k: number) {
+	collapse(
+		x: number,
+		y: number,
+		z: number,
+		hw: number,
+		hd: number,
+		rot: number,
+		h: number,
+		k: number,
+		material: Material,
+	) {
+		const [r, g, b] =
+			material === 'wood' ? [0.46, 0.29, 0.14] : material === 'brick' ? [0.5, 0.22, 0.13] : [0.37, 0.35, 0.33]
 		// The building's own axes (as `OBB.toWorld`): a long bridge's dust runs along its deck
 		const c = Math.cos(rot)
 		const sn = Math.sin(rot)
@@ -277,16 +291,29 @@ export class Particles extends ParticlePool {
 				vz: Math.sin(a) * s,
 				life: rnd(1, 1.8),
 				size: rnd(0.3, 0.7),
-				r: 0.32,
-				g: 0.27,
-				b: 0.22,
-				gravity: 15,
+				r,
+				g,
+				b,
+				gravity: material === 'wood' ? 10 : 15,
 			})
 		}
 		for (let i = 0; i < Math.round(4 * k); i++) {
 			const lx = rnd(-hw, hw) * 0.5
 			const lz = rnd(-hd, hd) * 0.5
-			this.smoke(wx(lx, lz), y + h * 0.5, wz(lx, lz), 2)
+			this.emit({
+				x: wx(lx, lz),
+				y: y + h * 0.35,
+				z: wz(lx, lz),
+				vx: rnd(0.6, 1.4),
+				vy: rnd(0.7, 1.6),
+				life: rnd(3, 6),
+				size: 2,
+				grow: 1.6,
+				alpha: 0.38,
+				r: r + 0.18,
+				g: g + 0.18,
+				b: b + 0.18,
+			})
 		}
 	}
 
@@ -327,6 +354,26 @@ export class Particles extends ParticlePool {
 			drag: 0.5,
 			alpha: 0.5,
 		})
+	}
+	/** A leaning plume over a heavy shell strike, drifting with the debris dust. */
+	shellPlume(x: number, y: number, z: number, k: number) {
+		for (let i = 0; i < 6; i++)
+			this.emit({
+				x: x + rnd(-1, 1),
+				y: y + 0.4,
+				z: z + rnd(-1, 1),
+				vx: rnd(0.7, 1.4),
+				vy: (1 + i * 0.55) * k,
+				vz: rnd(-0.45, 0.45),
+				life: rnd(2.3, 4),
+				size: 1.3 * k,
+				grow: 1.5,
+				alpha: 0.42,
+				r: 0.28,
+				g: 0.25,
+				b: 0.21,
+				drag: 0.24,
+			})
 	}
 	/** Dust kicked up by the tracks. */
 	dust(x: number, y: number, z: number, vx: number, vz: number, k: number) {

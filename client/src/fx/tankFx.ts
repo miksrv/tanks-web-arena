@@ -24,6 +24,12 @@ export function mapDust(terrain: Terrain): number {
  * (`mapDust`): the ground under the tank scales it further.
  */
 export function emitTankFx(particles: Particles, t: Tank, dt: number, terrain: Terrain, dust: number) {
+	// [air] if (t.def.air) {
+	// [air] 	// An aircraft: no dust, no exhaust to see; a trail of smoke shot down, flames while it burns
+	// [air] 	if (!t.alive && Math.random() < 30 * dt) particles.smoke(t.pos.x, t.pos.y, t.pos.z, 1.2)
+	// [air] 	if (t.burning > 0 && Math.random() < 20 * dt) particles.fire(t.pos.x - t.fx * 2, t.pos.y, t.pos.z - t.fz * 2)
+	// [air] 	return
+	// [air] }
 	if (!t.alive) {
 		if (Math.random() < 2.5 * dt) {
 			particles.smoke(t.pos.x + jitter(2), t.pos.y + t.view.hullTop + 0.5, t.pos.z + jitter(2), 1.5)

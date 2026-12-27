@@ -39,6 +39,7 @@ import { explosion, rocket, shot } from './legacyGuns'
 import { armourHit, impact } from './legacyHits'
 import { drone, farBurst, farGun, wings } from './keptSounds'
 import * as cues from './legacyCues'
+// [air] import { PlaneEngines, type PlaneVoice } from './planeEngines'
 import type { At } from './place'
 
 /** Where a sound comes from on the map; `null` is the listener's own tank (centred, full volume). */
@@ -110,6 +111,8 @@ export class Audio {
 	private birdSong: BirdSong | null = null
 	/** The whistles of shells coming down, from their recipes (likewise). */
 	private incomingSound: IncomingSound | null = null
+	// [air] /** The battle's aircraft engines. */
+	// [air] private planeEngines: PlaneEngines | null = null
 	private windLevel = 0
 	/** The music: beside the world's sounds, straight to the master (no compressor, no clipper). */
 	private tunes: Music | null = null
@@ -284,6 +287,16 @@ export class Audio {
 		if (!this.ctx || !this.beds) return
 		const [v, pan] = at ? this.place(at, reach) : [0, 0]
 		this.beds.set(id, level * v, pan, this.ctx.currentTime)
+		// [air] }
+		// [air]
+		// [air] /** The aircraft up in the battle (none: their engines fade out). */
+		// [air] aircraft(list: readonly PlaneVoice[]) {
+		// [air] 	if (!this.ctx || !this.bed) return
+		// [air] 	this.planeEngines ??= new PlaneEngines(this.ctx, this.bed)
+		// [air] 	this.planeEngines.update(this.muted ? [] : list, (x, z) => {
+		// [air] 			const [, side, d] = this.place({ x, z }, 1e6, false)
+		// [air] 			return { side, d }
+		// [air] 	})
 	}
 
 	/** The engines and the weather drop for a moment under a big sound of the player's own, and come back. */
@@ -352,7 +365,12 @@ export class Audio {
 		if (rack) setTimeout(() => hits.play('hard', B.rack * size, at), B.rackAfter * 1000)
 	}
 
-	/** A shell of `caliber` mm strikes a building or a bridge at `at`, whatever the shell (`WALL_HIT_SOUND`). */
+	/** A structure loses a storey or collapses. */
+	collapse(at: SoundAt, strength: number, wood: boolean) {
+		if (!this.muted) this.worldHits?.collapse(at, strength, wood)
+		this.explosion(at, strength)
+	}
+	/** Shell impact on masonry. */
 	buildingHit(caliber: number, at: SoundAt) {
 		if (!this.muted) this.worldHits?.building(at, caliber)
 	}

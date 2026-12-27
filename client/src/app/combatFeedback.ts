@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CAMERA, GUN_SOUND, HULL_ROCK, hitKind, MORTAR, TERRAIN_GEN, type CrewRole } from '@game/config'
+import { CAMERA, FX_SHOT, GUN_SOUND, HULL_ROCK, hitKind, MORTAR, TERRAIN_GEN, type CrewRole } from '@game/config'
 import type { CameraRig } from '../camera'
 import type { HitResult } from '@game/combat/armor'
 import type { Impact, Shells, SplashHit } from '@game/combat/shells'
@@ -99,23 +99,29 @@ export class CombatFeedback {
 		const player = this.d.player()
 		const at = owner === player ? null : p.origin
 		if (owner === player) this.d.report.shot()
-		particles.muzzle(p.origin, p.dir, p.rocket ? p.caliber * 0.6 : p.caliber)
-		this.d.startle(p.origin.x, p.origin.z)
 		const { gun } = owner.def
+		particles.muzzle(p.origin, p.dir, p.rocket ? p.caliber * 0.6 : p.caliber, gun.magazine ? FX_SHOT.rapidSmoke : 1)
+		this.d.startle(p.origin.x, p.origin.z)
 		audio.gun(gun.sound, gun.caliber, at, gun.salvo !== undefined)
 		// The old sounds: silent while the sounds are made anew (`SOUND_REBUILD`)
 		if (p.rocket || p.shock) audio.rocket(at)
+		const brake = (owner.def.shape.gunLook?.brake ?? 'none') !== 'none'
 		if (!p.rocket) {
-			const { shape } = owner.def
-			const brake = (shape.gunLook?.brake ?? 'none') !== 'none'
 			const howitzer = gun.howitzer === true || gun.derp === true || gun.mortar === true
 			audio.shot({ caliber: p.caliber, velocity: p.speed, brake, howitzer }, at)
 		}
 		if (owner === player) {
 			// The player's own shot: the camera is thrown back against it and the view jumps up
 			const k = p.shock ? MORTAR.shake : p.rocket ? SHAKE.rocket : SHAKE.shot[0] + p.caliber * SHAKE.shot[1]
-			rig.addShake(k)
-			rig.knock(-p.dir.x, -p.dir.z, k, p.rocket ? 0 : k)
+			// Keep automatic bursts readable. A brake limits pitch, steep howitzers push less horizontally.
+			const impulse = k * (gun.magazine ? 0.45 : 1)
+			rig.addShake(impulse)
+			rig.knock(
+				-p.dir.x,
+				-p.dir.z,
+				impulse * Math.hypot(p.dir.x, p.dir.z),
+				p.rocket ? 0 : impulse * (brake ? 0.75 : 1),
+			)
 		} else if (!p.rocket) {
 			// Somebody else's gun going off close by
 			rig.blast(p.origin.x, p.origin.y, p.origin.z, Math.min(SHAKE.nearShotMax, p.caliber * SHAKE.nearShot))
@@ -222,6 +228,21 @@ export class CombatFeedback {
 		}
 	}
 
+	private impactSound(imp: Impact, by: Tank, big: boolean, water: boolean) {
+		const { audio } = this.d
+		audio.impact(imp, big || imp.solid, water, by.def.gun.caliber)
+		// Into water: a splash, whatever the shell, in place of its burst (`WATER_HIT_SOUND`)
+		if (water) audio.waterHit(by.def.gun.caliber, imp)
+		// A building or a bridge struck: its own blow, whatever the shell (`WALL_HIT_SOUND`)
+		if (imp.wall) audio.buildingHit(by.def.gun.caliber, imp)
+		// The burst over a tank's shell that went in is off (the user, 2026-12-10): `armorhit1`/`armorhit2` alone.
+		// A howitzer's, a rocket's or the Sturmtiger's shell bursts even off armour it glanced from
+		const kind = hitKind(by.def.gun)
+		if (!water && (!this.glanced || kind === 'hard') && !this.pierced) audio.shellHit(kind, by.def.gun.caliber, imp)
+		this.glanced = false
+		this.pierced = false
+	}
+
 	private onImpact(imp: Impact, by: Tank) {
 		const { particles, audio } = this.d
 		const player = this.d.player()
@@ -233,19 +254,9 @@ export class CombatFeedback {
 		if (imp.wall) particles.debris(imp.x, imp.y, imp.z, Math.max(k, 0.3), ...WALL_CHIPS)
 		if (big) particles.marks.splashRing(imp.x, imp.y, imp.z, imp.splash)
 		const water = !imp.solid && imp.y < TERRAIN_GEN.waterLevel + 0.4
-		audio.impact(imp, big || imp.solid, water, by.def.gun.caliber)
-		// Into water: a splash, whatever the shell, in place of its burst (`WATER_HIT_SOUND`)
-		if (water) audio.waterHit(by.def.gun.caliber, imp)
-		// A building or a bridge struck: its own blow, whatever the shell (`WALL_HIT_SOUND`)
-		if (imp.wall) audio.buildingHit(by.def.gun.caliber, imp)
-		// The burst over a tank's shell that went in is off (the user, 2026-12-10): `armorhit1`/`armorhit2` alone.
-		// It was:
-		// if (!this.glanced) audio.shellHit(hitKind(by.def.gun), by.def.gun.caliber, imp)
-		// A howitzer's, a rocket's or the Sturmtiger's shell bursts even off armour it glanced from
-		const kind = hitKind(by.def.gun)
-		if (!water && (!this.glanced || kind === 'hard') && !this.pierced) audio.shellHit(kind, by.def.gun.caliber, imp)
-		this.glanced = false
-		this.pierced = false
+		if (big && !water && !imp.shock && (by.def.gun.howitzer || by.def.gun.salvo))
+			particles.shellPlume(imp.x, imp.y, imp.z, k)
+		this.impactSound(imp, by, big, water)
 		if (imp.shock) {
 			// A rocket mortar round: a fireball and a column of smoke, bigger than a tank going up
 			particles.explosion(imp.x, imp.y, imp.z, 1.25)

@@ -206,17 +206,37 @@ export function wreckHtml(timer: number): string {
  * `timer` seconds, or waits for it to be freed (`blocked`: an enemy is in the circle). `slim`: one line low on the
  * screen, the battle in view.
  */
+// [no-air] begin
 export function respawnHtml(timer: number, slim: boolean, blocked = false): string {
+	// [no-air] end
+	// [air] export function respawnHtml(timer: number, slim: boolean, blocked = false, air = ''): string {
 	const wait = blocked && timer <= 0
 	const held = `<small>${t('battle.down.baseHeld')}</small>`
 	if (slim) {
 		const back = wait ? held : `<small>${t('battle.down.returnIn', { seconds: Math.ceil(timer) })}</small>`
+		// [no-air] begin
 		return `${back}${nextAlly()}${leave()}`
+		// [no-air] end
+		// [air] return `${back}${air}${nextAlly()}${leave()}`
 	}
 	const back = wait
 		? held
 		: `<small>${t('battle.down.returnInBig')}</small><span class="count">${Math.ceil(timer)}</span>`
+	// [no-air] begin
 	return `<div class="brief">${knockedOut()}${back}${leave()}</div>`
+	// [no-air] end
+	// [air] return `<div class="brief">${knockedOut()}${back}${air}${leave()}</div>`
+	// [air] }
+	// [air]
+	// [air] /**
+	// [air]  * The choice of the side's aircraft while waiting to come back: what the player will come back in, and the key that
+	// [air]  * changes it (or that the aircraft is up with someone else of the side).
+	// [air]  */
+	// [air] export function airHtml(want: boolean, free: boolean, plane: string, own: string): string {
+	// [air] 	if (!free) return `<small>${t('battle.air.busy', { plane })}</small>`
+	// [air] 	const line = want ? t('battle.air.backInPlane', { plane }) : t('battle.air.backInTank', { vehicle: own })
+	// [air] 	const key = want ? t('battle.air.keyTank') : t('battle.air.keyPlane', { plane })
+	// [air] 	return `<small>${line}</small><small class="keys">${key}</small>`
 }
 
 /** The slim lines low on the screen while the dead player watches a teammate: one thing per line. */
