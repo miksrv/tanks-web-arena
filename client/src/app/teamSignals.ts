@@ -43,7 +43,7 @@ export class TeamSignals {
 		private readonly audio: Audio,
 	) {}
 
-	/** The player's vehicle now (another object once they are back in the battle). */
+	/** The player's vehicle now. */
 	follow(player: Tank) {
 		this.player = player
 	}

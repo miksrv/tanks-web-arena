@@ -47,6 +47,8 @@ function lcg(seed: number) {
 export class Foliage {
 	readonly mesh: THREE.Mesh
 	private readonly density: number
+	/** No more tufts than this are drawn (`lower`). */
+	private most = Infinity
 	private readonly geo: THREE.InstancedBufferGeometry
 	private readonly uniforms
 	/** The map in play, if this layer grows anywhere on it (none under snow). */
@@ -116,7 +118,7 @@ export class Foliage {
 
 	/** Fewer tufts for the rest of the session (a weak GPU). */
 	lower() {
-		this.geo.instanceCount = Math.min(this.geo.instanceCount, this.def.lowTufts)
+		this.most = this.def.lowTufts
 	}
 
 	/** How thick this layer grows at each heightmap point (0–1). */
@@ -168,9 +170,8 @@ export class Foliage {
 		const height = t ? p.y - t.ground(p.x, p.z) : Infinity
 		this.mesh.visible = height < GRASS.maxView
 		// Random offsets are uniform, so a prefix gives a stable subset as the camera climbs.
-		this.geo.instanceCount = Math.round(
-			this.density * detail * THREE.MathUtils.clamp((1 - height / GRASS.maxView) * 2, 0, 1),
-		)
+		const tufts = this.density * detail * THREE.MathUtils.clamp((1 - height / GRASS.maxView) * 2, 0, 1)
+		this.geo.instanceCount = Math.round(Math.min(this.most, tufts))
 		if (!this.mesh.visible) return
 		camera.getWorldDirection(forward)
 		forward

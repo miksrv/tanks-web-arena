@@ -11,16 +11,16 @@ export interface BattleMap {
 }
 
 /**
- * Generate a map from its seed (~0.2 s): the same one wherever it is made. `visual` false: the buildings get no
- * geometry (the ranked server draws nothing); their structures and colliders are the same.
+ * Generate a map from its seed (~0.2 s): the same one wherever it is made. `visual` false: nothing of it gets a
+ * geometry (the ranked server draws nothing); the ground, the props, the structures and their colliders are the same.
  */
 export function buildMap(seed: number, spec: MapSpec, visual = true): BattleMap {
 	const mode = spec.mode ?? rollMode(seed)
-	const terrain = new Terrain(seed, { ...spec, mode })
+	const terrain = new Terrain(seed, { ...spec, mode }, visual)
 	// Buildings first: the props are scattered around them
 	const buildings = new Buildings(terrain, visual)
 	const out = { x: 0, z: 0 }
-	const props = new Props(terrain, (x, z, r) => buildings.collideCircle(x, z, r, out))
+	const props = new Props(terrain, (x, z, r) => buildings.collideCircle(x, z, r, out), visual)
 	return { terrain, props, buildings }
 }
 

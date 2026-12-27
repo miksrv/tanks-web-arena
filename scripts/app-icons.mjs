@@ -8,10 +8,10 @@
 // itself and fills transparency with black). Also the star alone, transparent, for the loading screen
 // (client/src/assets/brand/star.webp). Re-run it after a change to the pictures or to the numbers below.
 //
-// Usage: `CHROME_PATH=<a Chrome or Chromium binary> node scripts/app-icons.mjs`.
+// Usage: `node scripts/app-icons.mjs`.
 // Needs `playwright-core` (not a dependency of the game: `npm i --no-save playwright-core`).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { chromium } from 'playwright-core'
+import { openBrowser } from './lib/browser.mjs'
 
 const SRC = 'scripts/app-icons'
 const PUBLIC = 'client/public'
@@ -131,7 +131,7 @@ function ico(pngs) {
 	return Buffer.concat([head, ...pngs.map(([, png]) => png)])
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
+const browser = await openBrowser()
 const page = await browser.newPage()
 const star = dataUrl('star.png')
 const flat = dataUrl('star-flat.png')

@@ -1,18 +1,8 @@
 // Run with node scripts/bot-check.mjs. Real weapons and sight checks on an unobstructed firing range.
 import assert from 'node:assert/strict'
-import { createServer } from 'vite'
-import { resolve } from 'node:path'
+import { withGameCode } from './lib/gameCode.mjs'
 
-const vite = await createServer({
-	configFile: false,
-	// A cache of its own: the dev server's (`node_modules/.vite`) would be emptied under it
-	cacheDir: 'node_modules/.vite-checks',
-	optimizeDeps: { noDiscovery: true },
-	server: { middlewareMode: true, hmr: false, watch: null },
-	resolve: { alias: { '@game': resolve('game') } },
-})
-try {
-	const load = (path) => vite.ssrLoadModule('/' + path + '.ts')
+await withGameCode(async (load) => {
 	const { Tank } = await load('game/tank/tank')
 	const { BotGunner } = await load('game/ai/gunner')
 	const { TANKS } = await load('game/config/index')
@@ -101,6 +91,4 @@ try {
 	plan.update(w, members, 2, dt)
 	assert.equal(plan.gatherRange(), 0)
 	console.log('Objective checks passed')
-} finally {
-	await vite.close()
-}
+})

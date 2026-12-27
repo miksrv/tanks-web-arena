@@ -47,9 +47,14 @@ function engineSources(tanks: readonly Tank[], own: Tank | null): EngineSource[]
  * simulated in the garage: the tank's last throttle must not keep the engine roaring there.
  */
 export function playEngines(audio: Audio, garage: boolean, player: Tank, tanks: readonly Tank[]) {
-	// Every gun of the battle has its shot made before it is first fired
+	// Every gun of the battle has its shot made before it is first fired, every engine its loops before it is heard
+	audio.prepareEngine(player.def)
 	audio.prepareGun(player.def.gun.sound)
-	if (!garage) for (const t of tanks) audio.prepareGun(t.def.gun.sound)
+	if (!garage)
+		for (const t of tanks) {
+			audio.prepareEngine(t.def)
+			audio.prepareGun(t.def.gun.sound)
+		}
 	if (garage) {
 		audio.engine(player.def, ENGINE_OFF)
 		audio.traffic([])

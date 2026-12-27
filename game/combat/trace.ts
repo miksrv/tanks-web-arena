@@ -21,14 +21,20 @@ export function traceShot(
 ): Tank | null {
 	const step = Math.max(0.004, 7 / speed) // ≈ 7 m per segment
 	if (from !== origin) {
+		let first = 2
+		let struck: Tank | null = null
 		for (const tk of w.tanks) {
 			if (tk === self || !tk.view.group.visible || !tk.nearSegment(from.x, from.z, origin.x, origin.z, true))
 				continue
 			const h = hitBoxes(tk, from.x, from.y, from.z, origin.x, origin.y, origin.z)
-			if (h) {
-				out.set(h.x, h.y, h.z)
-				return tk
+			if (h && h.t < first) {
+				first = h.t
+				struck = tk
 			}
+		}
+		if (struck) {
+			out.lerpVectors(from, origin, first)
+			return struck
 		}
 	}
 	let ax = origin.x
@@ -42,18 +48,21 @@ export function traceShot(
 		const bx = origin.x + vx * t
 		const by = origin.y + dir.y * speed * t - 0.5 * gravity * t * t
 		const bz = origin.z + vz * t
+		// The earliest contact of the segment, as for a live shell
+		let first = 2
+		let struck: Tank | null = null
 		for (const tk of w.tanks) {
 			if (tk === self || !tk.view.group.visible || !tk.nearSegment(ax, az, bx, bz, true)) continue
 			const h = hitBoxes(tk, ax, ay, az, bx, by, bz)
-			if (h) {
-				out.set(h.x, h.y, h.z)
-				return tk
+			if (h && h.t < first) {
+				first = h.t
+				struck = tk
 			}
 		}
 		const tb = w.buildings.raySegment(ax, ay, az, bx, by, bz)
-		if (tb >= 0) {
-			out.set(ax + (bx - ax) * tb, ay + (by - ay) * tb, az + (bz - az) * tb)
-			return null
+		if (tb >= 0 && tb < first) {
+			first = tb
+			struck = null
 		}
 		if (by < w.terrain.height(bx, bz)) {
 			// Refine the ground contact inside this segment
@@ -65,8 +74,14 @@ export function traceShot(
 				if (my < w.terrain.height(ax + (bx - ax) * m, az + (bz - az) * m)) hi = m
 				else lo = m
 			}
-			out.set(ax + (bx - ax) * hi, ay + (by - ay) * hi, az + (bz - az) * hi)
-			return null
+			if (hi < first) {
+				first = hi
+				struck = null
+			}
+		}
+		if (first <= 1) {
+			out.set(ax + (bx - ax) * first, ay + (by - ay) * first, az + (bz - az) * first)
+			return struck
 		}
 		ax = bx
 		ay = by

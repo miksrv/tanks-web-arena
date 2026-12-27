@@ -15,8 +15,8 @@
 
 import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { createServer } from 'vite'
+import { join } from 'node:path'
+import { withGameCode } from './lib/gameCode.mjs'
 
 const [refs, out, ...rest] = process.argv.slice(2)
 if (!refs || !out) {
@@ -27,18 +27,8 @@ const loops = rest.includes('--loops') ? Number(rest[rest.indexOf('--loops') + 1
 const plain = rest.includes('--plain')
 const RATE = rest.includes('--rate') ? Number(rest[rest.indexOf('--rate') + 1]) : 44100
 
-// Not the client's own config: its plugins start the dev API (and stop one already running)
-const vite = await createServer({
-	configFile: false,
-	root: resolve(import.meta.dirname, '../client'),
-	resolve: { alias: { '@game': resolve(import.meta.dirname, '../game') } },
-	server: { middlewareMode: true, hmr: false, ws: false },
-	appType: 'custom',
-	logLevel: 'error',
-})
-try {
+await withGameCode(async (load) => {
 	const {
-		MOVE_SETS,
 		loadSoundBank,
 		GUN_SOUNDS,
 		RICOCHET_SOUND,
@@ -54,9 +44,9 @@ try {
 		BIRDSONG_SOUND,
 		RELOADED_SOUND,
 		WATER_HIT_SOUND,
-	} = await vite.ssrLoadModule('@game/config')
-	const { takeBuffer } = await vite.ssrLoadModule('/src/fx/recipeSound.ts')
-	const { gunShot, shotBuffer, whenSoundBank } = await vite.ssrLoadModule('/src/fx/shotSound.ts')
+	} = await load('game/config/index')
+	const { takeBuffer } = await load('client/src/fx/recipeSound')
+	const { gunShot, shotBuffer, whenSoundBank } = await load('client/src/fx/shotSound')
 	// The measured one-shots are in the sound bank, a chunk the game fetches: here, at once
 	const bank = await loadSoundBank()
 	await new Promise((ready) => whenSoundBank(ready))
@@ -87,7 +77,7 @@ try {
 		console.log(`${kind.padEnd(5)} ${file}`)
 	}
 	// A folder may hold two vehicles' sets (`--only` when measuring): all of them are rendered
-	const moves = Object.values(MOVE_SETS).filter((r) => r.refs === refs)
+	const moves = Object.values(bank.moves).filter((r) => r.refs === refs)
 	const recipe = moves.length
 		? {
 				run: moves.flatMap((r) => r.run),
@@ -123,7 +113,7 @@ try {
 		for (const shot of shots.shots) write('shot', shot.file, shotBuffer(ctx, shot).getChannelData(0))
 	} else if (!recipe) {
 		throw new Error(
-			`no recipe in MOVE_SETS, the sound bank or the sounds of worldSound.ts has refs '${refs}', and it is not 'guns'`,
+			`no recipe in the sound bank or the sounds of worldSound.ts has refs '${refs}', and it is not 'guns'`,
 		)
 	} else {
 		for (const kind of ['run', 'idle']) {
@@ -136,6 +126,4 @@ try {
 			}
 		}
 	}
-} finally {
-	await vite.close()
-}
+})

@@ -155,11 +155,11 @@ export interface ShotTone {
  */
 export type LazyRecipe = () => Promise<ShotRecipe>
 
-/** The sound bank: the battle's measured one-shots, a chunk loaded once the sound starts (`loadSoundBank`). */
+/** The sound bank: the battle's measured sounds, a chunk loaded once the sound starts (`loadSoundBank`). */
 export type SoundBank = typeof BANK
 
 /** A set of the sound bank, by its key (`BANK`). */
-export type BankSet = Exclude<keyof SoundBank, 'guns'>
+export type BankSet = Exclude<keyof SoundBank, 'guns' | 'moves'>
 
 /** The sound bank, fetched (`BANK`): a chunk of its own. */
 export const loadSoundBank = (): Promise<SoundBank> => import('./bank').then((m) => m.BANK)

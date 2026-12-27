@@ -12,7 +12,7 @@ import {
 	type ServerStatus,
 } from '@game/protocol'
 import { Battle } from './battle'
-import { playerOf, report, apiOn, flush } from './api'
+import { playerOf, report, apiOn, flushWithin } from './api'
 
 // The ranked server: one battle at a time, simulated here; browsers send controls and get snapshots.
 // `GET /status` tells a garage whether a battle is on. Requirements: docs/online.md.
@@ -32,6 +32,11 @@ const FAST_SLICE = 8
 const MAX_SOCKETS = 200
 /** Messages a connection may send in a second: a browser sends its controls every step and little else. */
 const MAX_MESSAGES = TICK_RATE * 4
+/**
+ * Messages that may come at once: what a browser sent while its network was gone arrives in one burst when it is back,
+ * and a silent connection is kept for two checks (`PING_EVERY`).
+ */
+const MAX_BURST = TICK_RATE * PING_EVERY * 2 + MAX_MESSAGES
 /** Bytes that may wait to be sent to one connection: beyond this it is not reading, and is closed. */
 const MAX_BUFFERED = 1 << 20
 /** s a stopping server gives the hosting to take the results it still holds. */
@@ -114,6 +119,7 @@ wss.on('connection', (ws: WebSocket, req) => {
 			return
 		}
 		if (msg.t !== 'create' && msg.t !== 'join') return
+		if (stopping) return ws.close()
 		if (msg.protocol !== PROTOCOL) return refuse('outdated')
 		if (typeof msg.tank !== 'string' || !offered(msg.tank)) return refuse('unknownVehicle')
 		if (msg.t === 'create') {
@@ -132,16 +138,14 @@ wss.on('connection', (ws: WebSocket, req) => {
 		log('seat', seat, 'taken by', who, `(${battle.humans} in the battle)`)
 	}
 
-	/** Messages in the second that began at `since`: every one is parsed on the thread that steps the battle. */
-	let count = 0
-	let since = 0
+	/** Messages it may still send: every one is parsed on the thread that steps the battle. */
+	let allowed = MAX_BURST
+	let since = performance.now()
 	ws.on('message', (data: Buffer) => {
 		const now = performance.now()
-		if (now - since > 1000) {
-			since = now
-			count = 0
-		}
-		if (++count > MAX_MESSAGES) return ws.terminate()
+		allowed = Math.min(MAX_BURST, allowed + ((now - since) / 1000) * MAX_MESSAGES)
+		since = now
+		if (--allowed < 0) return ws.terminate()
 		try {
 			receive(data)
 		} catch (err) {
@@ -245,8 +249,12 @@ setInterval(() => {
 }, PING_EVERY * 1000)
 
 // Stopped from outside (a deploy, the machine going down): no new connections, and the results not yet taken by the
-// hosting get one more try before the process ends (they live only in memory)
+// hosting are tried again for `STOP_TIME` before the process ends (they live only in memory)
 let stopping = false
+function exitDelivered(code: number) {
+	setTimeout(() => process.exit(code), STOP_TIME * 1000).unref()
+	void flushWithin(STOP_TIME).finally(() => process.exit(code))
+}
 function stop(signal: string) {
 	if (stopping) return
 	stopping = true
@@ -254,19 +262,17 @@ function stop(signal: string) {
 	endBattle()
 	wss.close()
 	http.close()
-	setTimeout(() => process.exit(0), STOP_TIME * 1000).unref()
-	void flush().finally(() => process.exit(0))
+	exitDelivered(0)
 }
 process.on('SIGTERM', () => stop('SIGTERM'))
 process.on('SIGINT', () => stop('SIGINT'))
 // Nothing is expected here (every way into a battle is guarded); if it happens, the reason is in the log, and the
-// results still held get the same one more try as on a stop, before the process ends and Docker starts it again
+// results still held get the same last tries as on a stop, before the process ends and Docker starts it again
 process.on('uncaughtException', (err) => {
 	log('uncaught:', err)
 	if (stopping) return
 	stopping = true
-	setTimeout(() => process.exit(1), STOP_TIME * 1000).unref()
-	void flush().finally(() => process.exit(1))
+	exitDelivered(1)
 })
 
 http.listen(PORT, () =>

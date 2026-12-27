@@ -11,9 +11,9 @@
 //   events (squeaks, knocks, rattle) show here and not in the levels.
 // Needs ffmpeg.
 
-import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { decode } from './lib/audio.mjs'
 
 const RATE = 48000
 const BANDS = [
@@ -40,15 +40,6 @@ const [refs, copies] = process.argv.slice(2)
 if (!refs || !copies) {
 	console.error('usage: node scripts/sound-compare.mjs <recordings folder> <copies folder>')
 	process.exit(1)
-}
-
-function decode(file) {
-	const r = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 'f64le', '-ac', '1', '-ar', String(RATE), '-'], {
-		maxBuffer: 1 << 28,
-	})
-	if (r.status !== 0) throw new Error(`ffmpeg failed on ${file}: ${r.stderr}`)
-	const b = r.stdout
-	return new Float64Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))
 }
 
 const rms = (x) => Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length)
@@ -102,7 +93,7 @@ function pulse(x) {
 }
 
 function measure(file) {
-	const all = decode(file)
+	const all = decode(file, RATE, Float64Array)
 	// The steady middle, at most 2.6 s (the pulse's transform is slow)
 	const x = all.subarray(Math.floor(all.length * 0.1), Math.floor(all.length * 0.9)).slice(0, RATE * 2.6)
 	const whole = rms(x)

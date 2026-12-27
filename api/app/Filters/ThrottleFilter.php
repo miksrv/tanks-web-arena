@@ -6,6 +6,7 @@ use App\Libraries\Identity;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
+use Config\Cache;
 use Config\Game;
 
 /**
@@ -24,6 +25,10 @@ class ThrottleFilter implements FilterInterface
         $key       = strtolower($limit) . '_' . md5(self::paced(Identity::address($request)));
         $throttler = service('throttler');
 
+        if (random_int(1, $config->sweepEvery) === 1) {
+            self::sweep(max($config->callsWindow, $config->reportsWindow, $config->signUpsWindow, $config->signInsWindow, $config->nameTriesWindow));
+        }
+
         if (! $throttler->check($key, $config->{$limit}, $config->{$limit . 'Window'})) {
             return service('response')
                 ->setStatusCode(429)
@@ -32,6 +37,19 @@ class ThrottleFilter implements FilterInterface
         }
 
         return null;
+    }
+
+    /**
+     * Delete the counts nobody has touched for `$window` seconds (the longest limit is over by then): the framework's
+     * file cache drops an old file only when the same address comes back, so they would pile up for good.
+     */
+    private static function sweep(int $window): void
+    {
+        foreach (glob(config(Cache::class)->file['storePath'] . 'throttler_*') ?: [] as $file) {
+            if ((int) @filemtime($file) < time() - $window) {
+                @unlink($file); // gone already: another request swept it
+            }
+        }
     }
 
     /** Whose pace an address counts against: its own, or its /64 for IPv6 (a subscriber has all of that to call from). */

@@ -7,7 +7,7 @@
 // ones). Needs `playwright-core` (`npm i --no-save playwright-core`) and Google Chrome (or `CHROME_PATH=<binary>`); it
 // draws on the real GPU, so the pictures look as they do in the game.
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { chromium } from 'playwright-core'
+import { openBrowser } from './lib/browser.mjs'
 
 const URL = 'http://localhost:5181/'
 const OUT = 'docs/screenshots'
@@ -119,11 +119,7 @@ const HELPERS = `(() => {
 	})
 })()`
 
-const browser = await chromium.launch({
-	executablePath: process.env.CHROME_PATH,
-	channel: process.env.CHROME_PATH ? undefined : 'chrome',
-	args: ['--ignore-gpu-blocklist', '--enable-gpu'],
-})
+const browser = await openBrowser({ gpu: true })
 
 /** A battle on the map of `query` (English, nobody at the controls), once its countdown is over. */
 async function battle(query) {

@@ -9,8 +9,6 @@ use App\Filters\ThrottleFilter;
 use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\Cors;
 use CodeIgniter\Filters\ForceHTTPS;
-use CodeIgniter\Filters\PageCache;
-use CodeIgniter\Filters\PerformanceMetrics;
 use CodeIgniter\Filters\SecureHeaders;
 
 class Filters extends BaseFilters
@@ -23,8 +21,6 @@ class Filters extends BaseFilters
         'body'        => BodyFilter::class,
         'cors'        => Cors::class,
         'forcehttps'  => ForceHTTPS::class,
-        'pagecache'   => PageCache::class,
-        'performance' => PerformanceMetrics::class,
         // A known player: `Authorization: Bearer <id>.<token>`
         'player'      => PlayerFilter::class,
         'secureheaders' => SecureHeaders::class,
@@ -39,8 +35,8 @@ class Filters extends BaseFilters
      * @var array{before: list<string>, after: list<string>}
      */
     public array $required = [
-        'before' => ['forcehttps', 'pagecache'],
-        'after'  => ['pagecache', 'performance'],
+        'before' => ['forcehttps'],
+        'after'  => [],
     ];
 
     /**

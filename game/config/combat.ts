@@ -45,7 +45,7 @@ export const COMBAT = {
 	tracerLen: 10, // m
 	maxShells: 128,
 	groundStep: 1, // m between ground samples along a shell's step (a crest narrower than this can be missed)
-	treeTrunk: 0.7, // m per unit of tree scale: a shell passing this close to a trunk (below its top) brings the tree down and flies on
+	treeTrunk: 0.7, // m per unit of tree scale: a shell passing this close to a trunk (below its top) brings the tree down and bursts on it
 	groundRefine: 6, // halvings of the sample gap that place a ground impact (1 m → 1.6 cm)
 	outOfWorld: 2000, // m from the centre: a shell this far out is dropped
 	longShot: 250, // m: a penetration from this far counts toward the sniper medal

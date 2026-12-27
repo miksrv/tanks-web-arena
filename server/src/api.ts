@@ -9,6 +9,8 @@ const URL = (process.env.API_URL ?? '').replace(/\/*$/, '/')
 const SECRET = process.env.API_SECRET ?? ''
 /** s between two tries to deliver the results the hosting has not taken yet. */
 const RETRY = 30
+/** s between two tries when the server is stopping. */
+const LAST_RETRY = 1
 /** Results kept for a hosting that does not answer: beyond this the oldest are dropped. */
 const MAX_PENDING = 500
 
@@ -125,6 +127,16 @@ async function deliverAll() {
 		if (i >= 0) pending.splice(i, 1)
 	}
 	if (pending.length) log(pending.length, 'result(s) wait for the hosting')
+}
+
+/** Deliver what waits before the process ends: tried again and again until all of it is taken or `seconds` are up. */
+export async function flushWithin(seconds: number) {
+	const until = performance.now() + seconds * 1000
+	await flush()
+	while (pending.length && performance.now() < until) {
+		await new Promise((done) => setTimeout(done, LAST_RETRY * 1000))
+		await flush()
+	}
 }
 
 /** Report people's results of a battle to the hosting (now, and again later while it does not answer). */

@@ -78,6 +78,8 @@ export class Garage {
 	private mismatch: Mismatch | null = null
 	/** The garage has just opened and nobody has said yet whether there is a server: the button spins. */
 	private checking = true
+	/** `performance.now()` until which the word on the network button stays (`serverNote`). */
+	private noteUntil = 0
 	private readonly scene = new TitleScene($('garageScene') as HTMLCanvasElement)
 	private readonly picker = new ChoiceDialog()
 	private readonly pacer = new FramePacer()
@@ -231,8 +233,12 @@ export class Garage {
 		this.renderServer()
 	}
 
-	/** A word on the network button in place of the server's state: connecting, or why it turned the player down. */
-	serverNote(text: string) {
+	/**
+	 * A word on the network button in place of the server's state: connecting, or why it turned the player down (`hold`:
+	 * kept long enough to be read, `HUD.garage.noteHold`, before the state takes its place again).
+	 */
+	serverNote(text: string, hold = false) {
+		this.noteUntil = hold ? performance.now() + HUD.garage.noteHold * 1000 : 0
 		$('netText').textContent = text
 	}
 
@@ -251,7 +257,7 @@ export class Garage {
 		// The dot: green, a click starts a battle or joins the gathering; amber, a battle is on (with or without room)
 		btn.classList.toggle('free', !!this.server && (!battle || battle.waiting))
 		btn.classList.toggle('busy', !!battle && !battle.waiting)
-		$('netText').textContent = this.serverLine()
+		if (performance.now() >= this.noteUntil) $('netText').textContent = this.serverLine()
 	}
 
 	/** The second line of the network button: the server's state, and its ping once it answers. */

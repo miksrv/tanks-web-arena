@@ -245,7 +245,7 @@ export class Debrief {
 		})
 		window.addEventListener('keydown', (e) => {
 			// A key held down (Enter from the result over the field) is one press
-			if (!this.isOpen || e.repeat || Modal.anyOpen()) return
+			if (!this.isOpen || e.repeat || e.defaultPrevented || Modal.anyOpen()) return
 			const enter = e.code === 'Enter' || e.code === 'NumpadEnter'
 			if (this.playing && (e.code === 'Space' || enter)) {
 				e.preventDefault()

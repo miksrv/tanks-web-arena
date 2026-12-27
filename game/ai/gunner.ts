@@ -6,7 +6,7 @@ import { spotPoint, weakSpots, type WeakSpot } from './weakSpots'
 import type { Shells } from '../combat/shells'
 import { wrapAngle } from '../core/math'
 import type { Tank, WorldRefs } from '../tank/tank'
-import { friendInLine, gunOrigin, gunSight, losBlocker, turretPoint, type GunSight } from './lineOfFire'
+import { friendInLine, gunOrigin, gunSight, turretPoint, type GunSight } from './lineOfFire'
 import { artilleryHold, facingArmor, friendNear, inReach, splashClear, trackSide } from './targeting'
 import { GroundBurst } from './antiAir'
 import type { Pt } from './types'
@@ -25,8 +25,7 @@ export type HoldFire =
 	| 'reload'
 	| 'bloom'
 	| 'reaction'
-	| 'los-bldg'
-	| 'los-terrain'
+	| 'los'
 	| 'friend'
 	| 'hopeless'
 	| 'stealth'
@@ -44,7 +43,7 @@ export class BotGunner {
 	elevTimer = 0
 	/** Where the last shot was taken: the spot to come back to after reloading in cover. */
 	fireSpot: Pt | null = null
-	/** Shots fired this round (the driver reacts to each new one). */
+	/** Shots fired (the driver reacts to each new one). */
 	shots = 0
 	/** s the gun has held fire on a plate it can hardly go through (the driver looks for a better angle meanwhile). */
 	hopelessTimer = 0
@@ -68,11 +67,10 @@ export class BotGunner {
 	private readonly scanPhase = Math.random() * Math.PI * 2
 	/** Where the target went out of sight: the gun stays on that spot a while (`watch.ts`). */
 	readonly lost = new LostTarget()
-	/** The last line-of-fire probe: its target, age (s), result and, when blocked, what blocks it. */
+	/** The last line-of-fire probe: its target, age (s) and result. */
 	private sightFor: Tank | null = null
 	private sightAge = Infinity
 	private sight: GunSight | null = null
-	private blocker: HoldFire = 'los-terrain'
 	private aimErr = { x: 0, y: 0, z: 0 }
 	private aimErrTimer = 0
 	readonly burst: GroundBurst | null
@@ -114,6 +112,13 @@ export class BotGunner {
 		if (Math.abs(this.me.speed) < cfg.haltSpeed && Math.abs(this.me.yawRate) < 0.2) return
 		this.haltLeft = cfg.haltTime + cfg.haltAim * this.me.def.gun.aimTime * this.me.crew.aim
 		this.haltGap = this.haltLeft + cfg.haltGap
+	}
+
+	/** The last target's hiding (and, for a direct-fire gun, how low or high it stood) says nothing about the next one. */
+	private newTarget(target: Tank) {
+		if (target === this.hopelessFor) return
+		this.noLosTimer = 0
+		if (!this.me.def.gun.howitzer) this.elevTimer = 0
 	}
 
 	/** Time held on a hopeless plate of this target, by the last frame's decision (a shot or a new target clears it). */
@@ -181,6 +186,7 @@ export class BotGunner {
 		this.burst?.track(target)
 		this.lost.see(target)
 		const g = me.def.gun
+		this.newTarget(target)
 		this.countHopeless(target, dt)
 		const d = Math.hypot(target.pos.x - me.pos.x, target.pos.z - me.pos.z)
 		const side = this.aimAt(target, d)
@@ -232,7 +238,7 @@ export class BotGunner {
 		if (!g.howitzer && this.sightAge > 0) {
 			this.watchSight(w, target, true)
 			if (!this.sight) {
-				this.why = this.blocker
+				this.why = 'los'
 				return
 			}
 		}
@@ -454,14 +460,13 @@ export class BotGunner {
 		this.sightFor = t
 		this.sightAge = 0
 		this.sight = gunSight(w, this.me, t)
-		if (!this.sight) this.blocker = losBlocker(w, this.me, t)
 	}
 
 	/** Direct fire: our muzzle to the target through buildings or terrain = no shot; no friends in the line. */
 	private lineOfFireHold(w: WorldRefs, t: Tank, d: number, facing: number): HoldFire | null {
 		const me = this.me
 		const sight = this.sight
-		if (!sight) return this.blocker
+		if (!sight) return 'los'
 		// The visible part changed (the target went hull-down, or came out): lay on it before shooting
 		const turret = sight === 'turret'
 		if (turret !== this.aimTurret) {

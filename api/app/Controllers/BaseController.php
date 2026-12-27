@@ -57,6 +57,17 @@ abstract class BaseController extends Controller
         return is_array($data) ? $data : [];
     }
 
+    /**
+     * The text field `$key` of the request's object, trimmed on demand by the caller; '' when it is missing or not a
+     * text (a list or an object there is a bad request, not a fault of ours).
+     *
+     * @param array<string, mixed> $in
+     */
+    protected function text(array $in, string $key): string
+    {
+        return is_string($in[$key] ?? null) ? $in[$key] : '';
+    }
+
     /** @param array<string, mixed> $data */
     protected function answer(array $data, int $status = 200): ResponseInterface
     {

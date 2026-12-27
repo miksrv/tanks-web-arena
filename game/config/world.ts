@@ -265,7 +265,7 @@ export const BUILDING_KIT = {
 	brickShare: [0.15, 0.4] as const, // their share of a village's houses on such a map
 	warehouse: 0.5, // barns in the villages are long kolkhoz warehouses
 	waterTower: 0.45, // a water tower at the edge of one village
-	// Forms of the village houses and barns (src/world/buildings/houses.ts): how many the game has, how many a map builds
+	// Forms of the village houses and barns (game/world/buildings/houses.ts): how many the game has, how many a map builds
 	houseForms: { of: 6, perMap: [2, 3] as const },
 	barnForms: { of: 4, perMap: [1, 2] as const },
 	roofTone: 0.1, // ± share: one roof lighter or darker than the next
@@ -274,7 +274,7 @@ export const BUILDING_KIT = {
 	// Things in the yards (a woodpile, an outhouse, a root cellar, a shed, a cart, a table): kinds in the game, per map
 	yard: { of: 6, perMap: [2, 3] as const },
 	yardChance: 0.7, // of the houses have one
-	// Houses of the town (src/world/buildings/ruins.ts): two to four floors under one of four kinds of roof (hipped,
+	// Houses of the town (game/world/buildings/ruins.ts): two to four floors under one of four kinds of roof (hipped,
 	// gabled, flat behind a parapet, with a corner turret); a map's town has a few of the kinds
 	townRoofs: { of: 4, perMap: [2, 3] as const },
 	townFloors: [2, 4] as const,
@@ -283,7 +283,7 @@ export const BUILDING_KIT = {
 	// and each of its buildings its own state from that
 	damage: { town: [0.3, 0.9] as const, factory: [0.15, 0.75] as const, village: [0, 0.4] as const, point: 0.8 },
 	hallRoofs: 3, // factory roofs: a gable, a saw-tooth, flat with a lantern; a map has one
-	// Public buildings of a village (src/world/buildings/public.ts): a school, a shop, a smithy, a granary on stilts,
+	// Public buildings of a village (game/world/buildings/public.ts): a school, a shop, a smithy, a granary on stilts,
 	// a fire watchtower, the village council
 	publicForms: { of: 6, perMap: [2, 3] as const },
 	publicPerVillage: 2, // at most

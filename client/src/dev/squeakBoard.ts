@@ -1,4 +1,5 @@
-import { MOVE_SETS, type SoundRecipe, type Squeak } from '@game/config'
+import type { SoundRecipe, Squeak } from '@game/config'
+import { MOVE_SETS } from '@game/config/sounds/move/sets'
 import { takeBuffer } from '../fx/recipeSound'
 import { addSqueak, squeakLength, squeakLoop, SQUEAK_LEAD } from '../fx/squeakSound'
 

@@ -93,7 +93,7 @@ Discussed on 2026-12-04. Today an account keeps the player's progress; later, pr
 46. Signing in from another browser: its guest's battles move to the account and the guest is deleted, so nothing is lost there either. A battle both had (one network battle in two browsers) is kept once.
 47. A player may be signed in on several browsers at once. Signing out forgets only this browser, which then plays as a new guest.
 48. A registered player may change their email or password beside their own page (with the password in use). A new password signs every other browser out.
-49. Passwords are stored only as bcrypt hashes; sign-ins are limited to 10 a minute per address, and wrong passwords to 10 in 15 minutes on one name from one address and 100 from all of them.
+49. Passwords are stored only as bcrypt hashes; sign-ins are limited to 10 a minute per address, and wrong passwords (at a sign-in or when changing the account) to 10 in 15 minutes on one name from one address and 100 from all of them.
 50. A player is signed in on at most 10 browsers: one more signs the longest unseen out.
 51. The API keeps where a player and each of their browsers were last seen from (the address, the browser's name, the time), to tell one's own guest from a stranger's. A player can be banned by hand in the database: the API then refuses them, and none of their battles is stored.
 52. Nobody floods the API: every call counts against its address's pace (240 a minute, fewer for sign-ups, sign-ins and battle reports; `api/README.md`, Limits). A report refused for that waits in the browser and is sent again, like one the API did not answer.
@@ -109,11 +109,11 @@ Discussed on 2026-12-04. Today an account keeps the player's progress; later, pr
 - Lag compensation takes the browser's word for how far behind it was (up to 0.5 s, `REWIND_MAX`): a changed browser with a short ping could always claim the most. Cap it by the round trip the server measures itself.
 - Shots are sent to both sides with where they were fired from, so a changed browser could find an enemy nobody sees. Leave the origin out for a shooter the side does not see.
 - Connections are limited only in all (200): one address could take them all. Limit them per address too.
-- The step of a battle (the bots, the tanks, the shells, the spotting, in that order) is written twice, in `server/src/battle.ts` and `client/src/app/gameRounds.ts`; one class in `game/match/` with hooks for what each side adds would keep local and network battles alike.
+- **One step of the simulation for local and network battles** (its own task, not in a release with other changes). Today the order is written twice, in `Battle.step` (`server/src/battle.ts`) and `simulate` (`client/src/app/gameRounds.ts`): team tactics, bots, signals, tanks, resupply, salvoes, shells, spotting. The two match, but a change to one alone would make local and network battles differ. To do: one class in `game/match/` that runs the step, with hooks for what each side adds (the server: rewind and events; the browser: sound, effects, the HUD). Done when both call it, `npm run check` passes, and bot battles before and after give the same share of wins and damage by class.
 - Snapshots are tuples read by index on both ends (`snap.ts`, `session.ts`): named indexes or an encode/decode pair in `game/protocol.ts` would keep a new field from shifting the others.
 - `Tank.onDestroyed` is one hook for the whole process, set by the server for each battle step: a hook of the world would do.
 - The API on a host of its own.
-- The vehicle's model is built on the ranked server too, though nothing is drawn there (`Tank` owns its `view`): the server spends memory and start-up time on meshes and logs three.js warnings. Separate the view from the simulation, so `game/` holds only what a battle needs and `client/` builds the models.
+- The vehicles' models are built on the ranked server too, though nothing is drawn there (`Tank` owns its `view`; the map's ground, props and buildings are made there without meshes): it costs memory and start-up time. Separate the view from the simulation, so `game/` holds only what a battle needs and `client/` builds the models.
 
 ## Open questions
 
@@ -141,11 +141,13 @@ Trust between the parts:
 
 | Requirements | State                                                                           |
 | ------------ | ------------------------------------------------------------------------------- |
-| 1–17, 19–48  | built                                                                           |
+| 1–52         | built, with two exceptions below                                                |
 | 12           | results wait in the server's memory: a stop hands them over, a crash loses them |
-| 29           | built for vehicles; shots of unseen enemies are still sent                      |
+| 33           | built for vehicles; shots of unseen enemies are still sent                      |
 
-What keeps the server up: nothing a browser sends is trusted to be a message at all (anything else closes that connection), a fault inside a battle stops that battle and frees the server, a connection that asks for no seat is closed after 10 s, one that sends more than 120 messages in a second or takes nothing in (a megabyte waiting to be sent) is closed too. A server told to stop (a deploy) gives the hosting up to 10 s to take the results it still holds. A result the hosting refuses for its signature (a wrong secret, a clock five minutes off) is written to the server's log and kept to be sent again; the same 10 s are given to the results held when the process fails.
+The messages of the two sides must match: a change to `game/protocol.ts` raises `PROTOCOL` there, and the site and the ranked server are then deployed together (they deploy apart: the site by a push to `main`, the server by `npm run server:deploy`). A browser of another version is told so and plays local battles.
+
+What keeps the server up: nothing a browser sends is trusted to be a message at all (anything else closes that connection), a fault inside a battle stops that battle and frees the server, a connection that asks for no seat is closed after 10 s, one that sends more than 120 messages a second (beyond the half-minute's worth that may arrive at once when a lost network is back) or takes nothing in (a megabyte waiting to be sent) is closed too. A server told to stop (a deploy) takes no new battle and no new player, and gives the hosting up to 10 s, asked again every second, to take the results it still holds. A result the hosting refuses for its signature (a wrong secret, a clock five minutes off) is written to the server's log and kept to be sent again; the same 10 s are given to the results held when the process fails.
 
 Team signals (the Q ring): the browser sends the signal and what the reticle was on (the vehicle under it counts only if the player's side sees it). The server gives it by the same rules as a battle with bots (`game/ai/comms.ts`): its bots answer and make their own calls. Each side is told only its own signals (the `signal` event), the bots' answers already counted.
 
@@ -162,7 +164,7 @@ The server judges a player's shell against the vehicles where that player saw th
 Known limits:
 
 - What a shot did (the burst, the hit, the damage) comes a round trip after the click: only the shot itself is shown at once.
-- Players are named «Игрок N» (Player N).
+- A person who plays without a ticket (the API out of reach) is named «Игрок N» (Player N).
 - The map of places to come back on is drawn from what the browser knows: an enemy out of sight near a point is not counted there. The server decides where the vehicle really comes back.
 - A vehicle that comes back is drawn at its base for a moment before it jumps to its real place.
 

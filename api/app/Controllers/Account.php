@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\Names;
+use App\Libraries\PasswordTries;
 use App\Models\PlayerModel;
 use App\Models\SessionModel;
 use CodeIgniter\Database\Exceptions\DatabaseException;
@@ -28,7 +29,7 @@ class Account extends BaseController
     {
         $players = model(PlayerModel::class);
         $in      = $this->input();
-        $name    = trim((string) ($in['name'] ?? ''));
+        $name    = trim($this->text($in, 'name'));
         $email   = $this->email($in['email'] ?? '');
 
         if (PlayerModel::account($this->player()) !== null) {
@@ -53,9 +54,16 @@ class Account extends BaseController
 
         try {
             $players->register($this->playerId(), $name, $in['password'], $email, $this->now());
-        } catch (DatabaseException) {
-            // Taken by another in the same moment: the unique index refused it
-            return $this->refuse(409, $players->nameTaken($name) ? 'name taken' : 'email taken');
+        } catch (DatabaseException $e) {
+            // Taken by another in the same moment: the unique index refused it. Anything else is a fault of ours
+            if ($players->nameTaken($name)) {
+                return $this->refuse(409, 'name taken');
+            }
+            if ($email !== null && $players->emailTaken($email)) {
+                return $this->refuse(409, 'email taken');
+            }
+
+            throw $e;
         }
 
         return $this->answer(['account' => PlayerModel::account($this->player())], 201);
@@ -79,7 +87,14 @@ class Account extends BaseController
         }
         // Everything is checked before anything changes: a refusal leaves the account as it was
         if ($secret) {
-            if (! PlayerModel::passwordFits($player, (string) ($in['current'] ?? ''))) {
+            // Paced as signing in is: a stolen session must not be a way round the count of wrong passwords
+            $tries = new PasswordTries((string) $player['name'], $this->request);
+            if ($tries->spent()) {
+                return $this->refuse(429, 'too many');
+            }
+            if (! PlayerModel::passwordFits($player, $this->text($in, 'current'))) {
+                $tries->wrong();
+
                 return $this->refuse(403, 'wrong password');
             }
             if (array_key_exists('password', $in) && ! $this->passwordFits($in['password'])) {
@@ -104,7 +119,7 @@ class Account extends BaseController
 
         try {
             if (array_key_exists('displayName', $in)) {
-                $refusal = $this->renaming($player, trim((string) $in['displayName']));
+                $refusal = $this->renaming($player, trim($this->text($in, 'displayName')));
             }
             if ($refusal === null && array_key_exists('email', $in)) {
                 $players->update($player['id'], ['email' => $email ?? null]);

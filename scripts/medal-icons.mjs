@@ -4,10 +4,10 @@
 // pictures stay as they are. Each source is cleared of the haze at its edges, trimmed to the medal and written at
 // one height as client/src/assets/medals/<medal id>.webp, which `medalIcon` (client/src/hud/medalIcon.ts) shows.
 //
-// Usage: `CHROME_PATH=<a Chrome or Chromium binary> node scripts/medal-icons.mjs`.
+// Usage: `node scripts/medal-icons.mjs`.
 // Needs `playwright-core` (not a dependency of the game: `npm i --no-save playwright-core`).
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { chromium } from 'playwright-core'
+import { openBrowser } from './lib/browser.mjs'
 
 const SRC = 'scripts/medals'
 const OUT = 'client/src/assets/medals'
@@ -70,7 +70,7 @@ function draw({ src, height, quality, floor, box }) {
 	})
 }
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH })
+const browser = await openBrowser()
 const page = await browser.newPage()
 mkdirSync(OUT, { recursive: true })
 for (const file of readdirSync(SRC).filter((f) => f.endsWith('.png'))) {

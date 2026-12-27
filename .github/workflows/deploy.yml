@@ -17,6 +17,9 @@ on:
   # Manual run from the Actions tab or `gh workflow run deploy.yml`
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
@@ -26,6 +29,8 @@ jobs:
   api:
     name: API
     runs-on: ubuntu-latest
+    # An upload that hangs ends here, not after GitHub's six hours
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +48,7 @@ jobs:
         working-directory: api
 
       - name: Install LFTP
-        run: sudo apt-get install -y lftp
+        run: sudo apt-get update && sudo apt-get install -y lftp
 
       # The code and its libraries replace what is on the hosting. Its own settings (api/.env) and what the
       # application writes (api/writable/: the cache, the logs) are never touched: `--delete` is only used inside
@@ -57,6 +62,9 @@ jobs:
         run: |
           lftp --env-password -u "$FTP_USERNAME" "$FTP_HOSTNAME" <<'EOF'
           set cmd:fail-exit yes
+          set net:timeout 30
+          set net:max-retries 5
+          set net:reconnect-interval-base 5
           mkdir -p -f /api/writable/cache /api/writable/logs /api/writable/session /api/writable/uploads /api/writable/debugbar
           put -O /api/writable writable/.htaccess
           mirror -R --delete --parallel=10 vendor /api/vendor
@@ -72,6 +80,8 @@ jobs:
     name: Site
     needs: api
     runs-on: ubuntu-latest
+    # An upload that hangs ends here, not after GitHub's six hours
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
@@ -89,7 +99,7 @@ jobs:
         run: npm run build
 
       - name: Install LFTP
-        run: sudo apt-get install -y lftp
+        run: sudo apt-get update && sudo apt-get install -y lftp
 
       # One lftp session. The secrets reach it as environment variables, never pasted into the
       # script (a password with `"`, `$` or a space stays intact), and the server's certificate is
@@ -108,6 +118,9 @@ jobs:
         run: |
           lftp --env-password -u "$FTP_USERNAME" "$FTP_HOSTNAME" <<'EOF'
           set cmd:fail-exit yes
+          set net:timeout 30
+          set net:max-retries 5
+          set net:reconnect-interval-base 5
           mirror -R --parallel=10 assets /assets
           put -O / .htaccess
           put -O / og-image.jpg

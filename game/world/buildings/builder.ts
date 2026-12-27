@@ -178,6 +178,7 @@ export class BuildingBuilder extends MergedGeometryBuilder {
 
 	/** Gable roof: triangular prism along the depth axis, its base at y. */
 	prism(w: number, h: number, d: number, color: THREE.Color, x: number, y: number, z: number, rot = 0) {
+		if (!this.visual) return
 		const shape = new THREE.Shape()
 		shape.moveTo(-w / 2, 0)
 		shape.lineTo(w / 2, 0)
@@ -195,9 +196,12 @@ export class BuildingBuilder extends MergedGeometryBuilder {
 
 	/** A rubble lump: a squashed dodecahedron at a random tilt. */
 	rubble(x: number, y: number, z: number, size: number, rnd: () => number) {
+		// Rolled even when nothing is drawn: the map after it must come out the same
+		const tilt = new THREE.Euler(rnd(), rnd() * 6, rnd())
+		if (!this.visual) return
 		const m = new THREE.Matrix4().compose(
 			new THREE.Vector3(x, y + size * 0.25, z),
-			new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(), rnd() * 6, rnd())),
+			new THREE.Quaternion().setFromEuler(tilt),
 			new THREE.Vector3(size * 1.3, size * 0.5, size),
 		)
 		this.addTemp(new THREE.DodecahedronGeometry(1, 0), C.rubble, m)

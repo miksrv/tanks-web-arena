@@ -5,7 +5,6 @@ import type { LayoutAxis, Relief } from './types'
 
 const { smoothstep } = THREE.MathUtils
 
-/** Grid step in metres. */
 /** m between heightmap samples on the current map. */
 export const cellSize = () => (WORLD_HALF * 2) / (TERRAIN_RES - 1)
 
@@ -114,12 +113,13 @@ function erode(g: Float32Array) {
 /**
  * The erosion itself, on any heightmap-sized grid: no slope steeper than `slope` (rise per metre) is left after
  * `passes`. A cell marked in `fixed` keeps its height (its neighbour gives way alone); between two fixed cells
- * nothing moves.
+ * nothing moves. It stops early once a pass has moved nothing: the rest would not either.
  */
 export function settleSlopes(g: Float32Array, slope: number, passes: number, fixed?: Uint8Array) {
 	const r = TERRAIN_RES
 	const lim = slope * cellSize()
 	const limD = lim * Math.SQRT2
+	let moved = true
 	const settle = (a: number, b: number, l: number) => {
 		const d = g[a] - g[b]
 		const over = Math.abs(d) - l
@@ -129,10 +129,15 @@ export function settleSlopes(g: Float32Array, slope: number, passes: number, fix
 		if (fa && fb) return
 		// The share each cell gives way by: half each, or all of it when the other one is fixed
 		const s = Math.sign(d) * over
+		const ha = g[a]
+		const hb = g[b]
 		g[a] -= s * (fa ? 0 : fb ? 1 : 0.5)
 		g[b] += s * (fb ? 0 : fa ? 1 : 0.5)
+		// As stored (32 bits): a step too small to be kept is no move
+		if (g[a] !== ha || g[b] !== hb) moved = true
 	}
-	for (let pass = 0; pass < passes; pass++) {
+	for (let pass = 0; pass < passes && moved; pass++) {
+		moved = false
 		for (let j = 0; j < r - 1; j++) {
 			for (let i = 0; i < r - 1; i++) {
 				const k = j * r + i

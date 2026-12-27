@@ -6,7 +6,7 @@ import { Shells } from '@game/combat/shells'
 import { BOT_NAMES, MATCH, NAME_BOT, TANK_LOOK, TANKS, guestName, weatherSight, type TankDef } from '@game/config'
 import { zonesFor } from '@game/match/capture'
 import { battleFacts } from '@game/match/facts'
-import { Match, departDelay } from '@game/match/match'
+import { Match } from '@game/match/match'
 import { awardMedals } from '@game/match/medals'
 import { standingAt } from '@game/match/rank'
 import { Spotting } from '@game/match/spotting'
@@ -137,7 +137,7 @@ export class Battle {
 			tactics: this.tactics,
 		}
 		for (const t of this.tanks) this.bots.push(new BotBrain(t, mode))
-		for (const b of this.bots) this.brief(b, departDelay(b.tank, terrain))
+		for (const b of this.bots) this.brief(b, this.match.departDelay(b.tank, terrain))
 		// A breakthrough's front has moved on, the bases with it: the bots plan anew
 		this.match.onSector = (added) => {
 			for (const tac of this.tactics) tac.extend(added)
@@ -169,7 +169,7 @@ export class Battle {
 	join(tankId: string, send: Seat['send'], who: Ticket | null, creator = false): number | RefusalCode {
 		this.enter()
 		// One seat a player: a second tab would play both sides, and only one of its results could be kept
-		if (who && [...this.seats.values()].some((s) => s.player === who.player)) return 'alreadyIn'
+		if (who && [...this.seats.values()].some((s) => s.who === who.player)) return 'alreadyIn'
 		const def = TANKS[tankId]
 		const team = def.nation === 'ussr' ? 0 : 1
 		let i = 0
@@ -193,7 +193,7 @@ export class Battle {
 		const name = who?.name ?? guestName(n)
 		// Back after leaving: the loss is recorded and stays, this time they play as a guest does
 		const player = who && !this.counted.has(who.player) ? who.player : null
-		const seat = newSeat(i, name, player, send)
+		const seat = newSeat(i, name, who?.player ?? null, player, send)
 		this.seats.set(i, seat)
 		this.teamBots = null
 		this.bots = this.bots.filter((b) => this.tanks.includes(b.tank) && b.tank !== tank)

@@ -37,7 +37,7 @@ function clearTo(w: WorldRefs, t: Tank): boolean {
  * or a wreck — its turret; null when neither.
  */
 export function gunSight(w: WorldRefs, me: Tank, t: Tank): GunSight | null {
-	from.set(me.pos.x, me.pos.y + me.view.hullTop + me.view.gun.position.y, me.pos.z)
+	gunOrigin(me, from)
 	to.set(t.pos.x, t.pos.y + t.view.hullTop * 0.7, t.pos.z)
 	if (clearTo(w, t)) return 'hull'
 	turretPoint(t, to)
@@ -49,16 +49,9 @@ export function gunHasLos(w: WorldRefs, me: Tank, t: Tank): boolean {
 	return gunSight(w, me, t) !== null
 }
 
-/** Why there is no line of fire, for the debug readout (call after `gunHasLos` returned false). */
-export function losBlocker(w: WorldRefs, me: Tank, t: Tank): 'los-bldg' | 'los-terrain' {
-	from.set(me.pos.x, me.pos.y + me.view.hullTop + me.view.gun.position.y, me.pos.z)
-	to.set(t.pos.x, t.pos.y + t.view.hullTop * 0.7, t.pos.z)
-	return w.buildings.blocksLos(from.x, from.y, from.z, to.x, to.y, to.z) ? 'los-bldg' : 'los-terrain'
-}
-
 /** A living teammate of `me` on the line to `t`, nearer than `t`. */
 export function friendInLine(w: WorldRefs, me: Tank, t: Tank, dist: number): boolean {
-	from.set(me.pos.x, me.pos.y + me.view.hullTop + me.view.gun.position.y, me.pos.z)
+	gunOrigin(me, from)
 	to.set(t.pos.x, t.pos.y + t.view.hullTop * 0.7, t.pos.z)
 	for (const f of w.tanks) {
 		if (f === me || f.team !== me.team || !f.alive) continue

@@ -38,7 +38,7 @@ type PageRoute = Exclude<Route, { page: 'garage' }>
 export class StatsPage {
 	/** The page was opened or closed: the garage under it rests while it is covered. */
 	onShow: ((on: boolean) => void) | null = null
-	/** The page's «В ангар» (To hangar) or Esc. */
+	/** The page's «В меню» (To menu) or Esc. */
 	onBack: (() => void) | null = null
 	/** The player's own page is to open (they have just signed in or registered). */
 	onMine: (() => void) | null = null

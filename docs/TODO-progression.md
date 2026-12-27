@@ -1,6 +1,6 @@
 # Career and progression (TODO)
 
-Deferred: nothing here is in the game yet. Ideas and decisions from the discussion of 2026-12-06; this replaces the earlier World of Tanks style plan (stock modules, repairs and income by tier). To continue.
+Deferred: of what is here only the player's rank is in the game (`docs/mechanics/match.md`). Ideas and decisions from the discussion of 2026-12-06; this replaces the earlier World of Tanks style plan (stock modules, repairs and income by tier). To continue.
 
 ## Principles
 
@@ -18,7 +18,7 @@ Deferred: nothing here is in the game yet. Ideas and decisions from the discussi
 - Exclusive vehicles (the KV-1 (r) as a trophy, later ones) for achievements.
 - The matchmaker is untouched: it already picks bots by `rating`, so a vehicle further up its line meets stronger opponents.
 
-Lines from today's roster (a draft: the roster itself may change):
+A draft of the lines (vehicles added since have no place in it yet: BT-7, T-28, Valentine, M17, KV-1S, Pz. 38(t), Pz. IV G and J, StuG III F, Wirbelwind):
 
 | USSR                                   | Germany                                     |
 | -------------------------------------- | ------------------------------------------- |
@@ -57,7 +57,7 @@ Lines from today's roster (a draft: the roster itself may change):
 
 ## Crew: one slider per member
 
-Each level gives a point that moves the member's slider toward one end; the other end's property gets worse. Crew levels up to 30 (`TODO-gameplay.md`, section 1).
+Each level gives a point that moves the member's slider toward one end; the other end's property gets worse. Crew levels up to 30. The crew belongs to its vehicle, so every tank ends up with a crew build of its own.
 
 | Member    | One end                                                 | The other end                                     |
 | --------- | ------------------------------------------------------- | ------------------------------------------------- |
@@ -101,7 +101,7 @@ Opens at some level of the vehicle (registered players only). One item per slot,
 
 New consumables for the choice:
 
-- **Smoke**: a screen for 15–20 s, blocks spotting and the line of sight for both sides.
+- **Smoke**: a screen for 15–20 s, blocks spotting and the line of sight for both sides: it covers a retreat or a dash across open ground. Also one laid by the artillery, asked for with a new signal of the ring menu («Нужна дымовая завеса», Need a smoke screen: one more line in `SIGNAL_ORDER`, `game/ai/comms.ts`).
 - **Spare track links**: repairs a track fast, only a track.
 - **«Шоколад»** (Chocolate): reload faster for 30 s, then 30 s slower (the crew is tired).
 
@@ -111,7 +111,7 @@ With every upgrade a trade-off, a vehicle's `rating` barely moves with progressi
 
 ## Order of releases
 
-Done first, ahead of the list: the player's rank (levels from the battle scores, shown only; `docs/mechanics/spotting-bots-match.md`). A vehicle's experience is its summed score in the same history, so vehicle levels (step 1) start from what was already played.
+Done first, ahead of the list: the player's rank (levels from the battle scores, shown only; `docs/mechanics/match.md`). A vehicle's experience is its summed score in the same history, so vehicle levels (step 1) start from what was already played.
 
 1. Experience per vehicle, the lines, first battle of the day; a guest banks, an account opens.
 2. Currency and skins; the stations renamed «Полевой склад».
@@ -126,3 +126,5 @@ Done first, ahead of the list: the player's rank (levels from the battle scores,
 - Removing equipment: free, or for currency.
 - Experience per battle and how many battles a step of a line takes (10–15?).
 - Which skins come first.
+- The crew: how far a slider may go, what a member earns experience for (the battle, or their own work), moving a crew to another vehicle, resetting points, whether bots' crews have levels, how a wound combines with the slider.
+- Smoke: how many per battle, which classes carry it, whether bots use it, how it meets the artillery view.

@@ -3,11 +3,11 @@
 // renderer as the game drew them at run time. The garage shows these pictures; it builds a vehicle's model only to
 // draw one that has no picture yet. Run it again after adding a vehicle or changing a model's look or its paint.
 //
-// Usage: `npm run dev` in one terminal, then `CHROME_PATH=<a Chrome or Chromium binary> node scripts/vehicle-portraits.mjs`.
+// Usage: `npm run dev` in one terminal, then `node scripts/vehicle-portraits.mjs`.
 // Needs `playwright-core` (not a dependency of the game: `npm i --no-save playwright-core`).
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { chromium } from 'playwright-core'
+import { openBrowser } from './lib/browser.mjs'
 
 const URL = 'http://localhost:5181/'
 const ROOT = resolve(import.meta.dirname, '..')
@@ -19,10 +19,7 @@ const WIDTH = 236
 const HEIGHT = 128
 const QUALITY = 1
 
-const browser = await chromium.launch({
-	executablePath: process.env.CHROME_PATH,
-	args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-})
+const browser = await openBrowser()
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
 await page.goto(URL)
 await page.waitForSelector('#goBtn', { state: 'visible' })

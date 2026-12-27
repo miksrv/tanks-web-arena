@@ -37,7 +37,7 @@ class Identity
         if ($session === null) {
             return false;
         }
-        $this->playerId  = $parts[0];
+        $this->playerId  = $session['player_id'];
         $this->sessionId = (int) $session['id'];
         $this->banned    = $session['status'] === PlayerStatus::Banned->value;
         $this->seen($session, $request);

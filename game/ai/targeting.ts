@@ -135,9 +135,8 @@ function targetScore(w: WorldRefs, me: Tank, o: Tank, current: Tank | null, d: n
 	if (shootsAtFriends(w, me, o)) score *= me.def.role === 'heavy' ? 0.65 : 0.85 // heavies cover the team
 	if (o.tracked > 0) score *= 0.8 // a sitting duck
 	if (o.def.role === 'spg' && d < 220) score *= 0.7 // artillery within reach: kill it
-	if (capturing(w, o)) score *= 0.45 // a hit knocks its capture points off
+	if (capturing(w, o)) score *= 0.45 // stop the capture
 	score *= 1 - BOT_AI.team.focusFire * Math.min(2, mates) // fire is concentrated: one enemy down before the next
-	if (!howitzer && !gunHasLos(w, me, o)) score *= 2.2 // prefer what we can actually shoot
 	if (me.def.role === 'light') {
 		const light = BOT_AI.roles.light
 		score *= 1 + light.crowdScore * crowdAround(w, me, o, light.passBy.crowd)
@@ -167,7 +166,9 @@ export function pickTarget(
 		if (o.team === me.team || !o.alive || !Spotting.visibleTo(me.team, o, time)) continue
 		const d = distXZ(me, o)
 		if (!inReach(me, d)) continue
-		const score = targetScore(w, me, o, current, d, mates(o)) * (o === focus ? 0.45 : 1)
+		let score = targetScore(w, me, o, current, d, mates(o)) * (o === focus ? 0.45 : 1)
+		// Prefer what we can actually shoot; the line of fire is the dearest to ask for, and only makes a target worse
+		if (!me.def.gun.howitzer && score < bs && !gunHasLos(w, me, o)) score *= BOT_AI.gunner.hiddenScore
 		// A howitzer tracks a moving or unsafe target only when no safe shot is available.
 		const ready = !me.def.gun.howitzer || artilleryHold(w, me, o) === null
 		if (ready !== canFire ? ready : score < bs) {

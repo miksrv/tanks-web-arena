@@ -4,10 +4,10 @@
 // - client/src/assets/maps/plan.webp: a map as the minimap draws it, under the diagrams of the battle modes.
 // Run it again after a change to map generation, to the look of the world or of the weather.
 //
-// Usage: `npm run dev` in one terminal, then `CHROME_PATH=<a Chrome or Chromium binary> node scripts/map-previews.mjs`.
+// Usage: `npm run dev` in one terminal, then `node scripts/map-previews.mjs`.
 // Needs `playwright-core` (not a dependency of the game: `npm i --no-save playwright-core`).
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { chromium } from 'playwright-core'
+import { openBrowser } from './lib/browser.mjs'
 
 const URL = 'http://localhost:5181/'
 // A season's card shows one map of that season: [season, seed, country]. Any seed will do; pick one with a town in view
@@ -28,10 +28,7 @@ const WEATHER_SHOTS = [
 	['snow', 6604, 'winter'],
 ]
 
-const browser = await chromium.launch({
-	executablePath: process.env.CHROME_PATH,
-	args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-})
+const browser = await openBrowser()
 
 /** Open the game on the map of that query (it is built behind the garage) and return what `shoot` draws, as WebP. */
 async function shot(query, shoot) {

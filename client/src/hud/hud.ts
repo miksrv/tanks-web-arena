@@ -177,10 +177,10 @@ export class Hud {
 	 */
 	showGarage(on: boolean) {
 		this.inGarage = on
+		Modal.closeAll()
 		if (!on) {
 			this.stats.close()
 			this.debrief.hide()
-			Modal.closeAll()
 			if (current().page !== 'garage') navigate({ page: 'garage' }, true)
 		}
 		this.garage.show(on)
@@ -242,9 +242,6 @@ export class Hud {
 	/** One slim line low on the screen, in place of the big message. */
 	centerSlim(html: string) {
 		this.center(html, '', true)
-	}
-	hint(html: string) {
-		this.overlay('hint', html)
 	}
 	toggleHelp() {
 		this.help.toggle()

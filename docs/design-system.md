@@ -79,8 +79,8 @@ Every dialog of the garage and the battle (controls, sign-in, season, mode, weat
 ```html
 <div id="help" class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
   <div class="sheet">
-    <button class="modal-x" aria-label="Закрыть">&times;</button>
-    <h2 id="helpTitle">Управление</h2>
+    <button class="modal-x" data-i18n-aria-label="…">&times;</button>
+    <h2 id="helpTitle" data-i18n="…"></h2>
     <div id="helpBody"></div>
   </div>
 </div>
@@ -114,7 +114,7 @@ The season, mode, weather and graphics dialogs (`client/src/hud/choiceDialog.ts`
 
 ### Page
 
-A whole screen over the garage, for what is too much for a modal, with its own address (`client/src/router.ts`): a player's page (`/player/<name>`), a guest's statistics (no address of its own), «Страница не найдена» (Page not found) and «Нет подключения» (No connection), all one frame (`client/src/hud/statsPage.ts`, `#statsPage` in index.html). The loading screen's map ground (`--map-ground`) under the garage's own top bar (the same title, subtitle and buttons on the right; only the statistics button is hidden); below the bar the page scrolls (`#statsScroll`), its content fading out under the bar's edge. A row with «‹ В меню» (To menu) and the page's title in the modal title style, then garage panels (`.gpanel`), edge to edge with the garage's own 20px at the sides: a registered player's column first (`#pside`, 340px, on the left: their card, the name in the game large and the date dim; on one's own page also «Скопировать ссылку» (Copy link), and under it the account: «Настройки» (Settings: the name in the game, email and passwords, one form and one «Сохранить», Save) and «Выход» (Sign out), `#settingsBody`), then the history (`#career`); «Нет подключения» is one centred panel under the page's title (`#notFound`: a dim sign, a heading, a dim line, the khaki «В меню» button). «Страница не найдена» is the whole screen with nothing over it, no top bar and no title, no frame: a big khaki «404», a heading, a dim line and «Вернуться в меню» (Back to menu) in the middle. Esc and «‹ В меню» (To menu) go back to the main screen (the browser's Back when the page was opened from it); the hangar is not drawn and takes no keys while a page is open. Narrower than 1000px the columns stack.
+A whole screen over the garage, for what is too much for a modal, with its own address (`client/src/router.ts`): a player's page (`/player/<name>`), a guest's statistics (no address of its own), «Страница не найдена» (Page not found) and «Нет подключения» (No connection), all one frame (`client/src/hud/statsPage.ts`, `#statsPage` in index.html). The loading screen's map ground (`--map-ground`) under the garage's own top bar (the same title, subtitle and buttons on the right; only the statistics button is hidden); below the bar the page scrolls (`#statsScroll`), its content fading out under the bar's edge. A row with «‹ В меню» (To menu) and the page's title in the modal title style, then garage panels (`.gpanel`), edge to edge with the garage's own 20px at the sides: a registered player's column first (`#pside`, 340px, on the left: their card, the name in the game large and the date dim; on one's own page also «Скопировать ссылку» (Copy link), and under it the account: «Настройки» (Settings: the name in the game, email and passwords, one form and one «Сохранить», Save) and «Выход» (Sign out), `#settingsBody`), then the history (`#career`); «Нет подключения» is one centred panel under the page's title (`#notFound`: a dim sign, a heading, a dim line, the khaki «В меню» button). «Страница не найдена» is the whole screen with nothing over it, no top bar and no title, no frame: a big khaki «404», a heading, a dim line and «Вернуться в меню» (Back to menu) in the middle. Esc and «‹ В меню» (To menu) go back to the main screen (the browser's Back when the page was opened from it); the garage's scene is not drawn and takes no keys while a page is open. Narrower than 1000px the columns stack.
 
 ### Statistics parts
 
@@ -160,11 +160,19 @@ The sign-in dialog and the account's settings beside the player's own page (rule
 
 ## Pictures
 
-- Everything is drawn by the game, except the medals (painted pictures, see Medal above). The other bundled pictures are shots of the game's own maps, made by `scripts/map-previews.mjs`: seasons (`client/src/assets/maps/<season>.webp`), weather (`client/src/assets/weather/<weather>.webp`) and the plan under the mode diagrams (`client/src/assets/maps/plan.webp`).
+- Everything is drawn by the game, except the medals (painted pictures, see Medal above) and the star. The bundled pictures and what makes them (run the script again when what it draws has changed):
+
+  | Pictures                                                                                                                                                                                    | Script                          | Again after a change to                           |
+  | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------- |
+  | Seasons and the plan under the mode diagrams (`client/src/assets/maps/`), weather (`client/src/assets/weather/`)                                                                            | `scripts/map-previews.mjs`      | map generation, the world's or the weather's look |
+  | The vehicle row's portraits (`client/src/assets/vehicles/<vehicle id>.webp`)                                                                                                                | `scripts/vehicle-portraits.mjs` | a vehicle, its model, paint or markings           |
+  | Medals (`client/src/assets/medals/<medal id>.webp`), from painted PNGs put into `scripts/medals/` (git-ignored, not kept): a small ribbon bar over a disc, no real award or national symbol | `scripts/medal-icons.mjs`       | a new medal                                       |
+  | The red star of the loading screen (`client/src/assets/brand/star.webp`) and the app's icons                                                                                                | `scripts/app-icons.mjs`         | the star's pictures (`scripts/app-icons/`)        |
+
 - WebP, at most twice the displayed size (400 × 300 for a card), about 10 to 15 KB each.
 - Diagrams are inline SVG over a dimmed picture, in the team colours and khaki, with 2 to 2.5px strokes.
 
 ## Text
 
-- The UI is in Russian; names and labels in capitals by CSS, not by typing them so.
+- The UI is in Russian (the source) and English, every text a translation key (`client/src/i18n/`); names and labels in capitals by CSS, not by typing them so.
 - A dialog says the least it can: a name, and one line where the name is not enough.

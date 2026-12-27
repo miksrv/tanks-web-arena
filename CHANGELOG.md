@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.1
+
+A lighter first load and a round of fixes for bots, the aiming circle, battle results and offline play.
+
+### Patch Changes
+
+- The first load is lighter, and engine sounds are prepared in the background
+- The aiming circle stops at the first thing in the shell's way, not on the tank behind a wall
+- Network game: no more invisible walls on some maps with a railway
+- Battle results are kept in the browser until they are reported, so none is lost
+- Bots: in Breakthrough the defenders leave the start row by row again
+- Bots: in Line they call to defend the base once, not over and over
+- Network game: a short loss of connection no longer drops you from the battle
+- Installed game: the garage's music plays offline too
+- Dialogs: Tab stays inside, and Esc closes only the top one
+
 ## 0.13.0
 
 Four new vehicles, light graphics for weak devices, truer tank models, better collapses, and sharper bots.

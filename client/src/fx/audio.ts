@@ -3,6 +3,7 @@ import {
 	AUDIO_FX,
 	GUN_SOUND,
 	moveSoundOf,
+	type MoveVoice,
 	MUSIC,
 	RADIO_SOUND,
 	RAIN_SOUND,
@@ -22,6 +23,7 @@ import { EngineMix, type EngineSource, type Voices } from './engineMix'
 import { EngineSound } from './engineSound'
 import { GunShots } from './gunShots'
 import { MoveSound } from './moveSound'
+import { adoptTake } from './recipeSound'
 import { HitSounds } from './hitSounds'
 import { IncomingSound, type IncomingKind } from './incomingSound'
 import { Ricochets } from './ricochets'
@@ -71,6 +73,12 @@ export interface DroneState {
 /** ms after the page has loaded that the sound bank is fetched (`soundBank`). */
 const BANK_AFTER = 1500
 
+/** The movement of a kind of vehicle; null until the sound bank has come. */
+function moveVoice(vehicle: { engine: EngineId; role: Role }): MoveVoice | null {
+	const sets = soundBank()?.moves
+	return sets ? moveSoundOf(sets, vehicle.role, vehicle.engine) : null
+}
+
 /** No vehicles to be heard. */
 const NONE: readonly EngineSource[] = []
 
@@ -84,6 +92,10 @@ export class Audio {
 	/** The engines, the rain and the wind: pushed down for a moment by the player's own gun (`duckBed`). */
 	private bed: GainNode | null = null
 	private engines: EngineMix | null = null
+	/** What makes sounds ahead, off the main thread (null with the old sounds on). */
+	private makes: MakeQueue | null = null
+	/** The kinds of vehicle whose loops have been asked for (`prepareEngine`). */
+	private readonly prepared = new Set<string>()
 	/** The looping rain hiss and wind, and the levels they should be at (kept even before the context exists). */
 	private rainGain: GainNode | null = null
 	private rainLevel = 0
@@ -204,20 +216,18 @@ export class Audio {
 			? { of: (v) => v.engine, make: (key, out) => new EngineSound(ctx, out, buffers, key as EngineId) }
 			: {
 					// One voice per class and chassis (`moveSoundOf`)
-					of: (v) => moveSoundOf(v.role, v.engine)?.key ?? null,
+					// None until the sound bank has come: the mix asks every frame, and the engines start then
+					of: (v) => moveVoice(v)?.key ?? null,
 					make: (key, out) => {
 						const [role, engine] = key.split(':') as [Role, EngineId]
-						const recipe = moveSoundOf(role, engine)?.recipe ?? {
-							refs: '',
-							run: [],
-							idle: [],
-						}
-						return new MoveSound(ctx, out, key, recipe)
+						const voice = moveVoice({ role, engine })
+						if (!voice) throw new Error(`no movement sound for ${key}: the sound bank has not come`)
+						return new MoveSound(ctx, out, key, voice.recipe)
 					},
 				}
 		this.engines = new EngineMix(ctx, this.bed, voices, (at, reach) => this.place(at, reach))
 		if (!SOUND_REBUILD.legacy) {
-			const queue = new MakeQueue()
+			const queue = (this.makes = new MakeQueue())
 			const place = (at: SoundAt, reach: number) => this.place(at, reach)
 			this.guns = new GunShots(ctx, this.mix, place, () => this.duckBed(), queue)
 			this.ricochets = new Ricochets(ctx, this.mix, place, queue)
@@ -362,7 +372,7 @@ export class Audio {
 		const B = TANK_BLAST_SOUND
 		this.hits.play('soft', B.caliber * size, at)
 		const hits = this.hits
-		if (rack) setTimeout(() => hits.play('hard', B.rack * size, at), B.rackAfter * 1000)
+		if (rack) setTimeout(() => this.muted || hits.play('hard', B.rack * size, at), B.rackAfter * 1000)
 	}
 
 	/** A structure loses a storey or collapses. */
@@ -509,6 +519,16 @@ export class Audio {
 	/** A gun (`GunDef.sound`) of `caliber` mm goes off at `at`; `salvo`: one rocket of a salvo. */
 	gun(id: GunSoundId, caliber: number, at: SoundAt, salvo = false) {
 		if (!this.muted) this.guns?.fire(id, caliber, at, salvo)
+	}
+
+	/** Make the loops of a vehicle's movement before it is first heard, off the main thread (once for each kind). */
+	prepareEngine(vehicle: { engine: EngineId; role: Role }) {
+		const { ctx, makes } = this
+		const voice = ctx && makes ? moveVoice(vehicle) : null
+		if (!ctx || !makes || !voice || this.prepared.has(voice.key)) return
+		this.prepared.add(voice.key)
+		for (const take of [...voice.recipe.idle, ...voice.recipe.run])
+			makes.addLoop(take, ctx.sampleRate, (samples) => adoptTake(ctx, take, samples))
 	}
 
 	/** Per frame: the listener's own engine and running gear, in its vehicle's voice. */

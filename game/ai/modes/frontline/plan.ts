@@ -1,6 +1,5 @@
 import { BOT_AI, CAPTURE } from '../../../config'
 import { inZone, type CaptureZone } from '../../../match/capture'
-import { Spotting } from '../../../match/spotting'
 import type { Tank, WorldRefs } from '../../../tank/tank'
 import type { Member } from '../../team'
 import { averageRating, seenWeightNear, underFire } from '../../weight'
@@ -23,7 +22,7 @@ const travel = (z: CaptureZone, t: Tank) => dist(z, t) / t.def.speed
 /**
  * One side's plan for a frontline battle. A tactic (`tactics.ts`) is picked at random for the battle: it weighs the three
  * middle points and the enemy base, and says whether a point we hold keeps a guard. Every `assignInterval` the bots
- * (mediums, heavies and tank destroyers: artillery stays at the base, the scout goes its own way) are dealt out over
+ * (mediums, heavies and tank destroyers: artillery stays at the base, the scout and the anti-aircraft vehicles go their own way) are dealt out over
  * the points by those weights; a point of ours the enemy is at gets the nearest bots first. A bot keeps its job while
  * the point still needs it, so the deal does not send tanks back and forth.
  */
@@ -50,16 +49,6 @@ export class FrontPlan implements TeamPlan {
 			if (z.home === team) return cfg.homeWeight
 			return z.home === null ? (plan.mids[mids.indexOf(z)] ?? 1) : plan.base
 		})
-	}
-
-	/** Enemies the team sees within `threatRange` of the point (or in it). */
-	enemiesAt(w: WorldRefs, z: CaptureZone, time: number): number {
-		let n = 0
-		for (const o of w.tanks) {
-			if (o.team === this.team || !o.alive || !Spotting.visibleTo(this.team, o, time)) continue
-			if (dist(z, o) < cfg.threatRange) n++
-		}
-		return n
 	}
 
 	/**
@@ -110,6 +99,7 @@ export class FrontPlan implements TeamPlan {
 					m.tank.alive &&
 					!m.onOrder &&
 					!m.resupplying &&
+					!m.tank.def.aa &&
 					m.tank.def.role !== 'spg' &&
 					m.tank.def.role !== 'light',
 			)

@@ -3,10 +3,10 @@
 // map generation or bot routes: the flanks should not be empty.
 //
 // Usage: `npm run dev` in one terminal, then
-// `CHROME_PATH=<a Chrome or Chromium binary> node scripts/heatmap.mjs [url] [modes] [seeds] [archetype]`,
+// `node scripts/heatmap.mjs [url] [modes] [seeds] [archetype]`,
 // e.g. `node scripts/heatmap.mjs http://localhost:5181/ standard,frontline 1-8 classic`.
 // Needs `playwright-core` (not a dependency of the game: `npm i --no-save playwright-core`).
-import { chromium } from 'playwright-core'
+import { openBrowser } from './lib/browser.mjs'
 
 const [url = 'http://localhost:5181/', modeArg = 'standard,frontline', seedArg = '1-8', archetype = ''] =
 	process.argv.slice(2)
@@ -18,10 +18,7 @@ const PARALLEL = 4
 const BANDS = [100, 200, 300] // m across the axis: the centre, the lanes, the flanks, the edge
 const GRID = 12 // cells of the printed map, 75 m each
 
-const browser = await chromium.launch({
-	executablePath: process.env.CHROME_PATH,
-	args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-})
+const browser = await openBrowser()
 
 /** One battle of bots (the player's tank stands at the base and is left out); returns the samples' sums. */
 async function battle(mode, seed) {

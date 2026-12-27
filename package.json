@@ -1,7 +1,7 @@
 {
   "name": "tanks-web-arena",
   "private": true,
-  "version": "0.13.0",
+  "version": "0.13.1",
   "type": "module",
   "scripts": {
     "dev": "vite -c client/vite.config.ts",
@@ -17,7 +17,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "i18n:check": "node scripts/i18n-check.mjs",
-    "test": "node scripts/bot-check.mjs && node scripts/network-check.mjs",
+    "test": "node scripts/bot-check.mjs && node scripts/network-check.mjs && node scripts/map-check.mjs",
     "check": "npm run typecheck && npm run i18n:check && npm run lint && npm run format:check && npm test",
     "api:install": "composer install --working-dir=api",
     "api:test": "composer test --working-dir=api"

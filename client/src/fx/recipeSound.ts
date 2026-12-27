@@ -1,4 +1,4 @@
-import { NOISE_GRID, type SoundTake, type SqueakRecipe } from '@game/config'
+import { NOISE_GRID, type SoundTake, type SqueakRecipe } from '@game/config/sounds/types'
 import { mulberry32 } from '@game/core/noise'
 import { fft } from './fft'
 import { laySqueaks } from './squeakSound'
@@ -12,6 +12,14 @@ const LOOP = 1 << 17
 
 /** Per context, each take made once: alone, and with squeaks laid over it. */
 const made = new WeakMap<BaseAudioContext, Map<SoundTake, Map<SqueakRecipe | null, AudioBuffer>>>()
+
+function cacheOf(ctx: BaseAudioContext, take: SoundTake): Map<SqueakRecipe | null, AudioBuffer> {
+	let byTake = made.get(ctx)
+	if (!byTake) made.set(ctx, (byTake = new Map<SoundTake, Map<SqueakRecipe | null, AudioBuffer>>()))
+	let cache = byTake.get(take)
+	if (!cache) byTake.set(take, (cache = new Map<SqueakRecipe | null, AudioBuffer>()))
+	return cache
+}
 
 /** The take's noise spectrum at `f` Hz, dB: straight lines between its points (on a scale of octaves). */
 function spectrumAt(points: readonly number[], f: number): number {
@@ -121,13 +129,28 @@ function beatLevel(take: SoundTake, rate: number, rnd: () => number): Float64Arr
  * running gear's squeaks laid over the loop (`SoundRecipe.squeaks`: the loops on the move). Made once per context.
  */
 export function takeBuffer(ctx: BaseAudioContext, take: SoundTake, squeaks: SqueakRecipe | null = null): AudioBuffer {
-	let byTake = made.get(ctx)
-	if (!byTake) made.set(ctx, (byTake = new Map<SoundTake, Map<SqueakRecipe | null, AudioBuffer>>()))
-	let cache = byTake.get(take)
-	if (!cache) byTake.set(take, (cache = new Map<SqueakRecipe | null, AudioBuffer>()))
+	const cache = cacheOf(ctx, take)
 	const cached = cache.get(squeaks)
 	if (cached) return cached
-	const rate = ctx.sampleRate
+	const buf = samplesBuffer(ctx, takeSamples(take, ctx.sampleRate, squeaks))
+	cache.set(squeaks, buf)
+	return buf
+}
+
+/** A take made elsewhere (the shot worker) kept as `takeBuffer` would have made it, unless it did meanwhile. */
+export function adoptTake(ctx: BaseAudioContext, take: SoundTake, samples: Float32Array) {
+	const cache = cacheOf(ctx, take)
+	if (!cache.has(null)) cache.set(null, samplesBuffer(ctx, samples))
+}
+
+function samplesBuffer(ctx: BaseAudioContext, samples: Float32Array): AudioBuffer {
+	const buf = ctx.createBuffer(1, samples.length, ctx.sampleRate)
+	buf.copyToChannel(samples as Float32Array<ArrayBuffer>, 0)
+	return buf
+}
+
+/** The take's samples at `rate`: 20 to 35 ms of work on a fast machine, so the shot worker makes a battle's ahead. */
+export function takeSamples(take: SoundTake, rate: number, squeaks: SqueakRecipe | null = null): Float32Array {
 	let seed = 0
 	for (const c of take.file) seed = (seed * 31 + c.charCodeAt(0)) | 0
 	const rnd = mulberry32(seed)
@@ -154,8 +177,5 @@ export function takeBuffer(ctx: BaseAudioContext, take: SoundTake, squeaks: Sque
 	// The squeaks, measured apart: the steady lines they left in the loop's own measurement are out of its recipe
 	if (squeaks) laySqueaks(d, rate, squeaks, take.level, rnd)
 
-	const buf = ctx.createBuffer(1, LOOP, rate)
-	buf.copyToChannel(Float32Array.from(d), 0)
-	cache.set(squeaks, buf)
-	return buf
+	return Float32Array.from(d)
 }

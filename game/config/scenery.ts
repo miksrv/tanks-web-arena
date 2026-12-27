@@ -1,6 +1,6 @@
 // The look of the scenery: road ribbons, stones and tree crowns (the layout numbers are in worldgen.ts).
 
-/** The roads as drawn: ribbons laid over the ground (`src/world/terrain/roadMesh.ts`). */
+/** The roads as drawn: ribbons laid over the ground (`game/world/terrain/roadMesh.ts`). */
 export const ROAD_LOOK = {
 	half: 2.9, // m, half width of the roadway
 	verge: 4.3, // m, half width with the verges
@@ -16,7 +16,7 @@ export const ROAD_LOOK = {
 	},
 }
 
-/** The outline of a wood and of a settlement's ground (`src/world/terrain/patch.ts`): a lobed blot inside its circle. */
+/** The outline of a wood and of a settlement's ground (`game/world/terrain/patch.ts`): a lobed blot inside its circle. */
 export const PATCH_SHAPE = {
 	waves: [
 		[2, 0.5],
@@ -31,7 +31,7 @@ export const PATCH_SHAPE = {
 	yard: 0.26, // the ground of a base and of a neutral point
 }
 
-/** Stones (`src/world/props/rocks.ts`): the game has ten kinds, a map takes a few and one colour of stone. */
+/** Stones (`game/world/props/rocks.ts`): the game has ten kinds, a map takes a few and one colour of stone. */
 export const ROCKS = {
 	kinds: 10, // stone kinds in the game (the shapes are in rocks.ts)
 	perMap: [3, 4] as const, // of them on one map
@@ -52,7 +52,7 @@ export const ROCKS = {
 	floes: { count: 160, tries: 6000, radius: [1.4, 4.2] as const, depth: 0.5, above: 0.06, thick: 0.3 },
 }
 
-/** The look of the crowns (`src/world/props/species.ts`). */
+/** The look of the crowns (`game/world/props/species.ts`). */
 export const CROWNS = {
 	jitter: 0.16, // ± share: how far a corner of a lump of leaves is pulled in or out
 	shade: 0.74, // tone of the darkest face of a crown (low and looking down); the top faces are 1
@@ -65,7 +65,7 @@ export const CROWNS = {
 	stretch: 0.14, // ± share: how much taller or squatter than its scale one tree is
 }
 
-/** How a ford is marked (`fords` in src/world/buildings/landmarks.ts). */
+/** How a ford is marked (`fords` in game/world/buildings/landmarks.ts). */
 export const FORD = {
 	edge: 10, // m from the ford's middle line along the river: the shallow way is this wide either side…
 	fade: 6, // …its last m fading into the deep water
