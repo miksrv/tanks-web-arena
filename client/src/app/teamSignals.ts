@@ -43,6 +43,11 @@ export class TeamSignals {
 		private readonly audio: Audio,
 	) {}
 
+	/** The player's vehicle now (another object once they are back in the battle). */
+	follow(player: Tank) {
+		this.player = player
+	}
+
 	/**
 	 * A new battle: the player is told when they knock points off a capture, and (`callTaken`) when a circle changes
 	 * hands (a breakthrough calls its sectors out itself, with the time they add).
@@ -56,7 +61,7 @@ export class TeamSignals {
 		}
 		this.hud.signalMarks.comms = this.comms[player.team]
 		capture.onReset = (_z, by, pts) => {
-			if (by === player) this.hud.log(t('battle.captureReset', { points: Math.round(pts) }), COLOR.good)
+			if (by === this.player) this.hud.log(t('battle.captureReset', { points: Math.round(pts) }), COLOR.good)
 		}
 		// A frontline: every point that changes hands is called out
 		capture.onTaken = (z, by) => {

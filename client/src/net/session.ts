@@ -3,14 +3,14 @@ import type { Shells } from '@game/combat/shells'
 import { AMMO, CREW_ROLES, HULL_ROCK, MATCH, TANKS, weatherSight, type AmmoId } from '@game/config'
 import { wrapAngle } from '@game/core/math'
 import type { CaptureZone } from '@game/match/capture'
+import { setNetScore } from '@game/match/score'
 import type { RespawnTicket } from '@game/match/reserves'
 import type { Match } from '@game/match/match'
-import { setNetScore } from '@game/match/score'
-import { COLOR } from '../app/messages'
-import { t } from '../i18n'
-import { tankName, vehicleName } from '../i18n/names'
+import { hurt, wreck, syncVehicle, syncFront } from './state'
+import { puppet } from './puppet'
 import { crushUnder } from '@game/tank/collisions'
 import { rockAngle } from '@game/tank/hullRock'
+import { tickReload } from '@game/tank/modules'
 import { Tank, type WorldRefs } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
 import type { Link } from './link'
@@ -36,7 +36,7 @@ export interface SessionDeps {
 	match: Match
 	shells: Shells
 	world: WorldRefs
-	log: (text: string, color?: string) => void
+	seatChanged: (tank: Tank) => void
 	/** A vehicle has left the battle and another stands in its seat: out of the scene and into it. */
 	swap: (old: Tank, fresh: Tank) => void
 	/** The player's vehicle is back in the battle (every mode but a skirmish). */
@@ -84,13 +84,16 @@ export class OnlineSession {
 	/** Browser clock minus the server's battle clock, by the quickest snapshot so far. */
 	private offset = Infinity
 	/** Drives the player's own vehicle ahead of the server and sends its controls. */
-	private readonly predictor: Predictor
+	private predictor: Predictor
 	/** When the player's shots fired here at once (`fire`) went off, oldest first, until the server's come back. */
 	private readonly shots: number[] = []
+	/** When the player's last shot was fired here (`fire`). */
+	private firedAt = -Infinity
 	/** The ghost shells' numbers: below zero, apart from the server's. */
 	private ghostId = -1
 	/** The enemy sees the player's vehicle (the sixth sense lamp). */
 	private seen = false
+	private returned = false
 	/** Seat → the server time its vehicle was replaced at: older snapshots show another vehicle elsewhere. */
 	private readonly replaced = new Map<number, number>()
 
@@ -154,11 +157,16 @@ export class OnlineSession {
 		// The battle's clock of what is drawn: the server judges the shell against the vehicles as the player sees them
 		this.link.send({ t: 'fire', view: Math.round((now() - INTERP_DELAY - this.offset) * 1000) / 1000 })
 		const p = this.player
-		if (!this.predictor.active || p.def.gun.salvo) return
+		if (!this.predictor.active || p.def.gun.salvo) {
+			// A held trigger asks for the next round no sooner than the gun could fire it
+			if (p.def.gun.magazine) p.reload = 1 / p.def.gun.magazine.rate
+			return
+		}
 		const shot = p.fire()
 		if (!shot) return
 		shells.fire(p, shot, this.ghostId--, { ghost: true })
-		this.shots.push(now())
+		this.firedAt = now()
+		this.shots.push(this.firedAt)
 	}
 	/** In the room before the battle: the player is ready. */
 	ready() {
@@ -170,6 +178,8 @@ export class OnlineSession {
 	kit(kit: Kit) {
 		this.link.send({ t: 'kit', kit })
 	}
+	/** A siege mortar: let the hull down, or raise it. */
+	setUp = () => this.link.send({ t: 'setUp' })
 	/** A team signal from the ring, with what the reticle was on when it opened. */
 	signal(sig: Signal, aim: SignalAim) {
 		const tank = aim.tank ? this.tanks.indexOf(aim.tank) : -1
@@ -198,7 +208,8 @@ export class OnlineSession {
 			n,
 			th: p.throttle,
 			st: p.steer,
-			aim: [x, y, z],
+			// Metres to millimetres keeps mouse aim precise and trims the 30 Hz input payload.
+			aim: [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000, Math.round(z * 1000) / 1000],
 			sight: p.sightStep,
 		})
 	}
@@ -207,6 +218,9 @@ export class OnlineSession {
 
 	/** One frame: what has arrived is acted on, every vehicle is put where the server has it, the controls go out. */
 	update(dt: number, time: number, d: SessionDeps) {
+		this.returned = false
+		// A magazine gun's rounds follow each other faster than the server's word on each comes back
+		if (this.player.def.gun.magazine) tickReload(this.player, dt)
 		for (const snap of this.fresh) {
 			const local = now()
 			this.offset = Math.min(this.offset + 0.0002, local - snap.time)
@@ -216,16 +230,21 @@ export class OnlineSession {
 		const latest = this.fresh.at(-1)
 		this.fresh = []
 		if (latest) {
+			if (this.returned) this.predictor = this.predictor.switchTo(this.player)
 			this.state(latest, d.match)
-			const mine = latest.tanks[this.you]
-			if (mine) this.predictor.reconcile(mine, latest.me.ack, d.world)
+			const mine = latest.tanks[this.tanks.indexOf(this.player)]
+			if (mine) {
+				if (this.returned && this.player.alive) this.predictor.readServerPose(mine)
+				else this.predictor.reconcile(mine, latest.me.ack, d.world)
+			}
 		}
 		this.blend(time)
+		if (this.returned) d.back(this.player)
 		// The player's own vehicle answers the controls at once, ahead of the server
 		const drive = d.match.phase === 'battle' && !this.room && this.player.alive
 		this.predictor.frame(dt, d.world, drive, (n) => this.sendInput(n))
 		for (const t of this.tanks) {
-			t.puppet(dt, d.world.terrain)
+			puppet(t, dt, d.world.terrain)
 			if (t.alive && t.view.group.visible) crushUnder(t, d.world)
 		}
 	}
@@ -258,7 +277,7 @@ export class OnlineSession {
 		// A sector taken adds time: what the clock got, for the call (up to a snapshot's step off)
 		const added = Math.max(0, Math.round(snap.roundLeft - match.roundLeft))
 		match.roundLeft = snap.roundLeft
-		this.front(snap, match, added)
+		syncFront(snap, match, added)
 		match.capture.zones.forEach((z, i) => {
 			const s = snap.zones[i]
 			if (!s) return
@@ -271,39 +290,9 @@ export class OnlineSession {
 		this.tanks.forEach((t, i) => {
 			const s = snap.tanks[i]
 			if (!s) return
-			const flags = s[8]
-			t.hp = s[7]
-			t.kills = s[9]
-			t.damageDealt = s[10]
-			setNetScore(t, s[11])
-			if (t.alive && !(flags & F.alive)) wreck(t, false)
-			if (t !== this.player) {
-				t.burning = flags & F.burning ? 1 : 0
-				t.tracked = flags & F.tracked ? 1 : 0
-			}
-			t.shield = flags & F.shield ? 1 : 0
+			syncVehicle(t, s, this.player)
 		})
 		this.own(snap.me, match)
-	}
-
-	/** The reserves, and a breakthrough's front: moved on to the sector the server fights over. */
-	private front(snap: Snapshot, match: Match, added: number) {
-		const score = match.reserves ?? match.breakthrough
-		if (!snap.front || !score) return
-		const [a, b, sector, taken, overtime] = snap.front
-		const front = match.breakthrough
-		if (front) {
-			const moved = front.sector < sector
-			while (front.sector < sector) if (!front.advance(match.capture.zones)) break
-			front.taken = taken
-			if (moved) match.onSector?.(added)
-			if (overtime && !front.overtime) {
-				front.overtime = true
-				match.onOvertime?.()
-			}
-		}
-		score.reserves[0] = a ?? Infinity
-		score.reserves[1] = b ?? Infinity
 	}
 
 	private own(me: OwnSnap, match: Match) {
@@ -312,12 +301,17 @@ export class OnlineSession {
 		match.reserves?.setWait(p, wait)
 		match.breakthrough?.setWait(p, wait)
 		// A shot fired here the server has not fired yet: the reload, the bloom and the rack stay as it left them
-		const ago = this.shots[0]
-		if (ago !== undefined && now() - ago > SHOT_WAIT + (this.ping ?? 0) / 1000) this.shots.length = 0
+		const waited = SHOT_WAIT + (this.ping ?? 0) / 1000
+		const first = this.shots[0]
+		if (first !== undefined && now() - first > waited) this.shots.length = 0
 		if (!this.shots.length) {
-			p.reload = me.reload
-			p.reloadFull = me.reloadFull
+			// In a magazine gun's burst the reload is counted here: the server's is a trip old, and would slow the fire
+			if (!p.def.gun.magazine || now() - this.firedAt > waited) {
+				p.reload = me.reload
+				p.reloadFull = me.reloadFull
+			}
 			p.bloom = me.bloom
+			p.magLeft = me.mag
 			Object.assign(p.rack.count, me.count)
 		}
 		p.ammo = me.ammo
@@ -337,7 +331,7 @@ export class OnlineSession {
 		const a = this.snaps[0]
 		const b = this.snaps[1] ?? a
 		if (!a) return
-		const k = b === a ? 0 : THREE.MathUtils.clamp((at - a.at) / (b.at - a.at), 0, 1)
+		const k = b.at <= a.at ? 1 : THREE.MathUtils.clamp((at - a.at) / (b.at - a.at), 0, 1)
 		const team = this.player.team
 		const enemy = (1 - team) as 0 | 1
 		this.tanks.forEach((t, i) => {
@@ -350,7 +344,7 @@ export class OnlineSession {
 			// The moment drawn is before the vehicle came (or came back): it stands where it was put
 			if (!to || b.snap.time < since) return
 			// The player's own vehicle is driven here ahead of the server (`Predictor`)
-			if (t === this.player && this.predictor.active) return
+			if (t === this.player && (this.predictor.active || this.returned)) return
 			const s = from || to
 			t.pos.x = s[0] + (to[0] - s[0]) * k
 			t.pos.z = s[1] + (to[1] - s[1]) * k
@@ -440,7 +434,10 @@ export class OnlineSession {
 		const enemy = terrain.bases[1 - t.team]
 		t.spawn(base.x, base.z, Math.atan2(enemy.x - base.x, enemy.z - base.z), terrain)
 		this.replaced.set(no, at)
-		if (t === this.player) d.back(t)
+		if (t === this.player) {
+			this.returned = true
+			this.shots.length = 0
+		}
 	}
 
 	/** A seat changed hands. */
@@ -465,29 +462,6 @@ export class OnlineSession {
 		tank.name = ev.name
 		tank.human = ev.human
 		tank.level = ev.level
-		d.log(
-			ev.human
-				? t('battle.online.joined', { name: tankName(ev.name), vehicle: vehicleName(tank.def) })
-				: t('battle.online.botTookOver', { vehicle: vehicleName(tank.def) }),
-			COLOR.warn,
-		)
+		d.seatChanged(tank)
 	}
-}
-
-/** A hit that hurt: the vehicle's hit counter and its flash, as `Tank.damage` does in a local battle. */
-function hurt(t: Tank) {
-	t.hits++
-	t.view.hitFlash()
-}
-
-/** The vehicle is knocked out. `announce`: it has just happened (the blast, the log), not found so on joining. */
-function wreck(t: Tank, announce: boolean, by: Tank | null = null) {
-	t.alive = false
-	t.hp = 0
-	t.deaths++
-	t.burning = t.tracked = 0
-	t.throttle = t.steer = t.speed = 0
-	t.view.setWreck(true)
-	if (t.detonated) t.view.blowTurret()
-	if (announce) Tank.onDestroyed?.(t, by)
 }
