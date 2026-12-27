@@ -1,12 +1,16 @@
 import * as THREE from 'three'
 import type { Tank, WorldRefs } from '@game/tank/tank'
+// [no-air] begin
 import { CAMERA, HOWITZER } from '@game/config'
+// [no-air] end
+// [air] import { AIR, CAMERA, HOWITZER } from '@game/config'
 import { sightSteps, sightZoom } from '@game/tank/sight'
 import { Spring } from '@game/core/spring'
 import { howitzerSolve } from '@game/combat/ballistics'
 import { castAim, tankAt } from './cameraAim'
 import { CameraGlide } from './cameraGlide'
 import { Overview } from './cameraOverview'
+import { CameraWheel } from './cameraWheel'
 import { viewport } from './viewport'
 
 const S = CAMERA.shake
@@ -26,6 +30,17 @@ function tremble(t: number, phase: number): number {
 }
 
 export type CamMode = 'chase' | 'sniper' | 'arty' | 'spectate' | 'overview'
+
+/**
+ * Rad the view may look above the horizon: a little, to see over a crest; with an anti-aircraft gun as high as it
+ * lays (`CAMERA.skyUp` at most), so its sight can follow it into the sky.
+ */
+function lookUp(t: Tank | null | undefined, sniper: boolean): number {
+	const base = CAMERA.lookUp[sniper ? 1 : 0]
+	const g = t?.def.gun
+	if (!g || g.howitzer || g.elevMax <= 1) return base
+	return Math.max(base, Math.min(g.elevMax, CAMERA.skyUp))
+}
 
 /**
  * Third-person orbit camera with sniper zoom and the SPG satellite view. The reticle is always the screen centre;
@@ -66,10 +81,7 @@ export class CameraRig {
 	private dir = new THREE.Vector3()
 	private smoothPos = new THREE.Vector3()
 	private initialized = false
-	private wheelAcc = 0
-	private wheelAt = 0
-	private burstNotched = false
-	private wheelLockUntil = 0
+	private readonly wheel = new CameraWheel()
 	/** The flight before a battle (`CAMERA.intro`): seconds left of it, and its length. */
 	private introLeft = 0
 	private introTotal = 0
@@ -125,7 +137,7 @@ export class CameraRig {
 
 	/** Mouse input for this frame. */
 	turn(dx: number, dy: number, wheel: number, tank: Tank | null) {
-		const notches = this.wheelNotches(wheel)
+		const notches = this.wheel.notches(wheel)
 		if (this.mode === 'arty') {
 			this.dragArtyPoint(dx, dy)
 			// Wheel: height; one more notch out at the top returns to the chase view
@@ -137,12 +149,22 @@ export class CameraRig {
 				const h = this.distance * (1 + wheel * 0.0012)
 				this.distance = THREE.MathUtils.clamp(h, CAMERA.artyHeight[0], CAMERA.artyHeight[1])
 			}
+			// [air] return
+			// [air] }
+			// [air] if (tank?.def.air) {
+			// [air] 	// An aircraft: the mouse turns the view, and the aircraft flies where the view looks
+			// [air] 	this.yaw -= dx * this.sensitivity
+			// [air] 	this.pitch = THREE.MathUtils.clamp(
+			// [air] 		this.pitch + dy * this.sensitivity,
+			// [air] 		-AIR.camera.lookUp,
+			// [air] 		AIR.camera.lookDown,
+			// [air] 	)
 			return
 		}
 		const sniper = this.mode === 'sniper'
 		const sens = this.sensitivity * (sniper ? CAMERA.sniperSensitivity * this.sightFovs[this.zoomLevel] : 1)
 		this.yaw -= dx * sens
-		this.pitch = THREE.MathUtils.clamp(this.pitch + dy * sens, sniper ? -0.3 : -0.15, sniper ? 0.35 : 1.2)
+		this.pitch = THREE.MathUtils.clamp(this.pitch + dy * sens, -lookUp(tank, sniper), sniper ? 0.35 : 1.2)
 		if (sniper) {
 			// Wheel notches step the zoom (a tank destroyer's sight has steps); one more notch out at the widest
 			// returns to the chase view
@@ -197,7 +219,7 @@ export class CameraRig {
 		if (this.artyTop) elev = Math.PI / 2 - 0.01
 		else {
 			if (d > A.nearGun) yaw = Math.atan2(dx, dz)
-			const sol = howitzerSolve(d, p.y - (t.pos.y + t.view.hullTop), t.def.gun.elevMax)
+			const sol = howitzerSolve(d, p.y - (t.pos.y + t.view.hullTop), t.def.gun)
 			if (sol) elev = Math.atan2(Math.abs(sol.vy - HOWITZER.gravity * sol.time), sol.vx)
 			const [, far, def] = CAMERA.artyHeight
 			const up = THREE.MathUtils.smoothstep(this.distance, def, far)
@@ -216,40 +238,9 @@ export class CameraRig {
 		this.artyElev += (elev - this.artyElev) * k
 	}
 
-	/**
-	 * Whole wheel notches in this frame's delta (call every frame, also with 0). A big delta is a notch at once; small
-	 * deltas — a trackpad stream, or a mouse that reports a few pixels per click — add up, and a short burst that ends
-	 * below a notch still counts as one once the wheel has been quiet for a moment. Reversing direction drops the
-	 * remainder, and for a moment after a wheel-driven mode switch the wheel only scrolls (trackpad momentum must not
-	 * flip modes back).
-	 */
-	private wheelNotches(wheel: number): number {
-		const now = performance.now()
-		if (!wheel) {
-			if (!this.wheelAcc || now - this.wheelAt < CAMERA.wheelQuietMs) return 0
-			const n = this.burstNotched ? 0 : Math.sign(this.wheelAcc)
-			this.wheelAcc = 0
-			this.burstNotched = false
-			return now < this.wheelLockUntil ? 0 : n
-		}
-		if (now - this.wheelAt >= CAMERA.wheelQuietMs) this.burstNotched = false
-		if (Math.sign(wheel) !== Math.sign(this.wheelAcc)) this.wheelAcc = 0
-		this.wheelAcc += wheel
-		this.wheelAt = now
-		if (now < this.wheelLockUntil) {
-			this.wheelAcc = 0
-			return 0
-		}
-		const n = Math.trunc(this.wheelAcc / CAMERA.wheelNotch)
-		this.wheelAcc -= n * CAMERA.wheelNotch
-		if (n) this.burstNotched = true
-		return n
-	}
-
 	private switchByWheel(m: CamMode, tank: Tank | null) {
 		this.setMode(m, tank)
-		this.wheelAcc = 0
-		this.wheelLockUntil = performance.now() + CAMERA.wheelModeLockMs
+		this.wheel.lock()
 	}
 
 	/** One step further into the gun sight (a tank destroyer's has several); false at the last one, or out of it. */
@@ -272,7 +263,7 @@ export class CameraRig {
 			this.sightFovs = def
 				? Array.from({ length: sightSteps(def) }, (_, i) => sightFov(sightZoom(def, i + 1)))
 				: [sightFov(1)]
-			this.pitch = THREE.MathUtils.clamp(this.pitch, -0.3, 0.35)
+			this.pitch = THREE.MathUtils.clamp(this.pitch, -lookUp(tank, true), 0.35)
 		}
 		if (m === 'chase') this.distance = Math.max(this.distance, CAMERA.distance * 0.8)
 		// The gun sight or the satellite view ends the flight before a battle
@@ -388,6 +379,10 @@ export class CameraRig {
 		const cp = Math.cos(this.pitch)
 		const sp = Math.sin(this.pitch)
 		this.dir.set(Math.sin(this.yaw) * cp, -sp, Math.cos(this.yaw) * cp)
+		// [air] if (t.def.air && t.alive && this.mode !== 'spectate') {
+		// [air] 	this.followAircraft(dt, t, w)
+		// [air] 	return
+		// [air] }
 		if (this.mode === 'sniper') {
 			this.pos.set(t.pos.x, hullTop + t.def.shape.tH + 0.2, t.pos.z).addScaledVector(this.dir, 1.5)
 		} else {
@@ -425,6 +420,28 @@ export class CameraRig {
 		// The reticle ray is cast from the steady camera: a shake never moves the aim point
 		const maxD = this.mode === 'sniper' ? CAMERA.sniperAimRange : CAMERA.aimRange
 		this.aimedTank = castAim(this.camera.position, this.dir, maxD, w, t, this.aimPoint)
+		// [air] this.finish(dt, true)
+		// [air] }
+		// [air]
+		// [air] /**
+		// [air]  * Behind and over an aircraft, along the view: the point far ahead on that line (`AIR.camera.aimRange`) is where
+		// [air]  * the pilot steers (`Tank.aimTarget`); nothing is aimed at under the centre, the sight shows the rest.
+		// [air]  */
+		// [air] private followAircraft(dt: number, t: Tank, w: WorldRefs) {
+		// [air] 	const C = AIR.camera
+		// [air] 	this.pos.copy(t.pos).addScaledVector(this.dir, -C.distance)
+		// [air] 	this.pos.y += C.height
+		// [air] 	this.pos.y = Math.max(this.pos.y, w.terrain.height(this.pos.x, this.pos.z) + 2)
+		// [air] 	if (!this.initialized) {
+		// [air] 		this.smoothPos.copy(this.pos)
+		// [air] 		this.initialized = true
+		// [air] 	}
+		// [air] 	this.smoothPos.lerp(this.pos, Math.min(1, 14 * dt))
+		// [air] 	this.camera.position.copy(this.smoothPos)
+		// [air] 	this.look.copy(this.smoothPos).add(this.dir)
+		// [air] 	this.camera.lookAt(this.look)
+		// [air] 	this.aimPoint.copy(t.pos).addScaledVector(this.dir, C.aimRange)
+		// [air] 	this.aimedTank = null
 		this.finish(dt, true)
 	}
 

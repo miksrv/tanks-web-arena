@@ -16,6 +16,8 @@ export class Input {
 	leftDown = false
 	/** Right button held (free look: the gun stays laid). */
 	rightDown = false
+	// [air] /** The right button went down this frame (an aircraft's bomb). */
+	// [air] rightClicked = false
 	locked = false
 	/** Set by the HUD while an overlay (garage, result) wants plain mouse input. */
 	overlay = false
@@ -57,7 +59,10 @@ export class Input {
 				this.leftClicked = true
 				this.leftDown = true
 			}
+			// [no-air] begin
 			if (e.button === 2) this.rightDown = true
+			// [no-air] end
+			// [air] if (e.button === 2) this.rightDown = this.rightClicked = true
 		})
 		window.addEventListener('mouseup', (e) => {
 			if (e.button === 0) this.leftDown = false
@@ -108,7 +113,10 @@ export class Input {
 		this.pressed.clear()
 		this.mouseDx = this.mouseDy = 0
 		this.wheel = 0
+		// [no-air] begin
 		this.leftClicked = false
+		// [no-air] end
+		// [air] this.leftClicked = this.rightClicked = false
 	}
 	/** Focus or pointer lock lost: no key or button can stay held. */
 	private releaseAll() {

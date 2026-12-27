@@ -9,6 +9,7 @@ import type { Tank, WorldRefs } from '@game/tank/tank'
 import { $, ndcToScreen, setAttr, setClass, setStyle, setText, show, viewport } from './dom'
 import { num, t } from '../i18n'
 import { armorZoneName, vehicleName } from '../i18n/names'
+// [air] import { PlaneSight } from './planeSight'
 
 const R = HUD.reticle
 
@@ -24,6 +25,7 @@ export class Reticle {
 	private readonly gunD = new THREE.Vector3()
 	private readonly gunP = new THREE.Vector3()
 	private readonly tmp = new THREE.Vector3()
+	// [air] private readonly plane = new PlaneSight()
 
 	update(
 		dt: number,
@@ -35,6 +37,12 @@ export class Reticle {
 		artyBlocked: boolean,
 	) {
 		const aiming = player.alive && locked
+		// [air] this.plane.update(player, rig, world, aiming)
+		// [air] if (player.def.air) {
+		// [air] 	// An aircraft has its own sight (`PlaneSight`): none of the gun's
+		// [air] 	for (const id of ['cross', 'aimInfo', 'gunCircle', 'ring', 'vignette', 'sightZoom']) show($(id), false)
+		// [air] 	return
+		// [air] }
 		// The reticle is as wide as the dispersion circle once fully converged: the circle closes onto it
 		const sizePx = Math.max(R.minPx, this.circlePx(player.reticle / (1 + player.bloom), rig))
 		setStyle($('cross'), 'width', `${sizePx.toFixed(0)}px`)
@@ -85,7 +93,7 @@ export class Reticle {
 		if (player.def.gun.howitzer) {
 			// Time of flight on the high arc, or a warning when the point is beyond the gun's reach
 			const muzzleY = player.pos.y + player.view.hullTop + player.view.gun.position.y
-			const sol = howitzerSolve(dist, rig.aimPoint.y - muzzleY, player.def.gun.elevMax)
+			const sol = howitzerSolve(dist, rig.aimPoint.y - muzzleY, player.def.gun)
 			info += ` · ${!sol ? t('hud.aim.outOfRange') : blocked ? t('hud.aim.obstacle') : t('hud.aim.flight', { s: sol.time.toFixed(1) })}`
 			info += ` · ${t('hud.aim.convergence', { n: Math.round(100 / (1 + player.bloom)) })}`
 		}
@@ -116,7 +124,7 @@ export class Reticle {
 		player.view.breech(this.gunB)
 		const g = player.def.gun
 		const speed = g.howitzer
-			? (howitzerSolve(player.aimDist, player.aimTarget.y - this.gunO.y, g.elevMax)?.speed ?? 100)
+			? (howitzerSolve(player.aimDist, player.aimTarget.y - this.gunO.y, g)?.speed ?? 100)
 			: g.shellSpeed * player.ammoDef.speedMult
 		const gravity = g.howitzer ? HOWITZER.gravity : GRAVITY
 		const maxTime = g.howitzer ? R.traceTime.howitzer : g.mortar ? R.traceTime.mortar : R.traceTime.direct
