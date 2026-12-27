@@ -26,11 +26,11 @@
 
 **Steel Front** (Стальной фронт) is a free online tank game that runs right in the browser. Pick a T-34, a KV-1, a Tiger or a Ferdinand, roll out with six allies and fight a team of seven on a battlefield of the Eastern Front in 1943. A battle takes a few minutes, a new map is made for every one, and the armour model, spotting and crew work the way fans of World of Tanks expect.
 
-Everything you see and hear is generated in code: the maps, the villages and ruined towns, all 38 vehicles, the explosions and the sound. Only the music is recorded. The game speaks English and Russian, runs on a desktop, a tablet or a phone on its side, and installs as an app to play against bots offline.
+Everything you see and hear is generated in code: the maps, the villages and ruined towns, all 42 vehicles, the explosions and the sound. Only the music is recorded. The game speaks English and Russian, runs on a desktop, a tablet or a phone on its side, and installs as an app to play against bots offline.
 
 ## Features
 
-- 🪖 **38 historical vehicles** in five classes: light, medium and heavy tanks, tank destroyers and self-propelled guns. T-34, KV-1, KV-2, IS-2, SU-152, BT-7, T-28, Katyusha; Pz. IV, Panther, Tiger I, StuG III, Ferdinand, Sturmtiger, Nebelwerfer and more, each modelled from drawings with its own armour, gun, speed, view range and camouflage.
+- 🪖 **42 historical vehicles** in five classes: light, medium and heavy tanks, tank destroyers and self-propelled guns. T-34, KV-1, KV-2, IS-2, SU-152, BT-7, T-28, Katyusha; Pz. IV, Panther, Tiger I, StuG III, Ferdinand, Sturmtiger, Nebelwerfer and more, each modelled from drawings with its own armour, gun, speed, view range and camouflage.
 - 🗺️ **A new map every battle**: 900 × 900 m of central Russia, steppe, swamps, a mountain pass, a coast or lake country, in four seasons and seven kinds of weather and light. Rivers with bridges and fords, railways, villages, ruined towns, factory districts, trenches and telegraph poles; trees fall under your tracks and houses collapse under fire.
 - ⚔️ **Six battle modes**: Skirmish, «Рубеж» (Line), Encounter, Assault, Frontline and Breakthrough. Capture points, supply stations, reserves and returns in waves.
 - 🎯 **A real armour model**: plates by projection and impact angle, normalisation, ricochets, the three-calibre rule, weak zones, side skirts. AP, APCR and HE shells.
@@ -134,10 +134,10 @@ client/           the browser game (Vite)
     fx/           particles, ground marks, precipitation, birds, procedural audio, music, the war beyond the map
 server/           the ranked server (Node): runs whole battles with the simulation and reports their results
 api/              the API (PHP, CodeIgniter 4): players and accounts, battle history, results of the ranked server; see api/README.md
-docs/mechanics/   the rules and numbers behind combat, tanks, the world, spotting and bots
+docs/mechanics/   the rules and numbers behind combat, tanks, aircraft, the world, spotting and bots
 docs/online.md    online battles and statistics: requirements and how the parts fit
 docs/design-system.md  the look of the interface: colours, type, panels, modals, buttons
-scripts/          map-previews.mjs (the garage's dialog shots), screenshots.mjs (the README's pictures), app-icons.mjs (the app icons), medal-icons.mjs (the medals' pictures), i18n-check.mjs (the translations), heatmap.mjs (where bot battles happen on the map)
+scripts/          map-previews.mjs (the garage's dialog shots), screenshots.mjs (the README's pictures), app-icons.mjs (the app icons), medal-icons.mjs (the medals' pictures), i18n-check.mjs (the translations), heatmap.mjs (where bot battles happen on the map), bot-check.mjs and network-check.mjs (`npm test`), aviation-on.mjs (brings the parked aircraft back)
 docs/TODO-*.md    deferred plans: progression, gameplay
 ```
 
@@ -151,6 +151,7 @@ npm run typecheck   # tsc for game/, client/ and server/
 npm run lint        # ESLint (typescript-eslint, type-aware)
 npm run format      # Prettier
 npm run i18n:check  # the same keys in every language, none unused, no player text left in the code
+npm test            # checks of the bots and of a network battle
 npm run check       # all of the above, run before committing
 npm run api:test    # the API's tests (PHPUnit)
 ```

@@ -104,7 +104,7 @@ Decided not to do (2026-12-06): bots shooting a building down to bare an enemy b
 
 ## 9. Devices and graphics settings
 
-- **Graphics: standard or light.** A switch in the settings, kept in `localStorage`. Light is two to three times simpler for weak devices: fewer trees and props, less rubble, simpler building states (or only the whole and destroyed ones), shorter view distance, lower shadow resolution or no shadows, fewer particles, a lower pixel ratio. What it changes must stay out of the simulation: the same map, colliders and spotting as on standard, so online battles and the server are not affected. Maybe pick light by default on a weak device (a first-frame timing or the GPU's name).
+- **Graphics: standard or light**: in (2026-12-24; docs/mechanics/world.md, Performance). Left: picking light by itself on a weak device (a first-frame timing or the GPU's name), and simpler lighting of the materials (about 15 % more in a rough measurement, but the armour's and the ground's shaders would need a second version).
 
 ## 10. Atmosphere
 
