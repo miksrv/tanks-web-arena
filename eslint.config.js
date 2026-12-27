@@ -7,6 +7,21 @@ import tseslint from 'typescript-eslint'
 
 export default defineConfig(
 	{ ignores: ['dist', 'server/dist', 'node_modules', 'api'] },
+	// [no-air] begin
+	// The aircraft are parked (docs/mechanics/aircraft.md): their own files are not linted until they are back
+	{
+		ignores: [
+			'game/air',
+			'game/ai/airGunner.ts',
+			'game/ai/pilot.ts',
+			'game/config/air.ts',
+			'game/config/vehicles/air',
+			'game/tank/model/plane.ts',
+			'client/src/fx/planeEngines.ts',
+			'client/src/hud/planeSight.ts',
+		],
+	},
+	// [no-air] end
 	js.configs.recommended,
 	tseslint.configs.recommendedTypeChecked,
 	tseslint.configs.stylisticTypeChecked,

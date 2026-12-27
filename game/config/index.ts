@@ -1,5 +1,6 @@
 // All tunables in one place, grouped by area. Units: metres, seconds, millimetres of armour, hit points.
 
+// [air] export * from './air'
 export * from './ammo'
 export * from './bots'
 export * from './combat'
