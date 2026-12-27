@@ -96,8 +96,8 @@ export class Lobby {
 				kind === 'create' ? { t: 'create', choice, ...ask } : { t: 'join', ...ask },
 			)
 		} catch (err) {
-			this.status = null
-			this.garage.serverNote(err instanceof Error ? err.message : t('garage.server.noAnswer'))
+			// The state stays as last known (the button shows it still); the next question brings the new one
+			this.garage.serverNote(err instanceof Error ? err.message : t('garage.server.noAnswer'), true)
 			return null
 		} finally {
 			this.connecting = false

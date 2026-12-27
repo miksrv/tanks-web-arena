@@ -58,6 +58,7 @@ export abstract class GameRounds extends GameSetup {
 		this.clearRound()
 		const { seed, ...spec } = link.welcome.map
 		if (this.nextMap) disposeMap(this.nextMap)
+		this.nextMap = null // gone, even if the new one cannot be built
 		this.nextMap = generateMap(this.hud, { seed, spec, key: 'online' })
 		this.loadMap()
 		this.mapPlayed = true

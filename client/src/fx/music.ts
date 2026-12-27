@@ -10,6 +10,8 @@ export class Music {
 	private readonly garage: HTMLAudioElement
 	private readonly garageGain: GainNode
 	private garageOn = false
+	/** `performance.now()` before which a refused play is not tried again. */
+	private retryAt = 0
 	private pauseTimer = 0
 	private readonly countGain: GainNode
 	private count: AudioBuffer | null = null
@@ -52,7 +54,7 @@ export class Music {
 
 	/** The garage's loop fades in, or out as the screen goes black on the way to a battle; out of hearing it is paused. */
 	garageMusic(on: boolean) {
-		if (on === this.garageOn) return
+		if (on === this.garageOn || (on && performance.now() < this.retryAt)) return
 		this.garageOn = on
 		const t = this.ctx.currentTime
 		const g = this.garageGain.gain
@@ -62,7 +64,11 @@ export class Music {
 		g.linearRampToValueAtTime(on ? MUSIC.garage : 0, t + fade)
 		clearTimeout(this.pauseTimer)
 		if (on)
-			this.garage.play().catch(() => (this.garageOn = false)) // refused (no gesture yet): tried again next frame
+			this.garage.play().catch(() => {
+				// Refused (no gesture yet, no network): tried again a little later
+				this.garageOn = false
+				this.retryAt = performance.now() + MUSIC.retry * 1000
+			})
 		else this.pauseTimer = window.setTimeout(() => this.garage.pause(), fade * 1000)
 	}
 

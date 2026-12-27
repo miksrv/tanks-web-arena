@@ -1,5 +1,5 @@
 import { api, OFFLINE } from '../net/api'
-import { asReport, battleId, dropOffline, keepOffline, waiting } from './offlineBattles'
+import { asReport, battleId, dropOffline, keepOffline, waiting, type OfflineBattle } from './offlineBattles'
 import { ONLINE } from '@game/protocol'
 import type { ShotTotals } from '@game/tank/crew'
 import type { Tank } from '@game/tank/tank'
@@ -33,6 +33,8 @@ export class TankRecords {
 	private open: Opened | null = null
 	/** The last battle's report on its way (it never rejects). */
 	private reporting: Promise<void> = Promise.resolve()
+	/** The battle whose own report is on its way: it does not go with the ones fought offline meanwhile. */
+	private ending: string | null = null
 	/** The battles fought offline on their way to the API (it never rejects). */
 	private sending: Promise<void> | null = null
 	/**
@@ -62,7 +64,9 @@ export class TankRecords {
 	/** Signed in or out: the history to show is another player's. */
 	playerChanged() {
 		this.who++
-		void this.load(1)
+		// The last player's numbers go at once, whether or not the hosting answers
+		this.replace({}, this.who)
+		void this.load()
 	}
 
 	private replace(records: Records | null, asked: number) {
@@ -97,14 +101,17 @@ export class TankRecords {
 		const asked = this.who
 		const battle = await opened.battle
 		if (battle === null) return
-		const records = battle === OFFLINE ? OFFLINE : await api.end(battle, facts)
-		if (records === OFFLINE) {
-			// Fought offline, or its report did not get through: it waits to be reported with the others
-			const opener = battle === OFFLINE ? { id: battleId(), battle: '' } : { id: '', battle }
-			const { vehicle, mode, startedAt } = opened
-			keepOffline({ ...opener, vehicle, mode, startedAt, endedAt, facts })
-			return
-		}
+		// Kept in the browser first, whatever comes of the report: the page may be closed before the hosting answers.
+		// One fought offline, or whose report does not get through, stays there to be reported with the others
+		const opener = battle === OFFLINE ? { id: battleId(), battle: '' } : { id: '', battle }
+		const { vehicle, mode, startedAt } = opened
+		const kept: OfflineBattle = { ...opener, vehicle, mode, startedAt, endedAt, facts }
+		keepOffline(kept)
+		if (battle === OFFLINE) return
+		this.ending = battle
+		const records = await api.end(battle, facts).finally(() => (this.ending = null))
+		if (records === OFFLINE) return
+		dropOffline([kept])
 		// No totals came back (a lost answer to a report that did arrive, a refusal): they are asked for as they stand
 		if (records) this.replace(records, asked)
 		else if (asked === this.who) void this.load(1)
@@ -121,7 +128,7 @@ export class TankRecords {
 	private async sendWaiting() {
 		// Reported as the player this browser is now: one who signed in since takes them along, as the API moves a
 		// guest's battles to the account; the API keeps only those that fit that player's time
-		const list = waiting()
+		const list = waiting().filter((b) => !b.battle || b.battle !== this.ending)
 		if (!list.length) return
 		const now = Date.now()
 		const asked = this.who

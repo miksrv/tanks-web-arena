@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import pkg from '../package.json' with { type: 'json' }
@@ -101,7 +101,8 @@ const UNKEPT_FONTS = /^assets\/roboto-(greek|greek-ext|vietnamese|math|symbols|c
  * The service worker of the installed game (`src/pwa/sw.ts`), built to `/sw.js`: a name of its own, outside `assets/`,
  * since the browser checks that address for a new worker. The list of what it keeps (every file of the build, the
  * manifest and the icons from `public/`, '/' for the page) is written into it in place of `__PRECACHE__`, with a
- * version made from that list: a new build is a new worker, which drops the previous build's files.
+ * version made from that list and from what the files not named by their content hold: a new build is a new worker,
+ * which drops the previous build's files.
  */
 function serviceWorker(): Plugin {
 	const SW = 'sw.js'
@@ -121,7 +122,11 @@ function serviceWorker(): Plugin {
 				.filter((f) => !f.includes('512'))
 				.map((f) => `icons/${f}`)
 			const files = ['/', '/manifest.webmanifest', ...[...built, ...icons].sort().map((f) => `/${f}`)]
-			const version = `${pkg.version}-${createHash('sha256').update(files.join()).digest('hex').slice(0, 10)}`
+			const hash = createHash('sha256').update(files.join())
+			const page = resolve(import.meta.dirname, 'index.html')
+			for (const file of [page, ...['manifest.webmanifest', ...icons].map((f) => resolve(PUBLIC, f))])
+				hash.update(readFileSync(file))
+			const version = `${pkg.version}-${hash.digest('hex').slice(0, 10)}`
 			const sw = bundle[SW]
 			if (sw?.type !== 'chunk' || !sw.code.includes('__PRECACHE__')) this.error('sw.js: no __PRECACHE__ to fill')
 			sw.code = sw.code.replace('__PRECACHE__', JSON.stringify({ version, files }))
@@ -149,8 +154,9 @@ export default defineConfig({
 	build: {
 		outDir: '../dist',
 		emptyOutDir: true,
-		// three.js alone is ~580 kB minified and cannot be split further; the game's own chunk is ~320 kB
-		chunkSizeWarningLimit: 600,
+		// three.js alone is ~620 kB minified; the game's own chunk, all of it needed for the first screen (the world is
+		// built behind the loading screen), is ~900 kB
+		chunkSizeWarningLimit: 1000,
 		rolldownOptions: {
 			output: {
 				// three.js in a chunk of its own: it changes only with the library, so a release of the game leaves it in

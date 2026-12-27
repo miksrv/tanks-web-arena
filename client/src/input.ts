@@ -34,8 +34,9 @@ export class Input {
 				return
 			if (!this.keys.has(e.code)) this.pressed.add(e.code)
 			this.keys.add(e.code)
-			// In battle these would scroll the page or move focus; in the garage Tab and Space still work the buttons
-			if (this.overlay && (e.code === 'Tab' || e.code === 'Space')) return
+			// In battle these would scroll the page or move focus; in the garage, the room and a paused battle Tab and
+			// Space still work the buttons
+			if ((this.overlay || !this.locked) && (e.code === 'Tab' || e.code === 'Space')) return
 			if (['Space', 'Tab', 'ShiftLeft', 'ShiftRight'].includes(e.code) || e.code.startsWith('Arrow'))
 				e.preventDefault()
 		})

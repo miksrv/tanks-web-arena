@@ -100,6 +100,12 @@ async function asPlayer<T>(method: Method, path: string, body?: object): Promise
 	}
 	const answer = await request<T>(method, path, body, who)
 	if (answer.status !== 401) return answer
+	// Another tab has signed in or out since: this one follows it, or a new guest would take the account's place
+	const now = stored()
+	if (identity === asked && now && (now.id !== who.id || now.token !== who.token)) {
+		identity = Promise.resolve(now)
+		return request<T>(method, path, body, now)
+	}
 	// The hosting does not know this player (its database was made anew): the browser gets a new one, or it would
 	// never have a history again. Calls that were refused together share the one new player
 	if (identity === asked && !renewed) {

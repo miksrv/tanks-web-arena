@@ -27,7 +27,12 @@ export class Modal {
 		if (!escBound) {
 			escBound = true
 			window.addEventListener('keydown', (e) => {
-				if (e.code === 'Escape') stack.at(-1)?.close()
+				const top = stack.at(-1)
+				if (!top) return
+				if (e.code === 'Tab') top.keepFocus(e)
+				if (e.code !== 'Escape') return
+				e.preventDefault() // taken: the screen under the modal does not close as well
+				top.close()
 			})
 		}
 	}
@@ -66,6 +71,20 @@ export class Modal {
 		this.el.classList.remove('on')
 		if (this.el.contains(document.activeElement)) this.opener?.focus({ preventScroll: true })
 		this.opener = null
+	}
+
+	/** Tab goes round inside the sheet: what lies under the backdrop is out of reach until the modal closes. */
+	private keepFocus(e: KeyboardEvent) {
+		const sheet = this.el.querySelector<HTMLElement>('.sheet')
+		if (!sheet) return
+		const stops = [
+			...sheet.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex="0"]'),
+		].filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0)
+		const at = stops.indexOf(document.activeElement as HTMLElement)
+		// The browser moves the focus itself, but for the ends and for a focus that is on none of them
+		if (at >= 0 && (e.shiftKey ? at > 0 : at < stops.length - 1)) return
+		e.preventDefault()
+		;(stops.at(e.shiftKey ? -1 : 0) ?? sheet).focus()
 	}
 
 	toggle() {

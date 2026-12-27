@@ -309,6 +309,7 @@ export const MUSIC = {
 	garage: 0.45, // level of the garage's loop
 	countdown: 0.8, // level of the count's piece
 	fade: 0.6, // s: the garage's loop fading in (out: with the screen into black, `HUD.transition.out`)
+	retry: 0.5, // s before a refused start of the garage's loop is tried again
 	garageStart: 3, // s into the garage's piece where its first play starts: it opens with three seconds of near silence
 	/** s left of the count when the battle's own sounds start to rise (silent before it), full when the battle starts */
 	worldFrom: 2,

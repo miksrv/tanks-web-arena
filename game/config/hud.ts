@@ -1,4 +1,4 @@
-/** HUD timings, sizes and colours, one group per `src/hud` module. */
+/** HUD timings, sizes and colours, one group per `client/src/hud` module. */
 export const HUD = {
 	/**
 	 * The battle screen's typeface (bundled: `@fontsource-variable/roboto`) for what is drawn on a canvas, after the
@@ -94,6 +94,7 @@ export const HUD = {
 	garage: {
 		statMax: { hp: 1400, speed: 16, pen: 200, dmg: 2100, armor: 200, sight: 20 }, // bar scale maxima of the selected vehicle's numbers
 		minGap: 420, // px beside the garage's left column the vehicle needs; in a narrower window it stands behind it
+		noteHold: 5, // s: why the ranked server turned the player down stays on its button, then its state again
 		resizeDelay: 0.15, // s: the vehicle portraits are redrawn once the window has stopped changing size
 	},
 	/** Battle log colours. */
