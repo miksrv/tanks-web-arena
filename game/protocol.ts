@@ -10,7 +10,7 @@ import type { BattleStats } from './tank/crew'
 // garage (`GET /status`). Requirements: docs/online.md.
 
 /** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 16
+export const PROTOCOL = 18
 export const DEFAULT_PORT = 3100
 /**
  * The ranked server speaks another version than the page: `reload` (the page is older: a new one is out) or
@@ -103,7 +103,14 @@ export interface SeatInfo {
 export type TankSnap =
 	[number, number, number, number, number, number, number, number, number, number, number, number] | 0
 
-export const F = { alive: 1, burning: 2, tracked: 4, shield: 8 } as const
+/** `setUp`: a siege mortar set up or being set up. */
+export const F = {
+	alive: 1,
+	burning: 2,
+	tracked: 4,
+	shield: 8,
+	setUp: 16,
+} as const
 
 /** The player's own vehicle: what only its HUD shows. */
 export interface OwnSnap {
@@ -123,6 +130,8 @@ export interface OwnSnap {
 	/** At a supply station: taking on shells and consumables, and being repaired too ('repair'); null: not. */
 	resupply: 'supply' | 'repair' | null
 	salvoLeft: number
+	/** Rounds left in a magazine gun's magazines (0: fresh ones). */
+	mag: number
 	spots: number
 	/** Knocked out in a mode with returns: s until the vehicle is back in the battle; −1 otherwise. */
 	wait: number
@@ -317,6 +326,8 @@ export type ClientMsg =
 	| { t: 'ready' }
 	| { t: 'ammo'; id: AmmoId }
 	| { t: 'kit'; kit: 'repair' | 'medkit' | 'extinguisher' }
+	/** A siege mortar: let the hull down to fire, or raise it to drive. */
+	| { t: 'setUp' }
 	/** A team signal from the ring: the seat under the reticle when it opened (−1: none) and the point on the ground. */
 	| { t: 'signal'; sig: Signal; tank: number; x: number; z: number }
 	/** A mode with returns: where the waiting player wants to come back, a circle by its number or −1 for the base. */

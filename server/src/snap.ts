@@ -26,7 +26,8 @@ export function tankSnap(t: Tank): TankSnap {
 		(t.alive ? F.alive : 0) |
 		(t.burning > 0 ? F.burning : 0) |
 		(t.tracked > 0 ? F.tracked : 0) |
-		(t.shield > 0 ? F.shield : 0)
+		(t.shield > 0 ? F.shield : 0) |
+		(t.siege.want ? F.setUp : 0)
 	return [
 		r2(t.pos.x),
 		r2(t.pos.z),
@@ -65,6 +66,7 @@ export function ownSnap(
 		seen: own.seen,
 		resupply: own.resupply,
 		salvoLeft: t.salvoLeft,
+		mag: t.magLeft,
 		spots: t.spots,
 		wait: r2(own.wait),
 		ack: own.ack,

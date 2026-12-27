@@ -13,7 +13,8 @@ export class BattleSignals {
 	/** Signals given since the last snapshot. */
 	private given: Sent[] = []
 
-	constructor() {
+	/** Wire IDs refer to the full seat list, including replaced vehicles. */
+	constructor(private readonly seats: readonly Tank[]) {
 		for (const c of this.comms) c.onSent = (s) => this.given.push(s)
 	}
 
@@ -32,7 +33,7 @@ export class BattleSignals {
 		time: number,
 	) {
 		if (!SIGNAL_ORDER.includes(msg.sig)) return
-		const aimed = finite(msg.tank) && msg.tank >= 0 ? w.tanks[msg.tank] : undefined
+		const aimed = finite(msg.tank) && msg.tank >= 0 ? this.seats[msg.tank] : undefined
 		const tank = aimed?.alive && Spotting.visibleTo(t.team, aimed, time) ? aimed : null
 		// A signal's spot is on the map: bots are sent there
 		const near = (v: unknown) => finite(v) && Math.abs(v) <= WORLD_HALF
@@ -44,7 +45,7 @@ export class BattleSignals {
 	/** The signals given since the last call, as each side is told them (only its own, its bots' answers counted). */
 	take(w: WorldRefs, time: number): [SignalEvent[], SignalEvent[]] {
 		const out: [SignalEvent[], SignalEvent[]] = [[], []]
-		for (const s of this.given) out[s.by.team].push(signalEvent(s, w.tanks, w.zones, time))
+		for (const s of this.given) out[s.by.team].push(signalEvent(s, this.seats, w.zones, time))
 		this.given = []
 		return out
 	}
