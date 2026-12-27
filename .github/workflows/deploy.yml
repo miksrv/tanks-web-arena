@@ -29,7 +29,6 @@ jobs:
   api:
     name: API
     runs-on: ubuntu-latest
-    # An upload that hangs ends here, not after GitHub's six hours
     timeout-minutes: 10
 
     steps:
@@ -55,6 +54,8 @@ jobs:
       # app/, vendor/ and public/. The database is brought up to date by hand, in the hosting's console:
       # `php spark migrate` in /api.
       - name: Upload API
+        # Usually 50 to 100 s; one that hangs is cut short and started again (the `retry` job)
+        timeout-minutes: 3
         env:
           FTP_HOSTNAME: ${{ secrets.FTP_HOSTNAME }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
@@ -80,7 +81,6 @@ jobs:
     name: Site
     needs: api
     runs-on: ubuntu-latest
-    # An upload that hangs ends here, not after GitHub's six hours
     timeout-minutes: 10
 
     steps:
@@ -111,6 +111,8 @@ jobs:
       # here explicitly, or it never reaches the site. The service worker (sw.js, the installed game's
       # cache) lists the new bundles, so it goes up beside the new index.html, after them.
       - name: Upload site
+        # Usually 15 to 40 s; one that hangs is cut short and started again (the `retry` job)
+        timeout-minutes: 2
         env:
           FTP_HOSTNAME: ${{ secrets.FTP_HOSTNAME }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
@@ -133,3 +135,21 @@ jobs:
           bye
           EOF
         working-directory: dist
+
+  # The hosting's FTP hangs now and then, and only a fresh start of the job helps. A run cannot start itself again
+  # while it is going on, so another workflow does it once this one has ended.
+  retry:
+    name: Retry
+    needs: [api, site]
+    if: failure() && github.run_attempt < 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+
+    steps:
+      - name: Ask for another attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run deploy-retry.yml -f run_id="$GITHUB_RUN_ID"

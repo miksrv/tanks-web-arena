@@ -1,0 +1,41 @@
+name: Deploy retry
+
+# Starts the failed jobs of a deploy again, when it was an upload that failed (the `retry` job in deploy.yml asks for it,
+# up to 8 attempts in all). A failed build is left alone, and so is a deploy that a newer one has replaced.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The deploy run to start again
+        required: true
+        type: string
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Start the deploy again
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Rerun the failed jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          until [ "$(gh run view "$RUN_ID" --json status -q .status)" = completed ]; do sleep 5; done
+          uploads=$(gh run view "$RUN_ID" --json jobs \
+            -q '[.jobs[].steps[] | select(.conclusion == "failure" and (.name | startswith("Upload ")))] | length')
+          if [ "$uploads" = 0 ]; then
+            echo "No upload has failed: not started again"
+            exit 0
+          fi
+          latest=$(gh run list --workflow deploy.yml --limit 1 --json databaseId -q '.[0].databaseId')
+          if [ "$latest" != "$RUN_ID" ]; then
+            echo "A newer deploy ($latest) has replaced this one: not started again"
+            exit 0
+          fi
+          gh run rerun "$RUN_ID" --failed
