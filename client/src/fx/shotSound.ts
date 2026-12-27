@@ -12,6 +12,7 @@ import {
 	type SoundBank,
 	type ShotRecipe,
 	type ShotTake,
+	type SoundTake,
 } from '@game/config'
 import { ShotMaker } from './shotMaker'
 
@@ -149,12 +150,16 @@ export class MakeQueue {
 	private timer: ReturnType<typeof setTimeout> | 0 = 0
 	private worker: Worker | null = null
 	private readonly sent = new Map<number, ShotMaker>()
+	/** The loops of movement at the worker, and what takes each when it is back. */
+	private readonly loops = new Map<number, (samples: Float32Array) => void>()
 	private next = 0
 
 	constructor() {
 		try {
 			this.worker = new Worker(new URL('./shotWorker.ts', import.meta.url), { type: 'module' })
 			this.worker.onmessage = (e: MessageEvent<{ id: number; out: Float32Array }>) => {
+				this.loops.get(e.data.id)?.(e.data.out)
+				this.loops.delete(e.data.id)
 				const maker = this.sent.get(e.data.id)
 				this.sent.delete(e.data.id)
 				if (maker && !maker.done) maker.adopt(e.data.out)
@@ -178,6 +183,14 @@ export class MakeQueue {
 		if (!this.timer) this.timer = globalThis.setTimeout(() => this.work(), 0)
 	}
 
+	/** A loop of a vehicle's movement made ahead; without the worker it is made when it is wanted (`takeBuffer`). */
+	addLoop(take: SoundTake, rate: number, back: (samples: Float32Array) => void) {
+		if (!this.worker) return
+		const id = this.next++
+		this.loops.set(id, back)
+		this.worker.postMessage({ id, take, rate, first: true })
+	}
+
 	/** `maker`'s shot made now if it is not yet, as a buffer of `ctx`. */
 	finish(ctx: BaseAudioContext, maker: ShotMaker): AudioBuffer {
 		while (!maker.step());
@@ -192,6 +205,7 @@ export class MakeQueue {
 		this.worker = null
 		for (const maker of this.sent.values()) if (!maker.done) this.add(maker)
 		this.sent.clear()
+		this.loops.clear()
 	}
 
 	/** A few ms of making, then back to the frames. */

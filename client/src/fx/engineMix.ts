@@ -98,7 +98,7 @@ export class EngineMix {
 			const d = Math.hypot(s.x - ear.x, s.z - ear.z)
 			// A vehicle that already has a voice keeps it a little longer: no flicker at the edge of the reach
 			if (s.alive && this.voices.of(s) !== null && d < reach * (this.neighbours.has(s.key) ? 1.1 : 1))
-				near.push({ ...s, d })
+				near.push(Object.assign(s, { d })) // made anew every frame by the caller
 		}
 		near.sort((a, b) => a.d - b.d)
 		near.length = Math.min(near.length, voices)

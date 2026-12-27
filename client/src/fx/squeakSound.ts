@@ -1,4 +1,4 @@
-import type { Squeak, SqueakRecipe } from '@game/config'
+import type { Squeak, SqueakRecipe } from '@game/config/sounds/types'
 import { mulberry32 } from '@game/core/noise'
 
 // The squeaks of the running gear (`SqueakRecipe`) made into sound: each a tone following its measured track (pitch

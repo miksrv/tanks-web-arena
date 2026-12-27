@@ -1,7 +1,6 @@
 import {
 	ENGINES,
 	loadSoundBank,
-	MOVE_SETS,
 	MOVE_SOUNDS,
 	moveSoundOf,
 	SOUND_REBUILD,
@@ -12,6 +11,7 @@ import {
 	type SoundTake,
 	type TankDef,
 } from '@game/config'
+import { MOVE_SETS } from '@game/config/sounds/move/sets'
 import { Audio, type GunVoice, type SoundAt } from '../fx/audio'
 import type { EngineState } from '../fx/engineSound'
 import { takeBuffer } from '../fx/recipeSound'
@@ -351,8 +351,8 @@ function buildMoves() {
 	)
 	const pairs = new Map<string, TankDef[]>()
 	for (const t of Object.values(TANKS)) {
-		const key = moveSoundOf(t.role, t.engine)?.key
-		if (key) pairs.set(key, [...(pairs.get(key) ?? []), t])
+		const key = moveSoundOf(MOVE_SETS, t.role, t.engine).key
+		pairs.set(key, [...(pairs.get(key) ?? []), t])
 	}
 	for (const [key, users] of pairs) {
 		const { role, engine } = users[0]
