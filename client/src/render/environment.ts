@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { ENVIRONMENT, SKY, WEATHER, WEATHER_LOOK, type Weather } from '@game/config'
 import type { Season } from '@game/world/terrain'
+import { graphics } from '../settings'
 import { Clouds } from './clouds'
 
 const tint = new THREE.Color()
@@ -32,7 +33,7 @@ export class Environment {
 
 	private configureSun() {
 		const { sun } = this
-		sun.castShadow = true
+		sun.castShadow = graphics.shadows
 		sun.shadow.mapSize.set(2048, 2048)
 		sun.shadow.camera.near = 20
 		sun.shadow.camera.far = 500

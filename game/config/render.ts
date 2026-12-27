@@ -4,12 +4,47 @@ import type { SeasonId } from './world'
 export const RENDER = {
 	maxFps: 60, // frame-rate cap on any refresh rate (high-refresh displays would otherwise multiply the GPU load and heat)
 	garageFps: 10, // the garage loop: sound and HUD only, the battle scene is not drawn behind it (the hangar runs at maxFps)
-	maxScale: 1.25, // render scale ceiling (× devicePixelRatio capped here); the adaptive scaler works below it
-	minScale: 0.75,
 	earlySlack: 2, // ms: a frame may come this early and still count as on time (rAF stamps jitter)
 	nearRate: 0.1, // a panel at most this much faster than the target renders every refresh (60.5 Hz: no skipped frame)
 	maxStep: 0.05, // s: longer frames are simulated slower rather than in one big step
 	maxRawFrame: 0.25, // s: a longer gap between frames (hidden tab, hitch) is counted as this much
+}
+
+/** How the picture is drawn: the player's choice in the garage. Only the looks differ, never what is on the map or how far one sees. */
+export type GraphicsId = 'standard' | 'light'
+
+export interface GraphicsDef {
+	maxScale: number // render scale ceiling (× devicePixelRatio capped here); the adaptive scaler works below it
+	minScale: number
+	antialias: boolean
+	shadows: boolean
+	thinFoliage: boolean // grass and undergrowth start at `FoliageDef.lowTufts` (touch devices always do)
+	detail: number // decorative work at the full resolution, 1 = all of it (`RENDER_DETAIL`)
+	garageScale: number // device pixels per CSS pixel of the main screen's scene at most: it is drawn all the time the screen is open
+	garageGrass: number // share of that scene's grass
+}
+
+export const GRAPHICS: Record<GraphicsId, GraphicsDef> = {
+	standard: {
+		maxScale: 1.25,
+		minScale: 0.75,
+		antialias: true,
+		shadows: true,
+		thinFoliage: false,
+		detail: 1,
+		garageScale: 1.5,
+		garageGrass: 1,
+	},
+	light: {
+		maxScale: 0.85,
+		minScale: 0.5,
+		antialias: false,
+		shadows: false,
+		thinFoliage: true,
+		detail: 0.7,
+		garageScale: 0.85,
+		garageGrass: 0.4,
+	},
 }
 
 /** Dynamic resolution: the render scale follows the average frame time of fixed windows of frames. */
@@ -171,12 +206,21 @@ export const ENVIRONMENT = {
 	sectorPad: 12, // m added to a sector mesh's bounding sphere: a falling tree leans out of it
 }
 
+/** Decorative work (grass, far particles) at a lowered resolution, 1 = all of it (`AdaptiveResolution.detail`). */
+export const RENDER_DETAIL = {
+	min: 0.4, // never below this
+	step: 0.18, // less for each step the resolution goes down
+	floor: 0.25, // less again at the lowest resolution on a weak device
+}
+
 export const CAMERA = {
 	distance: 12, // m behind the tank
 	minDistance: 6,
 	maxDistance: 32,
 	height: 2.4, // m: how far above the hull the chase camera rides (low: the view of a man standing behind the tank)
 	pitch: 0.14, // rad down at the start of a battle
+	lookUp: [0.15, 0.3] as const, // rad the chase view and the gun sight may look above the horizon…
+	skyUp: 1.2, // …and with a gun laid nearly straight up (anti-aircraft: `gun.elevMax` over 1 rad), at most this
 	fov: 55,
 	artyHeight: [90, 520, 260] as const, // artillery view: distance from the aim point, min, max, default (wheel zooms)
 	/**

@@ -23,8 +23,8 @@ export class ChoiceDialog {
 		$('choiceTitle').textContent = title
 		const body = $('choiceBody')
 		body.innerHTML = ''
-		// One row: five cards at full size, more of them smaller
-		const row = createEl('div', items.length > 5 ? 'cards small' : 'cards', body)
+		// One row: five cards at full size, more of them smaller, two or three in a row of their own number everywhere
+		const row = createEl('div', items.length > 5 ? 'cards small' : items.length < 4 ? 'cards few' : 'cards', body)
 		row.style.setProperty('--cols', String(items.length))
 		const note = createEl('p', 'note', body)
 		const say = (item: ChoiceItem | undefined) => (note.textContent = item?.note ?? '')

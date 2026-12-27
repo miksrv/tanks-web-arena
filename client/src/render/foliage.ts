@@ -46,6 +46,7 @@ function lcg(seed: number) {
  */
 export class Foliage {
 	readonly mesh: THREE.Mesh
+	private readonly density: number
 	private readonly geo: THREE.InstancedBufferGeometry
 	private readonly uniforms
 	/** The map in play, if this layer grows anywhere on it (none under snow). */
@@ -91,7 +92,8 @@ export class Foliage {
 		}
 		this.geo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 2))
 		this.geo.setAttribute('aRand', new THREE.InstancedBufferAttribute(rand, 4))
-		this.geo.instanceCount = low ? def.lowTufts : n
+		this.density = low ? def.lowTufts : n
+		this.geo.instanceCount = this.density
 		const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
 		material.onBeforeCompile = (shader) => {
 			Object.assign(shader.uniforms, this.uniforms, shade)
@@ -160,10 +162,15 @@ export class Foliage {
 	}
 
 	/** Per frame: the field follows the camera, a little ahead of it (nothing behind the camera is seen). */
-	update(time: number, camera: THREE.Camera) {
+	update(time: number, camera: THREE.Camera, detail = 1) {
 		const t = this.terrain
 		const p = camera.position
-		this.mesh.visible = !!t && p.y - t.ground(p.x, p.z) < GRASS.maxView
+		const height = t ? p.y - t.ground(p.x, p.z) : Infinity
+		this.mesh.visible = height < GRASS.maxView
+		// Random offsets are uniform, so a prefix gives a stable subset as the camera climbs.
+		this.geo.instanceCount = Math.round(
+			this.density * detail * THREE.MathUtils.clamp((1 - height / GRASS.maxView) * 2, 0, 1),
+		)
 		if (!this.mesh.visible) return
 		camera.getWorldDirection(forward)
 		forward
