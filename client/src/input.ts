@@ -6,6 +6,9 @@ function wheelPixels(e: WheelEvent): number {
 }
 
 /** Keyboard + pointer-locked mouse. Mouse deltas accumulate per frame; the HUD reads `locked` to show the click-to-play hint. */
+/** What the touch controls' «Выйти из боя» (Leave the battle) presses: no key of a keyboard does. */
+export const LEAVE_KEY = 'TouchLeave'
+
 export class Input {
 	keys = new Set<string>()
 	pressed = new Set<string>()
