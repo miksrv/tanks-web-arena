@@ -15,7 +15,7 @@ export const marder3: TankDef = {
 	hp: 420,
 	rating: 4,
 	speed: 12,
-	reverse: 4.5,
+	reverse: 2.3,
 	accel: 5,
 	hullTurn: 1.1,
 	turretTurn: 0.5,

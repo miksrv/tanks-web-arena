@@ -17,7 +17,7 @@ export const karl: TankDef = {
 	hp: 1500,
 	rating: 7,
 	speed: 2.2,
-	reverse: 1,
+	reverse: 0.5,
 	accel: 0.5,
 	hullTurn: 0.18,
 	turretTurn: 0.08,

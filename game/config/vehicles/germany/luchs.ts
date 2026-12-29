@@ -14,7 +14,7 @@ export const luchs: TankDef = {
 	hp: 400,
 	rating: 2.7,
 	speed: 16,
-	reverse: 6,
+	reverse: 3,
 	accel: 6.5,
 	hullTurn: 1.4,
 	turretTurn: 1.2,

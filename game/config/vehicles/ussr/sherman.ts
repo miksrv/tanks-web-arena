@@ -15,7 +15,7 @@ export const sherman: TankDef = {
 	hp: 720,
 	rating: 4.5,
 	speed: 12.5,
-	reverse: 4.5,
+	reverse: 2.3,
 	accel: 4.2,
 	hullTurn: 0.95,
 	turretTurn: 1.15,

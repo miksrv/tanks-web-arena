@@ -15,7 +15,7 @@ export const t28: TankDef = {
 	hp: 650,
 	rating: 3,
 	speed: 11,
-	reverse: 4,
+	reverse: 2,
 	accel: 3.8,
 	hullTurn: 0.85,
 	turretTurn: 0.8,

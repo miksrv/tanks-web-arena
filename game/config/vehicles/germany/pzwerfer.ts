@@ -14,7 +14,7 @@ export const pzwerfer: TankDef = {
 	hp: 320,
 	rating: 4,
 	speed: 14,
-	reverse: 4.5,
+	reverse: 2.3,
 	accel: 4.5,
 	hullTurn: 1.0,
 	turretTurn: 0.4,

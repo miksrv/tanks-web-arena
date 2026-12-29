@@ -15,7 +15,7 @@ export const isu152: TankDef = {
 	hp: 1300,
 	rating: 7,
 	speed: 9.7,
-	reverse: 4,
+	reverse: 2,
 	accel: 2.6,
 	hullTurn: 0.6,
 	turretTurn: 0.4,

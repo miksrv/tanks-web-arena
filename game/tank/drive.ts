@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { DRIVE, WORLD_HALF } from '../config'
+import { DRIVE, ENGINES, WORLD_HALF, type EngineVoice } from '../config'
 import { RAD_TO_DEG, wrapAngle } from '../core/math'
 import type { Terrain } from '../world/terrain'
 import type { Tank } from './tank'
@@ -42,8 +42,31 @@ function updateSpeed(me: Tank, dt: number, t: Terrain) {
 	if (me.tracked > 0 || surface === 0) target = 0
 	const braking = me.throttle === 0 || Math.sign(me.throttle) !== Math.sign(me.speed)
 	const ground = DRIVE.softGroundAccel + (1 - DRIVE.softGroundAccel) * surface
-	const a = def.accel * (braking ? DRIVE.brakeAccel : 1) * ground * crew
+	runEngine(me, dt)
+	let pull = 1
+	if (braking) pull = me.throttle === 0 && me.isPlayer ? DRIVE.coast : DRIVE.brakeAccel
+	else if (Math.abs(target) > Math.abs(me.speed)) {
+		// Gathering speed: as much as the engine gives at its revs, and next to nothing while the gear changes
+		pull = (G.idlePull + (1 - G.idlePull) * me.revs) * (me.shift > 0 ? G.shiftPull : 1)
+		if (target < 0) pull *= DRIVE.reverseAccel
+	}
+	const a = def.accel * pull * ground * crew
 	me.speed += clamp(target - me.speed, -a * dt, a * dt)
+}
+
+const G = DRIVE.gearbox
+
+/** The engine's revs after the throttle, and the gearbox: the gear for the speed, and the shift up under way. */
+function runEngine(me: Tank, dt: number) {
+	me.revs += clamp((me.throttle === 0 ? 0 : 1) - me.revs, -dt / G.spinDown, dt / G.spinUp)
+	me.shift = Math.max(0, me.shift - dt)
+	const engine: EngineVoice = ENGINES[me.def.engine]
+	// Forward only: a tank backs in its one reverse gear
+	const pos = engine.electric ? 0 : (Math.max(0, me.speed) / me.def.speed) * engine.gears
+	if (pos > me.gear + 1) {
+		me.gear = Math.min(engine.gears - 1, Math.floor(pos))
+		if (me.throttle > 0) me.shift = G.shift * (me.def.shift ?? 1)
+	} else if (pos < me.gear - G.down) me.gear = Math.max(0, Math.floor(pos))
 }
 
 function updateHeading(me: Tank, dt: number) {

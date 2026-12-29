@@ -16,7 +16,7 @@ export const sturmtiger: TankDef = {
 	hp: 1300,
 	rating: 7,
 	speed: 9,
-	reverse: 3.5,
+	reverse: 1.8,
 	accel: 2.2,
 	hullTurn: 0.55,
 	turretTurn: 0.3,

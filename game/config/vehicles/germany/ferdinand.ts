@@ -15,7 +15,7 @@ export const ferdinand: TankDef = {
 	hp: 1400,
 	rating: 7,
 	speed: 7,
-	reverse: 3,
+	reverse: 1.5,
 	accel: 2,
 	hullTurn: 0.5,
 	turretTurn: 0.35,

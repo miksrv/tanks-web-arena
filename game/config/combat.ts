@@ -239,6 +239,20 @@ export const DRIVE = {
 	edgeMargin: 8, // m from the world edge: the wall there
 	wallBounce: 0.1, // share of its speed a tank bounces back with off a terrain wall
 	brakeAccel: 2.2, // × acceleration when braking or reversing the throttle
+	reverseAccel: 0.6, // × acceleration when gathering speed backward: one low gear
+	/**
+	 * × acceleration a person's vehicle loses speed with once the throttle is let go: it rolls on a little, and the
+	 * throttle the other way is the brake. A bot's driver always brakes (its stopping distances are its routes').
+	 */
+	coast: 1,
+	/**
+	 * The engine and the gearbox. The engine takes `spinUp` s from idle to its full pull (`idlePull` of the
+	 * acceleration at idle) and `spinDown` s back. On the way to top speed the gearbox shifts up through the engine's
+	 * gears (`ENGINES[…].gears`, the same steps the engine's sound climbs through): for `shift` s the drive is all but
+	 * cut (`shiftPull` of the acceleration), the hull nods (`HULL_ROCK.shift`) and takes up again. A gear is left
+	 * for the one below `down` of a gear under its start. A petrol-electric drive has no gears.
+	 */
+	gearbox: { spinUp: 0.6, spinDown: 0.3, idlePull: 0.35, shift: 0.24, shiftPull: 0.1, down: 0.25 },
 	softGroundAccel: 0.6, // share of the acceleration left on the slowest ground
 	speedTurnLoss: 0.35, // share of the hull turn rate lost at top speed
 	yawResponse: 6, // 1/s: how fast the hull turn rate follows the steering

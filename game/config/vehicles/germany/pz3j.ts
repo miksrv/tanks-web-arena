@@ -16,7 +16,7 @@ export const pz3j: TankDef = {
 	hp: 560,
 	rating: 3.5,
 	speed: 14,
-	reverse: 5,
+	reverse: 2.5,
 	accel: 5,
 	hullTurn: 1.1,
 	turretTurn: 1.1,

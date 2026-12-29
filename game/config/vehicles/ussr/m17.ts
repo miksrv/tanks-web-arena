@@ -18,7 +18,7 @@ export const m17: TankDef = {
 	hp: 280,
 	rating: 3.5,
 	speed: 18,
-	reverse: 5,
+	reverse: 2.5,
 	accel: 5.5,
 	hullTurn: 1.0,
 	turretTurn: 1.8,

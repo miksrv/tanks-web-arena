@@ -15,7 +15,7 @@ export const hummel: TankDef = {
 	hp: 450,
 	rating: 4.5,
 	speed: 11,
-	reverse: 4,
+	reverse: 2,
 	accel: 3.2,
 	hullTurn: 0.75,
 	turretTurn: 0.35,

@@ -15,7 +15,7 @@ export const valentine: TankDef = {
 	hp: 540,
 	rating: 3,
 	speed: 7.5,
-	reverse: 3.5,
+	reverse: 1.8,
 	accel: 3.5,
 	hullTurn: 1.05,
 	turretTurn: 1.0,

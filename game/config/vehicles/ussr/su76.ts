@@ -13,7 +13,7 @@ export const su76: TankDef = {
 	hp: 380,
 	rating: 3,
 	speed: 13,
-	reverse: 5,
+	reverse: 2.5,
 	accel: 4.5,
 	hullTurn: 1.0,
 	turretTurn: 0.5,

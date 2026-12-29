@@ -17,7 +17,7 @@ export const pz4h: TankDef = {
 	rating: 4.5,
 	// Five tonnes of Schürzen over the J: slower to get going and to turn
 	speed: 11.0,
-	reverse: 4.3,
+	reverse: 2.2,
 	accel: 3.7,
 	hullTurn: 0.9,
 	turretTurn: 0.85,

@@ -15,7 +15,7 @@ export const su57: TankDef = {
 	hp: 300,
 	rating: 3.5,
 	speed: 16,
-	reverse: 5,
+	reverse: 2.5,
 	accel: 5,
 	hullTurn: 1.0,
 	turretTurn: 0.6,

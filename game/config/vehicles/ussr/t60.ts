@@ -13,7 +13,7 @@ export const t60: TankDef = {
 	rating: 2,
 	crew: 2,
 	speed: 12,
-	reverse: 5,
+	reverse: 2.5,
 	accel: 6.5,
 	hullTurn: 1.4,
 	turretTurn: 1.3,

@@ -110,6 +110,46 @@ export const GROUND_MARKS = {
 	ringLife: 0.9, // s
 }
 
+/**
+ * The marks a vehicle's tracks leave on the ground (`client/src/fx/trackMarks.ts`): two ribbons behind it, all of them
+ * one mesh, fading out by themselves. Looks only, and only with `GraphicsDef.trackMarks`.
+ */
+export const TRACK_MARKS = {
+	segments: 6000, // pieces of ribbon kept at once, for all vehicles; the oldest gives way to a new one
+	step: 1.1, // m a track runs before its ribbon gets the next piece
+	jump: 6, // m: a track found further than this from its last piece starts a new ribbon (a respawn)
+	life: 45, // s a piece stays…
+	fade: 15, // …the last of them fading out
+	lift: 0.05, // m over the ground
+	widen: 1.15, // × the track's width
+	pitch: 0.4, // m from one tread bar's print to the next
+	bars: 0.4, // how much lighter the mark is between the bars' prints (0: an even stripe)
+	far: [180, 320] as const, // m from the camera: the marks thin out from the first, none past the second
+	/** How deep the ground takes a mark (0–1): soft earth and sand, less on grass, none on stone, roads and water. */
+	biome: {
+		field: 1,
+		sand: 1,
+		mud: 1,
+		meadow: 0.7,
+		base: 0.7,
+		village: 0.6,
+		forest: 0.55,
+		mountain: 0.25,
+		road: 0,
+		rail: 0,
+		town: 0,
+		water: 0,
+	} as Record<string, number>,
+	/** The mark's colour and its strength at the deepest: torn dark earth, a shadowed furrow in the snow. */
+	season: {
+		spring: { color: '#2e2418', opacity: 0.5 },
+		summer: { color: '#3a2c1c', opacity: 0.42 },
+		autumn: { color: '#33261a', opacity: 0.46 },
+		winter: { color: '#5d6a80', opacity: 0.5 },
+	} as Record<string, { color: string; opacity: number }>,
+	snow: 0.9, // on a winter map every ground that takes a mark takes it at least this deep
+}
+
 /** Artillery (satellite) view overlay. */
 export const ARTY_VIEW = {
 	ringSegments: 64, // line segments of the reticle
@@ -354,7 +394,8 @@ export const HULL_ROCK = {
 	blastReach: 1.8, // × the blast radius: tanks this far out still rock
 	wreckReach: 14, // m: a vehicle going up rocks its neighbours this far out
 	death: 0.06, // rad: the lurch of the vehicle that is destroyed
-	accel: 0.0055, // rad per m/s²: squat pulling away, dip under braking
+	accel: 0.008, // rad per m/s²: squat pulling away, dip under braking
+	shift: 0.012, // rad: the nod as the gearbox shifts up and the drive lets go
 	maxAccel: 9, // m/s²: a wall or a ram does not throw the hull further than this
 	accelSmoothing: 9, // 1/s
 	turn: 0.0035, // rad per m/s² of a turn: lean outward

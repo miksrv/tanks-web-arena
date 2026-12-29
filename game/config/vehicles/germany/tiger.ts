@@ -14,7 +14,7 @@ export const tiger: TankDef = {
 	hp: 1200,
 	rating: 6.5,
 	speed: 10.5,
-	reverse: 4,
+	reverse: 2,
 	accel: 2.8,
 	hullTurn: 0.7,
 	turretTurn: 0.55,
