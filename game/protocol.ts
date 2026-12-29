@@ -10,7 +10,7 @@ import type { BattleStats } from './tank/crew'
 // garage (`GET /status`). Requirements: docs/online.md.
 
 /** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 18
+export const PROTOCOL = 19
 export const DEFAULT_PORT = 3100
 /**
  * The ranked server speaks another version than the page: `reload` (the page is older: a new one is out) or
@@ -133,6 +133,8 @@ export interface OwnSnap {
 	/** Rounds left in a magazine gun's magazines (0: fresh ones). */
 	mag: number
 	spots: number
+	/** The vehicle's score by what it is made of (`SCORE_PARTS`, whole points): the battle screen shows what comes in. */
+	parts: number[]
 	/** Knocked out in a mode with returns: s until the vehicle is back in the battle; −1 otherwise. */
 	wait: number
 	/**

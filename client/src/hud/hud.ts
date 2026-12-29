@@ -11,6 +11,7 @@ import { wireFullscreenButton } from '../fullscreen'
 import { wireInstallButton } from '../pwa/install'
 import { $, setClass, setHtml, setText, show } from './dom'
 import { t } from '../i18n'
+import { askConfirm } from './confirm'
 import { Garage } from './garage'
 import { RoomPanel } from './room'
 import { Minimap, bakeMinimap } from './minimap'
@@ -19,6 +20,7 @@ import { SpawnMap } from './spawnMap'
 import { Notifications } from './notifications'
 import { Reticle } from './reticle'
 import { Ribbons } from './ribbons'
+import { ScoreFeed } from './scoreFeed'
 import { Scoreboard } from './scoreboard'
 import { RadialMenu } from './radialMenu'
 import { current, leave, navigate, onRoute, type Route } from '../router'
@@ -94,6 +96,7 @@ export class Hud {
 	private readonly labels = new TankLabels(this.signalMarks)
 	private readonly scoreboard = new Scoreboard()
 	private readonly ribbons = new Ribbons()
+	private readonly scoreFeed = new ScoreFeed((text, color) => this.log(text, color))
 	private readonly top = new TopBar()
 	/** The room before a network battle. */
 	readonly room = new RoomPanel()
@@ -105,7 +108,7 @@ export class Hud {
 	private prelude = false
 	private centerTimer = 0
 	private centerLater = ''
-	/** The «Завершить бой» (Leave the battle) button was clicked. */
+	/** The player has agreed to leave the battle (`askLeave`). */
 	onLeave: (() => void) | null = null
 	/** The battle that has just ended: its summary is shown over the garage on the return to it (once). */
 	private battle: BattleSummary | null = null
@@ -115,15 +118,25 @@ export class Hud {
 	private inGarage = false
 	/** The vehicle the statistics page is about to open on. */
 	private pageTank = ''
+	/** …and whether it opens at that vehicle (asked for from the vehicle's record) or at its top. */
+	private pageAtTank = false
+
+	/**
+	 * «Покинуть бой?» (Leave the battle?): leaving counts as a defeat, so it is never one key or one touch away. The
+	 * pause screen's «Завершить бой» (Leave the battle) and the touch controls' own button both ask here first.
+	 */
+	askLeave() {
+		askConfirm(t('hud.leave.title'), t('hud.leave.text'), t('hud.leave.yes'), () => this.onLeave?.())
+	}
 
 	/** `touch`: a tablet's controls (`client/src/touch.ts`), no mouse to capture. */
 	constructor(private readonly touch = false) {
 		this.help = new ControlsHelp(touch)
 		wireFullscreenButton($('fullBtn'))
 		wireInstallButton($('installBtn'), $('rotateInstallBtn'))
-		$('leaveBtn').addEventListener('click', () => this.onLeave?.())
-		$('statsBtn').onclick = () => this.go(this.mine(), this.garage.tankId)
-		this.garage.onStats = (id) => this.go(this.mine(), id)
+		$('leaveBtn').addEventListener('click', () => this.askLeave())
+		this.garage.onStats = (id) => this.go(this.mine(), id, true)
+		this.garage.registered = () => this.stats.account.registered
 		$('accountBtn').onclick = () => {
 			if (this.stats.account.registered) this.go(this.mine(), this.garage.tankId)
 			else this.stats.account.openDialog()
@@ -136,7 +149,7 @@ export class Hud {
 		})
 		this.stats.onShow = (on) => {
 			this.rest(on, this.debrief.isOpen)
-			// The page keeps the garage's top bar, without the statistics button
+			// The page keeps the garage's top bar over it
 			$('garage').classList.toggle('paged', on)
 		}
 		this.debrief.onShow = (on) => this.rest(this.stats.isOpen, on)
@@ -199,16 +212,18 @@ export class Hud {
 	}
 
 	/** Open one of the game's pages: its address, then the page. */
-	private go(route: Route, tankId = '') {
+	private go(route: Route, tankId = '', atTank = false) {
 		this.pageTank = tankId
+		this.pageAtTank = atTank
 		navigate(route)
 	}
 
 	/** Show the page of `route` over the garage (none for the garage itself). */
 	private apply(route: Route) {
 		if (route.page === 'garage') this.stats.close()
-		else this.stats.open(route, this.pageTank || this.garage.tankId)
+		else this.stats.open(route, this.pageTank || this.garage.tankId, this.pageAtTank)
 		this.pageTank = ''
+		this.pageAtTank = false
 	}
 	showResult(html: string) {
 		this.overlay('result', html)
@@ -298,6 +313,7 @@ export class Hud {
 		this.status.update(f.dt, f.player, f.resupplying, restockWhere(f.world, f.player.team))
 		this.top.update(f.tanks, f.roundLeft, f.front, f.world.zones)
 		this.ribbons.update(f.dt, f.player)
+		this.scoreFeed.update(f.dt, f.player)
 		this.reticle.update(f.dt, f.player, f.rig, f.world, f.locked && f.armed, f.mode, f.artyBlocked)
 		show($('freeLook'), f.freeLook)
 		if (this.centerTimer > 0 && (this.centerTimer -= f.dt) <= 0) {
@@ -363,6 +379,7 @@ export class Hud {
 		this.signalMarks.reset()
 		this.status.reset()
 		this.ribbons.reset()
+		this.scoreFeed.reset()
 		this.top.reset()
 	}
 }

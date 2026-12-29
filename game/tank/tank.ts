@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { AMMO, COMBAT, DRIVE, MORTAR, SPOTTING, type AmmoId, type PaintSeason, type TankDef } from '../config'
+import { AMMO, COMBAT, DRIVE, MORTAR, SCORE, SPOTTING, type AmmoId, type PaintSeason, type TankDef } from '../config'
 import { wrapAngle } from '../core/math'
 // [air] import { airStep, placeAirBoxes } from '../air/airborne'
 // [air] import { gunShot } from '../air/arms'
@@ -45,6 +45,10 @@ export class Tank {
 	/** m/s along forward (negative = reverse). */
 	speed = 0
 	yawRate = 0
+	/** The engine's revs, 0 at idle … 1 at full pull; the gear it drives in, from 0; s left of a shift up (`drive`). */
+	revs = 0
+	gear = 0
+	shift = 0
 	/** Relative to the hull. */
 	turretYaw = 0
 	gunPitch = 0
@@ -169,6 +173,11 @@ export class Tank {
 	turretRate = 0
 	elevRate = 0
 
+	/**
+	 * The circle fought over the tank stands in, by its owner (−1: neutral); null: in none. Kept by `Capture` every
+	 * frame, for the points of the fight for a circle (`SCORE.support.point`).
+	 */
+	circle: 0 | 1 | -1 | null = null
 	static onDestroyed: ((t: Tank, by: Tank | null) => void) | null = null
 	/** Who damaged it in this life and who called the artillery onto it: the support others earn off it. */
 	readonly support = new SupportLedger()
@@ -361,6 +370,7 @@ export class Tank {
 		this.yaw = yaw
 		this.syncAxes()
 		this.speed = this.yawRate = this.turretYaw = this.gunPitch = this.stillTime = 0
+		this.revs = this.gear = this.shift = 0
 		this.throttle = this.steer = 0
 		this.hp = this.def.hp
 		this.alive = true
@@ -426,6 +436,7 @@ export class Tank {
 		if (enemy) {
 			const dealt = Math.min(amount, this.hp + amount)
 			from.damageDealt += dealt
+			if (this.circle !== null) pointFight(from, this.circle, dealt * SCORE.support.point.damage)
 			this.support.hit(this, from, dealt)
 		}
 		if (impact) {
@@ -438,9 +449,13 @@ export class Tank {
 		this.deaths++
 		this.burning = this.tracked = 0
 		this.throttle = this.steer = this.speed = 0
+		this.revs = this.gear = this.shift = 0
 		this.view.setWreck(true)
 		if (this.detonated) this.view.blowTurret()
-		if (enemy) from.kills++
+		if (enemy) {
+			from.kills++
+			if (this.circle !== null) pointFight(from, this.circle, SCORE.support.point.kill)
+		}
 		this.support.knockedOut(enemy ? from : null)
 		Tank.onDestroyed?.(this, from)
 		return true
@@ -571,4 +586,10 @@ export class Tank {
 		const tt = clamp(((this.pos.x - ax) * dx + (this.pos.z - az) * dz) / l2, 0, 1)
 		return Math.hypot(this.pos.x - (ax + dx * tt), this.pos.z - (az + dz * tt)) < r
 	}
+}
+
+/** `points` of score to `by` for an enemy hit in a circle of `owner`: its defence if `by`'s side holds it, else its attack. */
+function pointFight(by: Tank, owner: 0 | 1 | -1, points: number) {
+	if (owner === by.team) by.stats.pointDefense += points
+	else by.stats.pointAttack += points
 }
