@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { GRADE } from '@game/config'
+import { ENVIRONMENT, GRADE } from '@game/config'
 import { graphics } from '../settings'
 import { viewport } from '../viewport'
 
@@ -15,6 +15,13 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
 	c *= mix( vec3( ${GRADE.shade.join(', ')} ), vec3( ${GRADE.light.join(', ')} ), smoothstep( 0.0, 1.0, l ) );
 	return clamp( c, 0.0, 1.0 );
 }`,
+)
+
+// The haze of every lit material: eased, so it gathers through the middle distance (`ENVIRONMENT.hazeCurve`)
+THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(
+	'float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );',
+	`float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+		fogFactor = mix( fogFactor, 1.0 - ( 1.0 - fogFactor ) * ( 1.0 - fogFactor ), ${ENVIRONMENT.hazeCurve.toFixed(3)} );`,
 )
 
 /** Full-page WebGL renderer with (as the graphics setting has it) smooth edges and shadows, and the graded filmic tone mapping, attached to the page. */

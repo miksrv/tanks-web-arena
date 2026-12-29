@@ -64,6 +64,7 @@ export const shadeUniforms = () => ({
 	uShadeFloor: { value: GROUND_SHADE.floor },
 	uMacro: { value: GROUND_SHADE.macro },
 	uMicro: { value: GROUND_SHADE.micro },
+	uHue: { value: 0 },
 })
 
 export const SHADE_GLSL = /* glsl */ `
@@ -72,6 +73,7 @@ uniform float uShadeHalf;
 uniform float uShadeFloor;
 uniform float uMacro;
 uniform float uMicro;
+uniform float uHue;
 float gHash( vec2 p ) {
 	return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
 }
@@ -85,6 +87,11 @@ float gNoise( vec2 p ) {
 float groundShade( vec2 p ) {
 	float tone = 1.0 + ( gNoise( p / 31.0 ) - 0.5 ) * uMacro + ( gNoise( p / 9.0 + 17.0 ) - 0.5 ) * uMacro * 0.6;
 	return max( uShadeFloor, texture2D( uShadeMap, ( p + uShadeHalf ) / ( 2.0 * uShadeHalf ) ).r ) * tone;
+}
+// The hue of the ground in broad patches: drier and yellower here, deeper and bluer there
+vec3 groundHue( vec2 p ) {
+	float h = ( gNoise( p / 23.0 + 40.0 ) - 0.5 ) * uHue;
+	return vec3( 1.0 + h, 1.0 + h * 0.3, 1.0 - h );
 }
 // The fine grain of bare ground
 float groundGrain( vec2 p ) {
@@ -109,7 +116,7 @@ export function shadeGroundMaterial(material: THREE.Material, uniforms: ReturnTy
 			.replace('#include <common>', `#include <common>\nvarying vec2 vShadeW;\n${SHADE_GLSL}`)
 			.replace(
 				'#include <color_fragment>',
-				'#include <color_fragment>\ndiffuseColor.rgb *= groundShade( vShadeW ) * groundGrain( vShadeW );',
+				'#include <color_fragment>\ndiffuseColor.rgb *= groundShade( vShadeW ) * groundGrain( vShadeW ) * groundHue( vShadeW );',
 			)
 	}
 	material.customProgramCacheKey = () => 'groundShade'

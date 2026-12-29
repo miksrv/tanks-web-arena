@@ -22,6 +22,7 @@ export interface GraphicsDef {
 	detail: number // decorative work at the full resolution, 1 = all of it (`RENDER_DETAIL`)
 	garageScale: number // device pixels per CSS pixel of the main screen's scene at most: it is drawn all the time the screen is open
 	garageGrass: number // share of that scene's grass
+	trackMarks: boolean // the vehicles leave track marks on the ground (`TRACK_MARKS`)
 }
 
 export const GRAPHICS: Record<GraphicsId, GraphicsDef> = {
@@ -34,6 +35,7 @@ export const GRAPHICS: Record<GraphicsId, GraphicsDef> = {
 		detail: 1,
 		garageScale: 1.5,
 		garageGrass: 1,
+		trackMarks: true,
 	},
 	light: {
 		maxScale: 0.85,
@@ -44,6 +46,7 @@ export const GRAPHICS: Record<GraphicsId, GraphicsDef> = {
 		detail: 0.7,
 		garageScale: 0.85,
 		garageGrass: 0.4,
+		trackMarks: false,
 	},
 }
 
@@ -77,44 +80,44 @@ export const SKY: Record<SeasonId, SkyDef> = {
 		fog: '#b8d8ee',
 		fogNear: 105,
 		fogFar: 820,
-		sky: '#c0dcfa',
-		ground: '#8ea866',
-		sun: '#fff0d2',
-		sunI: 1.4,
-		hemiI: 1.2,
+		sky: '#b8d8ff',
+		ground: '#9ea870',
+		sun: '#ffeac4',
+		sunI: 1.6,
+		hemiI: 1.02,
 	},
 	summer: {
 		bg: '#a6cdf0',
 		fog: '#b2d2ee',
 		fogNear: 100,
 		fogFar: 840,
-		sky: '#bcd8fa',
-		ground: '#8c9c66',
-		sun: '#ffeccb',
-		sunI: 1.45,
-		hemiI: 1.2,
+		sky: '#b4d4ff',
+		ground: '#a39a6c',
+		sun: '#ffe6bb',
+		sunI: 1.7,
+		hemiI: 1.0,
 	},
 	autumn: {
 		bg: '#a9c9ea',
 		fog: '#bcd2e6',
 		fogNear: 115,
 		fogFar: 780,
-		sky: '#c4d8f2',
-		ground: '#8a743e',
-		sun: '#ffdfa8',
-		sunI: 1.5,
-		hemiI: 1.1,
+		sky: '#bcd4f6',
+		ground: '#96784a',
+		sun: '#ffd898',
+		sunI: 1.72,
+		hemiI: 0.93,
 	},
 	winter: {
 		bg: '#b2d0ee',
 		fog: '#c6daee',
 		fogNear: 130,
 		fogFar: 720,
-		sky: '#c2d8f6',
-		ground: '#aab4c4',
-		sun: '#fff4e2',
-		sunI: 1.3,
-		hemiI: 1.0,
+		sky: '#bcd6fa',
+		ground: '#b4bccb',
+		sun: '#fff0d8',
+		sunI: 1.45,
+		hemiI: 0.9,
 	},
 }
 
@@ -184,15 +187,20 @@ export const CLOUDS = {
 
 /** The picture's colour grade, applied with the tone mapping (no extra pass). */
 export const GRADE = {
-	exposure: 1.6,
-	saturation: 1.0, // × after the filmic curve, which washes colours out: 1 = as the curve leaves them
-	contrast: 0.14, // share of an S-curve mixed in: deeper shade, brighter light
-	shade: [0.96, 0.99, 1.04] as const, // × the colour of the darkest pixels: cool shade
-	light: [1.03, 1.0, 0.95] as const, // × the colour of the brightest: warm light
+	exposure: 1.55,
+	saturation: 0.92, // × after the filmic curve, which washes colours out: 1 = as the curve leaves them
+	contrast: 0.2, // share of an S-curve mixed in: deeper shade, brighter light
+	shade: [0.95, 0.99, 1.06] as const, // × the colour of the darkest pixels: cool shade
+	light: [1.04, 1.0, 0.94] as const, // × the colour of the brightest: warm light
 }
 
 /** Scene light and fog that do not depend on the season. */
 export const ENVIRONMENT = {
+	/**
+	 * The haze gathers sooner than a straight line from `fogNear` to `fogFar` (0: that line; 1: most of it already there
+	 * half way): the middle distance pales into the sky, and where the haze turns solid stays where it was.
+	 */
+	hazeCurve: 0.5,
 	/** The satellite view looks down from a few hundred metres: haze that suits the ground view would wash it out. */
 	artyFog: { near: 900, far: 2400 }, // m
 	/** Sun offset from the camera target; the shadow box travels with it. */
@@ -434,4 +442,6 @@ export const GROUND_SHADE = {
 	floor: 0.5, // nothing is darker than this
 	macro: 0.16, // the ground (and the grass on it) lighter and darker in patches tens of metres wide, ± half of this
 	micro: 0.1, // and a fine grain a metre or so across (the bare ground only: the grass has its own)
+	/** The same patches differ in hue too, drier and yellower or deeper and bluer (± half of this); never the snow. */
+	hue: { spring: 0.16, summer: 0.2, autumn: 0.22, winter: 0 } as Record<string, number>,
 }
