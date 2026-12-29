@@ -145,7 +145,11 @@ export abstract class GameSetup {
 			tanks: () => this.tanks,
 			startle: (x, z) => this.birds.shot(x, z, this.rig.camera.position),
 		})
-		this.hud.onLeave = this.hud.room.onLeave = () => this.leave()
+		this.hud.room.onLeave = () => this.leave()
+		// «Покинуть бой?» may still be up when the battle ends by itself: a yes then leaves nothing
+		this.hud.onLeave = () => {
+			if (this.match.phase === 'battle' || this.match.phase === 'countdown') this.leave()
+		}
 		this.controller.onLeave = () => this.hud.askLeave()
 		this.hud.onSound = () => this.toggleSound()
 		this.hud.setSound(!this.audio.muted)

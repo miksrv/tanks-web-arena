@@ -1,9 +1,8 @@
-import { HUD, RENDER, TANKS, tanksOf, DEFAULT_TANK, type GraphicsId, type Nation, type TankDef } from '@game/config'
+import { HUD, RENDER, TANKS, tanksOf, type GraphicsId, type Nation, type TankDef } from '@game/config'
 import { saveSettings, settings } from '../settings'
 import type { Records } from '../records'
 import type { MapChoice } from '@game/world/choice'
 import type { Mismatch, ServerStatus } from '@game/protocol'
-import { sightTop } from '@game/tank/sight'
 import { FramePacer } from '../render/framePacer'
 import { cap, clock, lang, LANGS, num, setLang, t } from '../i18n'
 import { modeName, roleName, vehicleName } from '../i18n/names'
@@ -17,37 +16,10 @@ import { TitleScene } from './titleScene'
 import { Tuning } from './tuning'
 import { loadXp, saveXp } from './tuningStore'
 import { portraitOf } from './portraits'
+import { GARAGE_FLIP_MS, homeVehicle, SIGHT_ROW, STAT_TWEEN, statRows } from './garageStats'
 import { LOCK_ICON, lockLine, showLevel } from './vehicleLevel'
 import { isOpen as vehicleOpen } from '@game/match/progress'
 import { standingAt } from '@game/match/rank'
-
-/** How long a closed vehicle's card lies turned over, ms. */
-const GARAGE_FLIP_MS = 5000
-
-/**
- * The selected vehicle's numbers as bars: [label, value, the value of a full bar, the number shown]. The last is the
- * gun sight at its strongest (a tank destroyer's last step), shown as «×3,8»; 0 for a vehicle with none, whose row
- * is hidden.
- */
-function statRows(d: TankDef): [string, number, number, number][] {
-	const max = HUD.garage.statMax
-	const dmg = d.gun.dmg * (d.gun.salvo ?? 1)
-	const sight = sightTop(d)
-	return [
-		[t('garage.stats.hp'), d.hp, max.hp, d.hp],
-		[t('garage.stats.speed'), d.speed, max.speed, Math.round(d.speed * 3.6)],
-		[t('garage.stats.pen'), d.gun.pen, max.pen, d.gun.pen],
-		[t('garage.stats.dmg'), dmg, max.dmg, dmg],
-		[t('garage.stats.armor'), d.armor.front, max.armor, d.armor.front],
-		[t('garage.stats.sight'), sight, max.sight, sight],
-	]
-}
-
-/** The row of the gun sight among `statRows`. */
-const SIGHT_ROW = 5
-
-/** How long a bar and its number take to reach a newly selected vehicle's value, s (the bar's transition in CSS too). */
-const STAT_TWEEN = 0.35
 
 /**
  * The main screen: the selected vehicle on a knoll over a battlefield at sunset (`TitleScene`), right of the middle. The
@@ -73,7 +45,11 @@ export class Garage {
 	/** Is the player registered? Only then is a vehicle's build theirs to change (`Tuning`). */
 	registered: () => boolean = () => false
 	/** The vehicles' builds and the screen they are changed on. */
-	readonly tuning = new Tuning({ xpOf: (id) => this.xpOf(id), registered: () => this.registered() })
+	readonly tuning = new Tuning({
+		xpOf: (id) => this.xpOf(id),
+		registered: () => this.registered(),
+		covered: () => this.covered,
+	})
 	/**
 	 * The vehicles' experience when the history was last read, kept in the browser: until the API has answered (and
 	 * when it does not) the vehicles opened before stay open.
@@ -111,12 +87,12 @@ export class Garage {
 
 	constructor() {
 		// A new player's garage opens on a vehicle of theirs, not on the usual one behind a padlock
-		if (!this.opened(this.tankId)) this.tankId = this.home(this.nation)
+		this.keepOpen()
 		for (const n of this.nationTabs()) {
 			n.onclick = () => {
 				if (this.nation === n.dataset.n) return
 				this.nation = n.dataset.n as Nation
-				this.tankId = this.home(this.nation)
+				this.tankId = homeVehicle(this.nation, (id) => this.opened(id))
 				saveTank(this.tankId)
 				this.render()
 			}
@@ -190,16 +166,6 @@ export class Garage {
 		let xp = 0
 		for (const v of ids) xp += this.xpOf(v)
 		return vehicleOpen(id, (v) => this.xpOf(v), standingAt(xp).level)
-	}
-
-	/**
-	 * The vehicle the garage opens a nation on: the usual one if the player has it, else their first medium tank, else
-	 * the first vehicle they have.
-	 */
-	private home(nation: Nation): string {
-		const mine = tanksOf(nation).filter((id) => this.opened(id))
-		const usual = DEFAULT_TANK[nation]
-		return mine.includes(usual) ? usual : (mine.find((id) => TANKS[id].role === 'medium') ?? mine[0] ?? usual)
 	}
 
 	/** «Локальная игра» (Local game), on a vehicle the player has. */
@@ -313,7 +279,19 @@ export class Garage {
 		this.historyRead = true
 		this.xpKept = Object.fromEntries(Object.entries(this.records).map(([id, r]) => [id, r.score]))
 		saveXp(this.xpKept)
+		// Another player's history (signed in or out), or the first one read: what is open may have changed
+		if (!this.tuning.isOpen) this.keepOpen()
 		if (this.isOpen) this.render()
+	}
+
+	/**
+	 * The selection stays on a vehicle the player has: off a closed one to the nation's `home`, and back to the one
+	 * they chose themselves once it is open (the history had not been read yet, or it is another player's).
+	 */
+	private keepOpen() {
+		const chosen = loadTank()
+		if (chosen !== this.tankId && TANKS[chosen]?.nation === this.nation && this.opened(chosen)) this.tankId = chosen
+		else if (!this.opened(this.tankId)) this.tankId = homeVehicle(this.nation, (id) => this.opened(id))
 	}
 
 	private renderServer() {
@@ -376,6 +354,8 @@ export class Garage {
 			el.classList.toggle('locked', !open)
 			if (open) el.classList.remove('flip')
 			el.querySelector('.back')?.replaceChildren(open ? '' : lockLine(id))
+			// For a screen reader and the keyboard, which have no click to turn the card over
+			el.title = open ? '' : lockLine(id)
 			// The corner of a card: the padlock, or the level of a vehicle the player has
 			const level = num(this.tuning.standing(id).level)
 			el.querySelector('.lvl')?.replaceChildren(level)
@@ -384,8 +364,10 @@ export class Garage {
 		this.renderServer() // the side to join follows the nation, and the vehicle must be the player's
 		const ids = tanksOf(this.nation)
 		const i = ids.indexOf(this.tankId)
-		;($('carPrev') as HTMLButtonElement).disabled = i <= 0
-		;($('carNext') as HTMLButtonElement).disabled = i >= ids.length - 1
+		// The arrows step over the closed vehicles (`step`): they end at the first and the last one the player has
+		const mine = ids.filter((id) => id === this.tankId || this.opened(id))
+		;($('carPrev') as HTMLButtonElement).disabled = mine[0] === this.tankId
+		;($('carNext') as HTMLButtonElement).disabled = mine[mine.length - 1] === this.tankId
 		$('pickPlace').textContent = `${i + 1} / ${ids.length}`
 		// Within the row only: `scrollIntoView` would also scroll the page
 		const card = this.cards.get(this.tankId)

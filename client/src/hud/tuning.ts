@@ -17,6 +17,8 @@ export interface TuningHost {
 	xpOf(id: string): number
 	/** A registered player: only they change a build (a guest's vehicles are as built). */
 	registered(): boolean
+	/** A page lies over the garage: Esc is the page's. */
+	covered(): boolean
 }
 
 /** Is a larger number the better one? */
@@ -101,7 +103,8 @@ export class Tuning {
 		}
 		window.addEventListener('keydown', (e) => {
 			// Esc on a dialog over the screen is the dialog's
-			if (this.isOpen && e.code === 'Escape' && !e.defaultPrevented && !Modal.anyOpen()) this.close()
+			if (this.isOpen && e.code === 'Escape' && !e.defaultPrevented && !Modal.anyOpen() && !this.host.covered())
+				this.close()
 		})
 	}
 

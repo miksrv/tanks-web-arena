@@ -7,12 +7,13 @@ Vehicles earn their own levels, tuning and the next vehicle of their line; drivi
 ### Minor Changes
 
 - Every vehicle earns its own experience and levels in battle, shown on its card in the garage
-- Tuning: a level gives a point for one of five axes; every step trades one strength for another
+- Tuning for registered players: a level gives a point for one of five axes, every step is a trade
+- A tuned vehicle fights as tuned in local battles; network battles play every vehicle as built
 - Vehicle lines: a vehicle opens when the one before it reaches level 5, others open with your rank
 - Driving: gears shift with a nod of the hull, and the vehicle rolls on when you let the throttle go
 - Reverse is one slow gear, about half as fast as before
 - Capturing a point pays far more, and a point taken gives a bonus to everyone in the circle
-- Extra points for hitting an enemy that stands in a contested circle: Point attack and Point defence
+- Extra points for hitting an enemy in a contested circle: Point attack and Point defence
 - Points for capture, support and spotting are shown in the battle log as they come in
 - Tracks leave marks on the ground that fade with time (standard graphics)
 - Graphics: deeper haze, warmer sun and cooler shade, grass and ground in patches of shades

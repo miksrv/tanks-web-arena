@@ -228,6 +228,8 @@ export class Predictor {
 
 	/** From where the snapshots have put the vehicle. */
 	private start() {
+		// A vehicle put on the map stands with its engine at idle, as the server's does
+		this.tank.revs = this.tank.gear = this.tank.shift = 0
 		this.cur = this.prev = read(this.tank)
 		this.pending.length = 0
 		this.err.x = this.err.z = this.err.yaw = this.err.turret = 0

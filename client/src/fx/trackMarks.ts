@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { TRACK_MARKS } from '@game/config'
+import { ENVIRONMENT, TRACK_MARKS } from '@game/config'
 import { TRACK_W } from '@game/tank/model/builder'
 import type { Tank } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
@@ -38,9 +38,13 @@ void main() {
 	vec4 mv = modelViewMatrix * vec4( position, 1.0 );
 	float dist = length( mv.xyz );
 	float deep = aMark.w * ( 1.0 - smoothstep( uLife.x, uLife.y, uTime - aMark.z ) );
+	// A piece laid «later than now» is the map before's, not yet written over
+	deep *= step( aMark.z, uTime );
 	deep *= 1.0 - smoothstep( uFar.x, uFar.y, dist );
 	#ifdef USE_FOG
-	deep *= 1.0 - smoothstep( fogNear, fogFar, dist );
+	// …and into the haze as the ground does (ENVIRONMENT.hazeCurve)
+	float haze = smoothstep( fogNear, fogFar, dist );
+	deep *= 1.0 - mix( haze, 1.0 - ( 1.0 - haze ) * ( 1.0 - haze ), ${ENVIRONMENT.hazeCurve.toFixed(3)} );
 	#endif
 	vUv = aMark.xy;
 	vDeep = deep;

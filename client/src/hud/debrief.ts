@@ -132,7 +132,7 @@ function vehicleHtml(s: BattleSummary, start: number): string {
 	const news = opens
 		? t('debrief.vehicle.opened', { vehicles: opened.join(', ') })
 		: up
-			? t('debrief.vehicle.newLevel')
+			? t('debrief.vehicle.newLevel', { count: now.level - was.level })
 			: ''
 	const left = now.need ? t('debrief.rank.left', { n: num(now.need - now.into) }) : t('debrief.vehicle.top')
 	const picture = portraitOf(s.vehicle)

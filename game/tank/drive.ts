@@ -61,8 +61,8 @@ function runEngine(me: Tank, dt: number) {
 	me.revs += clamp((me.throttle === 0 ? 0 : 1) - me.revs, -dt / G.spinDown, dt / G.spinUp)
 	me.shift = Math.max(0, me.shift - dt)
 	const engine: EngineVoice = ENGINES[me.def.engine]
-	// Forward only: a tank backs in its one reverse gear
-	const pos = engine.electric ? 0 : (Math.max(0, me.speed) / me.def.speed) * engine.gears
+	// Forward only: a tank backs in its one reverse gear. Over its own top speed (a road) it stays in top gear
+	const pos = engine.electric ? 0 : clamp(me.speed / me.def.speed, 0, 1) * engine.gears
 	if (pos > me.gear + 1) {
 		me.gear = Math.min(engine.gears - 1, Math.floor(pos))
 		if (me.throttle > 0) me.shift = G.shift * (me.def.shift ?? 1)

@@ -39,7 +39,7 @@ Everything you see and hear is generated in code: the maps, the villages and rui
 - 🤖 **Bots that play as a team**: scouts slip round the flanks, strike groups push together, tank destroyers hold high ground, artillery shells what is spotted. Each side picks a battle plan (a rush, an ambush, a flank, a pincer) and every bot has a temperament.
 - 🎥 **Arcade, sniper and artillery views**: a reticle coloured by the chance to penetrate, a dispersion circle where the shell may really land, an artillery view along the shell's path, so a house really hides a tank from it.
 - 🌅 **Atmosphere**: the garage is a battlefield at sunset, the camera flies in over the field before a battle, far-off guns flash on the sky, birds rise from the fields, every engine and gun has its own voice.
-- ⭐ **Vehicles that grow with you**: every vehicle earns its own levels; a level opens the next vehicle of its line and gives a point of tuning, where every step trades one strength for another.
+- ⭐ **Vehicles that grow with you**: every vehicle earns its own levels; its fifth level opens the next vehicle of its line, and every level gives a point of tuning, where every step trades one strength for another.
 - 🌐 **Online and statistics**: ranked battles on a server, battle history, medals and per-vehicle statistics for guests and registered players.
 - 📱 **Anywhere**: keyboard and mouse or touch controls, English or Russian, installable as an app (PWA) with offline battles against bots.
 

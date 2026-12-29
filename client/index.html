@@ -2482,6 +2482,11 @@
 				display: flex;
 				flex-direction: column;
 				gap: 12px;
+				/* a low window: the column scrolls instead of running off the page */
+				max-height: calc(100vh - 150px);
+				overflow-y: auto;
+				overscroll-behavior: contain;
+				scrollbar-width: none;
 			}
 			/* the table's last row has its own room under it */
 			#garage .tside .gpanel:last-child {
@@ -4976,8 +4981,17 @@
 				/* the garage: the same columns, smaller; the left one scrolls to the vehicle's card */
 				#garage .gbar,
 				#garage .gleft,
-				#garage .ggo {
+				#garage .ggo,
+				#garage .tunebar,
+				#garage .tside {
 					zoom: 0.7;
+				}
+				#garage .tunebar {
+					left: calc(var(--safe-l) / 0.7);
+				}
+				#garage .tside {
+					right: calc(var(--safe-r) / 0.7 + 20px);
+					max-height: calc(100vh / 0.7 - 150px);
 				}
 				#garage .gbar {
 					padding-left: calc(var(--safe-l) / 0.7 + 20px);
