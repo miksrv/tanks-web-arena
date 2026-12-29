@@ -14,7 +14,7 @@ export const is2: TankDef = {
 	hp: 1250,
 	rating: 7,
 	speed: 10,
-	reverse: 4,
+	reverse: 2,
 	accel: 2.6,
 	hullTurn: 0.65,
 	turretTurn: 0.6,

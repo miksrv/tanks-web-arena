@@ -15,7 +15,7 @@ export const stuh42: TankDef = {
 	hp: 760,
 	rating: 4.5,
 	speed: 11,
-	reverse: 4.5,
+	reverse: 2.3,
 	accel: 4.2,
 	hullTurn: 0.95,
 	turretTurn: 0.55,

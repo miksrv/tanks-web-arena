@@ -201,6 +201,15 @@ diffuseColor.rgb = mix(uRoot, diffuseColor.rgb, smoothstep(0.0, 0.8, vTip));`,
 		const h = g.height[0] + rnd() * (g.height[1] - g.height[0])
 		q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, rnd() * 6.28)
 		const tint = col.copy(tips[Math.floor(rnd() * tips.length)]).multiplyScalar(0.85 + rnd() * 0.3)
+		// Broad patches, drier or lusher: no random number is drawn for them, the tufts stay where they were
+		const k = g.patch.size
+		const patch =
+			(Math.sin(x / k + 1.3) * Math.cos((z / k) * 0.8 - 0.7) + 0.5 * Math.sin(((x + z) / k) * 2.1)) / 1.5
+		const to = patch > 0 ? g.patch.dry : g.patch.lush
+		const w = Math.min(1, Math.abs(patch) * 1.4)
+		tint.r *= 1 + (to[0] - 1) * w
+		tint.g *= 1 + (to[1] - 1) * w
+		tint.b *= 1 + (to[2] - 1) * w
 		n++
 		if (!seen(x, z)) continue
 		mesh.setMatrixAt(shown, m.compose(v.set(x, height(x, z) - 0.03, z), q, sc.set(h * 1.6, h, h * 1.6)))

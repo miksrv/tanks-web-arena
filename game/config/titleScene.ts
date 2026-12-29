@@ -156,6 +156,11 @@ export const TITLE_SCENE = {
 		height: [0.35, 0.8] as const,
 		root: '#4a4426',
 		tips: ['#c8a458', '#b8944a', '#d4b466', '#9a924c'],
+		/**
+		 * Broad patches over the field, as the battle's ground has (`GROUND_SHADE.hue`): `size` m across, the tips ×
+		 * `dry` (paler, yellower) in some and × `lush` (thicker, olive) in others.
+		 */
+		patch: { size: 14, dry: [1.14, 1.05, 0.8] as const, lush: [0.8, 0.94, 0.84] as const },
 		sway: 0.12, // m the tips move in the wind
 	},
 	/** The mountains: ridges at these distances, their highest peaks, and colours at the top (the foot is the haze). */

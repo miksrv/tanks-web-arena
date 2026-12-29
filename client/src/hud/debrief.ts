@@ -1,4 +1,5 @@
-import { TANKS } from '@game/config'
+import { TANKS, UNLOCKS } from '@game/config'
+import { vehicleStanding } from '@game/match/progress'
 import { standingAt } from '@game/match/rank'
 import type { ExchangeRow } from '../app/battleReport'
 import type { BattleSummary, TankerRow } from '../app/battleSummary'
@@ -18,6 +19,7 @@ import { touchDevice } from '../touch'
 import { $, escape } from './dom'
 import { medalIcon } from './medalIcon'
 import { Modal } from './modal'
+import { portraitOf } from './portraits'
 import { rankIcon } from './rankIcon'
 import { whoMark } from './scoreboard'
 
@@ -104,6 +106,40 @@ function rankHtml(s: BattleSummary, start: number): string {
 	return (
 		`<section class="drank" ${at(start)}>${rankIcon(now)}` +
 		`<div class="who"><b>${rankName(now.rank)}</b><small>${t('profile.rank.level', { n: now.level })}</small></div>` +
+		`<div class="bar"><div class="track"><i style="--from:${up ? 0 : share(was.into, was.need)}%;--to:${share(now.into, now.need)}%"></i></div>` +
+		`<small><span>${t('debrief.rank.gain', { n: num(s.score) })}</span><span>${left}</span></small></div>` +
+		(news ? `<em class="best">${news}</em>` : '') +
+		`</section>`
+	)
+}
+
+/**
+ * The vehicle's level after the battle, under the rank and drawn the same: its picture, the name and the level, the
+ * bar filling by what the battle brought. A new level is called out with what it gives: a point of tuning, and the
+ * vehicle it opens when it is the level the next one of the line waits for.
+ */
+function vehicleHtml(s: BattleSummary, start: number): string {
+	if (s.xpBefore === null) return ''
+	const xp = s.before?.score ?? 0
+	const was = vehicleStanding(xp)
+	const now = vehicleStanding(xp + s.score)
+	const share = (into: number, need: number) => (need ? Math.round((into / need) * 100) : 100)
+	const up = now.level > was.level
+	const opened = Object.entries(UNLOCKS.of)
+		.filter(([, u]) => 'after' in u && u.after === s.vehicle)
+		.map(([id]) => vehicleName(TANKS[id]))
+	const opens = was.level < UNLOCKS.lineLevel && now.level >= UNLOCKS.lineLevel && opened.length > 0
+	const news = opens
+		? t('debrief.vehicle.opened', { vehicles: opened.join(', ') })
+		: up
+			? t('debrief.vehicle.newLevel', { count: now.level - was.level })
+			: ''
+	const left = now.need ? t('debrief.rank.left', { n: num(now.need - now.into) }) : t('debrief.vehicle.top')
+	const picture = portraitOf(s.vehicle)
+	return (
+		`<section class="drank dvehicle" ${at(start)}>` +
+		(picture ? `<img class="rankicon" src="${picture}" alt="" />` : '<span class="rankicon"></span>') +
+		`<div class="who"><b>${vehicleName(TANKS[s.vehicle])}</b><small>${t('garage.tuning.level', { n: num(now.level) })}</small></div>` +
 		`<div class="bar"><div class="track"><i style="--from:${up ? 0 : share(was.into, was.need)}%;--to:${share(now.into, now.need)}%"></i></div>` +
 		`<small><span>${t('debrief.rank.gain', { n: num(s.score) })}</span><span>${left}</span></small></div>` +
 		(news ? `<em class="best">${news}</em>` : '') +
@@ -278,6 +314,7 @@ export class Debrief {
 			medalsHtml(s, medals) +
 			scoreHtml(s, record, score) +
 			rankHtml(s, rest - 0.3) +
+			vehicleHtml(s, rest - 0.15) +
 			teamsHtml(s, rest) +
 			`<section class="gpanel dexchange" ${at(rest + 0.2)}><h2>${t('debrief.exchange.title')}</h2><div class="xsides">` +
 			exchangeHtml(t('debrief.exchange.dealt'), s.dealt, true) +

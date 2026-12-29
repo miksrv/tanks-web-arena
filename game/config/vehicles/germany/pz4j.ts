@@ -10,7 +10,7 @@ export const pz4j: TankDef = {
 	id: 'pz4j',
 	rating: 4.3,
 	speed: 12.0,
-	reverse: 4.6,
+	reverse: 2.3,
 	accel: 4.2,
 	hullTurn: 1.0,
 	camo: 0.15,

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { BOT_AI, DRIVE, WORLD_HALF } from '../config'
 import { wrapAngle } from '../core/math'
+import { hullGap } from '../tank/collisions'
 import type { Tank, WorldRefs } from '../tank/tank'
 import { inWoods } from './positions'
 import { routeAcross } from './routes'
@@ -175,7 +176,7 @@ export class Avoidance {
 			if (o === me) continue
 			const dx = o.pos.x - me.pos.x
 			const dz = o.pos.z - me.pos.z
-			const gap = Math.hypot(dx, dz) - o.radius - me.radius
+			const gap = hullGap(me, o)
 			if (gap > look || (best && gap > best.gap)) continue
 			const bearing = wrapAngle(Math.atan2(dx, dz) - me.yaw)
 			// Touching: anything off the front quarter; further out: only a hull that overlaps our track corridor
@@ -196,7 +197,7 @@ export class Avoidance {
 			if (o === me) continue
 			const dx = o.pos.x - me.pos.x
 			const dz = o.pos.z - me.pos.z
-			const gap = Math.hypot(dx, dz) - o.radius - me.radius
+			const gap = hullGap(me, o)
 			if (gap < len && Math.abs(wrapAngle(Math.atan2(dx, dz) - me.yaw)) > Math.PI - 1.0) return true
 		}
 		return false

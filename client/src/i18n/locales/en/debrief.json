@@ -47,5 +47,11 @@
     "left": "To the next level: {{n}}",
     "newRank": "New rank!",
     "newLevel": "New level!"
+  },
+  "vehicle": {
+    "newLevel_one": "New vehicle level: +{{count}} tuning point",
+    "newLevel_other": "New vehicle level: +{{count}} tuning points",
+    "opened": "Vehicle opened: {{vehicles}}",
+    "top": "Top level"
   }
 }

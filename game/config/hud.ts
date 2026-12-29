@@ -38,6 +38,12 @@ export const HUD = {
 		popupLife: 1.6, // s a damage popup stays
 		popupRise: 2.5, // m/s
 	},
+	/** The points coming in, told in the battle's log (`client/src/hud/scoreFeed.ts`). */
+	scoreFeed: {
+		tick: 5, // s the points that trickle in (a capture, spotting damage) are gathered into one line
+		event: 0.4, // s for those of a single event (a hit in a circle: its damage and the kill come together)
+		color: '#d8c27a', // the khaki accent
+	},
 	ribbons: {
 		pulse: 0.6, // s a ribbon stays highlighted after it counts up
 		life: 7, // s a ribbon stays on screen after its last event

@@ -2,7 +2,7 @@ import type { Sent } from '@game/ai/comms'
 import { AMMO, CREW_ROLES, type AmmoId } from '@game/config'
 import type { CaptureZone } from '@game/match/capture'
 import type { Match } from '@game/match/match'
-import { scoreOf } from '@game/match/score'
+import { scoreOf, scoreParts } from '@game/match/score'
 import { F, type FrontSnap, type NetEvent, type OwnSnap, type SignalEvent, type TankSnap } from '@game/protocol'
 import type { Tank } from '@game/tank/tank'
 import type { Buildings, Structure } from '@game/world/buildings'
@@ -68,6 +68,7 @@ export function ownSnap(
 		salvoLeft: t.salvoLeft,
 		mag: t.magLeft,
 		spots: t.spots,
+		parts: scoreParts(t).map(Math.round),
 		wait: r2(own.wait),
 		ack: own.ack,
 	}

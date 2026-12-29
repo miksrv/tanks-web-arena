@@ -21,6 +21,7 @@ export class HullRock {
 	private accel = 0
 	private lastSpeed = 0
 	private resting = true
+	private shifting = false
 
 	/** Extra pitch (nose up) and roll (left side up), rad. */
 	get pitch() {
@@ -37,8 +38,11 @@ export class HullRock {
 		this.resting = false
 	}
 
-	update(dt: number, speed: number, yawRate: number) {
+	/** `shift`: the gearbox is changing gear (the hull nods forward as the drive lets go). */
+	update(dt: number, speed: number, yawRate: number, shift = false) {
 		if (dt <= 0) return
+		if (shift && !this.shifting) this.shove(0, 1, R.shift)
+		this.shifting = shift
 		const raw = clamp((speed - this.lastSpeed) / dt, -R.maxAccel, R.maxAccel)
 		this.lastSpeed = speed
 		this.accel += (raw - this.accel) * Math.min(1, R.accelSmoothing * dt)

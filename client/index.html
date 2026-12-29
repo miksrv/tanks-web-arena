@@ -2388,11 +2388,9 @@
 				border: 1px solid var(--khaki-dim);
 				border-radius: var(--hud-radius-s);
 			}
-			#pickNote {
-				margin: 8px 0 10px;
-				font-size: 13px;
-				line-height: 1.4;
-				color: var(--dim);
+			/* the bars under the vehicle's name */
+			#pickStats {
+				margin-top: 10px;
 			}
 			/* the way into battle, alone at the top right */
 			#garage .ggo {
@@ -2402,7 +2400,8 @@
 				width: 350px;
 			}
 			/* battles, win rate and kills of the vehicle: a click opens its statistics */
-			#pickRec {
+			#pickRec,
+			#tuneRec {
 				display: none;
 				justify-content: space-between;
 				width: 100%;
@@ -2418,14 +2417,401 @@
 				border-radius: var(--hud-radius-s);
 				cursor: pointer;
 			}
-			#pickRec b {
+			#pickRec b,
+			#tuneRec b {
 				margin-left: 4px;
 				font-size: 13px;
 				letter-spacing: 0.02em;
 				color: var(--khaki);
 			}
-			#pickRec:hover {
+			#pickRec:hover,
+			#tuneRec:hover {
 				border-color: var(--khaki);
+			}
+			/*
+			 * the tuning of a vehicle («Настройка», Tuning): the hangar in place of the battlefield, the axes of the build
+			 * in the left column under the vehicle's card, its numbers at the top right. Parts of the garage only (.g-main)
+			 * and of the tuning only (.g-tune)
+			 */
+			#hangarScene {
+				position: absolute;
+				inset: 0;
+				display: none;
+				width: 100%;
+				height: 100%;
+				touch-action: none;
+			}
+			#garage.tuning #hangarScene {
+				display: block;
+			}
+			#garage.tuning #garageScene,
+			#garage.tuning .g-main,
+			#garage:not(.tuning) .g-tune {
+				display: none;
+			}
+			/* the tuning's own bar under the top one, as a page's: the way back and what is open */
+			#garage .tunebar {
+				position: absolute;
+				left: 0;
+				top: 64px;
+			}
+			#garage.tuning .gleft,
+			#garage.tuning .tside {
+				top: 136px;
+			}
+			/* the vehicle is named in the bar above: its card here is the bars alone */
+			#garage.tuning #pickCard .head {
+				display: none;
+			}
+			#garage.tuning #pickStats {
+				margin-top: 0;
+			}
+			#garage.tuning #pickStats .stat:first-child {
+				margin-top: 0;
+			}
+			#garage.tuning #pickRec,
+			#garage.tuning #pickLevel,
+			#garage.tuning #pickLock {
+				display: none !important;
+			}
+			#garage .tside {
+				position: absolute;
+				right: 20px;
+				top: 88px;
+				width: 350px;
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+				/* a low window: the column scrolls instead of running off the page */
+				max-height: calc(100vh - 150px);
+				overflow-y: auto;
+				overscroll-behavior: contain;
+				scrollbar-width: none;
+			}
+			/* the table's last row has its own room under it */
+			#garage .tside .gpanel:last-child {
+				padding-bottom: 7px;
+			}
+			#garage #tuneLevel {
+				display: flex;
+				box-sizing: border-box;
+				margin-top: 0;
+				cursor: default;
+			}
+			#garage #tuneRec {
+				margin-top: 8px;
+			}
+			/* the vehicle's level and the way to its tuning, under its record */
+			#pickLevel,
+			#tuneLevel {
+				display: none;
+				align-items: center;
+				box-sizing: border-box;
+				min-height: 31px;
+				gap: 10px;
+				width: 100%;
+				margin: 8px 0 0;
+				padding: 7px 10px;
+				font-family: inherit;
+				font-size: 10px;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--dim);
+				background: var(--hud-tile);
+				border: 1px solid transparent;
+				border-radius: var(--hud-radius-s);
+				cursor: pointer;
+			}
+			#pickLevel:hover {
+				border-color: var(--khaki);
+			}
+			#pickLevel b,
+			#tuneLevel b {
+				font-size: 13px;
+				letter-spacing: 0.02em;
+				color: var(--khaki);
+			}
+			#pickLevel .xbar,
+			#tuneLevel .xbar {
+				flex: 1;
+				height: 4px;
+				border-radius: 2px;
+				overflow: hidden;
+				background: rgba(0, 0, 0, 0.45);
+			}
+			#pickLevel .xbar i,
+			#tuneLevel .xbar i {
+				display: block;
+				height: 100%;
+				background: var(--khaki);
+			}
+			#pickLevel .free {
+				color: var(--khaki);
+			}
+			/* a vehicle not opened yet: what opens it */
+			/* the same plate as the level's, in its place: nothing moves from one vehicle to the next */
+			#pickLock {
+				display: none;
+				align-items: center;
+				box-sizing: border-box;
+				min-height: 31px;
+				margin: 8px 0 0;
+				padding: 7px 10px;
+				font-size: 10px;
+				line-height: 1.3;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--dim);
+				background: var(--hud-tile);
+				border: 1px solid transparent;
+				border-radius: var(--hud-radius-s);
+			}
+			/* no record line over it (no battles yet, or not opened): the plate keeps the bars' distance */
+			#pickCard.norec #pickLevel,
+			#pickCard.norec #pickLock {
+				margin-top: 14px;
+			}
+			#garage .tank {
+				position: relative;
+			}
+			#garage .tank .lock {
+				position: absolute;
+				top: 6px;
+				right: 6px;
+				display: none;
+				width: 11px;
+				height: 13px;
+				fill: var(--dim);
+			}
+			#garage .tank.locked .lock {
+				display: block;
+			}
+			/* the level of a vehicle the player has, in the corner the padlock takes on one they do not */
+			#garage .tank .lvl {
+				position: absolute;
+				top: 4px;
+				right: 7px;
+				font-size: 12px;
+				font-style: normal;
+				font-weight: 600;
+				line-height: 14px;
+				color: var(--khaki);
+			}
+			#garage .tank.locked .lvl {
+				display: none;
+			}
+			/* no battle on a vehicle the player does not have: the local game is as dead as the network one */
+			#garage #goBtn:disabled,
+			#garage #goBtn:disabled:hover {
+				color: var(--dim);
+				background: var(--hud-bg);
+				border-color: var(--hud-edge);
+				box-shadow: none;
+				cursor: default;
+			}
+			#garage #goBtn:disabled .note {
+				color: var(--dim);
+			}
+			#garage .tank.locked img,
+			#garage .tank.locked canvas {
+				opacity: 0.4;
+				filter: grayscale(1);
+			}
+			/* not to be chosen: a click turns the card over, and its back says what opens it */
+			#garage .tank.locked {
+				transform-style: preserve-3d;
+				transition: transform 0.45s ease;
+			}
+			#garage .tank.locked:hover {
+				background: var(--hud-tile);
+			}
+			#garage .tank.locked.flip {
+				transform: perspective(600px) rotateY(180deg);
+			}
+			#garage .tank.locked > * {
+				backface-visibility: hidden;
+				-webkit-backface-visibility: hidden;
+			}
+			#garage .tank .back {
+				display: none;
+			}
+			#garage .tank.locked .back {
+				position: absolute;
+				inset: 0;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				padding: 6px;
+				font-size: 10px;
+				line-height: 1.3;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+				transform: rotateY(180deg);
+			}
+			#garage .tank.locked b {
+				color: var(--dim);
+			}
+			#tuneNote {
+				margin: 0;
+				font-size: 12px;
+				line-height: 1.4;
+				color: var(--dim);
+			}
+			#tuneAxes .axis {
+				margin-top: 12px;
+			}
+			#tuneAxes .axis > b {
+				display: block;
+				margin-bottom: 3px;
+				font-size: 10px;
+				letter-spacing: 0.12em;
+				text-align: center;
+				text-transform: uppercase;
+				color: var(--dim);
+			}
+			#tuneAxes .rail {
+				display: grid;
+				grid-template-columns: 1fr auto 1fr;
+				align-items: center;
+				gap: 8px;
+			}
+			#tuneAxes .end {
+				font-size: 12px;
+				line-height: 1.2;
+				color: var(--dim);
+			}
+			#tuneAxes .end.plus {
+				text-align: right;
+			}
+			#tuneAxes .end.on {
+				color: var(--khaki);
+			}
+			#tuneAxes .nodes {
+				display: flex;
+			}
+			/* a step of an axis: a dot on the rail; the middle one (the vehicle as built) is a diamond */
+			#tuneAxes .node {
+				position: relative;
+				width: 26px;
+				height: 24px;
+				padding: 0;
+				background: none;
+				border: 0;
+				cursor: pointer;
+			}
+			#tuneAxes .node::before {
+				content: '';
+				position: absolute;
+				left: 0;
+				right: 0;
+				top: 50%;
+				height: 2px;
+				margin-top: -1px;
+				background: var(--hud-edge);
+			}
+			#tuneAxes .node::after {
+				content: '';
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				box-sizing: border-box;
+				width: 10px;
+				height: 10px;
+				margin: -5px 0 0 -5px;
+				border: 2px solid var(--dim);
+				border-radius: 50%;
+				background: #14181d;
+			}
+			#tuneAxes .node.mid::after {
+				border-radius: 2px;
+				transform: rotate(45deg);
+			}
+			#tuneAxes .node.on::before {
+				background: var(--khaki-dim);
+			}
+			#tuneAxes .node.on::after {
+				border-color: var(--khaki);
+				background: var(--khaki);
+			}
+			/* a step chosen and not applied yet: the ring without the fill */
+			#tuneAxes .node.new::after {
+				background: #14181d;
+			}
+			#garage .tbtn.main:not(:disabled) {
+				color: var(--on-accent);
+				background: var(--khaki);
+			}
+			#tuneAxes .node.at::after {
+				border-color: var(--khaki);
+				box-shadow: 0 0 0 3px var(--khaki-dim);
+			}
+			#tuneAxes .node:hover:not(:disabled)::after {
+				border-color: var(--khaki);
+			}
+			#tuneAxes .node:disabled {
+				cursor: default;
+			}
+			#tuneAxes .node:disabled:not(.at)::after {
+				opacity: 0.35;
+			}
+			#garage .tbtns {
+				display: flex;
+				gap: 8px;
+				margin-top: 16px;
+			}
+			#garage .tbtn {
+				flex: 1;
+				padding: 8px 10px;
+				font-family: inherit;
+				font-size: 11px;
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				color: var(--ink);
+				background: var(--hud-tile);
+				border: 1px solid transparent;
+				border-radius: var(--hud-radius-s);
+				cursor: pointer;
+			}
+			#garage .tbtn:hover:not(:disabled) {
+				border-color: var(--khaki);
+			}
+			#garage .tbtn:disabled {
+				color: var(--dim);
+				cursor: default;
+			}
+			#tuneStats .trow {
+				display: flex;
+				justify-content: space-between;
+				gap: 10px;
+				padding: 5px 0;
+				font-size: 13px;
+				border-top: 1px solid var(--hud-edge);
+			}
+			#tuneStats .trow:first-child {
+				border-top: 0;
+			}
+			#tuneStats .trow span {
+				color: var(--dim);
+			}
+			/* what the steps on the axes add or take, then the number as the vehicle is built, in a column at the edge */
+			#tuneStats .trow span {
+				flex: 1;
+			}
+			#tuneStats .trow b {
+				flex: none;
+				width: 70px;
+				text-align: right;
+			}
+			#tuneStats .trow em {
+				font-style: normal;
+				font-weight: 600;
+				text-align: right;
+			}
+			#tuneStats .trow em.better {
+				color: var(--khaki);
+			}
+			#tuneStats .trow em.worse {
+				color: var(--team-red);
 			}
 			/*
 			 * the two ways into battle, one under the other: «Сетевая игра» (Network game) on the ranked server, the main
@@ -2596,7 +2982,7 @@
 				display: none;
 				flex-direction: column;
 				box-sizing: border-box;
-				/* under the garage's own top bar, which stays over the page (without the statistics button); the page
+				/* under the garage's own top bar, which stays over the page; the page
 				   scrolls below it */
 				padding-top: 76px;
 				background: var(--map-ground);
@@ -2614,16 +3000,13 @@
 			#garage.paged .gbar {
 				z-index: 11;
 			}
-			#garage.paged #statsBtn {
-				display: none;
-			}
 			#statsPage .pbar,
 			#statsPage .pcols {
 				box-sizing: border-box;
 				/* edge to edge, as the garage's top bar and columns: the same 20px at the sides */
 				width: 100%;
 			}
-			#statsPage .pbar {
+			#garage .pbar {
 				/* the back button as tall as the top bar's buttons */
 				--go-h: 40px;
 				display: flex;
@@ -2631,7 +3014,7 @@
 				gap: 18px;
 				padding: 12px 20px;
 			}
-			#statsPage .pbar h2 {
+			#garage .pbar h2 {
 				margin: 0;
 				font-size: 18px;
 				line-height: 1;
@@ -2639,7 +3022,7 @@
 				text-transform: uppercase;
 				color: var(--khaki);
 			}
-			#statsPage .pbar h2 small {
+			#garage .pbar h2 small {
 				display: block;
 				margin-top: 5px;
 				font-size: 11px;
@@ -3105,6 +3488,15 @@
 			}
 			#debrief.playing .drank:not(.in) .track i {
 				width: var(--from);
+			}
+			/* the vehicle's level under the rank: its portrait where the badge is */
+			#debrief .dvehicle {
+				margin-top: 22px;
+			}
+			#debrief .dvehicle .rankicon {
+				width: 62px;
+				margin: 0 -9px;
+				object-fit: contain;
 			}
 			#debrief .drank .best {
 				position: absolute;
@@ -3837,8 +4229,22 @@
 				}
 			}
 			/* the account: forms to register or sign in (the dialog), or the account's name and settings (the page) */
-			#account .sheet {
+			#account .sheet,
+			#confirm .sheet {
 				width: min(460px, 100%);
+			}
+			#confirmText {
+				margin: 0 0 18px;
+				font-size: 14px;
+				line-height: 1.45;
+				color: var(--dim);
+			}
+			#confirm .row {
+				display: flex;
+				gap: 10px;
+			}
+			#confirm .row .btn {
+				flex: 1;
 			}
 			.account .tabs {
 				display: grid;
@@ -3939,6 +4345,7 @@
 				display: flex;
 				gap: 8px;
 			}
+			#confirm .btn,
 			.account .btn {
 				padding: 9px 18px;
 				font-family: inherit;
@@ -3952,6 +4359,7 @@
 				border-radius: var(--hud-radius-s);
 				cursor: pointer;
 			}
+			#confirm .btn:disabled,
 			.account .btn:disabled {
 				opacity: 0.5;
 				cursor: default;
@@ -3979,12 +4387,14 @@
 				background: var(--khaki);
 				border-color: var(--khaki);
 			}
+			#confirm .btn.ghost,
 			.account .btn.ghost {
 				font-size: 12px;
 				color: var(--ink);
 				background: var(--hud-tile);
 				border-color: var(--hud-edge);
 			}
+			#confirm .btn.ghost:hover,
 			.account .btn.ghost:hover {
 				border-color: var(--khaki);
 			}
@@ -4067,9 +4477,6 @@
 			@media (max-height: 740px) {
 				#garage .gleft {
 					gap: 8px;
-				}
-				#pickNote {
-					display: none;
 				}
 			}
 			@media (max-width: 1180px) {
@@ -4574,8 +4981,17 @@
 				/* the garage: the same columns, smaller; the left one scrolls to the vehicle's card */
 				#garage .gbar,
 				#garage .gleft,
-				#garage .ggo {
+				#garage .ggo,
+				#garage .tunebar,
+				#garage .tside {
 					zoom: 0.7;
+				}
+				#garage .tunebar {
+					left: calc(var(--safe-l) / 0.7);
+				}
+				#garage .tside {
+					right: calc(var(--safe-r) / 0.7 + 20px);
+					max-height: calc(100vh / 0.7 - 150px);
 				}
 				#garage .gbar {
 					padding-left: calc(var(--safe-l) / 0.7 + 20px);
@@ -4994,6 +5410,17 @@
 					<div id="choiceBody"></div>
 				</div>
 			</div>
+			<div id="confirm" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+				<div class="sheet">
+					<button class="modal-x" aria-label="Закрыть" data-i18n-aria-label="page.close">&times;</button>
+					<h2 id="confirmTitle"></h2>
+					<p id="confirmText"></p>
+					<div class="row">
+						<button class="btn" id="confirmYes"></button>
+						<button class="btn ghost" id="confirmNo" data-i18n="page.cancel">Отмена</button>
+					</div>
+				</div>
+			</div>
 			<div id="scores" class="panel"></div>
 			<div id="result" class="panel"></div>
 			<div id="fps"></div>
@@ -5001,6 +5428,7 @@
 			<div id="labels"></div>
 			<div id="garage">
 				<canvas id="garageScene"></canvas>
+				<canvas id="hangarScene"></canvas>
 				<div class="gshade"></div>
 				<div class="gbar" id="garageBar">
 					<h1>
@@ -5018,18 +5446,6 @@
 								<path d="M9,1 A4,4 0 1 1 8.99,1 Z M1,17 C1,12 4.6,10 9,10 C13.4,10 17,12 17,17 Z" />
 							</svg>
 							<span id="accountName" data-i18n="page.garage.signIn">Войти</span>
-						</button>
-						<button
-							class="helpbtn"
-							id="statsBtn"
-							title="Статистика"
-							aria-label="Статистика"
-							data-i18n-title="page.stats"
-							data-i18n-aria-label="page.stats"
-						>
-							<svg viewBox="0 0 18 18" aria-hidden="true">
-								<path d="M1,10 H5 V17 H1 Z M7,1 H11 V17 H7 Z M13,6 H17 V17 H13 Z" />
-							</svg>
 						</button>
 						<button
 							class="helpbtn"
@@ -5094,17 +5510,15 @@
 						<button
 							class="helpbtn"
 							id="gfxBtn"
-							title="Графика"
-							aria-label="Графика"
-							data-i18n-title="garage.choices.graphics.title"
-							data-i18n-aria-label="garage.choices.graphics.title"
+							title="Настройки"
+							aria-label="Настройки"
+							data-i18n-title="page.garage.settings"
+							data-i18n-aria-label="page.garage.settings"
 						>
 							<svg viewBox="0 0 18 18" aria-hidden="true">
 								<path
-									d="M1.5,2.5 H16.5 V12.5 H1.5 Z M6,16 H12 M3.5,10.5 L7,6.5 L9.5,9 L11.5,7 L14.5,10.5"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.8"
+									fill-rule="evenodd"
+									d="M7.72,0.90 L10.28,0.90 L10.52,3.09 L12.11,3.75 L13.82,2.37 L15.63,4.18 L14.25,5.89 L14.91,7.48 L17.10,7.72 L17.10,10.28 L14.91,10.52 L14.25,12.11 L15.63,13.82 L13.82,15.63 L12.11,14.25 L10.52,14.91 L10.28,17.10 L7.72,17.10 L7.48,14.91 L5.89,14.25 L4.18,15.63 L2.37,13.82 L3.75,12.11 L3.09,10.52 L0.90,10.28 L0.90,7.72 L3.09,7.48 L3.75,5.89 L2.37,4.18 L4.18,2.37 L5.89,3.75 L7.48,3.09 Z M9,6.2 a2.8,2.8 0 1 0 0.01,0 Z"
 								/>
 							</svg>
 						</button>
@@ -5121,8 +5535,20 @@
 						</button>
 					</div>
 				</div>
+				<div class="pbar tunebar g-tune">
+					<button class="barbtn" id="tuneBack">
+						<svg class="chevron" viewBox="0 0 10 16" aria-hidden="true">
+							<path d="M7,0.5 L9.2,2.7 L3.9,8 L9.2,13.3 L7,15.5 L-0.5,8 Z" />
+						</svg>
+						<span data-i18n="page.toMenu">В меню</span>
+					</button>
+					<h2>
+						<span data-i18n="page.garage.hangar">Гараж</span>
+						<small id="tuneName"></small>
+					</h2>
+				</div>
 				<div class="gleft" id="garageLeft">
-					<div class="nations">
+					<div class="nations g-main">
 						<button class="nation ussr on" data-n="ussr">
 							<svg class="emblem" viewBox="-12 -12 24 24" aria-hidden="true">
 								<path
@@ -5139,7 +5565,7 @@
 							<span data-i18n="game.nations.germany">Германия</span>
 						</button>
 					</div>
-					<div class="gpanel">
+					<div class="gpanel g-main">
 						<h2 data-i18n="page.garage.battle">Бой</h2>
 						<div class="battleopts">
 							<button class="pick" id="mapPick">
@@ -5155,7 +5581,7 @@
 							</button>
 						</div>
 					</div>
-					<div class="gpanel">
+					<div class="gpanel g-main">
 						<h2>
 							<span data-i18n="page.garage.pickTank">Выберите танк</span> <small id="pickPlace"></small>
 						</h2>
@@ -5179,18 +5605,52 @@
 							</button>
 						</div>
 					</div>
-					<div class="gpanel">
+					<div class="gpanel" id="pickCard">
 						<div class="head"><b id="pickName"></b><span id="pickRole"></span></div>
-						<p id="pickNote"></p>
 						<div id="pickStats"></div>
 						<button
 							id="pickRec"
 							title="Статистика машины"
 							data-i18n-title="page.garage.vehicleStats"
 						></button>
+						<button id="pickLevel" title="Настройка машины" data-i18n-title="page.garage.tune">
+							<b id="pickLevelName"></b>
+							<span class="xbar"><i id="pickLevelBar"></i></span>
+							<span id="pickLevelNote"></span>
+						</button>
+						<p id="pickLock"></p>
+					</div>
+					<div class="gpanel g-tune" id="tuneProgress">
+						<h2 data-i18n="page.garage.tuneProgress">Опыт машины</h2>
+						<div id="tuneLevel">
+							<b id="tuneLevelName"></b>
+							<span class="xbar"><i id="tuneLevelBar"></i></span>
+						</div>
+						<button
+							id="tuneRec"
+							title="Статистика машины"
+							data-i18n-title="page.garage.vehicleStats"
+						></button>
+					</div>
+					<div class="gpanel g-tune">
+						<h2><span data-i18n="page.garage.tuning">Настройка</span> <small id="tunePoints"></small></h2>
+						<p id="tuneNote"></p>
+						<div id="tuneAxes"></div>
+						<div class="tbtns">
+							<button class="tbtn main" id="tuneApply" data-i18n="page.garage.tuneApply">
+								Применить
+							</button>
+							<button class="tbtn dev" id="tuneReset" hidden>Reset (dev)</button>
+						</div>
 					</div>
 				</div>
-				<div class="ggo" id="garageGo">
+				<div class="tside g-tune" id="tuneSide">
+					<div class="gpanel">
+						<h2 data-i18n="page.garage.tuneStats">Характеристики</h2>
+						<div id="tuneStats"></div>
+					</div>
+				</div>
+				<div class="ggo g-main" id="garageGo">
 					<button class="go net checking" id="netBtn">
 						<svg class="globe" viewBox="0 0 24 24" aria-hidden="true">
 							<circle cx="12" cy="12" r="10" />

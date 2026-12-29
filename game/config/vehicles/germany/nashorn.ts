@@ -16,7 +16,7 @@ export const nashorn: TankDef = {
 	hp: 620,
 	rating: 6,
 	speed: 12,
-	reverse: 4.5,
+	reverse: 2.3,
 	accel: 4,
 	hullTurn: 0.9,
 	turretTurn: 0.45,

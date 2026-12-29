@@ -4,12 +4,13 @@ import { rivalEdge } from '@game/ai/rivals'
 import { TeamTactics } from '@game/ai/team'
 import { CameraRig } from '../camera'
 import { Shells } from '@game/combat/shells'
-import { CAMERA, GRASS, INCOMING_SOUND, MATCH, TANKS, weatherSight } from '@game/config'
+import { CAMERA, GRASS, GROUND_SHADE, INCOMING_SOUND, MATCH, TANKS, weatherSight } from '@game/config'
 import { Ambience } from '../fx/ambience'
 import { ArtyView } from '../fx/artyView'
 import { Audio } from '../fx/audio'
 import { Birds } from '../fx/birds'
 import { Particles } from '../fx/particles'
+import { TrackMarks } from '../fx/trackMarks'
 import { Precipitation } from '../fx/precipitation'
 import { Hud } from '../hud'
 import { Input } from '../input'
@@ -36,6 +37,7 @@ import { t } from '../i18n'
 import { PlayerController } from './playerController'
 import { TankRecords } from './records'
 import { experienceOf, standingAt } from '@game/match/rank'
+import { xpAtLevel } from '@game/match/progress'
 import { Spotting } from '@game/match/spotting'
 import { TeamSignals, type Squad } from './teamSignals'
 import { StationMarkers } from './stationMarkers'
@@ -63,6 +65,8 @@ export abstract class GameSetup {
 	protected readonly hud = new Hud(this.touchOn)
 	protected readonly touch: TouchControls | null
 	protected readonly particles = new Particles()
+	/** The marks of the vehicles' tracks on the ground: none with the light graphics. */
+	protected readonly trackMarks = graphics.trackMarks ? new TrackMarks() : null
 	protected readonly precip = new Precipitation()
 	protected readonly birds = new Birds()
 	/** The war beyond the map: far guns, their flashes on the sky, aircraft overhead. */
@@ -141,7 +145,12 @@ export abstract class GameSetup {
 			tanks: () => this.tanks,
 			startle: (x, z) => this.birds.shot(x, z, this.rig.camera.position),
 		})
-		this.controller.onLeave = this.hud.onLeave = this.hud.room.onLeave = () => this.leave()
+		this.hud.room.onLeave = () => this.leave()
+		// «Покинуть бой?» may still be up when the battle ends by itself: a yes then leaves nothing
+		this.hud.onLeave = () => {
+			if (this.match.phase === 'battle' || this.match.phase === 'countdown') this.leave()
+		}
+		this.controller.onLeave = () => this.hud.askLeave()
 		this.hud.onSound = () => this.toggleSound()
 		this.hud.setSound(!this.audio.muted)
 		// The click is the gesture the browser wants for the mouse: the player is in the battle from here on
@@ -164,12 +173,14 @@ export abstract class GameSetup {
 		this.hud.setRecords(this.records.all)
 		this.timeScale = opts.timeScale
 		this.seed = opts.seed
+		if (opts.level) this.hud.garage.testXp = xpAtLevel(opts.level)
 		if (opts.tankId) {
 			this.hud.garage.tankId = opts.tankId
 			this.hud.garage.nation = TANKS[opts.tankId].nation
 		}
 		const { scene } = this.env
 		scene.add(this.particles.points, this.particles.marks.rings, this.particles.flash, this.precip.points)
+		if (this.trackMarks) scene.add(this.trackMarks.mesh)
 		scene.add(this.artyView.group, this.shells.lines, this.birds.mesh, this.ambience.group)
 		this.birds.onRise = (x, z) => this.audio.wings({ x, z })
 		scene.add(this.worldGroup, ...this.foliage.map((f) => f.mesh))
@@ -196,6 +207,7 @@ export abstract class GameSetup {
 		props.onFell = (t) => this.audio.treeFall(t, t.s)
 		this.precip.setWeather(terrain.weather)
 		this.shade.uShadeMap.value = this.map.shade
+		this.shade.uHue.value = GROUND_SHADE.hue[terrain.season] ?? 0
 		terrain.mesh.traverse((o) => {
 			if ((o as THREE.Mesh).isMesh) shadeGroundMaterial((o as THREE.Mesh).material as THREE.Material, this.shade)
 		})
@@ -211,6 +223,7 @@ export abstract class GameSetup {
 			disposeMap(old)
 		}
 		this.particles.clear()
+		this.trackMarks?.setMap(terrain)
 		this.shells.list.length = 0
 		this.mapPlayed = false
 	}
@@ -218,7 +231,7 @@ export abstract class GameSetup {
 	/** New tanks for both teams on the current map (the player is first). */
 	protected composeTeams() {
 		const { terrain } = this.map
-		const tanks = this.match.compose(TANKS[this.hud.garage.tankId], terrain)
+		const tanks = this.match.compose(this.hud.garage.def, terrain)
 		for (const t of tanks) Object.assign(t, weatherSight(terrain.season, terrain.weather))
 		// The player wears their rank in the tables, as everyone does online
 		tanks[0].level = standingAt(experienceOf(Object.values(this.records.all))).level

@@ -22,6 +22,7 @@ import type { SampleBattle } from './sampleBattle'
  * - `&view=top` puts the satellite camera over the map centre (screenshots of the whole map)
  * - `&debug` logs the match state every 5 s to the console
  * - `&lang=en` shows the game in that language for this visit (`client/src/i18n`), whatever the settings say
+ * - `&level=N` counts every vehicle as at least level N (its points of tuning, and the vehicles that level opens)
  * - `?debrief` (`=loss`, `=draw`) opens the garage with the summary of a made-up battle over it (`sampleBattle.ts`)
  *
  * A round or speed override makes the run a test: its battles stay out of the history.
@@ -42,6 +43,8 @@ export interface TestOptions {
 	mode: BattleMode | null
 	archetype: Archetype | null
 	season: SeasonId | null
+	/** Every vehicle counts as at least this level in the garage (`TUNING.levels`); null: as the history has it. */
+	level: number | null
 	/** A made-up battle's summary to show over the garage on load. */
 	debrief: SampleBattle | null
 }
@@ -78,6 +81,7 @@ export function readTestOptions(search = location.search): TestOptions {
 		mode: oneOf<BattleMode>('mode', BATTLE_MODES),
 		archetype: key<Archetype>('map', ARCHETYPES),
 		season: oneOf<SeasonId>('season', SEASONS),
+		level: positive('level'),
 		debrief: params.has('debrief') ? (oneOf<SampleBattle>('debrief', ['loss', 'draw']) ?? 'win') : null,
 	}
 }

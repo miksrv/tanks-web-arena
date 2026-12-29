@@ -13,7 +13,7 @@ export const kv2: TankDef = {
 	hp: 1150,
 	rating: 5,
 	speed: 7.5,
-	reverse: 3,
+	reverse: 1.5,
 	accel: 2.2,
 	hullTurn: 0.55,
 	turretTurn: 0.4,

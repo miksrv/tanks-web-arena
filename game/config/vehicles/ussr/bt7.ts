@@ -15,7 +15,7 @@ export const bt7: TankDef = {
 	rating: 2.3,
 	crew: 3,
 	speed: 16.8,
-	reverse: 6,
+	reverse: 3,
 	accel: 7,
 	hullTurn: 1.25,
 	turretTurn: 1.1,

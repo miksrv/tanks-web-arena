@@ -1,6 +1,6 @@
 # Career and progression (TODO)
 
-Deferred: of what is here only the player's rank is in the game (`docs/mechanics/match.md`). Ideas and decisions from the discussion of 2026-12-06; this replaces the earlier World of Tanks style plan (stock modules, repairs and income by tier). To continue.
+Deferred: of what is here the player's rank, the vehicles' own levels with their tuning and the vehicle lines are in the game (`docs/mechanics/match.md`); the lines there, not the draft below, are the ones played. Ideas and decisions from the discussion of 2026-12-06; this replaces the earlier World of Tanks style plan (stock modules, repairs and income by tier). To continue.
 
 ## Principles
 

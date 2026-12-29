@@ -57,13 +57,6 @@
     "td": "tank destroyer",
     "spg": "SPG"
   },
-  "roleNotes": {
-    "light": "Fast and hard to spot: finds the enemy for the team and stays out of trades.",
-    "medium": "An all-rounder: mobility, armour and gun in balance. Good on a flank and in support.",
-    "heavy": "Thick armour and a big gun: goes first, holds a direction and takes the hits.",
-    "td": "A big gun and a low silhouette: strikes from ambush at long range, vulnerable up close.",
-    "spg": "Artillery: plunging fire across the whole map at spotted targets. Defenceless up close."
-  },
   "modes": {
     "skirmish": "skirmish",
     "standard": "the line",

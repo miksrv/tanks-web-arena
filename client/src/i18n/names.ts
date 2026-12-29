@@ -36,7 +36,6 @@ export const vehicleName = (def: TankDef) => tr(`game.vehicles.${def.id}`)
 export const nationName = (n: Nation) => t(`game.nations.${n}`)
 export const rankName = (r: RankId) => t(`game.ranks.${r}`)
 export const roleName = (r: Role) => t(`game.roles.${r}`)
-export const roleNote = (r: Role) => t(`game.roleNotes.${r}`)
 /** The mode's name, in small letters (`cap` for a title). */
 export const modeName = (m: BattleMode) => t(`game.modes.${m}`)
 export const modeNote = (m: BattleMode) => t(`game.modeNotes.${m}`)

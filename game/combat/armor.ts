@@ -24,6 +24,8 @@ export interface ShellSpec {
 	dmg: number
 	caliber: number
 	ammo: AmmoDef
+	/** × the chances it damages a module of the vehicle it goes through (the firing vehicle's `TankDef.crit`). */
+	crit?: number
 }
 
 /** Where a segment first enters a tank's boxes. */
@@ -385,20 +387,22 @@ export function testShell(
 		const raw = shell.dmg * COMBAT.heNonPenFactor * roll(COMBAT.dmgRng) - effective * COMBAT.heArmorFactor
 		damage = Math.max(0, raw) * (blocked ? ZONES.screenHe : 1)
 	}
+	// A module damaged (not a fire and not the rack going up): more or less often by the firing vehicle's build
+	const crit = shell.crit ?? 1
 	let tracked = false
 	if (part === 'tracks') {
 		damage *= COMBAT.trackAbsorb
-		tracked = Math.random() < COMBAT.trackHitChance * trackGuard(tank)
+		tracked = Math.random() < COMBAT.trackHitChance * trackGuard(tank) * crit
 	}
 	const engineHit = penetrated && plate.engine
 	const fire = engineHit && Math.random() < COMBAT.engineFireChance
-	const engine = engineHit && !fire && Math.random() < COMBAT.engineHitChance
-	const ring = penetrated && plate.ring && Math.random() < ringJam(zone)
+	const engine = engineHit && !fire && Math.random() < COMBAT.engineHitChance * crit
+	const ring = penetrated && plate.ring && Math.random() < ringJam(zone) * crit
 	// The mantlet is the gun's own shield; the cupola sits above it and has nothing to do with it
 	const gunChance = GUN_CHANCE[String(zone)] ?? COMBAT.gunDamageChance
-	const gunHit = penetrated && part === 'turret' && face === 'front' && Math.random() < gunChance
+	const gunHit = penetrated && part === 'turret' && face === 'front' && Math.random() < gunChance * crit
 	const { crew, crew2 } = penetrated ? wounds(part, face, zone) : NO_WOUNDS
-	const ammoRack = penetrated ? rackRoll(part, face, zone) : null
+	const ammoRack = penetrated ? rackRoll(part, face, zone, crit) : null
 	return {
 		t: h.t,
 		x: h.x,

@@ -17,7 +17,7 @@ export const pz38t: TankDef = {
 	hp: 380,
 	rating: 2.4,
 	speed: 11.7,
-	reverse: 4.5,
+	reverse: 2.3,
 	accel: 5.5,
 	hullTurn: 1.3,
 	turretTurn: 1.2,

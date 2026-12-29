@@ -245,5 +245,5 @@ const VERTEX_PLACE = /* glsl */ `
 	vColor.rgb *= 1.0 + v * uVary;
 	vColor.rgb *= vec3( 1.0 + hue * uVary, 1.0, 1.0 - hue * uVary );
 	// Under the trees and by the walls, as dark as the ground there
-	vColor.rgb *= groundShade( wp );
+	vColor.rgb *= groundShade( wp ) * groundHue( wp );
 `

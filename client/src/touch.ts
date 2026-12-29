@@ -1,7 +1,7 @@
 import { TOUCH } from '@game/config'
 import { FULLSCREEN_ICON, wireFullscreenButton } from './fullscreen'
 import { t } from './i18n'
-import type { Input } from './input'
+import { LEAVE_KEY, type Input } from './input'
 import { wireRotateScreen } from './orientation'
 
 /** Touch controls are wanted: the main pointer is a finger (a tablet), or `?touch` asks for them on a desktop. */
@@ -155,7 +155,7 @@ export class TouchControls {
 				input.pressed.add('Space')
 				break
 			case 'leave':
-				input.pressed.add('Enter')
+				input.pressed.add(LEAVE_KEY)
 				break
 			default:
 				if (this.alive && this.stickId === null && e.clientX < window.innerWidth * TOUCH.stickArea)

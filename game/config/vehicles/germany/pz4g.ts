@@ -13,7 +13,7 @@ export const pz4g: TankDef = {
 	hp: 680,
 	rating: 4.0,
 	speed: 12.5,
-	reverse: 4.7,
+	reverse: 2.4,
 	accel: 4.4,
 	hullTurn: 1.05,
 	gun: turretGun(GUNS.kwk40l43, 4.0, 0.37, 2.0),

@@ -11,7 +11,7 @@ export const stug3f: TankDef = {
 	id: 'stug3f',
 	rating: 4.3,
 	speed: 11.6,
-	reverse: 4.7,
+	reverse: 2.4,
 	accel: 4.6,
 	hullTurn: 1.0,
 	armor: { ...stug3.armor, front: 80, tFront: 80 },

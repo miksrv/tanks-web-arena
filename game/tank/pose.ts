@@ -35,7 +35,7 @@ export function updatePose(me: Tank, t: Terrain, dt = 1 / 60, snap = false) {
 	me.pitch += (pose.pitch - me.pitch) * k
 	me.roll += (pose.roll - me.roll) * k
 	me.pos.y = pose.y
-	me.rock.update(dt, me.speed, me.yawRate)
+	me.rock.update(dt, me.speed, me.yawRate, me.shift > 0)
 	placeView(me)
 	me.view.setTurret(me.turretYaw, me.gunPitch)
 }

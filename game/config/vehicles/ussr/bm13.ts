@@ -14,7 +14,7 @@ export const bm13: TankDef = {
 	hp: 300,
 	rating: 4,
 	speed: 16,
-	reverse: 5,
+	reverse: 2.5,
 	accel: 5,
 	hullTurn: 1.0,
 	turretTurn: 0.4,

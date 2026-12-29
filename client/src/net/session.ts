@@ -3,7 +3,7 @@ import type { Shells } from '@game/combat/shells'
 import { AMMO, CREW_ROLES, HULL_ROCK, MATCH, TANKS, weatherSight, type AmmoId } from '@game/config'
 import { wrapAngle } from '@game/core/math'
 import type { CaptureZone } from '@game/match/capture'
-import { setNetScore } from '@game/match/score'
+import { setNetParts, setNetScore } from '@game/match/score'
 import type { RespawnTicket } from '@game/match/reserves'
 import type { Match } from '@game/match/match'
 import { hurt, wreck, syncVehicle, syncFront } from './state'
@@ -262,6 +262,7 @@ export class OnlineSession {
 			Object.assign(t.stats, r.stats)
 			// Every number behind the score is here now: it is counted from them like offline
 			setNetScore(t, null)
+			setNetParts(t, null)
 		})
 		match.winner = result.winner
 		match.outcome = result.outcome
@@ -320,6 +321,7 @@ export class OnlineSession {
 		;[p.repairKit, p.crew.medkit, p.extinguisher] = me.kits
 		p.salvoLeft = me.salvoLeft
 		p.spots = me.spots
+		setNetParts(p, me.parts)
 		this.resupply = me.resupply
 		this.seen = me.seen
 	}

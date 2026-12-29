@@ -55,6 +55,16 @@
     "capture": "Capture",
     "defence": "Defence"
   },
+  "gain": {
+    "assist": "Spotting damage +{{points}}",
+    "killAssist": "Kill assist +{{points}}",
+    "capture": "Capture +{{points}}",
+    "taken": "Point taken +{{points}}",
+    "defense": "Capture reset +{{points}}",
+    "pointAttack": "Point attack +{{points}}",
+    "pointDefense": "Point defence +{{points}}",
+    "artyAssist": "Artillery call +{{points}}"
+  },
   "marks": {
     "focus": "Fire",
     "arty": "Arty",
@@ -82,9 +92,9 @@
     "blocked": "enemy in the circle: waiting for allies to clear it",
     "back": "back in {{s}} s",
     "backAt": "back in {{s}} s: <b>{{place}}</b>",
-    "keys": "Click or number: choose a point · Cursor at the screen's edge: move the map · Space: watch an ally · Enter: end the battle",
+    "keys": "Click or number: choose a point · Cursor at the screen's edge: move the map · Space: watch an ally · Esc: end the battle",
     "foldedKeys": "Click or 1–{{n}}: back to the map · Space: next ally",
-    "end": "Enter: end the battle"
+    "end": "Esc: end the battle"
   },
   "scores": {
     "person": "Player",
@@ -101,5 +111,10 @@
     "rearming": "Loading the bomb…",
     "bombReady": "Bomb: RMB or Space",
     "noBomb": "No bomb: over your base"
+  },
+  "leave": {
+    "title": "Leave the battle?",
+    "text": "The battle will count as a defeat.",
+    "yes": "Leave battle"
   }
 }

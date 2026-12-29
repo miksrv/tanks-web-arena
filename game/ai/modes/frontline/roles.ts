@@ -272,7 +272,11 @@ export class FrontAi implements RoleAi {
 		this.covering = true
 	}
 
-	/** On the firing spot: move when found out; with nobody about for a while, take the point itself. */
+	/**
+	 * On the firing spot: move when found out. It shoots from there and leaves the circle to the tanks; with nobody
+	 * about for a while it takes the point itself: soon when no tank of ours is left to, late and only into a quiet
+	 * circle otherwise.
+	 */
 	private holdCover(bot: Bot, f: Frame, job: Objective, idle: number) {
 		if (bot.mode !== 'hold') return
 		if (f.hurt && this.relocateTimer <= 0) {
@@ -280,6 +284,11 @@ export class FrontAi implements RoleAi {
 			if (this.guarding(bot, job)) this.guardSpot(bot, f.w, job)
 			else this.takeCover(bot, f.w, job)
 		} else if (job.kind === 'take' && idle > cfg.coverIdle) {
+			const me = bot.tank
+			const backed = f.w.tanks.some(
+				(o) => o.alive && o.team === me.team && o !== me && o.def.role !== 'td' && o.def.role !== 'spg',
+			)
+			if (backed && (idle < cfg.coverIdleBacked || underFire(f.w, me.team, job.zone, f.time))) return
 			this.covering = false
 			bot.occupy(f.w, job.zone)
 		}

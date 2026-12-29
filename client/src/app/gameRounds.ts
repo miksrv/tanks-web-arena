@@ -297,6 +297,7 @@ export abstract class GameRounds extends GameSetup {
 		const { terrain } = this.map
 		const dust = mapDust(terrain)
 		for (const t of this.tanks) if (t.view.group.visible) emitTankFx(this.particles, t, dt, terrain, dust)
+		this.trackMarks?.update(dt, this.tanks, terrain)
 		this.particles.update(dt)
 	}
 }

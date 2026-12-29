@@ -23,5 +23,5 @@ export const encounter: ModeAi = {
 			plan: new PointPlan(team, tactic),
 		}
 	},
-	role: (tank) => (tank.def.role === 'spg' ? null : new FrontAi(false, tank.def.role === 'light')),
+	role: (tank) => (tank.def.role === 'spg' ? null : new FrontAi(tank.def.role === 'td', tank.def.role === 'light')),
 }

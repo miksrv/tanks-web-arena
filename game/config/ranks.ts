@@ -19,8 +19,8 @@ export const RANKS = {
 	/** Experience from level 1 to level 2 (a battle or two: a battle brings 3000 to 12 000, about 6000 on average). */
 	first: 10000,
 	/** Each next level takes this much more than the one before it. */
-	grow: 10000,
-	/** Levels in each rank, in the ladder's order (30 in all: 4 350 000 to the top, about 700 battles). */
+	grow: 5000,
+	/** Levels in each rank, in the ladder's order (30 in all: 2 320 000 to the top, about 400 battles). */
 	steps: {
 		private: 3,
 		corporal: 3,

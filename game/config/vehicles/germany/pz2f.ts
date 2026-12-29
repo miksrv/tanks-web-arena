@@ -17,7 +17,7 @@ export const pz2f: TankDef = {
 	rating: 2,
 	crew: 3,
 	speed: 11,
-	reverse: 4.5,
+	reverse: 2.3,
 	accel: 6,
 	hullTurn: 1.35,
 	turretTurn: 1.3,

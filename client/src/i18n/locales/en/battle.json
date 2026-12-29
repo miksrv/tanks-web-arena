@@ -146,7 +146,7 @@
   "down": {
     "knockedOut": "Tank knocked out",
     "watchIn": "Spectating in",
-    "leave": "Enter — leave the battle",
+    "leave": "Esc — leave the battle",
     "baseHeld": "Enemy in the base circle: you return once your allies drive them out",
     "returnIn": "Returning in <b>{{seconds}}</b> s",
     "returnInBig": "Returning in",

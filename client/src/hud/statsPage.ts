@@ -88,8 +88,11 @@ export class StatsPage {
 		return $('statsPage').classList.contains('on')
 	}
 
-	/** Open `route`; `tankId`: the vehicle the history opens on. */
-	open(route: PageRoute, tankId = '') {
+	/**
+	 * Open `route`; `tankId`: the vehicle the history opens on; `toVehicle`: the page opens at the vehicles, on that
+	 * one (it was asked for from the vehicle's own record), not at its top.
+	 */
+	open(route: PageRoute, tankId = '', toVehicle = false) {
 		const again = this.isOpen && JSON.stringify(route) === JSON.stringify(this.route)
 		this.route = route
 		this.show(route, tankId)
@@ -98,6 +101,12 @@ export class StatsPage {
 			this.onShow?.(true)
 		}
 		if (!again) $('statsScroll').scrollTop = 0
+		const vehicles = toVehicle ? $('career').querySelector<HTMLElement>('.vehicles') : null
+		if (vehicles) {
+			const scroll = $('statsScroll')
+			const gap = 12
+			scroll.scrollTop += vehicles.getBoundingClientRect().top - scroll.getBoundingClientRect().top - gap
+		}
 		this.account.refresh()
 	}
 

@@ -87,6 +87,11 @@ export function freshStats() {
 		/** Base capture points earned, and capture points taken off the enemy (by standing in the circle). */
 		capture: 0,
 		defense: 0,
+		/** Circles taken while this tank stood in them. */
+		taken: 0,
+		/** Score points for hitting enemies that stood in a circle fought over: one the enemy held, one this side held. */
+		pointAttack: 0,
+		pointDefense: 0,
 		/** Enemies this tank damaged (in their current life) that someone else knocked out. */
 		killAssists: 0,
 		/** Damage the side's artillery did to an enemy this tank had called «Арта, сюда!» (Artillery, here!) on. */

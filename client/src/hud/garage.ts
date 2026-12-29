@@ -1,12 +1,11 @@
-import { HUD, RENDER, TANKS, tanksOf, DEFAULT_TANK, type GraphicsId, type Nation, type TankDef } from '@game/config'
+import { HUD, RENDER, TANKS, tanksOf, type GraphicsId, type Nation, type TankDef } from '@game/config'
 import { saveSettings, settings } from '../settings'
 import type { Records } from '../records'
 import type { MapChoice } from '@game/world/choice'
 import type { Mismatch, ServerStatus } from '@game/protocol'
-import { sightTop } from '@game/tank/sight'
 import { FramePacer } from '../render/framePacer'
 import { cap, clock, lang, LANGS, num, setLang, t } from '../i18n'
-import { modeName, roleName, roleNote, vehicleName } from '../i18n/names'
+import { modeName, roleName, vehicleName } from '../i18n/names'
 import { MAP_ITEMS, GRAPHICS_ITEMS, MODE_ITEMS, WEATHER_ITEMS } from './battleChoices'
 import { ChoiceDialog } from './choiceDialog'
 import { loadChoice, loadTank, saveChoice, saveTank } from './garageStore'
@@ -14,42 +13,13 @@ import { $, show } from './dom'
 import { Modal } from './modal'
 import { recordBadge } from './careerStats'
 import { TitleScene } from './titleScene'
-
-/**
- * The selected vehicle's numbers as bars: [label, value, the value of a full bar, the number shown]. The last is the
- * gun sight at its strongest (a tank destroyer's last step), shown as «×3,8»; 0 for a vehicle with none, whose row
- * is hidden.
- */
-function statRows(d: TankDef): [string, number, number, number][] {
-	const max = HUD.garage.statMax
-	const dmg = d.gun.dmg * (d.gun.salvo ?? 1)
-	const sight = sightTop(d)
-	return [
-		[t('garage.stats.hp'), d.hp, max.hp, d.hp],
-		[t('garage.stats.speed'), d.speed, max.speed, Math.round(d.speed * 3.6)],
-		[t('garage.stats.pen'), d.gun.pen, max.pen, d.gun.pen],
-		[t('garage.stats.dmg'), dmg, max.dmg, dmg],
-		[t('garage.stats.armor'), d.armor.front, max.armor, d.armor.front],
-		[t('garage.stats.sight'), sight, max.sight, sight],
-	]
-}
-
-/** The row of the gun sight among `statRows`. */
-const SIGHT_ROW = 5
-
-/** How long a bar and its number take to reach a newly selected vehicle's value, s (the bar's transition in CSS too). */
-const STAT_TWEEN = 0.35
-
-/**
- * The vehicles' portraits for the row (`client/src/assets/vehicles/<vehicle id>.webp`), drawn ahead by
- * `scripts/vehicle-portraits.mjs`: the row shows pictures, and the scene builds no model but the selected one's. A
- * vehicle without a picture yet has its portrait drawn here from its model.
- */
-const PORTRAITS = import.meta.glob<string>('../assets/vehicles/*.webp', {
-	eager: true,
-	query: '?url',
-	import: 'default',
-})
+import { Tuning } from './tuning'
+import { loadXp, saveXp } from './tuningStore'
+import { portraitOf } from './portraits'
+import { GARAGE_FLIP_MS, homeVehicle, SIGHT_ROW, STAT_TWEEN, statRows } from './garageStats'
+import { LOCK_ICON, lockLine, showLevel } from './vehicleLevel'
+import { isOpen as vehicleOpen } from '@game/match/progress'
+import { standingAt } from '@game/match/rank'
 
 /**
  * The main screen: the selected vehicle on a knoll over a battlefield at sunset (`TitleScene`), right of the middle. The
@@ -58,6 +28,8 @@ const PORTRAITS = import.meta.glob<string>('../assets/vehicles/*.webp', {
  */
 export class Garage {
 	tankId = loadTank()
+	/** The timer that turns a closed vehicle's card face up again. */
+	private flipBack = 0
 	nation: Nation = TANKS[this.tankId].nation
 	/** Map and battle mode for the next battles. */
 	readonly choice: MapChoice = loadChoice()
@@ -70,6 +42,22 @@ export class Garage {
 	onStats: ((tankId: string) => void) | null = null
 	/** A page (the statistics) covers the garage: the scene is not drawn and the keys are not the garage's. */
 	covered = false
+	/** Is the player registered? Only then is a vehicle's build theirs to change (`Tuning`). */
+	registered: () => boolean = () => false
+	/** The vehicles' builds and the screen they are changed on. */
+	readonly tuning = new Tuning({
+		xpOf: (id) => this.xpOf(id),
+		registered: () => this.registered(),
+		covered: () => this.covered,
+	})
+	/**
+	 * The vehicles' experience when the history was last read, kept in the browser: until the API has answered (and
+	 * when it does not) the vehicles opened before stay open.
+	 */
+	/** The dev server's `?level=`: every vehicle has at least this much experience. */
+	testXp = 0
+	private xpKept = loadXp()
+	private historyRead = false
 	/** The ranked server's last known state (null: none, or out of reach). */
 	private server: ServerStatus | null = null
 	/** How long the server takes to answer, ms; null while unknown. */
@@ -98,20 +86,29 @@ export class Garage {
 	private running = false
 
 	constructor() {
+		// A new player's garage opens on a vehicle of theirs, not on the usual one behind a padlock
+		this.keepOpen()
 		for (const n of this.nationTabs()) {
 			n.onclick = () => {
 				if (this.nation === n.dataset.n) return
 				this.nation = n.dataset.n as Nation
-				this.tankId = DEFAULT_TANK[this.nation]
+				this.tankId = homeVehicle(this.nation, (id) => this.opened(id))
 				saveTank(this.tankId)
 				this.render()
 			}
 		}
-		$('goBtn').onclick = () => this.onGo?.()
+		$('goBtn').onclick = () => this.go()
 		$('netBtn').onclick = () => {
-			if (!this.checking) this.onNet?.() // a key press reaches the button its style keeps the mouse off
+			// A key press reaches the button its style keeps the mouse off
+			if (!this.checking && this.opened(this.tankId)) this.onNet?.()
 		}
-		$('pickRec').onclick = () => this.onStats?.(this.tankId)
+		$('pickLevel').onclick = () => this.tune()
+		this.tuning.onChange = () => this.describe(this.def)
+		this.tuning.onClose = () => {
+			this.fit()
+			this.render()
+		}
+		$('pickRec').onclick = $('tuneRec').onclick = () => this.onStats?.(this.tankId)
 		$('copyYear').textContent = String(new Date().getFullYear())
 		$('appVersion').textContent = __APP_VERSION__
 		this.buildChoices()
@@ -131,12 +128,12 @@ export class Garage {
 		)
 		window.addEventListener('keydown', (e) => {
 			// A dialog on top (controls, statistics, a picker) takes the keys
-			if (!this.isOpen || this.covered || Modal.anyOpen()) return
+			if (!this.isOpen || this.covered || this.tuning.isOpen || Modal.anyOpen()) return
 			if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.step(-1)
 			else if (e.code === 'ArrowRight' || e.code === 'KeyD') this.step(1)
 			// Enter on a focused button is that button's click, not «Локальная игра» (Local game)
 			// (nor is Enter still held from the screen before: a battle's summary just left)
-			else if (e.code === 'Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) this.onGo?.()
+			else if (e.code === 'Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) this.go()
 		})
 		// The scene follows the window at once; the drawn portraits (a render each) are redrawn once the size settles
 		let resizeTimer = 0
@@ -150,6 +147,38 @@ export class Garage {
 		// starting, a phone turned on its side), which left the scene squeezed into the old one until the next resize
 		const settled = new ResizeObserver(() => this.isOpen && this.fit())
 		for (const id of ['garageScene', 'garageLeft', 'garageBar']) settled.observe($(id))
+	}
+
+	/** The selected vehicle as it goes into battle: with its build laid on it. */
+	get def(): TankDef {
+		return this.tuning.def(this.tankId)
+	}
+
+	/** A vehicle's experience: its summed battle scores. */
+	private xpOf(id: string): number {
+		const now = this.records[id]?.score ?? 0
+		return Math.max(this.testXp, this.historyRead ? now : Math.max(now, this.xpKept[id] ?? 0))
+	}
+
+	/** Is the vehicle open to the player (`UNLOCKS`)? */
+	private opened(id: string): boolean {
+		const ids = new Set([...Object.keys(this.records), ...Object.keys(this.xpKept)])
+		let xp = 0
+		for (const v of ids) xp += this.xpOf(v)
+		return vehicleOpen(id, (v) => this.xpOf(v), standingAt(xp).level)
+	}
+
+	/** «Локальная игра» (Local game), on a vehicle the player has. */
+	private go() {
+		if (this.opened(this.tankId)) this.onGo?.()
+	}
+
+	/** The selected vehicle's tuning in place of the garage's own panels. */
+	private tune() {
+		this.scene.sleep()
+		this.tuning.open(this.tankId)
+		this.fit()
+		this.describe(this.def)
 	}
 
 	get isOpen() {
@@ -203,7 +232,10 @@ export class Garage {
 		btn.onclick = () => setLang(other)
 	}
 
-	/** The graphics button in the top bar: a dialog of the two ways to draw the picture; another one reloads the page. */
+	/**
+	 * The settings button (a gear) in the top bar. For now it holds one setting, the graphics: a dialog of the two ways
+	 * to draw the picture; another one reloads the page.
+	 */
 	private buildGraphics() {
 		$('gfxBtn').onclick = () =>
 			this.picker.open(t('garage.choices.graphics.title'), GRAPHICS_ITEMS, settings.graphics, (id) => {
@@ -242,9 +274,24 @@ export class Garage {
 		$('netText').textContent = text
 	}
 
-	/** The selected vehicle's battle numbers have changed. */
+	/** The battle history was read or has changed: the vehicles' experience with it, and what it opens. */
 	refreshRecord() {
-		if (this.isOpen) this.describe(TANKS[this.tankId])
+		this.historyRead = true
+		this.xpKept = Object.fromEntries(Object.entries(this.records).map(([id, r]) => [id, r.score]))
+		saveXp(this.xpKept)
+		// Another player's history (signed in or out), or the first one read: what is open may have changed
+		if (!this.tuning.isOpen) this.keepOpen()
+		if (this.isOpen) this.render()
+	}
+
+	/**
+	 * The selection stays on a vehicle the player has: off a closed one to the nation's `home`, and back to the one
+	 * they chose themselves once it is open (the history had not been read yet, or it is another player's).
+	 */
+	private keepOpen() {
+		const chosen = loadTank()
+		if (chosen !== this.tankId && TANKS[chosen]?.nation === this.nation && this.opened(chosen)) this.tankId = chosen
+		else if (!this.opened(this.tankId)) this.tankId = homeVehicle(this.nation, (id) => this.opened(id))
 	}
 
 	private renderServer() {
@@ -253,7 +300,7 @@ export class Garage {
 		const btn = $('netBtn') as HTMLButtonElement
 		btn.classList.toggle('checking', this.checking)
 		if (this.checking) return
-		btn.disabled = !this.server || (!!battle && !battle.free[team])
+		btn.disabled = !this.server || (!!battle && !battle.free[team]) || !this.opened(this.tankId)
 		// The dot: green, a click starts a battle or joins the gathering; amber, a battle is on (with or without room)
 		btn.classList.toggle('free', !!this.server && (!battle || battle.waiting))
 		btn.classList.toggle('busy', !!battle && !battle.waiting)
@@ -280,13 +327,17 @@ export class Garage {
 
 	/** Move the selection by `dir` cards along the row. */
 	private step(dir: number) {
-		const ids = tanksOf(this.nation)
+		// Only the vehicles the player has: a closed one is passed over
+		const ids = tanksOf(this.nation).filter((id) => id === this.tankId || this.opened(id))
 		const i = Math.max(0, Math.min(ids.length - 1, ids.indexOf(this.tankId) + dir))
 		this.select(ids[i])
 	}
 
+	/** A vehicle not opened yet cannot be chosen: its card turns over and says what opens it. */
 	private select(id: string) {
-		if (id === this.tankId) return
+		const open = this.opened(id)
+		this.flip(open ? null : id)
+		if (id === this.tankId || !open) return
 		this.tankId = id
 		saveTank(id)
 		this.render()
@@ -297,30 +348,49 @@ export class Garage {
 		this.scene.setNation(this.nation)
 		this.scene.setTank(TANKS[this.tankId])
 		if (this.builtFor !== this.nation) this.build()
-		for (const [id, el] of this.cards) el.classList.toggle('on', id === this.tankId)
-		this.renderServer() // the side to join follows the nation
+		for (const [id, el] of this.cards) {
+			el.classList.toggle('on', id === this.tankId)
+			const open = this.opened(id)
+			el.classList.toggle('locked', !open)
+			if (open) el.classList.remove('flip')
+			el.querySelector('.back')?.replaceChildren(open ? '' : lockLine(id))
+			// For a screen reader and the keyboard, which have no click to turn the card over
+			el.title = open ? '' : lockLine(id)
+			// The corner of a card: the padlock, or the level of a vehicle the player has
+			const level = num(this.tuning.standing(id).level)
+			el.querySelector('.lvl')?.replaceChildren(level)
+		}
+		;($('goBtn') as HTMLButtonElement).disabled = !this.opened(this.tankId)
+		this.renderServer() // the side to join follows the nation, and the vehicle must be the player's
 		const ids = tanksOf(this.nation)
 		const i = ids.indexOf(this.tankId)
-		;($('carPrev') as HTMLButtonElement).disabled = i <= 0
-		;($('carNext') as HTMLButtonElement).disabled = i >= ids.length - 1
+		// The arrows step over the closed vehicles (`step`): they end at the first and the last one the player has
+		const mine = ids.filter((id) => id === this.tankId || this.opened(id))
+		;($('carPrev') as HTMLButtonElement).disabled = mine[0] === this.tankId
+		;($('carNext') as HTMLButtonElement).disabled = mine[mine.length - 1] === this.tankId
 		$('pickPlace').textContent = `${i + 1} / ${ids.length}`
 		// Within the row only: `scrollIntoView` would also scroll the page
 		const card = this.cards.get(this.tankId)
 		const list = $('tankList')
 		if (card)
 			list.scrollTo({ left: card.offsetLeft - (list.clientWidth - card.offsetWidth) / 2, behavior: 'smooth' })
-		this.describe(TANKS[this.tankId])
+		this.describe(this.def)
 	}
 
-	/** The selected vehicle's name, class, numbers and battle record. */
+	/** The selected vehicle's name, class, numbers (with its build), battle record and level, or what opens it. */
 	private describe(def: TankDef) {
 		$('pickName').textContent = vehicleName(def)
 		$('pickRole').textContent = roleName(def.role)
-		$('pickNote').textContent = roleNote(def.role)
 		this.showStats(def)
 		const record = this.records[def.id]
-		show($('pickRec'), !!record, 'flex')
-		if (record) $('pickRec').innerHTML = recordBadge(record)
+		for (const id of ['pickRec', 'tuneRec']) show($(id), !!record, 'flex')
+		if (record) $('pickRec').innerHTML = $('tuneRec').innerHTML = recordBadge(record)
+		const open = this.opened(def.id)
+		show($('pickLevel'), open, 'flex')
+		show($('pickLock'), !open, 'flex')
+		$('pickCard').classList.toggle('norec', !record)
+		if (open) showLevel(this.tuning, def.id)
+		else $('pickLock').textContent = lockLine(def.id)
 	}
 
 	/**
@@ -359,6 +429,14 @@ export class Garage {
 		step(start)
 	}
 
+	/** Turn the closed vehicle's card over (back again if it lies so), and every other card face up. */
+	private flip(id: string | null) {
+		clearTimeout(this.flipBack)
+		for (const [v, el] of this.cards) el.classList.toggle('flip', v === id && !el.classList.contains('flip'))
+		if (id && this.cards.get(id)?.classList.contains('flip'))
+			this.flipBack = window.setTimeout(() => this.flip(null), GARAGE_FLIP_MS)
+	}
+
 	/** The row of the current nation's vehicles, each with its portrait. */
 	private build() {
 		const list = $('tankList')
@@ -369,7 +447,8 @@ export class Garage {
 			// Not a button: Enter must stay «Локальная игра» (Local game) after a click on a card
 			const el = document.createElement('div')
 			el.className = 'tank'
-			const picture = PORTRAITS[`../assets/vehicles/${id}.webp`]
+			// A vehicle without a picture yet has its portrait drawn here from its model
+			const picture = portraitOf(id)
 			if (picture) {
 				const img = document.createElement('img')
 				img.src = picture
@@ -384,7 +463,7 @@ export class Garage {
 			}
 			el.insertAdjacentHTML(
 				'beforeend',
-				`<b>${vehicleName(TANKS[id])}</b><small>${roleName(TANKS[id].role)}</small>`,
+				`<b>${vehicleName(TANKS[id])}</b><small>${roleName(TANKS[id].role)}</small>${LOCK_ICON}<i class="lvl"></i><span class="back"></span>`,
 			)
 			el.onclick = () => this.select(id)
 			list.appendChild(el)
@@ -420,6 +499,11 @@ export class Garage {
 			top,
 			height: window.innerHeight - top,
 		})
+		if (!this.tuning.isOpen) return
+		// The hangar's vehicle stands between the axes and its numbers
+		const right = wide ? $('tuneSide').getBoundingClientRect().left : window.innerWidth
+		const from = wide ? left : 0
+		this.tuning.resize({ left: from, width: Math.max(1, right - from), top, height: window.innerHeight - top })
 	}
 
 	private readonly frame = (now: number) => {
@@ -429,7 +513,9 @@ export class Garage {
 		}
 		requestAnimationFrame(this.frame)
 		if (this.covered || !this.pacer.shouldRender(now, RENDER.maxFps)) return
-		this.scene.frame(Math.min(RENDER.maxRawFrame, (now - this.lastFrame) / 1000))
+		const dt = Math.min(RENDER.maxRawFrame, (now - this.lastFrame) / 1000)
+		if (this.tuning.isOpen) this.tuning.frame(dt)
+		else this.scene.frame(dt)
 		this.lastFrame = now
 	}
 }

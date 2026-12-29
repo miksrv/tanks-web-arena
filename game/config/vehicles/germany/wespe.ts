@@ -16,7 +16,7 @@ export const wespe: TankDef = {
 	hp: 380,
 	rating: 3.5,
 	speed: 12.5,
-	reverse: 4.5,
+	reverse: 2.3,
 	accel: 4.5,
 	hullTurn: 1.0,
 	turretTurn: 0.45,

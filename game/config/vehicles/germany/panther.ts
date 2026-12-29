@@ -13,7 +13,7 @@ export const panther: TankDef = {
 	hp: 1000,
 	rating: 6.5,
 	speed: 13,
-	reverse: 4.5,
+	reverse: 2.3,
 	accel: 3.6,
 	hullTurn: 0.85,
 	turretTurn: 0.7,

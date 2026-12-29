@@ -27,6 +27,10 @@ interface Drive {
 	speed: number
 	turretYaw: number
 	gunPitch: number
+	/** The engine and the gearbox (`Tank.revs`, `gear`, `shift`): the browser's own, no snapshot has them. */
+	revs: number
+	gear: number
+	shift: number
 }
 
 /** The controls of one step, as they were sent. */
@@ -35,6 +39,8 @@ interface Sent {
 	th: number
 	st: number
 	aim: [number, number, number]
+	/** The engine and the gearbox before the step: revs, gear, s left of a shift. */
+	eng: [number, number, number]
 }
 
 const read = (t: Tank): Drive => ({
@@ -45,6 +51,9 @@ const read = (t: Tank): Drive => ({
 	speed: t.speed,
 	turretYaw: t.turretYaw,
 	gunPitch: t.gunPitch,
+	revs: t.revs,
+	gear: t.gear,
+	shift: t.shift,
 })
 
 function write(t: Tank, d: Drive) {
@@ -55,6 +64,9 @@ function write(t: Tank, d: Drive) {
 	t.speed = d.speed
 	t.turretYaw = d.turretYaw
 	t.gunPitch = d.gunPitch
+	t.revs = d.revs
+	t.gear = d.gear
+	t.shift = d.shift
 	t.syncAxes()
 }
 
@@ -93,6 +105,9 @@ export class Predictor {
 			gunPitch: s[4],
 			speed: s[5],
 			yawRate: s[6],
+			revs: t.revs,
+			gear: t.gear,
+			shift: t.shift,
 		})
 	}
 
@@ -125,7 +140,8 @@ export class Predictor {
 			send(n)
 			if (!this.cur) continue
 			const { x, y, z } = t.aimTarget
-			this.pending.push({ n, th: t.throttle, st: t.steer, aim: [x, y, z] })
+			const { revs, gear, shift } = this.cur
+			this.pending.push({ n, th: t.throttle, st: t.steer, aim: [x, y, z], eng: [revs, gear, shift] })
 			if (this.pending.length > KEEP) this.pending.shift()
 			write(t, this.cur)
 			t.predict(STEP, w)
@@ -149,6 +165,8 @@ export class Predictor {
 		const st = t.steer
 		const aim = t.aimTarget.clone()
 		this.readServerPose(s)
+		// The engine as it was before the first input driven again (the server does not send it)
+		if (this.pending.length) [t.revs, t.gear, t.shift] = this.pending[0].eng
 		for (const p of this.pending) {
 			t.throttle = p.th
 			t.steer = p.st
@@ -202,11 +220,16 @@ export class Predictor {
 			gunPitch: a.gunPitch + (b.gunPitch - a.gunPitch) * k,
 			speed: b.speed,
 			yawRate: b.yawRate,
+			revs: b.revs,
+			gear: b.gear,
+			shift: b.shift,
 		})
 	}
 
 	/** From where the snapshots have put the vehicle. */
 	private start() {
+		// A vehicle put on the map stands with its engine at idle, as the server's does
+		this.tank.revs = this.tank.gear = this.tank.shift = 0
 		this.cur = this.prev = read(this.tank)
 		this.pending.length = 0
 		this.err.x = this.err.z = this.err.yaw = this.err.turret = 0

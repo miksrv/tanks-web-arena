@@ -8,7 +8,7 @@ import type { CameraRig } from '../camera'
 import type { Shells } from '@game/combat/shells'
 import type { Audio } from '../fx/audio'
 import type { Hud } from '../hud'
-import type { Input } from '../input'
+import { LEAVE_KEY, type Input } from '../input'
 import type { Tank } from '@game/tank/tank'
 import { respawnFoldedHtml } from '../hud/spawnMap'
 import type { RespawnTicket } from '@game/match/reserves'
@@ -145,7 +145,8 @@ export class PlayerController {
 			// [air] this.airKey(player, phase)
 			if (phase === 'result') this.rig.turn(0, 0, 0, null)
 			else this.spectate(player, tanks, phase, dt)
-			if (phase === 'battle' && this.input.justPressed('Enter')) this.onLeave?.()
+			// Only the touch controls have a button for it; with a keyboard it is on the pause screen (Esc)
+			if (phase === 'battle' && this.input.justPressed(LEAVE_KEY)) this.onLeave?.()
 			return
 		}
 		// Before the battle (the count, the camera's flight) the mouse moves nothing: the camera comes down behind the

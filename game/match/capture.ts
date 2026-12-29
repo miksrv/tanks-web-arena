@@ -151,10 +151,12 @@ export class Capture {
 		let won: 0 | 1 | -1 | null = null
 		// The weight of an average tank of this battle: the unit of superiority
 		const unit = averageRating(tanks)
+		for (const t of tanks) t.circle = null
 		for (const z of this.zones) {
 			if (z.locked) continue
 			const side = this.updateZone(z, dt, tanks, unit)
 			if (side === null) continue
+			for (const t of tanks) if (t.alive && t.team === side && inZone(z, t.pos.x, t.pos.z)) t.stats.taken++
 			if (this.changeHands) {
 				z.owner = side
 				z.points = 0
@@ -175,7 +177,10 @@ export class Capture {
 	private updateZone(z: CaptureZone, dt: number, tanks: Tank[], unit: number): 0 | 1 | null {
 		const inside = tanks.filter((t) => t.alive && inZone(z, t.pos.x, t.pos.z))
 		const weight = [0, 0]
-		for (const t of inside) weight[t.team] += t.def.rating
+		for (const t of inside) {
+			weight[t.team] += t.def.rating
+			t.circle = z.owner
+		}
 		z.capturing ??= challenger(z, weight)
 		z.contested = false
 		const side = z.capturing

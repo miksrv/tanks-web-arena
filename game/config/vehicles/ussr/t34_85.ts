@@ -14,7 +14,7 @@ export const t34_85: TankDef = {
 	hp: 760,
 	rating: 5.5,
 	speed: 15,
-	reverse: 5,
+	reverse: 2.5,
 	accel: 4.5,
 	hullTurn: 1.0,
 	turretTurn: 0.9,
