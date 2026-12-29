@@ -81,17 +81,63 @@ function dampIntoObstacle(me: Tank, nx: number, nz: number, dt: number) {
 	me.speed *= 1 - c * c * Math.min(1, COLLISION.wallDamping * dt)
 }
 
+/** The deepest contact of two hulls: its normal (from the first to the second) and how far they overlap. */
+const contact = { nx: 0, nz: 0, pen: 0 }
+
+/** Half the hull's width, and how far its end circles sit from its centre: they reach its nose and its tail. */
+const hullCircles = (t: Tank) => {
+	const r = t.def.shape.hullW / 2
+	return { r, off: Math.max(0, t.def.shape.hullL / 2 - r) }
+}
+
+/**
+ * Two hulls, each three circles along its length (nose, centre, tail), as against the world: the pair of circles
+ * nearest each other gives the contact (`pen` below zero: the gap between hulls that do not touch).
+ */
+function nearestCircles(me: Tank, o: Tank) {
+	const a = hullCircles(me)
+	const b = hullCircles(o)
+	const dx = o.pos.x - me.pos.x
+	const dz = o.pos.z - me.pos.z
+	const rr = a.r + b.r
+	contact.pen = -Infinity
+	for (let i = -1; i <= 1; i++) {
+		const ax = me.fx * a.off * i
+		const az = me.fz * a.off * i
+		for (let j = -1; j <= 1; j++) {
+			const cx = dx + o.fx * b.off * j - ax
+			const cz = dz + o.fz * b.off * j - az
+			const d = Math.hypot(cx, cz)
+			if (rr - d <= contact.pen || d < 1e-4) continue
+			contact.pen = rr - d
+			contact.nx = cx / d
+			contact.nz = cz / d
+		}
+	}
+}
+
+/** Do the two hulls touch (`contact` then holds where and how deep). */
+function hullContact(me: Tank, o: Tank): boolean {
+	// Too far for any pair of circles
+	const reach = (me.def.shape.hullL + o.def.shape.hullL) / 2
+	if ((o.pos.x - me.pos.x) ** 2 + (o.pos.z - me.pos.z) ** 2 > reach * reach) return false
+	nearestCircles(me, o)
+	return contact.pen > 0
+}
+
+/** The clear space between two hulls, m, as the collisions see them (below zero: they overlap). */
+export function hullGap(a: Tank, b: Tank): number {
+	nearestCircles(a, b)
+	return -contact.pen
+}
+
 /** `passive`: only `me` is moved and slowed, and nobody is damaged (`resolvePredicted`). */
 function collideWithTank(me: Tank, o: Tank, dt: number, passive = false) {
-	const d = Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z)
-	const rr = me.radius + o.radius
-	if (d > rr || d < 1e-4) return
-	const nx = (o.pos.x - me.pos.x) / d
-	const nz = (o.pos.z - me.pos.z) / d
+	if (!hullContact(me, o)) return
+	const { nx, nz, pen } = contact
 	// Separate by mass; a wreck does not move
 	const wa = o.alive ? o.mass / (me.mass + o.mass) : 1
 	const wb = o.alive ? me.mass / (me.mass + o.mass) : 0
-	const pen = rr - d
 	me.pos.x -= nx * pen * wa
 	me.pos.z -= nz * pen * wa
 	if (o.alive && !passive) {
