@@ -20,8 +20,8 @@ export const BOTS = {
 	extinguishDelay: [1, 3] as const,
 	medkitDelay: [3, 8] as const,
 	engageRange: 330,
-	/** A tank destroyer is the long gun: it takes targets from farther, lays finer and waits for a closer circle. */
-	td: { reach: 1.2, aimError: 0.7, settle: 0.85 },
+	/** A tank destroyer is the sniper: it takes targets from farther, lays finer and waits for a closer circle. */
+	td: { reach: 1.3, aimError: 0.5, settle: 0.7 },
 	retreatHp: 0.28,
 	/** A target with no more health than our shot's damage × margin is worth ×score of its distance: finish it. */
 	oneShotMargin: 0.9,
@@ -67,7 +67,7 @@ export const BOT_AI = {
 		// it was (swerving to and fro at a house, a rock or a wreck that lies across its way) is stuck too
 		millTime: 8,
 		millDistance: 6,
-		reverseTime: 1.8, // s of backing out (or pivoting) after getting stuck
+		reverseTime: 3, // s of backing out (or pivoting) after getting stuck
 		stuckEventsToReroute: 3, // times stuck in a row before the route is redirected
 		stuckClearDistance: 15, // m away from where it last got stuck that wipe the count of times stuck
 		tankCone: 0.9, // rad: half-angle of the cone ahead in which another tank counts as being in the way
@@ -150,9 +150,12 @@ export const BOT_AI = {
 		homeWeight: 3, // weight of our own base once the enemy holds it: getting it back comes first
 		finalPush: 75, // s before the end everyone closes in
 		contactRange: 110, // m: an enemy this close on the way to a point is fought first; farther ones are shot from short halts
-		coverBack: 110, // m short of its point (toward our base) a tank destroyer takes its firing spot
+		coverBack: 170, // m short of its point (toward our base) a tank destroyer takes its firing spot
 		guardRing: 80, // m around a held circle its guards take their spots (an encounter, an assault's defence)
-		coverIdle: 12, // s there with nobody in reach before it drives into the circle itself
+		// A tank destroyer leaves its firing spot for the circle only when told (a rush of the whole side, the final
+		// push) or when the circle is left to it: s there with nobody in reach, with no tank of ours alive to take it…
+		coverIdle: 12,
+		coverIdleBacked: 45, // …and with such tanks alive, and then only into a circle nobody of the enemy is seen near
 		relocateCooldown: 12, // s between two moves of a tank destroyer flushed out of its firing spot
 		/**
 		 * The way to a circle to take, by the side's tactic (`modes/point.ts`): a bot told to come round a flank drives
@@ -186,7 +189,7 @@ export const BOT_AI = {
 		 */
 		packClear: 120,
 		duckMinReload: 3, // s: guns that reload faster keep shooting from the spot instead of ducking into cover
-		reverseSpeed: 3, // m/s, rough, to time the way back out of cover
+		reverseSpeed: 1.5, // m/s, rough, to time the way back out of cover
 		faceArc: 0.45, // rad: a turreted tank standing still turns its hull (front armour) to within this of the threat
 	},
 	/** Scoring of spots to stand on. */
