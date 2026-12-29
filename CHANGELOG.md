@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.14.0
+
+Vehicles earn their own levels, tuning and the next vehicle of their line; driving has gears and weight, and capturing pays.
+
+### Minor Changes
+
+- Every vehicle earns its own experience and levels in battle, shown on its card in the garage
+- Tuning: a level gives a point for one of five axes; every step trades one strength for another
+- Vehicle lines: a vehicle opens when the one before it reaches level 5, others open with your rank
+- Driving: gears shift with a nod of the hull, and the vehicle rolls on when you let the throttle go
+- Reverse is one slow gear, about half as fast as before
+- Capturing a point pays far more, and a point taken gives a bonus to everyone in the circle
+- Extra points for hitting an enemy that stands in a contested circle: Point attack and Point defence
+- Points for capture, support and spotting are shown in the battle log as they come in
+- Tracks leave marks on the ground that fade with time (standard graphics)
+- Graphics: deeper haze, warmer sun and cooler shade, grass and ground in patches of shades
+- Vehicles no longer drive into each other: the hulls meet nose to tail
+- Bots: tank destroyers keep to their firing spots and shoot from farther and finer
+- Ranks come about twice as fast
+- Leaving a battle is a button on the pause screen with a question, no longer a single key
+- Garage: a Settings button in the top bar
+
 ## 0.13.1
 
 A lighter first load and a round of fixes for bots, the aiming circle, battle results and offline play.
