@@ -167,7 +167,7 @@ export class Shells {
 			vy: p.dir.y * p.speed,
 			vz: p.dir.z * p.speed,
 			owner,
-			spec: { pen: p.pen, dmg: p.dmg, caliber: p.caliber, ammo: p.ammo },
+			spec: { pen: p.pen, dmg: p.dmg, caliber: p.caliber, ammo: p.ammo, crit: owner.def.crit },
 			he: p.ammo.he,
 			splash: p.splash,
 			frag: fragKind(p),

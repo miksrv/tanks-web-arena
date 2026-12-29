@@ -36,8 +36,8 @@ export function wounds(part: Part, face: Face, zone: Zone): Pick<HitResult, 'cre
 	return { crew, crew2 }
 }
 
-/** The rack sits low along the hull sides and in the turret bustle. */
-export function rackRoll(part: Part, face: Face, zone: Zone): HitResult['ammoRack'] {
+/** The rack sits low along the hull sides and in the turret bustle. `crit`: × the chance it is only damaged. */
+export function rackRoll(part: Part, face: Face, zone: Zone, crit = 1): HitResult['ammoRack'] {
 	// The ready rounds stand in the open compartment
 	if (zone === 'open') {
 		const r = Math.random()
@@ -49,5 +49,9 @@ export function rackRoll(part: Part, face: Face, zone: Zone): HitResult['ammoRac
 	if (!exposed) return null
 	// Behind Schürzen the shell has lost some of its punch and the splinters are fewer
 	const r = Math.random() / (zone === 'screen' ? ZONES.screenGuard : 1)
-	return r < COMBAT.ammoRackChance ? 'boom' : r < COMBAT.ammoRackChance + COMBAT.rackDamageChance ? 'damaged' : null
+	return r < COMBAT.ammoRackChance
+		? 'boom'
+		: r < COMBAT.ammoRackChance + COMBAT.rackDamageChance * crit
+			? 'damaged'
+			: null
 }

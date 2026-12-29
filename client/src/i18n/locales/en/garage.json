@@ -117,5 +117,69 @@
       "tap": "Tap its icon at the bottom of the screen",
       "pause": "The button in the top left corner, with the scores and full screen"
     }
+  },
+  "tuning": {
+    "level": "Level {{n}}",
+    "open": "Tuning",
+    "freePoints_one": "{{count}} point",
+    "freePoints_other": "{{count}} points",
+    "points": "Points to spend: {{free}}",
+    "guest": "Tuning opens once you register. The vehicle is earning its experience already.",
+    "stock": "As built",
+    "lock": {
+      "after": "Opens when the {{vehicle}} reaches level {{level}}.",
+      "rank": "Opens with the rank: {{rank}} (level {{level}})."
+    },
+    "axes": {
+      "aiming": {
+        "name": "Aiming",
+        "plus": "Aim time",
+        "minus": "Accuracy"
+      },
+      "stability": {
+        "name": "Stability",
+        "plus": "Stabiliser",
+        "minus": "Turret traverse"
+      },
+      "loading": {
+        "name": "Loading",
+        "plus": "Reload",
+        "minus": "Module damage"
+      },
+      "running": {
+        "name": "Running gear",
+        "plus": "Speed",
+        "minus": "Acceleration"
+      },
+      "watch": {
+        "name": "Watch",
+        "plus": "View range",
+        "minus": "Concealment"
+      }
+    },
+    "stats": {
+      "aimTime": "Aiming time",
+      "dispersion": "Dispersion at 100 m",
+      "aimSpread": "Spread on the move",
+      "turretTurn": "Turret traverse",
+      "reload": "Reload",
+      "crit": "Module damage",
+      "speed": "Speed",
+      "accel": "Acceleration",
+      "hullTurn": "Hull turn",
+      "shift": "Gear shift",
+      "viewRange": "View range",
+      "camo": "Concealment"
+    },
+    "units": {
+      "s": "{{n}} s",
+      "m": "{{n}} m",
+      "deg": "{{n}} °/s",
+      "kmh": "{{n}} km/h",
+      "ms2": "{{n}} m/s²"
+    },
+    "confirmTitle": "Apply the tuning?",
+    "confirmText": "The steps you chose stay on the vehicle. They cannot be taken back.",
+    "confirmYes": "Apply"
   }
 }

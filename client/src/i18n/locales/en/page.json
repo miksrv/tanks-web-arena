@@ -46,7 +46,14 @@
     "online": "Online game",
     "local": "Local game",
     "localNote": "Battle with bots",
-    "checking": "Checking the server…"
+    "checking": "Checking the server…",
+    "tune": "Vehicle tuning",
+    "tuning": "Tuning",
+    "tuneStats": "Numbers",
+    "tuneApply": "Apply",
+    "settings": "Settings",
+    "hangar": "Garage",
+    "tuneProgress": "Vehicle experience"
   },
   "rotate": {
     "title": "Turn your phone",
@@ -68,5 +75,6 @@
     "text": "Statistics and player pages are kept on the game's server and are not available offline. You can still play: your battles will count once you are back online.",
     "note": "The game's server is out of reach"
   },
-  "toMenu": "To menu"
+  "toMenu": "To menu",
+  "cancel": "Cancel"
 }

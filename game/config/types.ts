@@ -391,6 +391,12 @@ export interface TankDef {
 	sight?: number
 	camo: number // 0..1 base concealment
 	/**
+	 * Set by a build only (`tuned`): × the chances that its shells damage a module of the vehicle they go through
+	 * (a track, the engine, the turret ring, the gun, the ammo rack), and × the time its gearbox takes to shift.
+	 */
+	crit?: number
+	shift?: number
+	/**
 	 * Offered to nobody: not in the garage, never in a bot's hands, refused by the ranked server (an experiment kept
 	 * in the code: the Karl). The dev server's `?tank=` still opens it.
 	 */
