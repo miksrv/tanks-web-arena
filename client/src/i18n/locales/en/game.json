@@ -69,7 +69,7 @@
     "skirmish": "Last team standing: no bases, no respawns.",
     "standard": "Each team has a base. The team with more reserves wins.",
     "encounter": "A fight for one point in the centre. Whoever holds it drains the enemy's reserves.",
-    "assault": "One team defends its base, the other storms it.",
+    "assault": "One team defends its point, the other storms it.",
     "frontline": "Five points. The side holding fewer loses reserves. Respawn at your points.",
     "breakthrough": "Prototype. The attack takes the points one by one, the defence holds them."
   },
@@ -78,8 +78,8 @@
     "standard": "Wear the enemy down: the side that runs out of reserves first loses",
     "encounter": "Capture the point in the centre and hold it",
     "assault": {
-      "attack": "Capture the enemy base",
-      "defence": "Hold the base until time runs out"
+      "attack": "Capture the enemy point",
+      "defence": "Hold the point until time runs out"
     },
     "frontline": "Hold more points than the enemy",
     "breakthrough": {
@@ -214,7 +214,7 @@
     "invader": {
       "name": "Invader",
       "why": "capture points {{count}}",
-      "whyBase": "base captured",
+      "whyBase": "point captured",
       "how_one": "Win with at least {{n}} capture point",
       "how_other": "Win with at least {{n}} capture points"
     },

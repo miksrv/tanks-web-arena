@@ -32,6 +32,7 @@ function tanker(
 		me: name === NAME_YOU,
 		human: name === NAME_YOU,
 		level: name === NAME_YOU ? 6 : 0,
+		vehicleLevel: name === NAME_YOU ? 5 : 3 + (name.length % 5),
 	}
 }
 
@@ -85,7 +86,7 @@ export function sampleBattle(kind: SampleBattle): BattleSummary {
 		team: 0,
 		online: false,
 		left: false,
-		score: me.score,
+		score: win ? Math.round(me.score * 1.2) : me.score,
 		parts: win
 			? [
 					{ key: 'damage', count: 2650, points: 795 },
@@ -93,6 +94,7 @@ export function sampleBattle(kind: SampleBattle): BattleSummary {
 					{ key: 'pens', count: 11, points: 220 },
 					{ key: 'kills', count: 4, points: 600 },
 					{ key: 'support', count: 3, points: 144 },
+					{ key: 'win', count: 20, points: Math.round(me.score * 0.2) },
 				]
 			: [
 					{ key: 'damage', count: 870, points: 261 },

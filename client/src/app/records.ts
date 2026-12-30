@@ -87,11 +87,17 @@ export class TankRecords {
 	}
 
 	/** The battle has ended: report it. */
-	finish(player: Tank, match: Match, medals: readonly Medal[], shooting: ShotTotals): Promise<void> {
+	finish(
+		player: Tank,
+		tanks: readonly Tank[],
+		match: Match,
+		medals: readonly Medal[],
+		shooting: ShotTotals,
+	): Promise<void> {
 		// Taken now: the facts are the battle's as it ended, and the next battle may begin before the hosting answers
 		const opened = this.open
 		this.open = null
-		const facts = battleFacts(player, match, shooting, medals)
+		const facts = battleFacts(player, tanks, match, shooting, medals)
 		const endedAt = Date.now()
 		this.reporting = (opened ? this.report(opened, facts, endedAt) : Promise.resolve()).catch(() => undefined)
 		return this.reporting

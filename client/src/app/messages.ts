@@ -65,7 +65,7 @@ export function mapTitle(terrain: Terrain): string {
 }
 
 /** The outcomes with a line of their own when nobody won (`battle.outcome.draw`); any other is "time is up". */
-const DRAWN = ['destroyed', 'capture', 'reserves', 'points'] as const
+const DRAWN = ['destroyed', 'reserves', 'points'] as const
 const drawnBy = (o: Outcome) => DRAWN.find((d) => d === o) ?? 'time'
 
 /** A circle changed hands (encounter, frontline, breakthrough): the line for the feed, as `team` sees it. */

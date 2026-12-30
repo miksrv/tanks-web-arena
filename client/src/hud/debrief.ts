@@ -46,12 +46,14 @@ const AT = {
 
 /** An element that comes in at `at` s: `data-at`; a number that counts up to `data-to` over `data-dur` s from then. */
 const at = (s: number) => `data-at="${s.toFixed(2)}"`
-const counter = (to: number, from: number, dur: number, fmt: 'n' | 'pct' | 'plus' = 'n') =>
+const counter = (to: number, from: number, dur: number, fmt: 'n' | 'pct' | 'plus' | 'share' = 'n') =>
 	`<b class="count" data-at="${from.toFixed(2)}" data-to="${to}" data-dur="${dur}" data-fmt="${fmt}">0</b>`
 
 function format(v: number, fmt: string): string {
 	if (fmt === 'pct') return pct(v / 100)
-	if (fmt === 'plus') return `+${num(Math.round(v))}`
+	const sign = v < 0 ? '−' : '+'
+	if (fmt === 'share') return `${sign}${pct(Math.abs(Math.round(v)) / 100)}`
+	if (fmt === 'plus') return `${sign}${num(Math.abs(Math.round(v)))}`
 	return num(Math.round(v))
 }
 
@@ -71,15 +73,18 @@ function headHtml(s: BattleSummary): string {
 
 /**
  * The score from `start`, on the page across its width: the total large in the middle, under it a column per part
- * (what was done and the points for it), the parts coming in one by one while the total counts up with them.
+ * (what was done and the points for it; last, what the battle added to them: for the victory, for a battle with
+ * people), the parts coming in one by one while the total counts up with them.
  */
 function scoreHtml(s: BattleSummary, record: boolean, start: number): string {
 	const first = start + AT.scoreRow
 	const parts = s.parts.map((p, i) => {
 		const from = first + i * AT.scoreStep
+		// What the battle added (a victory, a battle with people) or took (left): its share in place of a count
+		const bonus = p.key === 'win' || p.key === 'company' || p.key === 'left'
 		return (
-			`<div class="spart${p.points ? '' : ' zero'}" ${at(from)}><span>${tr(`debrief.score.${p.key}`)}</span>` +
-			`${counter(p.count, from, AT.count)}${counter(p.points, from, AT.count, 'plus')}</div>`
+			`<div class="spart${p.points ? '' : ' zero'}${p.points < 0 ? ' minus' : ''}" ${at(from)}><span>${tr(`debrief.score.${p.key}`)}</span>` +
+			`${counter(p.count, from, AT.count, bonus ? 'share' : 'n')}${counter(p.points, from, AT.count, 'plus')}</div>`
 		)
 	})
 	const end = first + s.parts.length * AT.scoreStep
@@ -195,6 +200,10 @@ function medalsHtml(s: BattleSummary, start: number): string {
 	return `<div class="dmedals">${cards.join('')}</div>`
 }
 
+/** The level of a tanker's vehicle after its name: a bare number, as in the corner of a vehicle's card in the garage. */
+const levelMark = (level: number) =>
+	`<i class="lvl" title="${t('garage.tuning.level', { n: num(level) })}">${num(level)}</i>`
+
 /** One side of the battle, best score first; the player's row is marked. */
 function sideHtml(rows: TankerRow[], team: 0 | 1, won: boolean | null): string {
 	const nation = team === 0 ? 'ussr' : 'germany'
@@ -203,7 +212,7 @@ function sideHtml(rows: TankerRow[], team: 0 | 1, won: boolean | null): string {
 		.map(
 			(r, i) =>
 				`<tr class="${r.me ? 'me' : ''}${r.alive ? '' : ' dead'}"><td class="place">${i + 1}</td>` +
-				`<td>${whoMark(r.human, r.level)}${escape(tankName(r.name))}<small>${vehicleName(TANKS[r.vehicle])}</small></td>` +
+				`<td>${whoMark(r.human, r.level)}${escape(tankName(r.name))}<small>${vehicleName(TANKS[r.vehicle])}</small>${levelMark(r.vehicleLevel)}</td>` +
 				`<td>${num(r.score)}</td><td>${num(r.kills)}</td><td>${num(r.damage)}</td></tr>`,
 		)
 		.join('')

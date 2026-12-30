@@ -10,7 +10,10 @@
     "assist": "Assisted damage",
     "pens": "Penetrations",
     "kills": "Destroyed",
-    "support": "Support"
+    "support": "Support",
+    "win": "Victory",
+    "company": "Battle with players",
+    "left": "Battle left"
   },
   "numbers": {
     "damage": "Damage dealt",

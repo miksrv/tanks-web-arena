@@ -1,7 +1,8 @@
 import { SCORE, type BattleMode } from '@game/config'
 import type { Match } from '@game/match/match'
+import { spent } from '@game/match/progress'
 import type { CareerMedal, Medal } from '@game/match/medals'
-import { scoreOf, supportOf } from '@game/match/score'
+import { scoreBonus, scoreOf, supportOf, withBonus } from '@game/match/score'
 import type { Tank } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
 import type { BattleReport, ExchangeRow } from './battleReport'
@@ -10,7 +11,11 @@ import type { TankRecord } from '../records'
 
 /** One line of the battle score: what was done, how much, and the points it brought. */
 interface ScorePart {
-	key: 'damage' | 'assist' | 'pens' | 'kills' | 'support'
+	/**
+	 * `win`, `company`, `left`: what the battle added to the score or took from it (`scoreBonus`); their `count` is
+	 * the share, in percent.
+	 */
+	key: 'damage' | 'assist' | 'pens' | 'kills' | 'support' | 'win' | 'company' | 'left'
 	count: number
 	points: number
 }
@@ -30,6 +35,8 @@ export interface TankerRow {
 	human: boolean
 	/** The level of their rank, for its badge (0: none). */
 	level: number
+	/** The level of the vehicle (`TUNING.levels`): the player's own, anyone else's by the points on its build. */
+	vehicleLevel: number
 }
 
 /**
@@ -49,6 +56,7 @@ export interface BattleSummary {
 	online: boolean
 	/** The player left the battle under way. */
 	left: boolean
+	/** The score the battle is recorded with: the parts earned and what the battle added to them. */
 	score: number
 	parts: ScorePart[]
 	damage: number
@@ -74,7 +82,10 @@ export interface BattleSummary {
 	received: ExchangeRow[]
 }
 
-/** The summary of the battle that has just ended, as `player` fought it. */
+/**
+ * The summary of the battle that has just ended, as `player` fought it. `vehicleLevel`: the level of the player's
+ * vehicle, as the garage shows it.
+ */
 export function summarize(
 	player: Tank,
 	tanks: readonly Tank[],
@@ -86,6 +97,7 @@ export function summarize(
 	before: TankRecord | null,
 	xpBefore: number | null,
 	online: boolean,
+	vehicleLevel: number,
 ): BattleSummary {
 	const s = player.stats
 	const { result, reason } = outcomeOf(match.winner, match.outcome, player.team)
@@ -93,6 +105,11 @@ export function summarize(
 	const { shots, hits } = report.totals()
 	const { dealt, taken } = report.exchange()
 	const r = Math.round
+	const earned = r(scoreOf(player))
+	const bonus = scoreBonus(player, tanks, match.winner, left)
+	const score = withBonus(scoreOf(player), bonus)
+	// The two shares come to exactly what the battle added
+	const forWin = bonus.company ? r(earned * bonus.win) : score - earned
 	return {
 		result: left ? 'loss' : result,
 		reason,
@@ -105,13 +122,18 @@ export function summarize(
 		team: player.team,
 		online,
 		left,
-		score: r(scoreOf(player)),
+		score,
 		parts: [
 			{ key: 'damage', count: r(player.damageDealt), points: r(player.damageDealt * SCORE.damage) },
 			{ key: 'assist', count: r(s.assist), points: r(s.assist * SCORE.spotDamage) },
 			{ key: 'pens', count: s.pens, points: r(s.pens * SCORE.pen) },
 			{ key: 'kills', count: player.kills, points: r(player.kills * SCORE.kill) },
 			{ key: 'support', count: r(supportOf(player)), points: r(supportOf(player)) },
+			...(bonus.win ? [{ key: 'win' as const, count: r(bonus.win * 100), points: forWin }] : []),
+			...(bonus.company
+				? [{ key: 'company' as const, count: r(bonus.company * 100), points: score - earned - forWin }]
+				: []),
+			...(bonus.left ? [{ key: 'left' as const, count: r(bonus.left * 100), points: score - earned }] : []),
 		],
 		damage: r(player.damageDealt),
 		kills: player.kills,
@@ -140,6 +162,8 @@ export function summarize(
 				me: t === player,
 				human: t.human || t.isPlayer,
 				level: t.level,
+				// A bot has every point of its level on its build; a person's free points do not show to the others
+				vehicleLevel: t === player ? vehicleLevel : 1 + spent(t.def.build ?? {}),
 			}))
 			.sort((a, b) => b.score - a.score),
 		dealt,

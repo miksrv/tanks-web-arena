@@ -78,7 +78,6 @@
   "supplyOursDestroyed": "Our supply depot destroyed",
   "supplyTheirsDestroyed": "Enemy supply depot destroyed",
   "bridgeDestroyed": "Bridge destroyed",
-  "captureReset": "Capture reset: −{{points}}",
   "online": {
     "joined": "{{name}} joins the battle ({{vehicle}})",
     "botTookOver": "Player left: a bot drives the {{vehicle}}"
@@ -86,7 +85,7 @@
   "outcome": {
     "win": {
       "destroyed": "{{side}}: all enemy vehicles destroyed",
-      "capture": "{{side}}: base captured",
+      "capture": "{{side}}: point captured",
       "time": "{{side}}: time is up, they have more vehicles",
       "defended": "{{side}}: the defence held",
       "left": "You left the battle",
@@ -96,7 +95,6 @@
     },
     "draw": {
       "destroyed": "All vehicles destroyed",
-      "capture": "Both bases captured",
       "reserves": "Both sides' reserves exhausted",
       "points": "Time is up, reserves are even",
       "time": "Time is up"
