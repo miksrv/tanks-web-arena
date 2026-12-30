@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { OFFLINE_MODES, offered } from '@game/config'
+import { cleanBuild, cleanLevel } from '@game/match/progress'
 import { readChoice } from '@game/world/choice'
 import {
 	DEFAULT_PORT,
@@ -122,15 +123,18 @@ wss.on('connection', (ws: WebSocket, req) => {
 		if (stopping) return ws.close()
 		if (msg.protocol !== PROTOCOL) return refuse('outdated')
 		if (typeof msg.tank !== 'string' || !offered(msg.tank)) return refuse('unknownVehicle')
+		// The vehicle's tuning is the browser's word (the builds are not the API's yet): cut to what a level allows
+		const level = cleanLevel(msg.level)
+		const build = cleanBuild(msg.build, level - 1)
 		if (msg.t === 'create') {
 			if (battle) return refuse('battleRunning')
 			const choice = readChoice(msg.choice)
 			// A mode without returns is the browser's own: here someone would wait out the battle knocked out
 			if (choice.mode !== 'random' && OFFLINE_MODES.includes(choice.mode)) choice.mode = 'random'
-			battle = new Battle(msg.tank, choice)
+			battle = new Battle(msg.tank, choice, build, level)
 			log('battle', battle.id, 'created by', who, JSON.stringify(battle.map))
 		} else if (!battle) return refuse('battleOver')
-		const seat = battle.join(msg.tank, send, playerOf(msg.ticket), msg.t === 'create')
+		const seat = battle.join(msg.tank, build, send, playerOf(msg.ticket), msg.t === 'create')
 		if (typeof seat === 'string') return refuse(seat)
 		mine = { battle, seat }
 		players.add(ws)

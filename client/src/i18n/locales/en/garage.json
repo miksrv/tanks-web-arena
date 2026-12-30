@@ -22,14 +22,18 @@
       "random": "Random",
       "randomNote": "Weather and time of day are drawn before the battle: mostly clear, sometimes fog or rain.",
       "note": "{{note}} View range {{view}}%."
-    },
-    "graphics": {
-      "title": "Graphics",
-      "standard": "Standard",
-      "standardNote": "Shadows, thick grass, a sharp picture.",
-      "light": "Light",
-      "lightNote": "No shadows, thinner grass, a softer picture: for weak devices. The map and the view range stay the same."
     }
+  },
+  "settings": {
+    "graphics": "Graphics",
+    "standard": "Standard",
+    "light": "Light",
+    "music": "Music volume",
+    "effects": "Effects volume",
+    "percent": "{{n}}%",
+    "standardNote": "Shadows, thick grass, a sharp picture.",
+    "lightNote": "No shadows, thinner grass, a softer picture: for weak devices. The map and the view range stay the same.",
+    "inGarage": "Graphics can be changed only in the garage."
   },
   "server": {
     "down": "Server unavailable",

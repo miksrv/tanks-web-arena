@@ -33,6 +33,9 @@ export class BotBrain implements Bot {
 	target: Tank | null = null
 	private spot: Pt | null = null
 	fellBack = false
+	charging = false
+	pace = 1
+	waiting = false
 	readonly gunner: BotGunner
 	// [air] /** An anti-aircraft vehicle's guns against aircraft (`AirGunner`); the pilot of a life in the side's aircraft. */
 	// [air] private readonly airGunner: AirGunner | null
@@ -168,7 +171,8 @@ export class BotBrain implements Bot {
 		this.supply.reset()
 		this.backOutUntil = 0
 		this.stations.reset()
-		this.fellBack = false
+		this.fellBack = this.charging = this.waiting = false
+		this.pace = 1
 		const p = this.role.plan(w, this)
 		this.mode = p.mode
 		this.setPath(p.path, p.holdSpot)
@@ -204,6 +208,10 @@ export class BotBrain implements Bot {
 			f.enemyNear = enemyNear
 			f.hurt = hurt
 			this.role.think(this, f)
+		} else {
+			// Gone for shells: no longer part of a group's rush (the role, which sets these, is not asked meanwhile)
+			this.charging = this.waiting = false
+			this.pace = 1
 		}
 		if (this.mode === 'retreat' && was !== 'retreat') this.backOutUntil = time + BOT_AI.core.backOut
 		if (this.mode === 'engage' && !this.target) this.fightOver()
@@ -231,7 +239,8 @@ export class BotBrain implements Bot {
 		if (reroute && this.followsPath) this.setPath(reroute, this.holdSpot)
 		this.avoidance.apply(dt, cmd)
 		// A short halt for a lined-up shot (the reticle never closes on the move); not while fleeing or backing away
-		if (this.gunner.halting && this.mode !== 'retreat' && this.evadeTimer <= 0) cmd.throttle = cmd.steer = 0
+		if (this.gunner.halting && !this.charging && this.mode !== 'retreat' && this.evadeTimer <= 0)
+			cmd.throttle = cmd.steer = 0
 		me.throttle = cmd.throttle
 		me.steer = cmd.steer
 	}
@@ -322,6 +331,13 @@ export class BotBrain implements Bot {
 		const way = via ? [...routeAcross(t, from, via), ...routeAcross(t, via, spot)] : routeAcross(t, from, spot)
 		this.setPath(here ? [] : way, spot)
 		this.mode = here ? 'hold' : 'advance'
+		this.captureZone = z
+	}
+
+	shiftIn(w: WorldRefs, z: CaptureZone) {
+		const spot = spotInZone(w, this.tank, z)
+		this.setPath([spot], spot)
+		this.mode = 'advance'
 		this.captureZone = z
 	}
 
@@ -418,7 +434,8 @@ export class BotBrain implements Bot {
 	private shiftWhenBlind(w: WorldRefs) {
 		const me = this.tank
 		const t = this.target
-		if (this.mode !== 'hold' || !t || !this.holdSpot || me.def.gun.howitzer || this.holdingCircle) return
+		if (this.mode !== 'hold' || !t || !this.holdSpot || me.def.gun.howitzer || this.holdingCircle || this.waiting)
+			return
 		if (this.fighter.blind <= BOT_AI.core.holdBlindShift) return
 		this.holdSpot = spotToward(w, me, t)
 		this.gunner.noLosTimer = this.gunner.elevTimer = 0
@@ -436,8 +453,8 @@ export class BotBrain implements Bot {
 			this.fighter.retarget()
 		} else if (!seen && !me.def.gun.howitzer && this.evadeTimer <= 0) {
 			if (this.mode === 'retreat' || this.mode === 'relocate') return
-			// Backing out of the circle would throw the capture (or its defence) away
-			if (this.holdingCircle) return
+			// Backing out of the circle would throw the capture (or its defence) away; a charge is not broken off either
+			if (this.holdingCircle || this.charging) return
 			this.evadeTimer = BOT_AI.core.evadeTime
 			this.evadeFrom = { x: by.pos.x, z: by.pos.z }
 			// The spot is known to the enemy: once backed out, hold another one off to the side, not the same one again
@@ -496,7 +513,7 @@ export class BotBrain implements Bot {
 		const d = Math.hypot(p.x - me.pos.x, p.z - me.pos.z)
 		if (d < BOT_AI.core.waypointRadius || (d < BOT_AI.core.waypointRadius * 2.5 && occupied(w, me, p))) this.wp++
 		else if (this.backingOut && !this.blockedBehind(w)) reverseTo(me, cmd, p)
-		else steerTo(me, cmd, p, 1)
+		else steerTo(me, cmd, p, this.charging ? this.pace : 1)
 	}
 
 	/** Something behind a bot backing out of contact: it gives the backing up and turns round. */

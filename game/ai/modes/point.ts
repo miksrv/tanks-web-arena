@@ -1,15 +1,17 @@
 import { BOT_AI } from '../../config'
-import { inZone, type CaptureZone } from '../../match/capture'
+import type { CaptureZone } from '../../match/capture'
 import type { Tank, WorldRefs } from '../../tank/tank'
 import type { Member } from '../team'
+import type { Pt } from '../types'
+import { Pushes } from './pushes'
 import type { Objective, PointTactic, TeamPlan } from './types'
 
 /**
- * A plan with one objective for the whole team: the one circle fought over (an encounter's point, an assault's base,
+ * A plan with one objective for the whole team: the one circle fought over (an encounter's point, an assault's point,
  * a breakthrough's sector). The side that does not hold it takes it, the side that does stands on it; when it changes
  * hands, or the front moves on, so does everyone. The side's tactic says which way its bots come at a circle to take
- * (`approachOf`), which of them go for it without a fight on the way (`rushOf`), whether they wait short of it for
- * one another and go in together (`gatherRange`) and where they stand to hold one (`ringOf`).
+ * (`approachOf`), which of them go for it without a fight on the way (`rushOf`), whether they gather short of it
+ * and go in by groups (`rallyOf`) and where they stand to hold one (`ringOf`).
  */
 export class PointPlan implements TeamPlan {
 	private job: Objective | null = null
@@ -17,16 +19,15 @@ export class PointPlan implements TeamPlan {
 	private readonly order = new Map<Tank, number>()
 	/** The flank of a one-sided approach, for the whole battle. */
 	private readonly flank = Math.random() < 0.5 ? 1 : -1
-	/** A side that goes in as one (`together`): the circle it gathers for, and whether it is pushing into it now. */
-	private gatherFor: CaptureZone | null = null
-	private pushing = false
-	/** s since the first bot came near the circle (gathering), or since the push began. */
-	private clock = 0
+	/** A side that goes in by groups (`together`): who waits for whom, and who drives in. */
+	private readonly pushes: Pushes | null
 
 	constructor(
 		private readonly team: 0 | 1,
 		private readonly tactic: PointTactic,
-	) {}
+	) {
+		this.pushes = tactic.together ? new Pushes(team, tactic.around ?? 0) : null
+	}
 
 	private numberOf(t: Tank): number {
 		let n = this.order.get(t)
@@ -51,13 +52,16 @@ export class PointPlan implements TeamPlan {
 		}
 	}
 
-	rushOf(t: Tank): boolean {
-		const { rush } = this.tactic
-		return rush === 'all' || (rush === 'fast' && (t.def.role === 'light' || t.def.role === 'medium'))
+	rushOf(): boolean {
+		return !!this.tactic.rush
 	}
 
-	gatherRange(): number {
-		return this.gatherFor && !this.pushing ? BOT_AI.front.gather.range : 0
+	rallyOf(t: Tank): Pt | null {
+		return this.pushes?.rallyOf(t) ?? null
+	}
+
+	paceOf(t: Tank): number {
+		return this.pushes?.paceOf(t) ?? 1
 	}
 
 	ringOf(t: Tank): number {
@@ -74,51 +78,12 @@ export class PointPlan implements TeamPlan {
 		}
 	}
 
-	/**
-	 * Nothing to deal out (everyone has the same objective); a side that goes in as one counts who has come near the
-	 * circle to take, and says when to go in (`BOT_AI.front.gather`).
-	 */
+	/** Nothing to deal out (everyone has the same objective), but the groups of a side that goes in by them. */
 	update(w: WorldRefs, members: readonly Member[], _time: number, dt: number) {
-		if (!this.tactic.together) return
+		if (!this.pushes) return
 		const zone = this.objectiveOf(w).zone
-		if (zone.owner === this.team) {
-			this.gatherFor = null
-			return
-		}
-		if (zone !== this.gatherFor) {
-			this.gatherFor = zone
-			this.pushing = false
-			this.clock = 0
-		}
-		const g = BOT_AI.front.gather
-		let all = 0
-		let near = 0
-		let inside = 0
-		for (const m of members) {
-			const t = m.tank
-			// Only crews free to join the push count toward the rally threshold.
-			if (!t.alive || t.def.aa || t.def.role === 'spg' || m.resupplying || m.onOrder || t.tracked > 0) continue
-			all++
-			if (Math.hypot(zone.x - t.pos.x, zone.z - t.pos.z) < g.range) near++
-			if (inZone(zone, t.pos.x, t.pos.z)) inside++
-		}
-		// Reinforce a player who has already entered the sector, even with the rest still en route.
-		const committed =
-			inside > 0 ||
-			w.tanks.some((t) => t.team === this.team && t.isPlayer && t.alive && inZone(zone, t.pos.x, t.pos.z))
-		if (this.pushing) {
-			this.clock += dt
-			if (this.clock > g.pushMin && !committed && near < g.regroup) {
-				this.pushing = false
-				this.clock = 0
-			}
-			return
-		}
-		this.clock = near > 0 ? this.clock + dt : 0
-		if (committed || (near > 0 && (near >= Math.ceil(all * g.share) || this.clock > g.maxWait))) {
-			this.pushing = true
-			this.clock = 0
-		}
+		if (zone.owner === this.team) this.pushes.stop()
+		else this.pushes.update(w, zone, members, dt)
 	}
 
 	freePoint(): CaptureZone | null {

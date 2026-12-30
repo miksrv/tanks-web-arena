@@ -22,6 +22,7 @@ export const is2: TankDef = {
 	armor: { front: 155, side: 90, rear: 60, top: 30, tFront: 110, tSide: 95, tRear: 90 },
 	viewRange: 350,
 	sight: 4.0,
+	marks: 'chevrons',
 	viewSector: 52,
 	camo: 0.07,
 	shape: {

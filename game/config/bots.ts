@@ -8,6 +8,12 @@ export const BOTS = {
 	 */
 	rivalEdge: 0.1,
 	rivalEdgeMax: 0.3,
+	/**
+	 * A hard battle, rolled for each battle (`chance`): the bots of the side facing the person who set the battle up
+	 * are `skill` more skilled on top of the edge above, and their vehicles are `levels` (from, to) above that
+	 * person's vehicle. Otherwise they are levelled around it like the person's own side (`TUNING.botSpread`).
+	 */
+	hard: { chance: 0.5, skill: 0.15, levels: [1, 3] as const },
 	skillTop: 0.95,
 	aimErrorMax: 1.6, // m at skill 0 (×(1 − skill))
 	/** Reticle bloom a bot fires at: aimBloomMax − aimBloomSkill × skill (skill 0.2 → 0.65, 0.85 → 0.33). */
@@ -167,12 +173,25 @@ export const BOT_AI = {
 		flankFrom: 260,
 		forwardRing: 150, // m around a held circle its guards stand with the tactic that meets the enemy ahead of it
 		/**
-		 * A side that goes in as one (a tactic with `together`, `modes/point.ts`): a bot that comes within `range` m of
-		 * the circle to take waits there, shooting, until `share` of the side's tanks (artillery not counted) are that
-		 * close, or `maxWait` s after the first one came; then everyone drives in. Once `pushMin` s into the push with
-		 * nobody of ours in the circle and fewer than `regroup` near it, the push has failed: the side gathers again.
+		 * A side that goes in by groups (a tactic with `together`, `modes/pushes.ts`): its tanks gather at a rally point
+		 * out of the fight and drive in from there as one, without a halt on the way.
 		 */
-		gather: { range: 140, share: 0.6, maxWait: 20, pushMin: 10, regroup: 2 },
+		gather: {
+			range: 230, // m from the circle to the rally point
+			flankTurn: 1.1, // rad round the circle from the straight way to the rally point of a group that comes round a flank
+			spread: 50, // m around the rally point within which a tank has arrived
+			shelter: 35, // m around it a tank looks for a spot out of the circle's sight
+			share: 0.6, // of the side's tanks (artillery not counted) at the rally point: the group goes…
+			least: 2, // …and never fewer than this many
+			maxWait: 20, // s after the first one came the group goes with those that are there…
+			loneWait: 40, // …and a tank still alone goes by itself
+			noReturn: 60, // m from the circle's edge: nearer, a tank left alone drives on into it, farther it turns back
+			ahead: 15, // m nearer the circle than its group's mean: the tank slows down…
+			pace: 0.5, // …to this share of the throttle
+			straggler: 80, // m behind the leader: a tank so far back is not waited for
+		},
+		chargeFire: 120, // m: on the way in a tank fires on the move, unaimed, at an enemy this close, and never stops for a shot
+		shiftSpot: [6, 11], // s between two changes of the spot in a circle being taken, for a tank under fire there
 	},
 	/** The gunfight: firing positions and cover. */
 	fight: {

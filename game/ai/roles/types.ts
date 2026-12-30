@@ -20,6 +20,14 @@ export interface Bot {
 	/** Badly hurt and already fallen back to cover this round: it holds there until it is hit again. */
 	fellBack: boolean
 	readonly pathDone: boolean
+	/**
+	 * On its way to a circle with orders not to fight on the way (the role sets it every frame): no halts for a shot, no
+	 * backing away from a hit. `pace`: × its throttle meanwhile.
+	 */
+	charging: boolean
+	pace: number
+	/** Waiting for its group out of the fight: a target it cannot see from there does not draw it out. */
+	waiting: boolean
 	/** The last enemy is out there: everyone hunts it, nobody waits or falls back. */
 	readonly hunting: boolean
 	/** Sent back to break up a capture of our base: stay put there. */
@@ -39,6 +47,8 @@ export interface Bot {
 	seek(w: WorldRefs, time: number): void
 	/** Drive into the circle `z` and stay in it (to take it, or to keep it); by way of `via` when given. */
 	occupy(w: WorldRefs, z: CaptureZone, via?: Pt | null): void
+	/** To another spot in the circle `z` it stands in. */
+	shiftIn(w: WorldRefs, z: CaptureZone): void
 	/** Give up the circle it was taking (the next move is the role's). */
 	dropCapture(): void
 	dist(p: Pt | Tank): number

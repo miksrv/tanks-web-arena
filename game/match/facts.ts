@@ -2,7 +2,7 @@ import type { ShotTotals } from '../tank/crew'
 import type { Tank } from '../tank/tank'
 import type { Match } from './match'
 import type { Medal } from './medals'
-import { scoreOf, supportOf } from './score'
+import { scoreBonus, scoreOf, supportOf, withBonus } from './score'
 
 /** One person's finished battle as the API stores it (`battles` in api/): the only numbers statistics are made from. */
 export interface BattleFacts extends ShotTotals {
@@ -16,7 +16,10 @@ export interface BattleFacts extends ShotTotals {
 	assist: number
 	blocked: number
 	spots: number
-	/** The battle score («Очки», `scoreOf`) and its support part («Помощь», `supportOf`). */
+	/**
+	 * The battle score («Очки», `scoreOf`) with what the battle added to it (`scoreBonus`: a victory, a battle with
+	 * another person), and the score's support part («Помощь», `supportOf`) as it was earned.
+	 */
 	score: number
 	support: number
 	/** Medal ids (`MedalId`): the client names them. */
@@ -24,11 +27,12 @@ export interface BattleFacts extends ShotTotals {
 }
 
 /**
- * `t`'s battle for the statistics. `left`: its player has left a battle under way, which is a loss whatever their
+ * `t`'s battle for the statistics, among `tanks` (every vehicle of the battle). `left`: its player has left a battle under way, which is a loss whatever their
  * side goes on to do, without medals.
  */
 export function battleFacts(
 	t: Tank,
+	tanks: readonly Tank[],
 	match: Match,
 	shooting: ShotTotals,
 	medals: readonly Medal[],
@@ -44,7 +48,7 @@ export function battleFacts(
 		assist: Math.round(t.stats.assist),
 		blocked: Math.round(t.stats.blocked),
 		spots: t.spots,
-		score: Math.round(scoreOf(t)),
+		score: withBonus(scoreOf(t), scoreBonus(t, tanks, winner, left)),
 		support: Math.round(supportOf(t)),
 		...shooting,
 		medals: left ? [] : medals.map((m) => m.id),

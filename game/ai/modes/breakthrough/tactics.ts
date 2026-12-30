@@ -1,15 +1,12 @@
 import type { PointTactic } from '../types'
 
 /**
- * Breakthrough, the attacking side: the way its bots come at the sector's circle (`approach`). Whatever the way, the
- * side goes in as one and drives into the circle, the defenders' place to come back at, stopping on the way only to
- * shoot (`rush`, `together`).
+ * Breakthrough, the attacking side: its bots gather out of the fight and drive into the sector's circle by groups,
+ * without stopping on the way (`together`, `rush`), the odd group round a flank (`around`).
  */
 export const ATTACK: readonly PointTactic[] = [
-	{ id: 'storm', weight: 1, approach: 'front', hold: 'in', rush: 'all', together: true }, // everyone the straight way
-	{ id: 'pincer', weight: 0.8, approach: 'pincer', hold: 'in', rush: 'all', together: true }, // round both flanks of the point at once
-	{ id: 'flank', weight: 0.6, approach: 'flank', hold: 'in', rush: 'all', together: true }, // everyone round one flank
-	{ id: 'fork', weight: 1, approach: 'fork', hold: 'in', rush: 'all', together: true }, // half the straight way, half round a flank
+	{ id: 'storm', weight: 1, approach: 'front', hold: 'in', rush: true, together: true, around: 0.15 }, // nearly always straight in
+	{ id: 'mixed', weight: 1, approach: 'front', hold: 'in', rush: true, together: true, around: 0.35 }, // now straight, now round a flank
 ]
 /** Breakthrough, the defending side: how it holds the sector's circle (`hold`). */
 export const DEFENCE: readonly PointTactic[] = [

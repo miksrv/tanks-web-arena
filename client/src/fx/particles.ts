@@ -1,15 +1,24 @@
-import type { Material } from '@game/config'
+import { FX_SHOT, type Material } from '@game/config'
 import type * as THREE from 'three'
 import { ParticlePool, rnd, TAU } from './particlePool'
 import { burst, dustColumn, earth, fireball, skirt, sparks } from './puffs'
+
+/** The smoke of one shot of a gun this big (`FX_SHOT.smoke`): × the puffs, and × how long they hang. */
+function gunSmoke(caliber: number) {
+	const S = FX_SHOT.smoke
+	const over = Math.min(S.most, Math.max(1, caliber / S.from))
+	return { amount: over, linger: Math.min(S.lingerMost, 1 + (over - 1) * S.linger) }
+}
 
 /** The game's effects, each a method: muzzle blast, hits, shell bursts, vehicles going up, fire, smoke, dust. */
 export class Particles extends ParticlePool {
 	/** `smoke`: × the smoke of one shot (a gun firing on from its magazines would bury itself in it). */
 	muzzle(at: THREE.Vector3, dir: THREE.Vector3, caliber: number, smoke = 1) {
 		const k = caliber / 75
+		const { amount, linger } = gunSmoke(caliber)
+		const puffs = smoke * amount
 		this.light(at.x, at.y, at.z, Math.min(0.5, 0.16 * k), 0.5)
-		for (let i = 0; i < Math.ceil(18 * smoke); i++) {
+		for (let i = 0; i < Math.ceil(18 * puffs); i++) {
 			const s = 6 + Math.random() * 14
 			this.emit({
 				x: at.x,
@@ -18,7 +27,7 @@ export class Particles extends ParticlePool {
 				vx: dir.x * s + (Math.random() - 0.5) * 4,
 				vy: 1 + Math.random() * 2,
 				vz: dir.z * s + (Math.random() - 0.5) * 4,
-				life: 1.5 + Math.random() * 1.5,
+				life: (1.5 + Math.random() * 1.5) * linger,
 				size: 1.2 * k,
 				grow: 2.2,
 				r: 0.75,
@@ -30,7 +39,7 @@ export class Particles extends ParticlePool {
 				glow: 0.8,
 			})
 		}
-		for (let i = 0; i < Math.round(10 * smoke); i++)
+		for (let i = 0; i < Math.round(10 * puffs); i++)
 			this.emit({
 				x: at.x,
 				y: at.y - 0.5,
@@ -38,7 +47,7 @@ export class Particles extends ParticlePool {
 				vx: dir.x * 8 + (Math.random() - 0.5) * 6,
 				vy: 0.5,
 				vz: dir.z * 8 + (Math.random() - 0.5) * 6,
-				life: 2,
+				life: 2 * linger,
 				size: 1.6 * k,
 				grow: 2,
 				r: 0.6,
@@ -70,8 +79,50 @@ export class Particles extends ParticlePool {
 		sparks(this, at.x, at.y, at.z, Math.round(3 + 4 * k), 9, 0.35, 0.1)
 	}
 
-	/** Shell strikes armour: sparks, and a flash, a jet of flame and smoke when it went in. */
-	armorHit(x: number, y: number, z: number, penetrated: boolean, ricochet: boolean) {
+	/**
+	 * The player's own shot seen through the gun sight: its smoke across the field of view (`FX_SHOT.sight`), rising and
+	 * thinning out. It stays where it is in the world, so a turn of the sight looks past it.
+	 */
+	sightSmoke(camera: THREE.PerspectiveCamera, caliber: number) {
+		const S = FX_SHOT.sight
+		const share = Math.min(1, (caliber - S.from) / (S.full - S.from))
+		if (share <= 0) return
+		const { linger } = gunSmoke(caliber)
+		const [rx, ry, rz, ux, uy, uz, bx, by, bz] = [0, 1, 2, 4, 5, 6, 8, 9, 10].map(
+			(i) => camera.matrixWorld.elements[i],
+		)
+		const tan = Math.tan((camera.fov * Math.PI) / 360)
+		for (let i = 0; i < Math.round(S.puffs * share); i++) {
+			const d = rnd(...S.ahead)
+			const h = d * tan // half the picture's height there: the puffs fill it at any zoom
+			const side = rnd(-1.1, 1.1) * h * camera.aspect
+			const up = rnd(-1.2, 0.8) * h
+			const tone = rnd(0.92, 1.05)
+			this.emit({
+				x: camera.position.x + rx * side + ux * up - bx * d,
+				y: camera.position.y + ry * side + uy * up - by * d,
+				z: camera.position.z + rz * side + uz * up - bz * d,
+				vx: rx * rnd(-0.25, 0.25) * h,
+				vy: rnd(0.1, 0.45) * h,
+				vz: rz * rnd(-0.25, 0.25) * h,
+				life: rnd(...S.life) * linger,
+				size: 0.6 * h,
+				grow: 0.5 * h,
+				r: 0.75 * tone,
+				g: 0.72 * tone,
+				b: 0.68 * tone,
+				alpha: S.alpha,
+			})
+		}
+	}
+
+	/** The flash of the player's own shell where it struck, `size` m across: seen from any distance. */
+	glint(x: number, y: number, z: number, size: number) {
+		burst(this, x, y, z, size, 0.22)
+	}
+
+	/** Shell strikes armour: sparks, and a flash, a jet of flame and smoke when it went in. `k`: the shell's size. */
+	armorHit(x: number, y: number, z: number, penetrated: boolean, ricochet: boolean, k = 1) {
 		if (penetrated) {
 			this.light(x, y, z, 0.22, 0.5)
 			for (let i = 0; i < 10; i++)
@@ -83,29 +134,29 @@ export class Particles extends ParticlePool {
 					vy: 1.5 + Math.random() * 2,
 					vz: (Math.random() - 0.5) * 3,
 					life: 1.6,
-					size: 0.9,
-					grow: 1.6,
+					size: 0.9 * k,
+					grow: 1.6 * k,
 					r: 0.2,
 					g: 0.2,
 					b: 0.2,
 					drag: 1,
 					alpha: 0.6,
 				})
-			fireball(this, x, y, z, 5, 0.32, 0.17)
+			fireball(this, x, y, z, Math.round(5 * k), 0.32 * k, 0.17)
 		}
 		sparks(this, x, y, z, ricochet ? 14 : penetrated ? 34 : 22, ricochet ? 16 : 13, penetrated ? 0.75 : 0.55)
-		burst(this, x, y, z, penetrated ? 1.8 : 0.9, 0.1)
+		burst(this, x, y, z, (penetrated ? 1.8 : 0.9) * k, 0.1)
 	}
 
 	/**
-	 * Shell into the ground or a wall. A solid shot (`he` false) throws up a spray of earth; a high-explosive burst
+	 * Shell into the ground or a wall. A solid shot (`he` false) of size `shot` throws up a spray of earth; a high-explosive burst
 	 * of size `big` (0.4 a field gun … 1.5 the heaviest) adds the flash, a fireball, a fountain of earth, the column
 	 * of dust standing over it and the skirt of the blast wave.
 	 */
-	impact(x: number, y: number, z: number, big: number, he = true) {
+	impact(x: number, y: number, z: number, big: number, he = true, shot = 1) {
 		if (!he) {
-			earth(this, x, y, z, 14, 0.3, 1)
-			dustColumn(this, x, y, z, 7, 0.25)
+			earth(this, x, y, z, Math.round(14 * shot), 0.3 * shot, 1)
+			dustColumn(this, x, y, z, Math.round(7 * shot), 0.25 * shot * shot)
 			sparks(this, x, y + 0.1, z, 5, 8, 0.3, 0.1)
 			return
 		}

@@ -513,4 +513,32 @@ export const FIELDWORKS = {
 /** A shot's muzzle blast. */
 export const FX_SHOT = {
 	rapidSmoke: 0.12, // × the smoke of each round of a gun firing on from its magazines (Wirbelwind)
+	/**
+	 * How much smoke a gun makes, by its calibre: one shot of a big gun hides as much as a run of shots of a light
+	 * tank. Up to `from` mm a shot has the plain cloud; over it the puffs grow in number (× calibre / `from`, at most
+	 * `most`) and hang longer (`linger` more of their life for each time over, at most `lingerMost` ×).
+	 */
+	smoke: { from: 55, most: 3.2, linger: 0.75, lingerMost: 2.4 },
+	/**
+	 * The player's own smoke in the gun sight: the cloud at the muzzle lies under the sight's narrow field, so a part
+	 * of it is laid across the field itself. From `from` mm (nothing) to `full` mm (`puffs` of them).
+	 */
+	sight: { from: 35, full: 130, puffs: 72, ahead: [9, 16] as const, alpha: 0.6, life: [1.4, 2.4] as const },
+	/** Size of a solid shot's strike by calibre: × calibre / `caliber`, within `range`. */
+	strike: { caliber: 75, range: [1, 2.2] as const },
+	/** The flash where the player's own shell strikes is at least this share of the picture's height, at any distance. */
+	glint: 0.02,
+}
+
+/**
+ * Shells in flight (`client/src/fx/tracers.ts`): a glowing bolt for every shell, and behind the player's own a trail
+ * that hangs along its whole way for a moment. Other vehicles' shells leave none: it would point at a hidden gun.
+ * Widths in m, but never thinner or thicker on screen than the `px` pair (CSS pixels); all × `caliber` / 75, within `scale`.
+ */
+export const TRACER = {
+	bolt: { length: 14, width: 0.3, px: [3, 9] as const },
+	trail: { width: 0.2, px: [2, 6] as const, life: 1.1, rapidLife: 0.2, pieces: 2048, opacity: 0.9 },
+	scale: [0.6, 1.6] as const,
+	cool: 0.5, // share of the trail's life it still glows, before it is a thread of smoke
+	colors: { hot: '#fff0c4', warm: '#ff8a2a', smoke: '#cfc8ba' },
 }

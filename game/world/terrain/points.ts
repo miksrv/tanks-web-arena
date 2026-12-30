@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { BREAKTHROUGH, FRONTLINE, POINTS } from '../../config'
+import { ASSAULT, BREAKTHROUGH, FRONTLINE, POINTS, STREETS, type BattleMode } from '../../config'
 import { shuffled } from '../../core/math'
 import { breakthroughCorner } from './bases'
 import type { LayoutTarget } from './layout'
@@ -65,6 +65,64 @@ export function layFrontline(t: LayoutTarget, onLine: (v: number) => Point): Poi
 		if (p.place === 'height') p.lift = POINTS.lift
 	}
 	return t.neutrals[townAt]
+}
+
+/**
+ * An assault's point: on the way between the bases, `ASSAULT.shift` m from `middle` (the point between them nearest
+ * the map's centre) toward the defenders' start.
+ */
+export function assaultPoint(t: LayoutTarget, middle: Point): Point {
+	const [W, E] = t.bases
+	const k = ((t.defender === 0 ? -1 : 1) * ASSAULT.shift) / (Math.hypot(E.x - W.x, E.z - W.z) || 1)
+	return { x: middle.x + (E.x - W.x) * k, z: middle.z + (E.z - W.z) * k }
+}
+
+/** A mode fought for one point in the middle, hidden by a quarter of buildings (`QUARTER`). */
+export const hasQuarter = (mode: BattleMode) => mode === 'assault' || mode === 'encounter'
+
+/** The sides that drive into the point of such a mode: an assault's attack, both of an encounter. */
+export const comersIn = (t: Pick<LayoutTarget, 'mode' | 'defender'>): (0 | 1)[] =>
+	t.mode === 'assault' ? [t.defender === 0 ? 1 : 0] : [0, 1]
+
+/** Unit vector from the point toward the base of `team`. */
+export function towardBase(t: Pick<LayoutTarget, 'bases' | 'neutrals'>, team: 0 | 1): Point {
+	const n = t.neutrals[0]
+	const b = t.bases[team]
+	const l = Math.hypot(b.x - n.x, b.z - n.z) || 1
+	return { x: (b.x - n.x) / l, z: (b.z - n.z) / l }
+}
+
+/**
+ * A point of a way that would lie on a railway along a street: the first of `at(q)`, `q` m to the `sign` side of the
+ * street, that is `STREETS.rail` m clear of the line (the line is not quite straight). `at(0)` without a railway.
+ */
+export function besideRails(
+	railway: { dist(x: number, z: number): number } | null,
+	at: (q: number) => Point,
+	sign: number,
+): Point {
+	if (!railway || !sign) return at(0)
+	const { rail } = STREETS
+	for (let q = rail; q < rail * 4; q += rail / 2) {
+		const p = at(sign * q)
+		if (railway.dist(p.x, p.z) >= rail - 1) return p
+	}
+	return at(sign * rail * 4)
+}
+
+/**
+ * The way of `team`'s half of the centre lane into such a point: round to a flank of it and in along the street there
+ * (`side`: ±1 across), not through the quarter that hides it, nor along the rails. With the same `side` the two halves mirror each other.
+ */
+export function wayIn(t: LayoutTarget, team: 0 | 1, side: number): [Point, Point] {
+	const n = t.neutrals[0]
+	const u = towardBase(t, team)
+	const at = (ahead: number, off: number): Point => ({
+		x: n.x + u.x * ahead - u.z * off * side,
+		z: n.z + u.z * ahead + u.x * off * side,
+	})
+	// A railway runs along the street through the point: in beside it, on the comer's side
+	return [at(120, 150), besideRails(t.railway, (ahead) => at(ahead, 115), 1)]
 }
 
 /**

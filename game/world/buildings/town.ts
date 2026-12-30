@@ -1,101 +1,91 @@
 import * as THREE from 'three'
-import { BUILDING_KIT, POINTS } from '../../config'
-import type { Terrain } from '../terrain'
+import { BUILDING_KIT, STREETS } from '../../config'
+import type { Lot, Settlement } from '../terrain'
 import { C, footprintClear, frameAt, groundUnder, isWetOrRoad, nearRailway, type BuildContext } from './builder'
 import { zoneDamage } from './damage'
 import { roofColor } from './houses'
+import { warehouse } from './kit'
+import { inCircle, onLot } from './lots'
 import { ruin } from './ruins'
 import { church } from './village'
 
-type Hall = [along: number, across: number, length: number, depth: number]
+/**
+ * The church by the square in the middle of a town, off the main street; it moves along the street, away from the
+ * middle, off a river, a railway or a road, or is left out.
+ */
+export function squareChurch(ctx: BuildContext, s: Settlement, ruined: boolean) {
+	const { t, rnd } = ctx
+	const at = frameAt(s.x, s.z, s.rot)
+	const side = rnd() < 0.5 ? 1 : -1
+	const from = t.hasRiver ? t.riverWidth / 2 + 36 : 20
+	for (let k = 0; k < 4; k++) {
+		const [x, z] = at((from + k * 14) * side, 17)
+		if (nearRailway(t, x, z, 18) || inCircle(t, x, z, 10) || !footprintClear(t, x, z, 8.6, 14.4, -s.rot)) continue
+		church(ctx, x, z, -s.rot, ruined)
+		return
+	}
+}
 
 /**
- * On the square of a point in the town (its flag's pad), with `margin` m to spare: nothing is built there. The rest
- * of the point's circle is the town as it stands.
+ * The town: houses of two to four floors along its streets (`Settlement.lots`), a warehouse here and there, each hit as
+ * hard as the zone's damage rolls, skipping the river.
  */
-const inCircle = (t: Terrain, x: number, z: number, margin: number) =>
-	t.neutrals.some((n) => Math.hypot(n.x - x, n.z - z) < POINTS.pad + margin)
-
-/** The town: houses of two to four floors, each hit as hard as the zone's damage rolls, on a street grid aligned with the main street (the bridge road), skipping the river. */
-export function town(ctx: BuildContext, cx: number, cz: number, r: number, rot: number) {
+export function town(ctx: BuildContext, s: Settlement) {
+	const { rnd } = ctx
 	ctx.rubble = true
-	const { t, rnd } = ctx
-	const pitch = 24
-	const damage = zoneDamage(cx, cz, BUILDING_KIT.damage.town)
-	const w = t.riverWidth / 2
-	const at = frameAt(cx, cz, rot)
-	// The church stands on one bank beside the main street
-	const side = rnd() < 0.5 ? 1 : -1
-	// A railway or a road through the middle of the town: the church moves along the main street, off them
-	const chRot = -rot + 0.2
-	const free = (p: [number, number]) =>
-		!nearRailway(t, p[0], p[1], 18) &&
-		!inCircle(t, p[0], p[1], 10) &&
-		footprintClear(t, p[0], p[1], 8.6, 14.4, chRot)
-	let ch: [number, number] | null = at((t.hasRiver ? w + 36 : 20) * side, 18)
-	for (let k = 1; k < 4 && !free(ch); k++) ch = at((20 + k * 14) * side, 18)
-	if (!free(ch)) ch = null
-	if (ch) church(ctx, ch[0], ch[1], chRot, true)
-	const [chx, chz] = ch ?? [Infinity, Infinity]
-	for (let ga = -3; ga <= 3; ga++) {
-		for (let gs = -3; gs <= 3; gs++) {
-			if (gs === 0) continue // the main street
-			const [x, z] = at(ga * pitch + (rnd() - 0.5) * 4, gs * pitch + (rnd() - 0.5) * 4)
-			if (Math.hypot(x - cx, z - cz) > r - 10) continue
-			if (Math.abs(t.riverDist(x, z)) < w + 24) continue
-			if (Math.hypot(x - chx, z - chz) < 16 || inCircle(t, x, z, 12)) continue
-			if (isWetOrRoad(t, x, z) || nearRailway(t, x, z, 14) || rnd() < 0.15) continue
-			const bw = 9 + rnd() * 5
-			const bd = 9 + rnd() * 5
-			const brot = -rot + (rnd() - 0.5) * 0.2
-			if (!footprintClear(t, x, z, bw, bd, brot)) continue
-			ruin(ctx, x, z, bw, bd, brot, damage)
+	const damage = zoneDamage(s.x, s.z, BUILDING_KIT.damage.town)
+	squareChurch(ctx, s, true)
+	for (const lot of s.lots ?? []) {
+		if (rnd() < lot.empty) continue
+		if (rnd() < 0.08) {
+			// Its long side to the street
+			const p = onLot(ctx, lot, 15, 9.5, 2)
+			if (p) warehouse(ctx, p[0], p[1], Math.PI / 2 - lot.along, 9.5, 15)
+			continue
 		}
+		const w = 10.5 + rnd() * 3.5
+		const d = 9.5 + rnd() * 3.5
+		const p = onLot(ctx, lot, w, d, 2)
+		if (p) ruin(ctx, p[0], p[1], w, d, -lot.along, damage)
 	}
 	ctx.rubble = false
 }
 
-/** Factory district in the centre: brick halls and a chimney behind a yard wall, each hall hit as the zone's damage rolls. */
-export function factory(ctx: BuildContext, cx: number, cz: number, r: number, rot: number) {
-	ctx.rubble = true
+/**
+ * Factory district: brick halls and warehouses along its streets, each hall hit as the zone's damage rolls, a chimney
+ * behind them, and lengths of yard wall where a lot is empty.
+ */
+export function factory(ctx: BuildContext, s: Settlement) {
 	const { t, rnd } = ctx
-	const w = t.riverWidth / 2
-	const at = frameAt(cx, cz, rot)
-	const halls: Hall[] = [
-		[-34, 30, 30, 15],
-		[-34, -30, 24, 14],
-		[34, 32, 28, 15],
-		[34, -28, 26, 13],
-		[0, 55, 22, 12],
-	]
-	const fits = (x: number, z: number, hl: number, hd: number) => {
-		if (Math.hypot(x - cx, z - cz) > r - 8 || Math.abs(t.riverDist(x, z)) < w + hd / 2 + 10) return false
-		// The whole footprint must be on dry ground off the roads (boxes turn opposite to the district's heading)
-		if (!footprintClear(t, x, z, hl, hd, -rot)) return false
-		if (nearRailway(t, x, z, Math.hypot(hl, hd) / 2 + 6) || inCircle(t, x, z, Math.hypot(hl, hd) / 2)) return false
-		return ctx.list.every((o) => o.kind !== 'factory' || Math.hypot(o.box.x - x, o.box.z - z) > (hl + hd) / 2 + 4)
-	}
+	ctx.rubble = true
+	const damage = zoneDamage(s.x, s.z, BUILDING_KIT.damage.factory)
+	const bare: Lot[] = []
 	let any = false
-	const damage = zoneDamage(cx, cz, BUILDING_KIT.damage.factory)
-	for (const [a0, s0, hl, hd] of halls) {
-		if (rnd() < 0.2) continue
+	for (const lot of s.lots ?? []) {
+		if (rnd() < lot.empty) {
+			bare.push(lot)
+			continue
+		}
+		if (rnd() < 0.2) {
+			const l = 17 + rnd() * 4
+			const p = onLot(ctx, lot, l, 9.5, 3)
+			if (p) warehouse(ctx, p[0], p[1], Math.PI / 2 - lot.along, 9.5, l)
+			continue
+		}
 		// Down to half its walls, or gutted (the walls stand, the roof is gone), or whole
 		const hit = rnd()
 		const state = hit < damage * 0.6 ? 'ruined' : hit < damage ? 'gutted' : 'whole'
-		// Slide the hall away from the river (and sideways) until it fits; a meander or a road may be in the way
-		let spot: [number, number] | null = null
-		for (let k = 0; k < 6 && !spot; k++) {
-			const p = at(a0 + Math.sign(a0 || 1) * k * 10, s0 + (k % 2 ? 8 : 0))
-			if (fits(p[0], p[1], hl, hd)) spot = p
-		}
-		if (!spot) continue
-		hall(ctx, spot[0], spot[1], hl, hd, rot, state)
+		const l = 21 + rnd() * 6
+		const d = 12.5 + rnd() * 2.5
+		const p = onLot(ctx, lot, l, d, 3)
+		if (!p) continue
+		hall(ctx, p[0], p[1], l, d, lot.along, state)
 		any = true
 	}
-	if (any) chimney(ctx, at, w)
+	if (any) chimney(ctx, frameAt(s.x, s.z, s.rot), t.riverWidth / 2)
 	// A yard wall is too thin for a heap: it falls to its footing like any other wall
 	ctx.rubble = false
-	yardWalls(ctx, at, w, rot)
+	for (const lot of bare) if (rnd() < 0.7) yardWall(ctx, lot)
 }
 
 type HallState = 'whole' | 'gutted' | 'ruined'
@@ -192,10 +182,14 @@ function hallRoof(ctx: BuildContext, x: number, y: number, z: number, hl: number
 function chimney(ctx: BuildContext, at: (a: number, s: number) => [number, number], riverHalf: number) {
 	const { t, b } = ctx
 	const blocked = (x: number, z: number) => Math.abs(t.riverDist(x, z)) < riverHalf + 12 || isWetOrRoad(t, x, z)
-	let [x, z] = at(-50, 12)
-	for (let k = 0; k < 4 && blocked(x, z); k++) [x, z] = at(-50 - k * 10, 12 + k * 6)
+	// In the yard behind a row, between the streets
+	const yard = STREETS.factory.block / 2
+	const near = (x: number, z: number) => ctx.list.some((o) => Math.hypot(o.box.x - x, o.box.z - z) < o.box.hw + 4)
+	const bad = (p: [number, number]) => blocked(...p) || near(...p)
+	let [x, z] = at(-14, yard)
+	for (let k = 1; k < 8 && bad([x, z]); k++) [x, z] = at(-14 - k * 8, k % 2 ? -yard : yard)
+	if (bad([x, z])) return
 	if (inCircle(t, x, z, 4)) return
-	if (Math.abs(t.riverDist(x, z)) <= riverHalf + 12 || t.biome(x, z) === 'water') return
 	const y = t.height(x, z) - 0.3
 	ctx.structure('brick', () => {
 		b.shape(
@@ -207,19 +201,15 @@ function chimney(ctx: BuildContext, at: (a: number, s: number) => [number, numbe
 	})
 }
 
-/** Yard wall with gaps along the main street on both sides. */
-function yardWalls(ctx: BuildContext, at: (a: number, s: number) => [number, number], riverHalf: number, rot: number) {
-	const { t, b, rnd } = ctx
-	for (const s of [-1, 1]) {
-		for (let a = -70; a <= 70; a += 24) {
-			if (rnd() < 0.3) continue
-			const [x, z] = at(a, s * 14)
-			if (Math.abs(t.riverDist(x, z)) < riverHalf + 20 || isWetOrRoad(t, x, z) || inCircle(t, x, z, 9)) continue
-			const y = t.height(x, z) - 0.3
-			ctx.structure('brick', () => {
-				b.box(16, 2.0, 0.5, C.brick, x, y + 1.0, z, -rot)
-				ctx.place('wall', x, z, 16, 0.5, -rot, y, 2.0)
-			})
-		}
-	}
+/** A length of yard wall along the street, on the line of the fronts. */
+function yardWall(ctx: BuildContext, lot: Lot) {
+	const { t, b } = ctx
+	const p = onLot(ctx, lot, 16, 0.5, 2)
+	if (!p) return
+	const [x, z] = p
+	const y = t.height(x, z) - 0.3
+	ctx.structure('brick', () => {
+		b.box(16, 2.0, 0.5, C.brick, x, y + 1.0, z, -lot.along)
+		ctx.place('wall', x, z, 16, 0.5, -lot.along, y, 2.0)
+	})
 }

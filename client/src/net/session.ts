@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Shells } from '@game/combat/shells'
 import { AMMO, CREW_ROLES, HULL_ROCK, MATCH, TANKS, weatherSight, type AmmoId } from '@game/config'
+import { tuned } from '@game/tank/tuning'
 import { wrapAngle } from '@game/core/math'
 import type { CaptureZone } from '@game/match/capture'
 import { setNetParts, setNetScore } from '@game/match/score'
@@ -103,7 +104,7 @@ export class OnlineSession {
 	) {
 		const { welcome } = link
 		this.tanks = welcome.seats.map(
-			(s, i) => new Tank(TANKS[s.def], s.team, s.name, i === welcome.you, terrain.season),
+			(s, i) => new Tank(tuned(TANKS[s.def], s.build), s.team, s.name, i === welcome.you, terrain.season),
 		)
 		this.player = this.tanks[welcome.you]
 		this.predictor = new Predictor(this.player)
@@ -447,12 +448,12 @@ export class OnlineSession {
 		let tank = this.tanks[ev.tank] as Tank | undefined
 		if (!tank || tank === this.player) return
 		if (ev.human) {
-			// A person has come on their own vehicle: the bot's is gone, theirs stands where the server puts it (its
-			// base; a breakthrough's defender on the sector's point) until the snapshots say exactly
+			// A person has come on their own vehicle: the bot's is gone, theirs stands where the server puts it
+			// (`Match.entryOf`) until the snapshots say exactly
 			const { terrain } = d.world
-			const fresh = new Tank(TANKS[ev.def], tank.team, ev.name, false, terrain.season)
+			const fresh = new Tank(tuned(TANKS[ev.def], ev.build), tank.team, ev.name, false, terrain.season)
 			Object.assign(fresh, weatherSight(terrain.season, terrain.weather))
-			const start = d.match.startOf(tank.team, terrain)
+			const start = d.match.entryOf(tank.team, terrain)
 			const enemy = terrain.bases[1 - tank.team]
 			fresh.spawn(start.x, start.z, Math.atan2(enemy.x - start.x, enemy.z - start.z), terrain)
 			tank.alive = false

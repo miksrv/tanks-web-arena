@@ -6,6 +6,7 @@ import { traceShot } from '@game/combat/trace'
 import { GRAVITY, HUD } from '@game/config'
 import { sightZoom } from '@game/tank/sight'
 import type { Tank, WorldRefs } from '@game/tank/tank'
+import { SightView } from './sightMarks'
 import { $, ndcToScreen, setAttr, setClass, setStyle, setText, show, viewport } from './dom'
 import { num, t } from '../i18n'
 import { armorZoneName, vehicleName } from '../i18n/names'
@@ -20,6 +21,7 @@ const R = HUD.reticle
  */
 export class Reticle {
 	private ringReady = 0 // s left of the green "loaded" flash on the reload ring
+	private readonly sight = new SightView()
 	private readonly gunO = new THREE.Vector3()
 	private readonly gunB = new THREE.Vector3()
 	private readonly gunD = new THREE.Vector3()
@@ -54,7 +56,7 @@ export class Reticle {
 		show($('cross'), onScreen)
 		show($('aimInfo'), aiming)
 		this.updateGunCircle(player, rig, world, onScreen, sizePx)
-		show($('vignette'), mode === 'sniper')
+		this.sight.update(dt, player, rig, mode)
 		// The sight's magnification now (a tank destroyer steps it with the wheel)
 		const sight = aiming && mode === 'sniper' && !!player.def.sight
 		show($('sightZoom'), sight)

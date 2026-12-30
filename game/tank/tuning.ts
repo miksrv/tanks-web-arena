@@ -1,6 +1,9 @@
 import { DRIVE } from '../config'
-import { AXIS_IDS, TUNING, type Build, type TunedStat } from '../config/progress'
+import { AXIS_IDS, TUNING, type AxisEnd, type AxisId, type Build, type TunedStat } from '../config/progress'
 import type { TankDef } from '../config/types'
+
+/** What a step of `axis` does toward the end `step` points at (its sign: over 0 the first end, `plus`). */
+export const endOf = (axis: AxisId, step: number): AxisEnd => TUNING.axes[axis][step > 0 ? 'plus' : 'minus']
 
 /** × each tuned number of a vehicle with this build (1: as built). */
 export function tuningOf(build: Build): Record<TunedStat, number> {
@@ -20,8 +23,9 @@ export function tuningOf(build: Build): Record<TunedStat, number> {
 	}
 	for (const axis of AXIS_IDS) {
 		const steps = build[axis] ?? 0
-		const effects: Partial<Record<TunedStat, number>> = TUNING.axes[axis]
-		for (const stat of Object.keys(effects) as TunedStat[]) m[stat] *= 1 + (effects[stat] ?? 0) * steps
+		if (!steps) continue
+		const effects = endOf(axis, steps)
+		for (const stat of Object.keys(effects) as TunedStat[]) m[stat] *= 1 + (effects[stat] ?? 0) * Math.abs(steps)
 	}
 	return m
 }
@@ -35,6 +39,7 @@ export function tuned(def: TankDef, build: Build | null | undefined): TankDef {
 	const m = tuningOf(build)
 	return {
 		...def,
+		build,
 		speed: def.speed * m.speed,
 		reverse: def.reverse * m.speed,
 		accel: def.accel * m.accel,

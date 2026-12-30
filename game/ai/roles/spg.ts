@@ -43,7 +43,8 @@ export class ArtilleryAi implements RoleAi {
 			const { mode, defender } = w.terrain
 			const [lo, hi] = cfg.openingShots
 			const shots = lo + Math.floor(Math.random() * (hi - lo + 1))
-			this.opening = hasBase(mode, (1 - bot.tank.team) as 0 | 1, defender) ? shots : 0
+			// An assault: only the attack's guns open, on the defenders' point
+			this.opening = hasBase(mode) || (mode === 'assault' && bot.tank.team !== defender) ? shots : 0
 			this.openingShots = bot.gunner.shots
 		}
 		const me = bot.tank
@@ -183,13 +184,14 @@ export class ArtilleryAi implements RoleAi {
 }
 
 /**
- * The circle `me`'s opening barrage falls on: the enemy base, or in a breakthrough the attackers' the sector point
- * they are to take (the defenders' "base" there is the next point back, which nobody fights for yet).
+ * The circle `me`'s opening barrage falls on: the enemy base, or for the attackers of a breakthrough or an assault
+ * the point they are to take (the defenders drive to it and hold it; their start behind it is no circle).
  */
 function openingBase(w: WorldRefs, me: Tank): Pt {
 	const { terrain } = w
 	const enemy = 1 - me.team
-	if (terrain.mode !== 'breakthrough' || enemy !== terrain.defender) return terrain.bases[enemy]
+	const point = terrain.mode === 'breakthrough' || terrain.mode === 'assault'
+	if (!point || enemy !== terrain.defender) return terrain.bases[enemy]
 	let best: Pt = terrain.bases[enemy]
 	let bd = Infinity
 	for (const z of w.zones) {

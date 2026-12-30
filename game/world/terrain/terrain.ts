@@ -6,6 +6,7 @@ import {
 	POINTS,
 	DRIVE,
 	ROADS,
+	STREETS,
 	SPOTTING,
 	TERRAIN_GEN,
 	TERRAIN_RES,
@@ -132,6 +133,8 @@ export class Terrain implements LayoutTarget {
 	readonly roads = new RoadNetwork()
 	/** The bots' lanes, base to base: not painted, but kept clear like a road. */
 	readonly tracks = new RoadNetwork()
+	/** The streets inside the settlements: painted, narrower than a road. */
+	readonly streets = new RoadNetwork()
 	/** Where the roads leave the map. */
 	readonly roadExits: RoadExit[] = []
 	/** Lane midpoints on maps without a river. */
@@ -179,7 +182,7 @@ export class Terrain implements LayoutTarget {
 		const wantsRail = extra() < this.params.railway
 		const zoneCut = -0.15 + 0.4 * r()
 		this.zoneCut = this.params.fields ?? zoneCut
-		// The encounter base, the frontline's points and a breakthrough's sectors sit in the open middle of the map: no river runs through them
+		// The point of an encounter or an assault, the frontline's points and a breakthrough's sectors sit in the open middle of the map: no river runs through them
 		this.hasRiver = r() < this.params.riverChance && !NO_RIVER_MODES.includes(this.mode)
 		this.riverWidth = WORLD.riverWidth[0] + r() * (WORLD.riverWidth[1] - WORLD.riverWidth[0])
 		// The river flows roughly perpendicular to the base axis; its "across" direction is tilted off the axis a little
@@ -226,7 +229,7 @@ export class Terrain implements LayoutTarget {
 
 	/** Distance to the nearest road or lane: what must stay clear for driving (exact within the roads' grid reach). */
 	routeDist(x: number, z: number, far = false): number {
-		return Math.min(this.roads.dist(x, z, far), this.tracks.dist(x, z, far))
+		return Math.min(this.roads.dist(x, z, far), this.tracks.dist(x, z, far), this.streets.dist(x, z, far))
 	}
 
 	// ---------------------------------------------------------------- river
@@ -417,8 +420,12 @@ export class Terrain implements LayoutTarget {
 		for (const b of this.homes) if (inYard(b, TERRAIN_GEN.baseBiomeRadius, x, z)) return 'base'
 		for (const n of this.neutrals) if (inYard(n, POINTS.pad, x, z)) return 'base'
 		// Roads before settlements: a road through a village or the town keeps its paint, its speed and its houses off it
-		if (road < 4.5) return 'road'
-		for (const s of this.settlements) if (inPlace(s, x, z)) return s.kind
+		const streetDist = this.streets.dist(x, z)
+		if (road < 4.5 || streetDist < STREETS.verge) return 'road'
+		const street = streetDist < STREETS.ground
+		for (const s of this.settlements)
+			if (inPlace(s, x, z) || (street && Math.hypot(s.x - x, s.z - z) < s.r * 1.6))
+				return s.variant === 'village' ? 'village' : s.kind
 		if (this.railway?.onCrown(x, z)) return 'rail'
 		if (!inGroveCircle(this.neutrals, x, z)) for (const f of this.forests) if (inWood(f, x, z)) return 'forest'
 		const zone = this.noise.fbm(x * 0.006 + 11, z * 0.006 - 5, 2)

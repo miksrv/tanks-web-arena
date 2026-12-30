@@ -1,14 +1,12 @@
 import type { PointTactic } from '../types'
 
 /**
- * Assault, the attacking side: the way its bots come at the base (`approach`). Its lights and mediums go
- * straight for the circle, the heavies and tank destroyers fight behind them (`rush`). Add a line for a new one.
+ * Assault, the attacking side: its bots gather out of the fight and drive into the base by groups, without
+ * stopping on the way (`together`, `rush`), the odd group round a flank (`around`). Add a line for a new one.
  */
 export const ATTACK: readonly PointTactic[] = [
-	{ id: 'storm', weight: 1, approach: 'front', hold: 'in', rush: 'fast' }, // everyone the straight way
-	{ id: 'pincer', weight: 1, approach: 'pincer', hold: 'in', rush: 'fast' }, // round both flanks of the base at once
-	{ id: 'flank', weight: 0.8, approach: 'flank', hold: 'in', rush: 'fast' }, // everyone round one flank
-	{ id: 'fork', weight: 1, approach: 'fork', hold: 'in', rush: 'fast' }, // half pin the defence from the front, half come round
+	{ id: 'storm', weight: 1, approach: 'front', hold: 'in', rush: true, together: true, around: 0.15 }, // nearly always straight in
+	{ id: 'mixed', weight: 1, approach: 'front', hold: 'in', rush: true, together: true, around: 0.35 }, // now straight, now round a flank
 ]
 /** Assault, the defending side: how it holds its base (`hold`). */
 export const DEFENCE: readonly PointTactic[] = [

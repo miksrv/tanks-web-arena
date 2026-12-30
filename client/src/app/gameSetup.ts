@@ -24,6 +24,7 @@ import { Foliage } from '../render/foliage'
 import { shadeGroundMaterial, shadeUniforms } from '../render/groundShade'
 import { createRenderer } from '../render/renderer'
 import { graphics } from '../settings'
+import { Tracers } from '../fx/tracers'
 import type { Resupply } from '@game/tank/ammo'
 import type { Tank, WorldRefs } from '@game/tank/tank'
 import { zonesFor } from '@game/match/capture'
@@ -80,6 +81,7 @@ export abstract class GameSetup {
 	]
 	protected readonly artyView = new ArtyView()
 	protected readonly shells = new Shells()
+	protected readonly tracers = new Tracers(() => this.player)
 	/** The whistles of shells coming down near the listener. */
 	protected readonly incoming = new IncomingShells(
 		(kind, at, until) => this.audio.incoming(kind, at, until),
@@ -152,6 +154,14 @@ export abstract class GameSetup {
 		}
 		this.controller.onLeave = () => this.hud.askLeave()
 		this.hud.onSound = () => this.toggleSound()
+		this.hud.garage.settings.onVolume = (kind, done) => {
+			// A slider moved with the sound off: the player wants to hear it
+			if (this.audio.muted) this.toggleSound()
+			this.audio.applyVolume(kind)
+			// The garage has only the music to judge by: the effects answer with the gun's breech (not in a battle: there
+			// it would sound like the gun loaded, and in a pause only once the battle goes on)
+			if (kind === 'effects' && done && this.match.phase === 'garage') this.audio.reloaded()
+		}
 		this.hud.setSound(!this.audio.muted)
 		// The click is the gesture the browser wants for the mouse: the player is in the battle from here on
 		this.hud.room.onReady = () => {
@@ -181,7 +191,8 @@ export abstract class GameSetup {
 		const { scene } = this.env
 		scene.add(this.particles.points, this.particles.marks.rings, this.particles.flash, this.precip.points)
 		if (this.trackMarks) scene.add(this.trackMarks.mesh)
-		scene.add(this.artyView.group, this.shells.lines, this.birds.mesh, this.ambience.group)
+		scene.add(this.artyView.group, this.tracers.group, this.birds.mesh, this.ambience.group)
+		this.shells.onGone = (s) => this.tracers.ended(s)
 		this.birds.onRise = (x, z) => this.audio.wings({ x, z })
 		scene.add(this.worldGroup, ...this.foliage.map((f) => f.mesh))
 	}
@@ -223,6 +234,7 @@ export abstract class GameSetup {
 			disposeMap(old)
 		}
 		this.particles.clear()
+		this.tracers.clear()
 		this.trackMarks?.setMap(terrain)
 		this.shells.list.length = 0
 		this.mapPlayed = false
@@ -231,7 +243,15 @@ export abstract class GameSetup {
 	/** New tanks for both teams on the current map (the player is first). */
 	protected composeTeams() {
 		const { terrain } = this.map
-		const tanks = this.match.compose(this.hud.garage.def, terrain)
+		const { garage } = this.hud
+		const tanks = this.match.compose(
+			garage.def,
+			terrain,
+			garage.tuning.battleLevel(garage.tankId),
+			// A run nothing is recorded of (a test, the bots' own battle) is never a hard one: its sides stay even
+			this.opts.unrecorded ? false : undefined,
+			this.map,
+		)
 		for (const t of tanks) Object.assign(t, weatherSight(terrain.season, terrain.weather))
 		// The player wears their rank in the tables, as everyone does online
 		tanks[0].level = standingAt(experienceOf(Object.values(this.records.all))).level
@@ -313,7 +333,7 @@ export abstract class GameSetup {
 		const { terrain } = this.map
 		this.bots = this.tanks.filter((t) => !t.isPlayer).map((t) => new BotBrain(t, terrain.mode))
 		// An automated run has nobody at the controls of the player's vehicle: no bot is made better for it
-		rivalEdge(this.bots, this.opts.unrecorded ? [] : this.tanks)
+		rivalEdge(this.bots, this.opts.unrecorded ? [] : this.tanks, this.match.hard)
 		this.teamBots = [0, 1].map((team) => this.bots.filter((b) => b.tank.team === team))
 		const crew = (team: 0 | 1) => this.teamBots[team].map((b) => b.tank)
 		this.tactics = ([0, 1] as const).map((team) => new TeamTactics(team, this.world, crew(team)))

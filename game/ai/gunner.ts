@@ -55,6 +55,8 @@ export class BotGunner {
 	 * without stopping, the reticle wide open, at any plate.
 	 */
 	snapShots = false
+	/** m within which `snapShots` holds. */
+	snapReach: number = BOT_AI.gunner.snapRange
 	/** A scout's aim: the running gear, or the plate it goes through best; no shot at all where it can do nothing. */
 	weakSpots = false
 	private spot: WeakSpot | null = null
@@ -108,7 +110,7 @@ export class BotGunner {
 	private haltForShot(hold: HoldFire, d: number) {
 		const cfg = BOT_AI.gunner
 		if (hold !== 'bloom' || !this.sight || this.haltGap > 0) return
-		if (this.snapShots && d < cfg.snapRange) return
+		if (this.snapShots && d < this.snapReach) return
 		if (Math.abs(this.me.speed) < cfg.haltSpeed && Math.abs(this.me.yawRate) < 0.2) return
 		this.haltLeft = cfg.haltTime + cfg.haltAim * this.me.def.gun.aimTime * this.me.crew.aim
 		this.haltGap = this.haltLeft + cfg.haltGap
@@ -223,7 +225,7 @@ export class BotGunner {
 		}
 		// The turret must actually be on target
 		const want = wrapAngle(Math.atan2(me.aimTarget.x - me.pos.x, me.aimTarget.z - me.pos.z) - me.worldTurretYaw)
-		const loose = this.snapShots && d < BOT_AI.gunner.snapRange ? BOT_AI.gunner.snapLaying : 1
+		const loose = this.snapShots && d < this.snapReach ? BOT_AI.gunner.snapLaying : 1
 		if (Math.abs(want) > (0.03 + 2 / d) * loose) {
 			this.why = 'turret'
 			return
@@ -288,7 +290,7 @@ export class BotGunner {
 	 * target is weak enough to finish.
 	 */
 	private savesShot(target: Tank, d: number, side: number): boolean {
-		if (!this.trackHunter || (this.snapShots && d < BOT_AI.gunner.snapRange)) return false
+		if (!this.trackHunter || (this.snapShots && d < this.snapReach)) return false
 		return !(side && target.tracked <= 0) && target.hpFrac > BOT_AI.gunner.scoutFinishHp
 	}
 
@@ -446,7 +448,7 @@ export class BotGunner {
 		if (this.burst?.paused) return 'reaction'
 		// Aimed fire: the better the gunner, the further it lets the reticle settle (artillery and tank destroyers a
 		// little further still)
-		const snap = this.snapShots && d < BOT_AI.gunner.snapRange
+		const snap = this.snapShots && d < this.snapReach
 		const patient = g.howitzer ? 0.85 : me.def.role === 'td' ? BOTS.td.settle : 1
 		const settled = (BOTS.aimBloomMax - BOTS.aimBloomSkill * this.skill) * patient
 		if (me.bloom > (snap ? BOT_AI.gunner.snapBloom : settled)) return 'bloom'
@@ -479,7 +481,7 @@ export class BotGunner {
 		const weak = BOT_AI.gunner.weak
 		if (this.spot && this.spot.worth < weak.worthMin && t.hpFrac > BOT_AI.gunner.scoutFinishHp) return 'hopeless'
 		// Harassing fire does not wait for a plate it can go through
-		if (this.snapShots && d < BOT_AI.gunner.snapRange) return null
+		if (this.snapShots && d < this.snapReach) return null
 		// Wait for a better angle (the driver looks for one), but not for ever
 		if (
 			penChance(me.shellPen, facing) < BOT_AI.gunner.hopelessPenChance &&

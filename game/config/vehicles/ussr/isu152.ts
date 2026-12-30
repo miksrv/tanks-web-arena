@@ -23,6 +23,7 @@ export const isu152: TankDef = {
 	armor: { front: 120, side: 90, rear: 60, top: 30, tFront: 120, tSide: 90, tRear: 60 },
 	viewRange: 340,
 	sight: 3.4,
+	marks: 'chevrons',
 	camo: 0.12,
 	shape: {
 		...IS_HULL,

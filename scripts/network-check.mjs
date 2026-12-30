@@ -3,7 +3,7 @@ import { withGameCode } from './lib/gameCode.mjs'
 
 await withGameCode(async (load) => {
 	const { Battle } = await load('server/src/battle')
-	const b = new Battle('t34_76', { mode: 'standard', season: 'spring', weather: 'clear' })
+	const b = new Battle('t34_76', { mode: 'standard', season: 'spring', weather: 'clear' }, {}, 1)
 	b.room = null
 	b.match.phase = 'battle'
 	const events = []
@@ -17,6 +17,7 @@ await withGameCode(async (load) => {
 
 	const i = b.join(
 		't34_76',
+		{},
 		(m) => {
 			if (m.ev) events.push(...m.ev)
 			const msg = JSON.parse(JSON.stringify(m))
@@ -93,7 +94,7 @@ await withGameCode(async (load) => {
 	}
 	step()
 	const old = b.tanks.slice()
-	const j = b.join('t34_76', () => undefined, null)
+	const j = b.join('t34_76', {}, () => undefined, null)
 	assert.equal(typeof j, 'number')
 	assert.equal(b.match.reserves.waves.wait(old[j]), null)
 	step()
@@ -110,6 +111,8 @@ await withGameCode(async (load) => {
 	const real = performance.now
 	let clock = 1000
 	performance.now = () => clock
+	// A tuned vehicle of the top level: its build goes to the server and comes back with the seats
+	const BUILD = { running: -3, stability: -3, loading: 3 }
 	try {
 		for (const [id, rtt, jitter] of [
 			['m17', 0, 0],
@@ -118,7 +121,7 @@ await withGameCode(async (load) => {
 			['wirbelwind', 80, 15],
 			['wirbelwind', 150, 30],
 		]) {
-			const battle = new Battle(id, { mode: 'standard', season: 'spring', weather: 'clear' })
+			const battle = new Battle(id, { mode: 'standard', season: 'spring', weather: 'clear' }, BUILD, 10)
 			battle.room = null
 			battle.match.phase = 'battle'
 			const up = []
@@ -130,7 +133,13 @@ await withGameCode(async (load) => {
 			}
 			const arrived = (line) => line.splice(0, line.filter((m) => m.at <= clock).length).map((m) => m.msg)
 			const wire = { ping: rtt, send: (m) => post(up, m) }
-			const seat = battle.join(id, (m) => (m.t === 'welcome' ? (wire.welcome = m) : post(down, m)), null, true)
+			const seat = battle.join(
+				id,
+				BUILD,
+				(m) => (m.t === 'welcome' ? (wire.welcome = m) : post(down, m)),
+				null,
+				true,
+			)
 			battle.bots = []
 			const gunner = battle.tanks[seat]
 			const shots = []

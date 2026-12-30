@@ -1,3 +1,4 @@
+import { TUNING } from '../progress'
 import type { Nation, Role, TankDef } from '../types'
 // [air] import { PLANES } from './air'
 import { GERMANY_TANKS } from './germany'
@@ -6,7 +7,11 @@ import { USSR_TANKS } from './ussr'
 // One file per vehicle (`ussr/t34_85.ts`, `germany/tiger.ts`, …) holds its numbers and its silhouette. To add a
 // vehicle, copy the closest one, give it a new id and list it in its nation's `index.ts` where the garage should show it.
 
-const LIST = [...USSR_TANKS, ...GERMANY_TANKS]
+// A vehicle as built is a little short of what its file gives (`TUNING.stock`): tuning takes it there and beyond
+const LIST = [...USSR_TANKS, ...GERMANY_TANKS].map((d): TankDef => ({
+	...d,
+	turretTurn: d.turretTurn * TUNING.stock.turretTurn,
+}))
 
 // [no-air] begin
 export const TANKS: Record<string, TankDef> = Object.fromEntries(LIST.map((d) => [d.id, d]))

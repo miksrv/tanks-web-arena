@@ -40,7 +40,7 @@ export const HUD = {
 	},
 	/** The points coming in, told in the battle's log (`client/src/hud/scoreFeed.ts`). */
 	scoreFeed: {
-		tick: 5, // s the points that trickle in (a capture, spotting damage) are gathered into one line
+		tick: 5, // s the points that trickle in (a capture, spotting damage) are gathered into one line; no part is told more often
 		event: 0.4, // s for those of a single event (a hit in a circle: its damage and the kill come together)
 		color: '#d8c27a', // the khaki accent
 	},
@@ -56,6 +56,15 @@ export const HUD = {
 		artyRingPx: 48, // px, the reload ring in the artillery view
 		readyFlash: 0.45, // s of the green "loaded" flash
 		traceTime: { direct: 4, howitzer: 15, mortar: 9 }, // s of flight the dispersion circle is traced over
+	},
+	/** The marks in the gun sight (`client/src/hud/sightMarks.ts`), in units of 1/500 of the field's radius. */
+	sightMarks: {
+		maxRange: 2000, // m: the end of the range scale
+		rangeRate: 9, // 1/s: how fast the scale runs after the range to the aim point
+		ladderX: -215, // the Soviet scale stands left of the aim point…
+		ladderStep: 36, // …this much of it to 100 m
+		dialR: 400, // radius of the German range ring
+		dialStep: 15, // degrees of it to 100 m
 	},
 	minimap: {
 		size: 220, // minimap size, px of its drawing units (and of the screen in the corner)

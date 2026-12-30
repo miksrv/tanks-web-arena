@@ -156,6 +156,7 @@ export abstract class GameRounds extends GameSetup {
 		this.hud.setPing(null)
 		// Shells still in flight were the server's: here they would start hitting things on their own
 		this.shells.list.length = 0
+		this.tracers.clear()
 		this.shells.passive = false
 		this.controller.remote = null
 		// The server reports the battle to the hosting itself: the totals there change a moment later
@@ -225,14 +226,27 @@ export abstract class GameRounds extends GameSetup {
 		const before = this.opts.unrecorded || !kept ? null : structuredClone(kept)
 		const xpBefore = this.opts.unrecorded ? null : experienceOf(Object.values(this.records.all))
 		// The medals of a career: the totals as they stand, before this battle is added to them
-		const facts = battleFacts(this.player, match, this.report.totals(), medals)
+		const facts = battleFacts(this.player, this.tanks, match, this.report.totals(), medals)
 		const fought = { ...facts, battles: 1, wins: facts.result === 1 ? 1 : 0 }
 		const career = this.opts.unrecorded ? [] : careerEarned(careerTotals(Object.values(this.records.all)), fought)
-		if (!this.opts.unrecorded && !online) void this.records.finish(this.player, match, medals, this.report.totals())
+		if (!this.opts.unrecorded && !online)
+			void this.records.finish(this.player, this.tanks, match, medals, this.report.totals())
 		hud.center('')
 		const terrain = this.map.terrain
 		hud.setBattle(
-			summarize(this.player, this.tanks, match, terrain, medals, career, this.report, before, xpBefore, online),
+			summarize(
+				this.player,
+				this.tanks,
+				match,
+				terrain,
+				medals,
+				career,
+				this.report,
+				before,
+				xpBefore,
+				online,
+				hud.garage.tuning.standing(this.player.def.id).level,
+			),
 		)
 		// The next map is built once the camera has risen over the field: building it stops the picture for a moment
 		setTimeout(
@@ -277,6 +291,7 @@ export abstract class GameRounds extends GameSetup {
 
 	/** The part of a step that is only for the eye: markers, falling trees, who is in sight, smoke and dust. */
 	private drawStep(dt: number) {
+		this.tracers.update(dt, this.shells.list)
 		this.zoneMarkers.update(this.world.zones)
 		this.stationMarkers.update(dt)
 		this.map.props.update(dt)

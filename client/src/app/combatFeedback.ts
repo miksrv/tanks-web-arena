@@ -45,6 +45,12 @@ function woundsText(tank: Tank, roles: readonly (CrewRole | null)[]): string {
 		.join(', ')
 }
 
+/** How big a solid shot's strike is drawn (`FX_SHOT.strike`). */
+function strikeSize(by: Tank): number {
+	const { caliber, range } = FX_SHOT.strike
+	return THREE.MathUtils.clamp(by.def.gun.caliber / caliber, ...range)
+}
+
 interface PendingImpact {
 	x: number
 	y: number
@@ -101,6 +107,7 @@ export class CombatFeedback {
 		if (owner === player) this.d.report.shot()
 		const { gun } = owner.def
 		particles.muzzle(p.origin, p.dir, p.rocket ? p.caliber * 0.6 : p.caliber, gun.magazine ? FX_SHOT.rapidSmoke : 1)
+		if (owner === player && rig.mode === 'sniper' && !gun.magazine) particles.sightSmoke(rig.camera, p.caliber)
 		this.d.startle(p.origin.x, p.origin.z)
 		audio.gun(gun.sound, gun.caliber, at, gun.salvo !== undefined)
 		// The old sounds: silent while the sounds are made anew (`SOUND_REBUILD`)
@@ -162,7 +169,7 @@ export class CombatFeedback {
 		const { particles, audio, hud, rig } = this.d
 		const player = this.d.player()
 		this.d.report.hit(target, by, player, hit)
-		particles.armorHit(hit.x, hit.y, hit.z, hit.penetrated, hit.ricochet)
+		particles.armorHit(hit.x, hit.y, hit.z, hit.penetrated, hit.ricochet, strikeSize(by))
 		this.hitSound(target, by, hit, he)
 		// The shell's way, near enough: from the gun that fired to the vehicle it struck
 		const wayX = target.pos.x - by.pos.x
@@ -228,6 +235,13 @@ export class CombatFeedback {
 		}
 	}
 
+	/** The player's own shell strikes: a flash large enough to be seen from where the camera is. */
+	private glint(at: { x: number; y: number; z: number }) {
+		const cam = this.d.rig.camera
+		const height = 2 * cam.position.distanceTo(at) * Math.tan((cam.fov * Math.PI) / 360)
+		this.d.particles.glint(at.x, at.y + 0.3, at.z, height * FX_SHOT.glint)
+	}
+
 	private impactSound(imp: Impact, by: Tank, big: boolean, water: boolean) {
 		const { audio } = this.d
 		audio.impact(imp, big || imp.solid, water, by.def.gun.caliber)
@@ -249,7 +263,15 @@ export class CombatFeedback {
 		const big = imp.he && imp.splash > 3
 		// On a wall, a rock or a tree even an AP shell bursts with a flash, not only a puff of earth
 		const k = imp.he ? Math.min(1.5, imp.splash / 4) : 0.2
-		particles.impact(imp.x, imp.y, imp.z, imp.solid ? Math.max(k, SOLID_BURST) : k, imp.he || imp.solid)
+		particles.impact(
+			imp.x,
+			imp.y,
+			imp.z,
+			imp.solid ? Math.max(k, SOLID_BURST) : k,
+			imp.he || imp.solid,
+			strikeSize(by),
+		)
+		if (by === player && !by.def.gun.magazine) this.glint(imp)
 		// Into a wall or a bridge: bits of it fly off
 		if (imp.wall) particles.debris(imp.x, imp.y, imp.z, Math.max(k, 0.3), ...WALL_CHIPS)
 		if (big) particles.marks.splashRing(imp.x, imp.y, imp.z, imp.splash)

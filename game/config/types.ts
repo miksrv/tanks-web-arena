@@ -3,8 +3,14 @@ import type { GunSoundId } from './sounds/gunSounds'
 
 import type { EngineId } from './sound'
 import type { PaintId } from './fx'
+import type { Build } from './progress'
 
 export type Nation = 'ussr' | 'germany'
+/**
+ * What is etched on the glass of a gun sight: the crossed threads and the chevrons of the earlier and the later Soviet
+ * ones, the triangles of the German tanks and of their assault guns, the cross of the Lend-Lease vehicles.
+ */
+export type SightMarks = 'threads' | 'chevrons' | 'triangles' | 'assault' | 'allied'
 export type Role = 'light' | 'medium' | 'heavy' | 'td' | 'spg'
 export type AmmoId = 'ap' | 'apcr' | 'he'
 
@@ -389,6 +395,8 @@ export interface TankDef {
 	 * launcher) has none.
 	 */
 	sight?: number
+	/** The marks on its glass, for the look only; the nation's and the class's usual ones when not set (`client/src/hud/sightMarks.ts`). */
+	marks?: SightMarks
 	camo: number // 0..1 base concealment
 	/**
 	 * Set by a build only (`tuned`): × the chances that its shells damage a module of the vehicle they go through
@@ -396,6 +404,8 @@ export interface TankDef {
 	 */
 	crit?: number
 	shift?: number
+	/** The build laid on it (`tuned`); none: the vehicle as built. */
+	build?: Build
 	/**
 	 * Offered to nobody: not in the garage, never in a bot's hands, refused by the ranked server (an experiment kept
 	 * in the code: the Karl). The dev server's `?tank=` still opens it.

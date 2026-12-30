@@ -123,10 +123,17 @@ class Game extends BaseConfig
         'shots'   => 600,
         'hits'    => 600,
         'pens'    => 600,
-        // A battle brings 3000 to 12 000 (`game/config/ranks.ts`): the rank others see is the sum of these
-        'score'   => 20000,
+        // A battle brings 3000 to 12 000 (`game/config/ranks.ts`), and up to 1.4 times that with what a battle adds
+        // (a victory, a battle with people: `SCORE.bonus`): the rank others see is the sum of these
+        'score'   => 28000,
         'support' => 40000,
     ];
+
+    /**
+     * The share a victory adds to the score of a battle fought in the browser (`SCORE.bonus.win`,
+     * `game/config/score.ts`; such a battle has no other people in it).
+     */
+    public float $winBonus = 0.2;
 
     /** Medals a battle may bring, and the longest id of one. */
     public int $maxMedals = 16;

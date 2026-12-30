@@ -1,4 +1,4 @@
-import { CAPTURE, RESERVES, RETURNS, type BattleMode, type ReservesMode } from '../config'
+import { ASSAULT, CAPTURE, RESERVES, RETURNS, type BattleMode, type ReservesMode } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 import { averageRating, type Capture, type CaptureZone } from './capture'
@@ -52,37 +52,35 @@ export function lossOf(t: Tank, tanks: readonly Tank[], cost: number): number {
 }
 
 /**
- * Does `team` have a base of its own in `mode` (a circle that the enemy can block), or does it come back at its
- * start, at the far end of the map, which nothing blocks?
+ * Does a side have a base of its own in `mode` (a circle that the enemy can block), or does it come back at its
+ * start, which nothing blocks (an encounter; an assault, where the defenders come back behind their point)?
  */
-export function hasBase(mode: BattleMode, team: 0 | 1, defender: 0 | 1): boolean {
-	if (mode === 'skirmish' || mode === 'encounter') return false
-	return mode !== 'assault' || team === defender
+export function hasBase(mode: BattleMode): boolean {
+	return mode !== 'skirmish' && mode !== 'encounter' && mode !== 'assault'
 }
 
 /**
- * An assault's attack comes back at its camp, not at its start: `RESERVES.assault.camp` of the way from the start to
- * the defenders' base, or the first open ground back toward the start from there. The same on every machine of an
- * online battle (no roll in it).
+ * An assault's defence comes back behind its point: `ASSAULT.rear` m from it toward its end of the map, or the nearest
+ * open ground from there back to the point. The same on every machine of an online battle (no roll in it).
  */
-export function assaultCamp(terrain: Terrain): Pt {
-	const from = terrain.homes[1 - terrain.defender]
+export function assaultRear(terrain: Terrain): Pt {
+	const p = terrain.neutrals[0] ?? terrain.homes[terrain.defender]
 	const to = terrain.homes[terrain.defender]
-	const share = RESERVES.assault.camp ?? 0
-	for (let k = share; k > 0; k -= 0.04) {
-		const x = from.x + (to.x - from.x) * k
-		const z = from.z + (to.z - from.z) * k
+	const l = Math.hypot(to.x - p.x, to.z - p.z) || 1
+	for (let d = Math.min(ASSAULT.rear, l); d > 0; d -= 10) {
+		const x = p.x + ((to.x - p.x) / l) * d
+		const z = p.z + ((to.z - p.z) / l) * d
 		if (terrain.passable(x, z) && terrain.waterDepth(x, z) <= 0 && !terrain.deckAt(x, z)) return { x, z }
 	}
-	return { x: from.x, z: from.z }
+	return { x: p.x, z: p.z }
 }
 
 /**
  * `team`'s base, if it has one in this mode and still holds it; null otherwise (a skirmish, an encounter, an
- * assault's attack, a frontline's lost base).
+ * assault, a frontline's lost base).
  */
 export function heldBase(terrain: Terrain, team: 0 | 1, zones: readonly CaptureZone[]): Pt | null {
-	if (!hasBase(terrain.mode, team, terrain.defender)) return null
+	if (!hasBase(terrain.mode)) return null
 	const home = zones.find((z) => z.home === team)
 	return home && home.owner !== team ? null : terrain.bases[team]
 }
@@ -104,7 +102,6 @@ export function closedTo(team: 0 | 1, at: Pt, zone: CaptureZone | null, tanks: r
 function placesOf(
 	mode: BattleMode,
 	team: 0 | 1,
-	defender: 0 | 1,
 	base: Pt,
 	zones: readonly CaptureZone[],
 	tanks: readonly Tank[],
@@ -112,7 +109,7 @@ function placesOf(
 	const home = zones.find((z) => z.home === team) ?? null
 	const out: SpawnOption[] = []
 	if (!home || home.owner === team) {
-		const start = !hasBase(mode, team, defender)
+		const start = !hasBase(mode)
 		const open = start || !closedTo(team, base, home, tanks)
 		out.push({ zone: null, x: base.x, z: base.z, label: home?.label ?? '', open, start })
 	}
@@ -140,10 +137,11 @@ export class Reserves {
 
 	constructor(
 		private readonly mode: ReservesMode,
-		private readonly defender: 0 | 1,
+		defender: 0 | 1,
 	) {
 		const c = RESERVES[mode]
-		const of = (team: 0 | 1) => (mode === 'assault' && team === defender ? (c.defence ?? c.reserves) : c.reserves)
+		// An assault's defence has no count: it comes back to the end of the battle
+		const of = (team: 0 | 1) => (mode === 'assault' && team === defender ? Infinity : c.reserves)
 		this.full = [of(0), of(1)]
 		this.reserves = [of(0), of(1)]
 		const own = c.wave
@@ -163,7 +161,7 @@ export class Reserves {
 
 	/** The places of `team`, open or closed (`placesOf`). */
 	places(team: 0 | 1, base: Pt, zones: readonly CaptureZone[], tanks: readonly Tank[]): SpawnOption[] {
-		return placesOf(this.mode, team, this.defender, base, zones, tanks)
+		return placesOf(this.mode, team, base, zones, tanks)
 	}
 
 	/** What the waiting player sees and picks from; null while the tank is in the battle. */

@@ -33,7 +33,8 @@ import { FireSound } from './fireSound'
 import { WeatherBed } from './weatherBed'
 import { BirdSong } from './birdSong'
 import { bankTakes, MakeQueue, soundBank } from './shotSound'
-import { saveSettings, settings } from '../settings'
+import { loudness, saveSettings, settings, type Volume } from '../settings'
+import { makeVolumes } from './volumes'
 import { Music } from './music'
 import type { EngineState, NoiseKind } from './engineSound'
 import { LegacySound, startRain, startWind } from './legacySound'
@@ -86,6 +87,8 @@ export class Audio {
 	private ctx: AudioContext | null = null
 	private buffers: Record<NoiseKind, AudioBuffer> | null = null
 	private master: GainNode | null = null
+	/** The player's volumes (`settings`), each over its own half of the sound, before the master. */
+	private volumes: Record<Volume, GainNode> | null = null
 	private mix: GainNode | null = null
 	/** The old sounds (`legacySound.ts`): silent while the sounds are made anew (`SOUND_REBUILD`) but for those kept. */
 	private old: LegacySound | null = null
@@ -126,7 +129,7 @@ export class Audio {
 	// [air] /** The battle's aircraft engines. */
 	// [air] private planeEngines: PlaneEngines | null = null
 	private windLevel = 0
-	/** The music: beside the world's sounds, straight to the master (no compressor, no clipper). */
+	/** The music: beside the world's sounds, straight to its volume (no compressor, no clipper). */
 	private tunes: Music | null = null
 	/** 0…1: the world's sounds held down under the count's music (`music`). */
 	private worldLevel = 1
@@ -175,18 +178,20 @@ export class Audio {
 		// Muted: the context sleeps, nothing is processed
 		if (this.muted) ctx.suspend().catch(() => undefined)
 		this.buffers = { white: makeNoise(ctx, 'white', 2), brown: makeNoise(ctx, 'brown', 2) }
-		// mix → compressor (several booms at once must not clip) → master (mute) → speakers
+		// mix → compressor (several booms at once must not clip) → the effects' volume → master (mute) → speakers;
+		// the music → its volume → master
 		this.master = ctx.createGain()
 		this.master.gain.value = this.muted ? 0 : 1
 		this.master.connect(ctx.destination)
+		this.volumes = makeVolumes(ctx, this.master)
 		const comp = ctx.createDynamicsCompressor()
 		comp.threshold.value = -14
 		comp.knee.value = 10
 		comp.ratio.value = 4
 		comp.attack.value = 0.003
 		comp.release.value = 0.25
-		comp.connect(this.master)
-		this.tunes = new Music(ctx, this.master)
+		comp.connect(this.volumes.effects)
+		this.tunes = new Music(ctx, this.volumes.music)
 		// Nothing under the lowest note a speaker plays: the noise the blasts are made of reaches down to a standstill,
 		// and what nobody hears would only take the room the rest needs
 		const floor = ctx.createBiquadFilter()
@@ -548,7 +553,9 @@ export class Audio {
 	 * by the start.
 	 */
 	music(garage: boolean, countLeft: number | null) {
-		const level = countLeft === null ? 1 : Math.min(1, Math.max(0, 1 - countLeft / MUSIC.worldFrom))
+		// With the music turned all the way down there is no piece to keep silence under
+		const quiet = countLeft !== null && settings.music > 0
+		const level = quiet ? Math.min(1, Math.max(0, 1 - countLeft / MUSIC.worldFrom)) : 1
 		if (level !== this.worldLevel) {
 			this.worldLevel = level
 			if (this.ctx && this.mix) this.mix.gain.setTargetAtTime(MIX * level, this.ctx.currentTime, 0.05)
@@ -571,6 +578,10 @@ export class Audio {
 		if (!this.ctx) return
 		const r = this.live ? this.ctx.resume() : this.ctx.suspend()
 		r.catch(() => undefined)
+	}
+	/** A volume in the settings has changed: heard at once, without a click. */
+	applyVolume(kind: Volume) {
+		if (this.ctx) this.volumes?.[kind].gain.setTargetAtTime(loudness(kind), this.ctx.currentTime, 0.03)
 	}
 	toggleMute(): boolean {
 		this.muted = !this.muted

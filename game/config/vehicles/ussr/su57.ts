@@ -23,6 +23,7 @@ export const su57: TankDef = {
 	armor: { front: 13, side: 7, rear: 7, top: 5, tFront: 16, tSide: 7, tRear: 7 },
 	viewRange: 370,
 	sight: 3.6,
+	marks: 'allied',
 	camo: 0.3,
 	shape: {
 		hullL: 6.0,

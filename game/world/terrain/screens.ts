@@ -1,5 +1,6 @@
 import { COAST, ENCOUNTER, TERRAIN_GEN, WORLD_HALF } from '../../config'
 import type { LayoutTarget } from './layout'
+import { wayIn } from './points'
 import type { LanePoint, Patch, Point } from './types'
 
 /** An encounter's two screening woods (the first on the USSR's side) and the side its centre lane passes them. */
@@ -51,7 +52,7 @@ function pastScreen(sc: Screens, wood: Patch, from: Point): Point {
 
 /**
  * The encounter's centre lane (the one through the point, `mid`) bent round both woods: base, gate, past the wood,
- * the point, past the other wood, gate, base. Null for any other lane, or with no woods.
+ * in from the flank, the point, and the same way out. Null for any other lane, or with no woods.
  */
 export function screenedLane(
 	sc: Screens | null,
@@ -63,5 +64,7 @@ export function screenedLane(
 	const n = t.neutrals.at(0)
 	if (!sc || mid[0].x !== n?.x || mid[0].z !== n.z) return null
 	const [W, E] = t.bases
-	return [W, gW, pastScreen(sc, sc.woods[0], W), ...mid, pastScreen(sc, sc.woods[1], E), gE, E]
+	// Past the wood, then in along the street, clear of the quarter round the point. `wayIn` looks from the point back
+	const near = (team: 0 | 1) => wayIn(t, team, -sc.side)[1]
+	return [W, gW, pastScreen(sc, sc.woods[0], W), near(0), ...mid, near(1), pastScreen(sc, sc.woods[1], E), gE, E]
 }

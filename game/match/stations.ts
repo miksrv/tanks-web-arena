@@ -37,7 +37,7 @@ export class Stations {
 
 	/**
 	 * `front`: a breakthrough's attackers' start (no circle of the battle; the defenders' base as made is one of its
-	 * sector points), else null. Each station stands on its circle's place, fixed with the map (`depotSites`, from the
+	 * sector points), else null. An assault's attack has one at its base. Each station stands on its circle's place, fixed with the map (`depotSites`, from the
 	 * bases as made and the points, which nothing moves); a place holds one station at most, whatever asks.
 	 */
 	constructor(
@@ -55,6 +55,11 @@ export class Stations {
 		}
 		for (const z of zones) put(z, z, z.home ?? -1)
 		if (front) put(front.start, null, front.attacker)
+		// An assault: the attack's base (no circle, no flag) has one too
+		if (terrain.mode === 'assault') {
+			const attacker = (1 - terrain.defender) as 0 | 1
+			put(terrain.homes[attacker], null, attacker)
+		}
 	}
 
 	/** The side a station works for now (−1: nobody's yet). */

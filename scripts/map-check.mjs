@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { withGameCode } from './lib/gameCode.mjs'
 
 const MAPS = 36
+/** Circles in the middle of the map a mode is fought for: missing, the battle has only bases nobody can take. */
+const POINTS = { encounter: 1, assault: 1, frontline: 3, breakthrough: 3 }
 const MODES = ['frontline', 'breakthrough', 'standard', 'encounter', 'assault', 'skirmish']
 
 await withGameCode(async (load) => {
@@ -33,6 +35,7 @@ await withGameCode(async (load) => {
 			const map = buildMap(seed, { mode }, visual)
 			const f = facts(map)
 			if (visual && map.terrain.railway) trains++
+			assert.equal(map.terrain.neutrals.length, POINTS[mode] ?? 0, `seed ${seed}, ${mode}: points on the map`)
 			map.props.dispose()
 			map.buildings.dispose()
 			return f

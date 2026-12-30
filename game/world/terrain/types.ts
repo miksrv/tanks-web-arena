@@ -57,6 +57,20 @@ export interface Settlement extends Patch {
 	church: boolean
 	walls: boolean
 	orchard: boolean
+	/** Where its buildings may stand, along its streets (`streets.ts`); none for a farm. */
+	lots?: Lot[]
+}
+/** Room for a building on a street: the middle of its front at (x, z), and the way away from the street. */
+export interface Lot {
+	x: number
+	z: number
+	/** The street's heading here. */
+	along: number
+	/** Unit vector away from the street, into the block. */
+	nx: number
+	nz: number
+	/** The odds that it stays empty. */
+	empty: number
 }
 export type Season = SeasonId
 export type { Archetype, TreeSpecies, Weather }
