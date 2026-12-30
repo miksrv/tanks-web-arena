@@ -68,11 +68,17 @@ function roundStrip(strip: Strip, path: LanePoint[]): LanePoint[] {
 		while (out.length > 1 && beside(out[out.length - 1])) out.pop()
 		while (i + 2 < pts.length && beside(pts[i + 1])) i++
 		const end = Math.sign(hit) || 1
-		// Past one corner of it where both are on one side of the runway, else round its end
-		const from = v1 > 0 || (v1 === 0 && v2 > 0) ? 1 : -1
-		const to = v2 === 0 ? from : Math.sign(v2)
-		out.push(world(end * reach, from * wide))
-		if (to !== from) out.push(world(end * reach, to * wide))
+		// Past one corner of it where both are on one side of the runway, else round its end: the way is between the
+		// points that are left, and a corner is no use to one already past that end
+		const [aFrom, vFrom] = local(out[out.length - 1])
+		const [aTo, vTo] = local(pts[i + 1])
+		const from = vFrom > 0 || (vFrom === 0 && vTo > 0) ? 1 : -1
+		const to = vTo === 0 ? from : Math.sign(vTo)
+		if (to === from) out.push(world(end * reach, from * wide))
+		else {
+			if (aFrom * end < reach) out.push(world(end * reach, from * wide))
+			if (aTo * end < reach) out.push(world(end * reach, to * wide))
+		}
 	}
 	return out
 }

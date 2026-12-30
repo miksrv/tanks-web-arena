@@ -23,6 +23,14 @@ export const DISTRICTS = {
 		hangar: { w: 24, d: 20, h: 7.5 },
 		huts: [-62, -34, 34, 62] as const, // the barracks behind them
 		houses: [-48, -16, 16, 48] as const, // and the staff's houses behind those
+		tower: [
+			[15, 19],
+			[-15, 19],
+			[36, 19],
+			[-36, 19],
+			[14, -8],
+			[-14, -8],
+		] as const, // m along and toward the runway: the control tower takes the first with room
 		pale: 0.45, // how far the runway's packed earth is from a road's paint toward sand
 		wrecks: [2, 3] as const, // burnt-out aircraft on the apron
 		fuel: 3, // drums of the fuel store

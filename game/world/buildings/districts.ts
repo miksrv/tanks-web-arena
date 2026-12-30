@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { DISTRICTS, STRUCTURES, TERRAIN_GEN } from '../../config'
 import { placeY } from '../../core/geometryBuilder'
+import type { OBB } from '../obb'
 import type { Settlement } from '../terrain'
 import { fortPillboxes } from '../terrain/districts'
 import { C, footprintClear, frameAt, groundUnder, type BuildContext } from './builder'
@@ -26,12 +27,28 @@ const windsock = new THREE.Color(D.paint.windsock)
 
 /**
  * Room for a w × d building at (x, z): dry ground off the roads and the railway, off the square of a point, and
- * `gap` m clear of what stands there already (by the circles round both).
+ * `gap` m clear of what stands there already.
  */
 export function free(ctx: BuildContext, x: number, z: number, w: number, d: number, rot: number, gap = 2): boolean {
 	const round = Math.hypot(w, d) / 2
 	if (!footprintClear(ctx.t, x, z, w, d, rot) || inCircle(ctx.t, x, z, round)) return false
-	return ctx.list.every(({ box }) => Math.hypot(box.x - x, box.z - z) > Math.hypot(box.hw, box.hd) + round + gap)
+	const own = { x, z, hw: w / 2, hd: d / 2, cos: Math.cos(rot), sin: Math.sin(rot) }
+	return ctx.list.every(({ box }) => apart(own, box, gap) || apart(box, own, gap))
+}
+
+type Rect = Pick<OBB, 'x' | 'z' | 'hw' | 'hd' | 'cos' | 'sin'>
+
+/** Box `o` lies more than `gap` m off one of the sides of box `b`. */
+function apart(b: Rect, o: Rect, gap: number): boolean {
+	const dx = o.x - b.x
+	const dz = o.z - b.z
+	// How far `o` reaches along each axis of `b`
+	const c = Math.abs(b.cos * o.cos + b.sin * o.sin)
+	const s = Math.abs(b.sin * o.cos - b.cos * o.sin)
+	return (
+		Math.abs(dx * b.cos - dz * b.sin) > b.hw + o.hw * c + o.hd * s + gap ||
+		Math.abs(dx * b.sin + dz * b.cos) > b.hd + o.hw * s + o.hd * c + gap
+	)
 }
 
 // ---------------------------------------------------------------- airfield
@@ -62,8 +79,9 @@ export function airfield(ctx: BuildContext, s: Settlement) {
 		const [x, z] = at(a, -side * 76)
 		if (keep && free(ctx, x, z, ...LARGEST.house, rot)) house(ctx, x, z, rot, 'house')
 	}
-	const [tx, tz] = at(15, side * 9)
-	if (free(ctx, tx, tz, 6, 6, rot)) controlTower(ctx, tx, tz, rot)
+	// The control tower on the apron, past the road before the hangars; behind that road where there is no room
+	const tower = A.tower.map(([a, q]) => at(a, side * q)).find(([x, z]) => free(ctx, x, z, 6, 6, rot))
+	if (tower) controlTower(ctx, tower[0], tower[1], rot)
 	const end = rnd() < 0.5 ? 1 : -1
 	const [fx, fz] = at(end * 84, -side * 30)
 	if (free(ctx, fx, fz, 6.5, A.fuel * 4, rot)) fuelStore(ctx, fx, fz, rot)
@@ -383,7 +401,8 @@ function parapet(ctx: BuildContext, from: { x: number; z: number }, to: { x: num
 	const l = Math.hypot(to.x - from.x, to.z - from.z) || 1
 	const ux = (to.x - from.x) / l
 	const uz = (to.z - from.z) / l
-	const run = Math.min(len, l - 6.5)
+	// Short of the middle, where the other pillbox's length ends
+	const run = Math.min(len, l - 7.8)
 	if (run < 4) return
 	const x = from.x + ux * (6.5 + run / 2)
 	const z = from.z + uz * (6.5 + run / 2)

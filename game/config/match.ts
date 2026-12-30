@@ -89,7 +89,7 @@ export const MEDALS = {
 	support: 800, // damage allies dealt to enemies the player was spotting
 	steelWall: 1200, // damage the armour stopped…
 	steelWallHits: 6, // …in this many hits at least
-	invader: 100, // capture points in a battle won by the capture itself (an Assault's one point): a whole capture
+	invader: 50, // capture points in a battle won by the capture itself (an Assault's one point): half of it, so two may share it
 	defender: 40, // capture points knocked off the enemy's capture
 	critMaster: 4, // module and crew criticals
 	shoulder: 3, // enemies this tank damaged that someone else knocked out
