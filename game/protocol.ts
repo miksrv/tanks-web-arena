@@ -9,8 +9,11 @@ import type { BattleStats } from './tank/crew'
 // What the browser and the ranked server say to each other (JSON over one WebSocket), and the server's state for the
 // garage (`GET /status`). Requirements: docs/online.md.
 
-/** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 20
+/**
+ * Both ends must speak the same version: a client with another one is told to reload the page. Raised by a change to
+ * the messages, and by one to map generation: each end builds the battle's map from its seed.
+ */
+export const PROTOCOL = 21
 export const DEFAULT_PORT = 3100
 /**
  * The ranked server speaks another version than the page: `reload` (the page is older: a new one is out) or
