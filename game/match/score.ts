@@ -71,6 +71,33 @@ export function supportOf(t: Tank): number {
 }
 
 /**
+ * The shares a finished battle adds to `t`'s score (`SCORE.bonus`): each 0 where it is not earned; `left`, under 0,
+ * is what leaving the battle takes.
+ */
+export interface ScoreBonus {
+	win: number
+	company: number
+	left: number
+}
+
+/**
+ * What the battle adds to `t`'s score once it is over: for its side's victory, and for another person in the battle
+ * (`tanks`: someone else's vehicle a person drives at the end). `left`: its player left the battle, which takes a
+ * share and brings neither.
+ */
+export function scoreBonus(t: Tank, tanks: readonly Tank[], winner: number | null, left = false): ScoreBonus {
+	if (left) return { win: 0, company: 0, left: SCORE.bonus.left }
+	const company = tanks.some((o) => o !== t && (o.isPlayer || o.human))
+	return { win: winner === t.team ? SCORE.bonus.win : 0, company: company ? SCORE.bonus.company : 0, left: 0 }
+}
+
+/** × the score: all the shares of `b` together. */
+const bonusTimes = (b: ScoreBonus) => 1 + b.win + b.company + b.left
+
+/** The score a battle is recorded with: `score` and what the battle added to it. */
+export const withBonus = (score: number, b: ScoreBonus) => Math.round(score * bonusTimes(b))
+
+/**
  * The battle score («Очки», Score) of the Tab table: damage, spotting damage, penetrations, kills and support. An
  * online battle's browser takes it from the server (`setNetScore`) until the result brings the numbers behind it.
  */

@@ -174,9 +174,10 @@ final class ApiTest extends CIUnitTestCase
         $this->assertSame(40, $record['kills']);
         $this->assertSame(5, $record['hits']);
         $this->assertSame(5, $record['pens']);
-        // 30 s: 2000 + 30 × 50 of support; the score no more than its parts: damage, assist, 10 a shot, 100 a kill, support
+        // 30 s: 2000 + 30 × 50 of support; the score no more than its parts (damage, assist, 10 a shot, 100 a kill,
+        // support) with a victory's fifth over them
         $this->assertSame(3500, $record['support']);
-        $this->assertSame(3500 + 100 + 50 + 4000 + 3500, $record['score']);
+        $this->assertSame((int) round((3500 + 100 + 50 + 4000 + 3500) * 1.2), $record['score']);
     }
 
     public function testABattleLeftOpenIsALoss(): void
