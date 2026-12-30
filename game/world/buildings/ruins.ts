@@ -3,6 +3,7 @@ import { BUILDING_KIT } from '../../config'
 import { placeY } from '../../core/geometryBuilder'
 import { C, groundUnder, type BuildContext } from './builder'
 import { boxFrame, hipRoof, roofColor, turned } from './houses'
+import { ends, gambrel } from './roofs'
 
 // The houses of the town: two to four floors on a street lot, under one of the roofs the map's kit holds. How badly a
 // house was hit is rolled from its zone's damage: it stands whole, or half of it fell, or its gable ends are left, or
@@ -105,7 +106,36 @@ function townRoof(ctx: BuildContext, lot: Lot) {
 		const [cx, cz] = lot.at(lx, lz)
 		b.box(0.8, up, 0.8, C.brickDark, cx, y + h + up / 2, cz, rot)
 	}
-	if (kind === 1) {
+	if (kind === 4) {
+		// A mansard: steep slopes with dormers under a low cap
+		const p = gambrel(w + 0.7, 3.6)
+		b.profile(p, d + 0.5, roof, x, y + h, z, rot)
+		ends(ctx, lot.at, rot, lot.wall, y + h, p, d + 0.5)
+		const n = Math.max(2, Math.round(d / 4))
+		for (const side of [1, -1]) {
+			for (let k = 0; k < n; k++) {
+				const [mx, mz] = lot.at(side * (w / 2 - 0.9), ((k + 0.5) / n - 0.5) * d * 0.85)
+				b.box(1.7, 1.7, 1.3, lot.wall, mx, y + h + 1.05, mz, rot)
+				b.box(1.76, 1, 0.8, C.window, mx, y + h + 1.1, mz, rot)
+				b.box(2, 0.16, 1.6, C.slate, mx, y + h + 1.95, mz, rot)
+			}
+		}
+		stack(-w * 0.15, d * 0.25, 4.6)
+	} else if (kind === 5) {
+		// A steep roof between two gable walls that climb in steps
+		b.prism(w + 0.3, 3.6, d - 0.7, roof, x, y + h, z, rot)
+		for (const end of [1, -1]) {
+			const [ex, ez] = lot.at(0, end * (d / 2 - 0.2))
+			for (let k = 0; k < 4; k++) {
+				const sw = w * (1 - k * 0.25)
+				b.box(sw, 1.05, 0.45, lot.wall, ex, y + h + 0.5 + k * 1.05, ez, rot)
+				b.box(sw + 0.16, 0.12, 0.6, C.trim, ex, y + h + 1.05 + k * 1.05, ez, rot)
+			}
+			const [ax, az] = lot.at(0, end * (d / 2 + 0.05))
+			b.box(1, 1.3, 0.06, C.window, ax, y + h + 1.2, az, rot)
+		}
+		stack(w * 0.22, 0, 3.4)
+	} else if (kind === 1) {
 		// A gable along the lot with the wall running up into both ends
 		b.prism(w + 0.8, 2.8, d + 0.6, roof, x, y + h, z, rot)
 		for (const end of [1, -1]) {

@@ -2,12 +2,15 @@ import * as THREE from 'three'
 import { BUILDING_KIT, STREETS } from '../../config'
 import type { Lot, Settlement } from '../terrain'
 import { C, footprintClear, frameAt, groundUnder, isWetOrRoad, nearRailway, type BuildContext } from './builder'
+import { civicBuilding } from './civic'
 import { zoneDamage } from './damage'
 import { roofColor } from './houses'
 import { warehouse } from './kit'
 import { inCircle, onLot } from './lots'
+import { arch } from './roofs'
 import { ruin } from './ruins'
 import { church } from './village'
+import { worksBuilding } from './works'
 
 /**
  * The church by the square in the middle of a town, off the main street; it moves along the street, away from the
@@ -35,8 +38,15 @@ export function town(ctx: BuildContext, s: Settlement) {
 	ctx.rubble = true
 	const damage = zoneDamage(s.x, s.z, BUILDING_KIT.damage.town)
 	squareChurch(ctx, s, true)
+	const civic = [...ctx.t.kit.civicForms]
 	for (const lot of s.lots ?? []) {
 		if (rnd() < lot.empty) continue
+		if (civic.length && rnd() < BUILDING_KIT.civicChance) {
+			// Shelled out, it is a ruin like the houses about it
+			const stands = rnd() >= damage * BUILDING_KIT.civicDamage
+			const form = civic.shift()
+			if (stands && form !== undefined && civicBuilding(ctx, form, lot)) continue
+		}
 		if (rnd() < 0.08) {
 			// Its long side to the street
 			const p = onLot(ctx, lot, 15, 9.5, 2)
@@ -61,9 +71,14 @@ export function factory(ctx: BuildContext, s: Settlement) {
 	const damage = zoneDamage(s.x, s.z, BUILDING_KIT.damage.factory)
 	const bare: Lot[] = []
 	let any = false
+	const works = [...t.kit.worksForms]
 	for (const lot of s.lots ?? []) {
 		if (rnd() < lot.empty) {
 			bare.push(lot)
+			continue
+		}
+		if (works.length && rnd() < BUILDING_KIT.worksChance && worksBuilding(ctx, works[0], lot)) {
+			works.shift()
 			continue
 		}
 		if (rnd() < 0.2) {
@@ -160,7 +175,7 @@ function hall(ctx: BuildContext, x: number, z: number, hl: number, hd: number, r
 	})
 }
 
-/** A hall's roof at `y`, of the kind the map's kit rolled: one wide gable, a saw-tooth of skylights, or flat with a lantern. */
+/** A hall's roof at `y`, of the kind the map's kit rolled: one wide gable, a saw-tooth of skylights, flat with a lantern, barrel vaults, a clerestory. */
 function hallRoof(ctx: BuildContext, x: number, y: number, z: number, hl: number, hd: number, rot: number) {
 	const { b, t } = ctx
 	const roof = roofColor(ctx, C.roofGrey)
@@ -175,6 +190,19 @@ function hallRoof(ctx: BuildContext, x: number, y: number, z: number, hl: number
 		b.box(hl + 0.5, 0.5, hd + 0.5, C.brickDark, x, y + 0.25, z, -rot)
 		b.box(hl * 0.7, 1.4, hd * 0.3, C.window, x, y + 1.1, z, -rot)
 		b.box(hl * 0.7 + 0.6, 0.22, hd * 0.3 + 0.6, roof, x, y + 1.9, z, -rot)
+	} else if (t.kit.hallRoof === 3) {
+		// Barrel vaults side by side across the hall
+		const local = frameAt(x, z, rot)
+		const n = Math.max(2, Math.round(hl / 8))
+		for (let k = 0; k < n; k++) {
+			const [px, pz] = local(((k + 0.5) / n - 0.5) * hl, 0)
+			b.profile(arch(hl / n, 2.2), hd + 0.4, roof, px, y, pz, -rot)
+		}
+	} else if (t.kit.hallRoof === 4) {
+		// A clerestory: low slopes either side of a glazed middle with a roof of its own, along the hall
+		b.prism(hd + 0.6, 1.6, hl + 0.4, roof, x, y, z, -rot + Math.PI / 2)
+		b.box(hl * 0.86, 1.6, hd * 0.34, C.window, x, y + 1.7, z, -rot)
+		b.prism(hd * 0.34 + 0.8, 0.8, hl * 0.86 + 0.5, roof, x, y + 2.5, z, -rot + Math.PI / 2)
 	} else b.prism(hl + 0.6, 2.2, hd + 0.4, roof, x, y, z, -rot)
 }
 

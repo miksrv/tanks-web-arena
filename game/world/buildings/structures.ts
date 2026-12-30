@@ -82,6 +82,21 @@ const CORNERS = [
 	[-1, -1],
 ] as const
 
+/**
+ * The top the cuts are measured from: a thin stack or lookout high over a building counts for little (its colliders'
+ * tops weighed by their volumes, with `DESTRUCTION.cut.over` to spare), or its first state would leave the roof whole.
+ */
+export function bodyTop(boxes: readonly Building[], base: number, top: number): number {
+	let volume = 0
+	let sum = 0
+	for (const { box, top: t } of boxes) {
+		const v = box.hw * box.hd * (t - base)
+		volume += v
+		sum += v * (t - base)
+	}
+	return volume > 0 ? Math.min(top, base + (sum / volume) * D.cut.over) : top
+}
+
 /** Where states 3 and 2 cut a structure from `base` to `top` (`DESTRUCTION.cut`). */
 export function cuts(base: number, top: number): [number, number] {
 	const h = top - base

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { BUILDING_KIT, STRUCTURES, type Material } from '../../config'
 import { C, footprintClear, groundUnder, type BuildContext } from './builder'
+import { ends, gable, gambrel, rafters } from './roofs'
 
 // The village houses and barns. The game has several forms of each (BUILDING_KIT.houseForms / barnForms); a map
 // builds only the few its kit rolled, so one map's villages do not look like the next one's. The main box of every
@@ -253,26 +254,40 @@ export function dwelling(ctx: BuildContext, x: number, z: number, rot: number) {
 		const w = 5 + rnd() * 2.5
 		const d = 6 + rnd() * 3
 		const y = groundUnder(t, x, z, w, d, rot) - 0.3
-		const h = 2.8
 		const forms = t.kit.houseForms
 		const form = forms[Math.floor(ctx.look() * forms.length)]
+		// Form 8 has its rooms over a stone store
+		const h = form === 8 ? 4.2 : 2.8
 		const [wallKey, roofKey] = STRUCTURES.houseStyle[t.archetype]
 		const wall = C[wallKey]
 		const roof = roofColor(ctx, C[roofKey])
 		const logs = wallKey === 'log' || wallKey === 'logDark'
 		const m: Body = { x, z, rot, w, d, y, h, at: boxFrame(x, z, rot), skin: logs ? 0.2 : 0 }
 		footing(ctx, m)
-		walls(ctx, m, wall, logs)
-		// The roof: hipped (form 2), else a gable along the depth with the wall running up into its ends
+		if (form === 8) {
+			b.box(w + 0.1, 1.5, d + 0.1, C.stone, x, y + 0.75, z, rot)
+			walls(ctx, { ...m, y: y + 1.5, h: h - 1.5 }, wall, logs)
+		} else walls(ctx, m, wall, logs)
+		// The roof: hipped (form 2), a gambrel over an attic (form 7), else a gable along the depth with the wall running up into its ends
 		if (form === 2) b.shape(hipRoof(w + 1.1, 2.1, d + 1.1), roof, turned(x, y + h, z, rot))
-		else {
+		else if (form === 7) {
+			const p = gambrel(w + 0.9, 2.8)
+			b.profile(p, d + 0.8, roof, x, y + h - 0.05, z, rot)
+			ends(ctx, m.at, rot, wall, y + h - 0.05, p, d + 0.8)
+			for (const end of [1, -1]) {
+				const [ax, az] = m.at(0, end * (d / 2 + 0.47))
+				b.box(1.2, 1.1, 0.06, C[t.kit.trim], ax, y + h + 1.1, az, rot)
+				b.box(0.9, 0.8, 0.1, C.window, ax, y + h + 1.1, az, rot)
+			}
+		} else {
 			b.prism(w + 1, 2.1, d + 0.8, roof, x, y + h - 0.05, z, rot)
 			gables(ctx, m.at, rot, wall, y + h - 0.05, [w + 1, 2.1, d + 0.8])
 		}
-		windows(ctx, m, d > 7.5 ? 3 : 2, 1.7)
+		windows(ctx, m, d > 7.5 ? 3 : 2, form === 8 ? 3 : 1.7)
+		if (form !== 8) rafters(ctx, m.at, rot, y + h, gable(w + 0.4, 2), d)
 		const [cx, cz] = m.at(w * 0.2, -d * 0.15)
-		chimney(ctx, cx, y + h + 0.6, cz, rot, form === 2 ? 2 : 2.2)
-		ctx.place('house', x, z, w, d, rot, y, h + 2)
+		chimney(ctx, cx, y + h + 0.6, cz, rot, form === 2 ? 2 : form === 7 ? 2.8 : 2.2)
+		ctx.place('house', x, z, w, d, rot, y, h + (form === 7 ? 2.4 : 2))
 		extras(ctx, m, form, wall, roof)
 		built.m = m
 	})
@@ -326,6 +341,38 @@ function extras(ctx: BuildContext, m: Body, form: number, wall: THREE.Color, roo
 		const [wx, wz] = m.at(side * (w * 0.2 + 0.98), 0)
 		b.box(0.05, 0.7, 0.7, C.window, wx, y + h + 0.95, wz, rot)
 	}
+	if (form === 6) {
+		// A veranda along one side: a deck and a rail under a roof on posts
+		const vd = d * 0.8
+		const [px, pz] = m.at(side * (w / 2 + 1), 0)
+		if (annex(ctx, px, pz, 2, vd, rot)) {
+			b.box(1.9, 0.4, vd, C.plank, px, y + 0.35, pz, rot)
+			b.shape(new THREE.BoxGeometry(2.4, 0.12, vd + 0.4), roof, tilted(px, y + 2.65, pz, rot, -side * 0.2))
+			const [rx, rz] = m.at(side * (w / 2 + 1.85), 0)
+			b.box(0.08, 0.6, vd, C[ctx.t.kit.trim], rx, y + 0.95, rz, rot)
+			for (let k = 0; k < 4; k++) {
+				const [qx, qz] = m.at(side * (w / 2 + 1.85), (k / 3 - 0.5) * (vd - 0.2))
+				b.box(0.16, 2, 0.16, C.timber, qx, y + 1.4, qz, rot)
+			}
+			ctx.place('house', px, pz, 2, vd, rot, y, 1.3)
+		}
+	} else if (form === 8) {
+		// The door is upstairs: a covered flight of steps along the end leads to it
+		const [px, pz] = m.at(side * (w / 2 - 1.5), end * (d / 2 + 0.9))
+		const up: Body = { ...m, y: y + 1.5 }
+		if (annex(ctx, px, pz, 3, 1.6, rot)) {
+			for (let k = 0; k < 4; k++) {
+				const [sx, sz] = m.at(side * (w / 2 - 0.4 - k * 0.7), end * (d / 2 + 0.9))
+				b.box(0.7, 0.45 * (k + 1), 1.4, C.plank, sx, y + 0.225 * (k + 1), sz, rot)
+			}
+			b.shape(new THREE.BoxGeometry(3.4, 0.12, 1.9), roof, tilted(px, y + 3.9, pz, rot, -side * 0.35))
+			const [qx, qz] = m.at(side * (w / 2 - 0.1), end * (d / 2 + 1.6))
+			b.box(0.16, 3.3, 0.16, C.timber, qx, y + 1.65, qz, rot)
+			ctx.place('house', px, pz, 3, 1.6, rot, y, 1.8)
+		}
+		door(ctx, up, end, 0.95, 1.8)
+		return
+	}
 	door(ctx, m, end, 0.95, 1.9)
 }
 
@@ -356,7 +403,40 @@ export function barn(ctx: BuildContext, x: number, z: number, rot: number) {
 			ctx.place('barn', x, z, w, d, rot, y, h + 2.2)
 			return
 		}
+		if (form === 4) {
+			// A threshing barn: low walls under a steep hipped roof that is most of it
+			const low = 2
+			b.box(w - 0.4, low, d - 0.4, wall, x, y + low / 2, z, rot)
+			b.shape(hipRoof(w + 0.8, 3.6, d + 0.8), roof, turned(x, y + low - 0.1, z, rot))
+			rafters(ctx, m.at, rot, y + low, gable(w - 0.2, 3.2), d)
+			for (const end of [1, -1]) door(ctx, { ...m, d: d - 0.4 }, end, 2.6, 1.7)
+			ctx.place('barn', x, z, w - 0.4, d - 0.4, rot, y, 5.2)
+			return
+		}
+		if (form === 5) {
+			// A dairy barn: a gambrel roof over a hay loft and a feed silo at one corner
+			const p = gambrel(w + 0.8, 3)
+			b.box(w, h, d, wall, x, y + h / 2, z, rot)
+			b.profile(p, d + 0.6, roof, x, y + h, z, rot)
+			ends(ctx, m.at, rot, wall, y + h, p, d + 0.6)
+			rafters(ctx, m.at, rot, y + h, gambrel(w, 2.8), d)
+			windows(ctx, m, 4, 1.8, 0.6, false)
+			const front = ctx.look() < 0.5 ? 1 : -1
+			door(ctx, m, front, 2.8, 2.5)
+			const [hx, hz] = m.at(0, front * (d / 2 + 0.36))
+			b.box(1.3, 1.3, 0.08, C.window, hx, y + h + 1.2, hz, rot)
+			ctx.place('barn', x, z, w, d, rot, y, h + 2.4)
+			const [sx, sz] = m.at((ctx.look() < 0.5 ? 1 : -1) * (w / 2 + 1.4), -front * d * 0.3)
+			if (!annex(ctx, sx, sz, 2.6, 2.6, rot)) return
+			b.shape(new THREE.CylinderGeometry(1.3, 1.3, 6.2, 10), C.plank, turned(sx, y + 3.1, sz, rot))
+			for (const k of [1.2, 3, 4.8])
+				b.shape(new THREE.CylinderGeometry(1.36, 1.36, 0.14, 10), C.slate, turned(sx, y + k, sz, rot))
+			b.shape(new THREE.ConeGeometry(1.6, 1.2, 10), roof, turned(sx, y + 6.8, sz, rot))
+			ctx.place('barn', sx, sz, 2.4, 2.4, rot, y, 6.6)
+			return
+		}
 		b.box(w, h, d, wall, x, y + h / 2, z, rot)
+		rafters(ctx, m.at, rot, y + h, gable(w, 2), d)
 		b.prism(w + 0.8, form === 3 ? 1.7 : 2.2, d + 0.6, roof, x, y + h, z, rot)
 		gables(ctx, m.at, rot, wall, y + h, [w + 0.8, form === 3 ? 1.7 : 2.2, d + 0.6])
 		ctx.place('barn', x, z, w, d, rot, y, h + 2.2)
