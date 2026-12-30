@@ -52,6 +52,28 @@ export function cleanBuild(raw: unknown, points: number): Build {
 	return out
 }
 
+/** A level made safe to use: a whole one within the ladder (anything else: 1). */
+export const cleanLevel = (raw: unknown): number =>
+	typeof raw === 'number' && Number.isFinite(raw) ? Math.min(TUNING.levels, Math.max(1, Math.floor(raw))) : 1
+
+/** A bot's vehicle beside a player's of `level`: a level within `TUNING.botSpread` of it, either way. */
+export function botLevel(level: number): number {
+	const spread = TUNING.botSpread
+	return cleanLevel(cleanLevel(level) + Math.floor(Math.random() * (2 * spread + 1)) - spread)
+}
+
+/** A bot's build at `level`: every point it has, each a step on an axis picked at random (an axis keeps its side). */
+export function botBuild(level: number): Build {
+	const build: Build = {}
+	for (let left = cleanLevel(level) - 1; left > 0; left--) {
+		const open = AXIS_IDS.filter((a) => Math.abs(build[a] ?? 0) < TUNING.steps)
+		const axis = open[Math.floor(Math.random() * open.length)]
+		const at = build[axis] ?? 0
+		build[axis] = at + (Math.sign(at) || (Math.random() < 0.5 ? 1 : -1))
+	}
+	return build
+}
+
 /** How a vehicle is opened; null for a base vehicle. */
 export const unlockOf = (id: string): Unlock | null => UNLOCKS.of[id] ?? null
 

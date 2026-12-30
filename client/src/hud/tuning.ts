@@ -1,6 +1,6 @@
 import { AXIS_IDS, DRIVE, TANKS, TUNING, type AxisId, type Build, type TankDef, type TunedStat } from '@game/config'
 import { cleanBuild, spent, vehicleStanding, type VehicleStanding } from '@game/match/progress'
-import { tuned } from '@game/tank/tuning'
+import { endOf, tuned } from '@game/tank/tuning'
 import { RAD_TO_DEG } from '@game/core/math'
 import { num, pct, t } from '../i18n'
 import { vehicleName } from '../i18n/names'
@@ -79,8 +79,8 @@ function statValues(d: TankDef): [TunedStat, number][] {
  * chosen first and then applied («Применить», with a question): an applied step is the vehicle's for good. Taking
  * steps back is to come later, for the game's currency.
  *
- * The builds are kept in the browser for now (`tuningStore.ts`): they are to move to the API with the account, and
- * then go to the ranked server with the player's ticket. Until then a build drives only a battle in the browser.
+ * The builds are kept in the browser for now (`tuningStore.ts`) and go to the ranked server with the request to
+ * come into a battle; they are to move to the API with the account, and then the server takes them from there.
  */
 export class Tuning {
 	isOpen = false
@@ -121,6 +121,11 @@ export class Tuning {
 	/** Points of the vehicle not spent yet (a guest spends none). */
 	free(id: string): number {
 		return this.host.registered() ? this.standing(id).points - spent(this.build(id)) : 0
+	}
+
+	/** The level a vehicle goes into battle at (the bots are matched to it): a guest tunes nothing, so the first. */
+	battleLevel(id: string): number {
+		return this.host.registered() ? this.standing(id).level : 1
 	}
 
 	/** The vehicle as it goes into battle. */
@@ -253,9 +258,9 @@ export class Tuning {
 
 	/** What a step of an axis changes, each number with its share: [name, share, is it for the better]. */
 	private effects(axis: AxisId, step: number): [string, number, boolean][] {
-		const effects: Partial<Record<TunedStat, number>> = TUNING.axes[axis]
+		const effects = endOf(axis, step)
 		return (Object.keys(effects) as TunedStat[]).map((stat) => {
-			const share = (effects[stat] ?? 0) * step
+			const share = (effects[stat] ?? 0) * Math.abs(step)
 			return [t(`garage.tuning.stats.${stat}`), share, share > 0 === MORE_IS_BETTER[stat]]
 		})
 	}

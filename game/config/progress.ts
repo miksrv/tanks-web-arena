@@ -1,9 +1,9 @@
 /**
  * A vehicle's own career. Its experience is the battle score («Очки») of every battle fought on it; the experience
  * gives it levels, and every level after the first a point of tuning. A point moves one axis a step toward one of
- * its two ends, and every step is a trade: what one end gains the other pays for. Nothing here touches the damage,
- * the penetration, the armour or the hit points, and no axis shares a number with another, so no build is simply
- * the stronger one.
+ * its two ends: the end gains more than the other pays, so a tuned vehicle is the better one, and what it is better
+ * at is the player's choice. Nothing here touches the damage, the penetration, the armour or the hit points, and no
+ * axis shares a number with another.
  */
 export const AXIS_IDS = ['aiming', 'stability', 'loading', 'running', 'watch'] as const
 export type AxisId = (typeof AXIS_IDS)[number]
@@ -26,33 +26,62 @@ export type TunedStat =
 	| 'viewRange'
 	| 'camo'
 
+/** What a step toward one end of an axis does: a share of each number it moves (0.08: +8 % a step). */
+export type AxisEnd = Partial<Record<TunedStat, number>>
+
 export const TUNING = {
 	/** Levels of a vehicle; a level after the first gives a point (`levels − 1` points at the top). */
 	levels: 10,
-	/** Experience from level 1 to level 2 (a battle or two: a battle brings about 6000)… */
-	first: 8000,
-	/** …and each next level takes this much more than the one before it (216 000 to the top, about 36 battles). */
-	grow: 4000,
+	/** Experience from level 1 to level 2 (a battle or two)… */
+	first: 6000,
+	/** …and each next level takes this much more than the one before it (99 000 to the top, some 20 battles). */
+	grow: 1250,
 	/** Steps an axis has toward either end: with five axes there are more steps than points. */
 	steps: 3,
 	/**
-	 * What a step toward an axis' first end does, as a share of the number (0.04: +4 % a step); a step toward the
-	 * other end does the opposite. The first end, by axis: lays quickly (the other: lays finely); steady on the move
-	 * (a quick turret); loads fast (shells that damage more modules); a high top speed in long gears (a nimble
-	 * vehicle with smooth short gears); sees far (hard to see).
+	 * The axes. A step toward an end gains what the end is named for and pays for it with the other end's number,
+	 * but the gain is about twice the price: every step makes the vehicle better, and the choice is of what to make
+	 * better. `plus` is the first end (lays quickly; steady on the move; loads fast; a high top speed; sees far),
+	 * `minus` the other (lays finely; a quick turret; shells that damage more modules; a nimble vehicle with quick
+	 * gears; hard to see).
 	 *
-	 * Two sizes of step. What wins a battle by itself (the reload, the view range, the top speed) moves by some 10 %
-	 * at the axis' end, so no build carries a battle. How the vehicle handles (laying, steadiness on the move, the
-	 * turns, the pull, concealment) moves by some 20 %, felt from the first step; the damage to modules, a matter of
-	 * luck, by more, to stand against a quicker reload.
+	 * Two sizes of gain. How the vehicle handles (laying, steadiness on the move, the turns, the pull, the gears,
+	 * concealment) gains 8 % a step, 24 % at the axis' end, and costs 4 % a step on the other end's number. What wins
+	 * a battle by itself (the reload, the view range, the top speed) gains 6 % a step, 18 % at the end, and is paid
+	 * for with 3 % a step where it is the price. The damage to modules, a matter of luck, moves by more.
 	 */
 	axes: {
-		aiming: { aimTime: -0.07, dispersion: 0.05 },
-		stability: { aimSpread: -0.07, turretTurn: -0.07 },
-		loading: { reload: -0.03, crit: -0.12 },
-		running: { speed: 0.035, accel: -0.07, hullTurn: -0.07, shift: 0.25 },
-		watch: { viewRange: 0.03, camo: -0.07 },
-	} satisfies Record<AxisId, Partial<Record<TunedStat, number>>>,
+		aiming: {
+			plus: { aimTime: -0.08, dispersion: 0.04 },
+			minus: { dispersion: -0.08, aimTime: 0.04 },
+		},
+		stability: {
+			plus: { aimSpread: -0.08, turretTurn: -0.04 },
+			minus: { turretTurn: 0.08, aimSpread: 0.04 },
+		},
+		loading: {
+			plus: { reload: -0.06, crit: -0.05 },
+			minus: { crit: 0.12, reload: 0.03 },
+		},
+		running: {
+			plus: { speed: 0.06, accel: -0.04, hullTurn: -0.04, shift: 0.05 },
+			minus: { accel: 0.08, hullTurn: 0.08, shift: -0.08, speed: -0.03 },
+		},
+		watch: {
+			plus: { viewRange: 0.06, camo: -0.04 },
+			minus: { camo: 0.08, viewRange: -0.03 },
+		},
+	} satisfies Record<AxisId, { plus: AxisEnd; minus: AxisEnd }>,
+	/**
+	 * The bots' vehicles are levelled around the player's own: each is within `botSpread` levels of it either way
+	 * (never under 1 nor over `levels`), with its points laid on the axes at random (`botBuild`).
+	 */
+	botSpread: 2,
+	/**
+	 * A vehicle as built, before any tuning: × the numbers its config gives (`TANKS`). Its turret is a little slow,
+	 * so the first steps of tuning are felt; the gears' own slowness is `DRIVE.gearbox.shift`.
+	 */
+	stock: { turretTurn: 0.9 },
 }
 
 /**
@@ -64,7 +93,7 @@ export const TUNING = {
 export type Unlock = { after: string } | { rank: number }
 
 export const UNLOCKS: { lineLevel: number; of: Record<string, Unlock> } = {
-	/** Nine battles or so on the vehicle before (56 000). */
+	/** Five to nine battles on the vehicle before (31 500). */
 	lineLevel: 5,
 	of: {
 		// USSR
