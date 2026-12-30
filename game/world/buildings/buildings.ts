@@ -6,11 +6,13 @@ import { sealBounds } from '../sectors'
 import type { Crossing, Terrain } from '../terrain'
 import { BoxGrid } from './boxGrid'
 import { ALL_STATES, BuildingBuilder, type BuildContext, type Building, type BuildingKind } from './builder'
+import { airfield, fort, quarry } from './districts'
+import { station } from './station'
 import { bridge, bunker, fordShallows, tunnel, windmill } from './landmarks'
 import { railway } from './railway'
 import { pointPlaces } from './places'
 import { revetments } from './revetments'
-import { boxDist, buildingHp, cuts, drawStates, footprint, stateOf, type Structure } from './structures'
+import { bodyTop, boxDist, buildingHp, cuts, drawStates, footprint, stateOf, type Structure } from './structures'
 import { factory, town } from './town'
 import { village } from './village'
 import { disposeTree } from '../../core/dispose'
@@ -82,7 +84,11 @@ export class Buildings {
 		}
 		this.ctx = ctx
 		for (const s of terrain.settlements) {
-			if (s.variant === 'factory') factory(ctx, s)
+			if (s.variant === 'airfield') airfield(ctx, s)
+			else if (s.variant === 'station') station(ctx, s)
+			else if (s.variant === 'quarry') quarry(ctx, s)
+			else if (s.variant === 'fort') fort(ctx, s)
+			else if (s.variant === 'factory') factory(ctx, s)
 			else if (s.variant === 'ruins') town(ctx, s)
 			else village(ctx, s)
 		}
@@ -180,7 +186,7 @@ export class Buildings {
 			s.base = Math.min(...boxes.map((c) => c.box.y0 + 0.5))
 			s.top = Math.max(...boxes.map((c) => c.top))
 			s.area = footprint(boxes, s.base, s.top)
-			;[s.cut3, s.cut2] = cuts(s.base, s.top)
+			;[s.cut3, s.cut2] = cuts(s.base, bodyTop(boxes, s.base, s.top))
 			s.hp = s.maxHp = buildingHp(material, boxes)
 		} else {
 			// Nothing solid in it: it is scenery, not a structure

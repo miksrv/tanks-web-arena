@@ -182,14 +182,49 @@ function bank(ctx: BuildContext, rw: Railway, rot: number, a: number, b: number,
 	}
 }
 
-/** The two rails from `a` to `b`, laid along the profile on the sleepers. */
-function rails(ctx: BuildContext, rw: Railway, rot: number, a: number, b: number) {
+/**
+ * A station's siding: a second track from `a` to `z` along the line, `across` m to its right, on the level ground
+ * the line runs at through a town: a low bank of ballast, sleepers and rails. Only a picture.
+ */
+export function siding(ctx: BuildContext, rw: Railway, a: number, z: number, across: number) {
+	if (!ctx.b.visual) return
+	const rot = Math.atan2(-rw.dz, rw.dx)
+	const ballast = new THREE.Color(STRUCTURES.ballast[ctx.t.season])
+	const skirt = ballast.clone().multiplyScalar(0.85)
+	for (let s = a; s < z; s += PIECE) {
+		const e = Math.min(z, s + PIECE)
+		const mid = (s + e) / 2
+		const ss = rows(s, e)
+		const p = rw.at(mid)
+		// Its own low bank of ballast, as wide as the line's crown (two lines' banks meet), its edges down in the ground
+		const offs = [-RAIL.top - 1.6, -RAIL.top, -SHOULDER, SHOULDER, RAIL.top, RAIL.top + 1.6]
+		const lift = [-0.35, 0.03, 0.08, 0.08, 0.03, -0.35]
+		const v = (i: number, j: number) => [ss[i] - mid, rw.railTop(ss[i]) + lift[j], across + offs[j]]
+		const bands: [THREE.Color, (j: number) => boolean][] = [
+			[bed, (j) => j === 2],
+			[ballast, (j) => j === 1 || j === 3],
+			[skirt, (j) => j === 0 || j === 4],
+		]
+		for (const [color, band] of bands) {
+			const geo = strip(ss.length, 6, v, (_, j) => band(j))
+			if (geo) ctx.b.shape(geo, color, placeY(p.x, 0, p.z, rot))
+		}
+		rails(ctx, rw, rot, s, e, across)
+	}
+	for (let s = a; s < z; s += SLEEPER_STEP) {
+		const [x, y] = spot(rw, s, across)
+		ctx.b.box(0.26, SLEEPER_H, 2.6, C.timber, x, rw.railTop(s) + SLEEPER_H / 2, y, rot)
+	}
+}
+
+/** The two rails from `a` to `b`, laid along the profile on the sleepers, `across` m to the right of the line. */
+function rails(ctx: BuildContext, rw: Railway, rot: number, a: number, b: number, across = 0) {
 	const mid = (a + b) / 2
 	const ss = rows(a, b)
 	const p = rw.at(mid)
 	const w = 0.07
 	for (const side of [-1, 1]) {
-		const c = (side * GAUGE) / 2
+		const c = across + (side * GAUGE) / 2
 		// Left side up, the head, right side down: each face looks outward
 		const cols = [c - w, c - w, c + w, c + w]
 		const up = [0, RAIL_H, RAIL_H, 0]
