@@ -1,10 +1,13 @@
-import { ENGINES, TANK_FX, type EngineVoice } from '@game/config'
+import * as THREE from 'three'
+import { ENGINES, TANK_FX, TANK_VIEW, type EngineVoice } from '@game/config'
 import { jitter } from '@game/core/math'
 import type { Tank } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
 import type { Particles } from './particles'
 
 const { dust: DUST, exhaust: EX } = TANK_FX
+const TORCH = TANK_VIEW.torch
+const at = new THREE.Vector3()
 
 /** What the effects remember of a tank between frames: its gear, its throttle and the black smoke still to come. */
 interface FxState {
@@ -20,6 +23,46 @@ export function mapDust(terrain: Terrain): number {
 }
 
 /**
+ * A rack burning out through the roof (`TankView.torch`): a jet of flame straight up from the hatch, roaring at
+ * first and sinking to a flicker, and smoke from the muzzle long after it.
+ */
+function torch(particles: Particles, t: Tank, dt: number) {
+	const age = t.view.torch
+	if (age < TORCH.time) {
+		const k = age < TORCH.peak ? 1 : 1 - (age - TORCH.peak) / (TORCH.time - TORCH.peak)
+		const { x, y, z } = t.view.hatch(at)
+		for (let n = TORCH.rate * (0.25 + 0.75 * k) * dt; n > 0; n--) {
+			if (n < 1 && Math.random() > n) break
+			const up = (TORCH.up[0] + Math.random() * (TORCH.up[1] - TORCH.up[0])) * (0.35 + 0.65 * k)
+			const white = Math.random() * 0.35 * k
+			particles.emit({
+				x: x + jitter(0.25),
+				y: y + Math.random() * 0.6,
+				z: z + jitter(0.25),
+				vx: jitter(1.1),
+				vy: up,
+				vz: jitter(1.1),
+				life: 0.22 + Math.random() * 0.22,
+				size: 0.7 + Math.random() * 0.4,
+				grow: 2.4,
+				r: 1,
+				g: 0.42 + white,
+				b: 0.08 + white * 0.6,
+				alpha: 0.95,
+				hot: 0.9,
+				glow: 1,
+			})
+		}
+		// Black smoke rolls off the top of the jet
+		if (Math.random() < 16 * dt)
+			particles.smoke(x + jitter(0.6), y + 2.5 + 4 * k * Math.random(), z + jitter(0.6), 1.6)
+	}
+	if (t.def.shape.launcher || Math.random() > TORCH.smokeRate * dt) return
+	const m = t.view.muzzle(at)
+	particles.smoke(m.x, m.y, m.z, 0.45)
+}
+
+/**
  * Per-frame particles of one tank: wreck smoke, engine fire, track dust and exhaust. `dust` is the map's
  * (`mapDust`): the ground under the tank scales it further.
  */
@@ -31,6 +74,7 @@ export function emitTankFx(particles: Particles, t: Tank, dt: number, terrain: T
 	// [air] 	return
 	// [air] }
 	if (!t.alive) {
+		if (t.view.torch < TORCH.smoke) torch(particles, t, dt)
 		if (Math.random() < 2.5 * dt) {
 			particles.smoke(t.pos.x + jitter(2), t.pos.y + t.view.hullTop + 0.5, t.pos.z + jitter(2), 1.5)
 		}

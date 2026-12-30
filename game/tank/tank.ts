@@ -89,7 +89,7 @@ export class Tank {
 	/** s of a damaged ammunition rack (slower reload). */
 	rackDamaged = 0
 	readonly crew = new Crew()
-	/** The ammunition rack went up: the turret is blown off the wreck. */
+	/** The ammunition rack went up: the turret is blown off the wreck, or flame jets from its hatch. */
 	detonated = false
 	repairKit = true
 	extinguisher = true
@@ -451,7 +451,7 @@ export class Tank {
 		this.throttle = this.steer = this.speed = 0
 		this.revs = this.gear = this.shift = 0
 		this.view.setWreck(true)
-		if (this.detonated) this.view.blowTurret()
+		if (this.detonated) this.view.cookOff()
 		if (enemy) {
 			from.kills++
 			if (this.circle !== null) pointFight(from, this.circle, SCORE.support.point.kill)

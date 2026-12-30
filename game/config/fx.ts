@@ -198,6 +198,13 @@ export const TANK_VIEW = {
 	wreckColor: '#2e2a26',
 	blownUp: [9, 13] as const, // m/s: launch speed of a turret thrown by its ammunition
 	blownOut: [1.5, 4] as const, // m/s sideways
+	/**
+	 * The other way a rack goes up: the turret stays on, and the charges burn out through the roof hatch in a jet of
+	 * flame. `toss`: the share of detonations that throw the turret instead (a casemate has none to throw: always the
+	 * jet). The jet lasts `time` s, at its fiercest for the first `peak` of them, `rate` puffs a second rising at `up`
+	 * m/s; the muzzle smokes for `smoke` s.
+	 */
+	torch: { toss: 0.5, time: 2.6, peak: 0.9, rate: 110, up: [13, 22] as const, smoke: 9, smokeRate: 9 },
 	wheelSegments: 12,
 	/** The barrel slides back by caliber × this (within the limits, m) on a shot and runs out again in `recoilTime` s. */
 	recoilPerMm: 1 / 260,

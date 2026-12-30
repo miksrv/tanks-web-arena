@@ -338,8 +338,8 @@ export class CombatFeedback {
 		// The new sound (`TANK_BLAST_SOUND`): the old explosion above is silent with the rest of the old sounds
 		audio.tankBlast(dead.pos, size, dead.detonated)
 		this.died = dead
-		if (dead.detonated) {
-			// The rack going up: a second, taller blast where the turret was
+		if (dead.detonated && dead.view.torch === Infinity) {
+			// The rack going up: a second, taller blast where the turret was (burning out, it jets from the hatch instead)
 			particles.explosion(dead.pos.x, dead.pos.y + 2.5, dead.pos.z, 1.3)
 			audio.explosion(dead.pos, size * 1.2)
 		}
