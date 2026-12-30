@@ -1,5 +1,6 @@
-import { COAST, QUARTER, STREETS } from '../../config'
-import type { LayoutTarget } from './layout'
+import { COAST, DISTRICTS, QUARTER, STREETS } from '../../config'
+import { stripDist } from './districts'
+import type { LayoutTarget } from './layoutTarget'
 import { besideRails, comersIn, hasQuarter, towardBase } from './points'
 import type { LanePoint, Lot, Point, Settlement } from './types'
 
@@ -42,7 +43,10 @@ export function alongStreets(t: LayoutTarget, path: readonly LanePoint[], isRoad
 		if (k < 0 || !p) continue
 		const d = Math.hypot(p.x - town.x, p.z - town.z)
 		if (d < town.r * 0.4) continue
-		const end = streetEnd(town, p, town.r + 5, hasQuarter(t.mode) ? t.railway : null)
+		// An airfield has no street over its runway: the road finds its own way round (`roundRunways`)
+		if (town.strip && stripDist(town.strip, p.x, p.z) < Math.hypot(p.x - town.x, p.z - town.z)) continue
+		const onRails = hasQuarter(t.mode) || town.variant === 'station'
+		const end = streetEnd(town, p, town.r + 5, onRails ? t.railway : null)
 		if (d <= town.r * 1.4) out[k] = end
 		else if (isRoad) out.splice(Math.max(k, i), 0, end)
 	}
@@ -52,7 +56,9 @@ export function alongStreets(t: LayoutTarget, path: readonly LanePoint[], isRoad
 /** The streets of every settlement, and the lots along them. After the roads: a street is left out where one runs. */
 export function layStreets(t: LayoutTarget) {
 	for (const s of t.settlements) {
-		if (s.kind === 'town') s.lots = town(t, s)
+		if (s.variant === 'airfield') s.lots = airfield(t, s)
+		else if (s.variant === 'station') s.lots = station(t, s)
+		else if (s.kind === 'town') s.lots = town(t, s)
 		else if (s.variant === 'village') s.lots = village(t, s)
 	}
 	t.streets.buildGrid()
@@ -114,7 +120,8 @@ function row(
 function town(t: LayoutTarget, s: Settlement): Lot[] {
 	const r = t.flankRnd
 	const { edge } = STREETS
-	const { block, front, pitch, cross, empty } = STREETS[s.variant === 'farm' ? 'village' : s.variant]
+	const { block, front, pitch, cross, empty } =
+		STREETS[s.variant === 'ruins' || s.variant === 'factory' ? s.variant : 'village']
 	const at = frame(s)
 	const quarter = hasQuarter(t.mode)
 	// Which sides of the main street look toward a start
@@ -170,6 +177,27 @@ function town(t: LayoutTarget, s: Settlement): Lot[] {
 		}
 	}
 	return lots
+}
+
+/** An airfield: the road along the front of its hangars, and one from it back to the barracks. None to the runway. */
+function airfield(t: LayoutTarget, s: Settlement): Lot[] {
+	const at = frame(s)
+	const side = s.side ?? 1
+	street(t, at(-s.r, 0), at(s.r, 0))
+	street(t, at(0, 0), at(0, -side * (s.r - 8)))
+	return []
+}
+
+/** A station: a street behind the station building with houses along its far side, and a way across the lines. */
+function station(t: LayoutTarget, s: Settlement): Lot[] {
+	const at = frame(s)
+	const side = s.side ?? 1
+	const { street: back, track, lines } = DISTRICTS.station
+	const { front, pitch } = STREETS.village
+	const half = s.r - 15
+	street(t, at(-half, -side * back), at(half, -side * back))
+	street(t, at(0, -side * back), at(0, side * (track * lines[1] + 22)))
+	return row(at, s.rot, { q: -side * (back + front), side: -side, half, gaps: [0], pitch, empty: 0.4 })
 }
 
 /** A village off in the country: two streets that cross in its middle, lots on both sides of each. */

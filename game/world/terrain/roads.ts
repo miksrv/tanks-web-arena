@@ -1,5 +1,6 @@
-import { COAST, ROADS, STREETS, WORLD, WORLD_HALF } from '../../config'
-import type { LayoutTarget } from './layout'
+import { COAST, DISTRICTS, ROADS, STREETS, WORLD, WORLD_HALF } from '../../config'
+import { roundRunways } from './districts'
+import type { LayoutTarget } from './layoutTarget'
 import { smoothPath } from './smoothPath'
 import { alongStreets, streetEnd } from './streets'
 import type { LanePoint, Point } from './types'
@@ -84,7 +85,8 @@ export function layRoads(t: LayoutTarget) {
 	const over = !t.railway && t.relief_ !== 'pass' // a road across the map, below
 	const joined = over && !t.hasRiver
 	const way = highway(t, main, byW, byE, joined, out)
-	if (way) t.roads.add(smoothPath(alongStreets(t, way, true), 12))
+	const round = (path: LanePoint[]) => roundRunways(t.settlements, path)
+	if (way) t.roads.add(smoothPath(round(alongStreets(t, way, true)), 12))
 
 	/** The nearest point of the roads laid so far on the same bank as `p`, and how far it is. */
 	const nearest = (p: Point): { at: Point | null; d: number } => {
@@ -128,12 +130,14 @@ export function layRoads(t: LayoutTarget) {
 			const k = COAST.start + ROADS.beach - t.seaward(p.x, p.z)
 			return { x: p.x + px * s * k, z: p.z + pz * s * k }
 		}
-		t.roads.add(smoothPath(alongStreets(t, [end(mids[0], -1), ...cross, end(mids[mids.length - 1], 1)], true), 12))
+		const flanks = [end(mids[0], -1), ...cross, end(mids[mids.length - 1], 1)]
+		t.roads.add(smoothPath(round(alongStreets(t, flanks, true)), 12))
 	}
 
 	// Village lanes: to the nearest road, when one is near and no base, circle or river lies between
 	for (const v of t.settlements) {
-		if (v.kind !== 'village' || v.variant !== 'village') continue
+		// …and from a quarry: its stone was carted out
+		if (v.kind !== 'village' || (v.variant !== 'village' && v.variant !== 'quarry')) continue
 		const { at: near, d } = nearest(v)
 		if (!near || d < v.r * 0.8 || d > ROADS.villageReach) continue
 		const at = (k: number): Point => ({ x: v.x + (near.x - v.x) * k, z: v.z + (near.z - v.z) * k })
@@ -150,13 +154,14 @@ export function layRoads(t: LayoutTarget) {
 		const bend = (r() - 0.5) * d * 0.3
 		const m = at(0.5)
 		// Out of the village along its street
+		// …a quarry's ends at its rim
 		const lane: LanePoint[] = [
-			{ ...plain(v), fixed: true },
-			streetEnd(v, near, v.r),
+			...(v.variant === 'quarry' ? [] : [{ ...plain(v), fixed: true }]),
+			streetEnd(v, near, v.variant === 'quarry' ? v.r * DISTRICTS.quarry.rim : v.r),
 			{ x: m.x - ((near.z - v.z) / d) * bend, z: m.z + ((near.x - v.x) / d) * bend },
 			near,
 		]
-		t.roads.add(smoothPath(lane, 12))
+		t.roads.add(smoothPath(round(lane), 12))
 	}
 	t.roads.buildGrid()
 }

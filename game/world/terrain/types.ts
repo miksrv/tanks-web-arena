@@ -41,6 +41,18 @@ export const BIOME_ID: Biome[] = [
 	'rail',
 ]
 
+/** What a settlement is (`Settlement.variant`). */
+export type PlaceKind = 'ruins' | 'factory' | 'village' | 'farm' | 'airfield' | 'station' | 'quarry' | 'fort'
+
+/** A level strip of bare ground between two points, `half` m to each side of the line. */
+export interface Strip {
+	ax: number
+	az: number
+	bx: number
+	bz: number
+	half: number
+}
+
 export interface Patch {
 	x: number
 	z: number
@@ -48,12 +60,26 @@ export interface Patch {
 }
 /**
  * `rot`: village — angle of its street grid; town — direction of the main street (across the river).
- * `variant`: what stands there — ruined town or a factory district in the centre, a village or a lone farmstead.
+ * `variant`: what stands there — ruined town or a factory district in the centre, a village or a lone farmstead; or
+ * one of the districts of `DISTRICTS`: an airfield or a railway station in the centre, a quarry or a fortified
+ * position off in the country.
  */
 export interface Settlement extends Patch {
 	kind: 'village' | 'town'
 	rot: number
-	variant: 'ruins' | 'factory' | 'village' | 'farm'
+	variant: PlaceKind
+	/** An airfield's runway: a level strip from (ax, az) to (bx, bz), `half` m to each side of that line. */
+	strip?: Strip
+	/** An airfield, a station: the side of its middle line (±1 across) its runway or its sidings lie on. */
+	side?: number
+	/** A quarry: m its floor lies under its rim (to under the water when it is flooded). */
+	pit?: number
+	/** A quarry whose pit stands in water. */
+	flooded?: boolean
+	/** The height of its level ground: the relief's there, or a flooded quarry's, held near the water. Set once. */
+	level?: number
+	/** A fortified position: the way its pillboxes look (unit). */
+	face?: Point
 	church: boolean
 	walls: boolean
 	orchard: boolean
@@ -81,6 +107,8 @@ export interface MapSpec {
 	weather?: Weather | 'precip'
 	mode?: BattleMode
 	archetype?: Archetype
+	/** The map board only (`/map.html`): the map has this place (a district's railway or dry ground with it). */
+	place?: PlaceKind
 }
 export type Relief = 'rolling' | 'plains' | 'ridges' | 'valley' | 'steppe' | 'pass' | 'heights' | 'knolls'
 /** Map-wide extras: each map mixes a few so no two feel alike. */
@@ -125,6 +153,16 @@ export interface BuildingKit {
 	well: number
 	/** Its churches are wooden tent churches. */
 	woodChurch: boolean
+	/** Its two-storey brick houses and its warehouses, the public buildings of its town, its factory's besides the halls. */
+	brickForms: number[]
+	storeForms: number[]
+	civicForms: number[]
+	worksForms: number[]
+	/** The form of its water towers, its station building, its airfield's hangars and control tower. */
+	waterTowerForm: number
+	stationHouse: number
+	hangar: number
+	controlTower: number
 	/** The kinds of thing that stand in its yards. */
 	yard: number[]
 	/** The colour of its window frames (a key of the building palette). */

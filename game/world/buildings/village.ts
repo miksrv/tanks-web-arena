@@ -12,7 +12,7 @@ import { PUBLIC_SIZE, publicBuilding } from './public'
 import { squareChurch } from './town'
 
 /** The largest w × d footprint of each kind of house (with the roof's overhang). */
-const LARGEST = {
+export const LARGEST = {
 	house: [8.3, 9.6],
 	barn: [10.8, 14.6],
 	brickHouse: [8.5, 11],

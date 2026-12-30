@@ -58,14 +58,14 @@ The hitboxes are the hull and the turret (or casemate) plus a small commander's 
 
 ## Modules
 
-| What        | Condition                                                                                                     | Effect                                                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Track       | hit on the running gear, 60 %                                                                                 | 45 s without driving or turning; hull damage ×0.5                                                                      |
-| Fire        | penetration of the engine compartment (rear, rear 30 % of the hull side, or the engine deck from above), 25 % | 25 HP/s for 8 s; fire extinguisher (F), 1 pc.                                                                          |
-| Engine      | the same penetration without fire, 40 %                                                                       | speed and acceleration ×0.5, 15 s                                                                                      |
-| Gun         | penetration of the turret front, 15 % (through the mantlet 50 %); a shell on the barrel, by its calibre       | dispersion ×1.5, elevation speed ×0.5, 12 s                                                                            |
-| Turret ring | penetration of the lower 30 % of the turret (not casemate), 35 %; through the ring's own band 70 %            | turret rotation ×0.4, 15 s                                                                                             |
-| Ammo rack   | penetration of the hull side, turret side or rear                                                             | 4.5 % — detonation: tank destroyed, the turret is torn off and thrown up; another 18 % — damage: reload ×1.35 for 15 s |
+| What        | Condition                                                                                                     | Effect                                                                                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Track       | hit on the running gear, 60 %                                                                                 | 45 s without driving or turning; hull damage ×0.5                                                                                                   |
+| Fire        | penetration of the engine compartment (rear, rear 30 % of the hull side, or the engine deck from above), 25 % | 25 HP/s for 8 s; fire extinguisher (F), 1 pc.                                                                                                       |
+| Engine      | the same penetration without fire, 40 %                                                                       | speed and acceleration ×0.5, 15 s                                                                                                                   |
+| Gun         | penetration of the turret front, 15 % (through the mantlet 50 %); a shell on the barrel, by its calibre       | dispersion ×1.5, elevation speed ×0.5, 12 s                                                                                                         |
+| Turret ring | penetration of the lower 30 % of the turret (not casemate), 35 %; through the ring's own band 70 %            | turret rotation ×0.4, 15 s                                                                                                                          |
+| Ammo rack   | penetration of the hull side, turret side or rear                                                             | 4.5 % — detonation: tank destroyed, the turret is torn off and thrown up or flame jets from its hatch; another 18 % — damage: reload ×1.35 for 15 s |
 
 - Repair kit (R), 1 pc., repairs everything at once: track, engine, turret ring and gun. Bots use it when a track is knocked off or the engine is damaged.
 - New crits go to the «Крит» (Crit) ribbon and into the crit statistics.
@@ -104,7 +104,7 @@ The hitboxes are the hull and the turret (or casemate) plus a small commander's 
 
 A direct hit on the turret breaks a track at ×0.4 of the chance. Rockets do little damage but cover a wide patch (6–7 m blasts), so a salvo nearby nearly always breaks a track.
 
-- The kill is credited to whoever dealt the last damage (including fire and ramming). A destroyed tank becomes a wreck: dark, turret askew, smoking. After an ammo rack detonation the turret flies off (9–13 m/s upward, 1.5–4 m/s sideways, tumbling) and lands on the hull roof or on the ground nearby — also cover only by the hull (the turret box stays in place).
+- The kill is credited to whoever dealt the last damage (including fire and ramming). A destroyed tank becomes a wreck: dark, turret askew, smoking. After an ammo rack detonation, half the time (and never on a casemate) the turret stays and the charges burn out through the roof hatch: a jet of flame straight up for 2.6 s, smoke from the muzzle for 9 s (`TANK_VIEW.torch`). Otherwise the turret flies off (9–13 m/s upward, 1.5–4 m/s sideways, tumbling) and lands on the hull roof or on the ground nearby — also cover only by the hull (the turret box stays in place).
 
 ## Artillery view (SPG, Shift)
 

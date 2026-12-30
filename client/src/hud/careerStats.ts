@@ -1,4 +1,4 @@
-import { CAREER_MEDALS, COMBAT, MEDALS, TANKS, type Nation, type Role } from '@game/config'
+import { CAPTURE, CAREER_MEDALS, COMBAT, MEDALS, TANKS, type Nation, type Role } from '@game/config'
 import { experienceOf, standingAt } from '@game/match/rank'
 import { CAREER_MEDAL_IDS, careerMedals, MEDAL_IDS, type CareerMedalId } from '@game/match/medals'
 import { careerTotals, type Records, type TankRecord } from '../records'
@@ -44,7 +44,7 @@ function medalHow(id: string): string {
 		scout: m.scout,
 		support: m.support,
 		steelWall: m.steelWall,
-		invader: m.invader,
+		invader: m.returnsCapture,
 		defender: m.defender,
 		critMaster: m.critMaster,
 		shoulder: m.shoulder,
@@ -53,6 +53,7 @@ function medalHow(id: string): string {
 	return tr(`game.medals.${id}.how`, {
 		count: count[id] ?? 0,
 		n: num(count[id] ?? 0),
+		base: CAPTURE.points,
 		hits: m.steelWallHits,
 		range: COMBAT.longShot,
 	})

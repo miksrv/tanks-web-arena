@@ -108,7 +108,7 @@ Battle history needs the API: PHP 8.3+ and [Composer](https://getcomposer.org/),
 
 URL parameters for testing: `?autostart&seed=N&tank=t34_85&map=steppe&mode=encounter&weather=fog&speed=2&lang=en&debug` (the full list in `client/src/app/testHooks.ts`); `?debrief` shows the battle summary of a made-up battle, `?profile` prints frame timings ([docs/performance.md](docs/performance.md)). Dev server only: the build ignores them.
 
-A generated map without a battle: `/map.html` on the dev server (`?mode=assault&place=village&season=summer&seed=N`, everything also in its panel; `client/src/dev/mapBoard.ts`).
+A generated map without a battle: `/map.html` on the dev server (`?mode=assault&place=village&season=summer&seed=N`, everything also in its panel; `place` is any of ruins, village, factory, airfield, station, quarry, fort, and the map is made to have it; `client/src/dev/mapBoard.ts`).
 
 <details>
 <summary><b>Project structure</b></summary>
@@ -122,6 +122,7 @@ game/             the simulation the browser and the ranked server share (no DOM
   combat/         armour model, shells, ballistics, tracing
   ai/             bot core, team tactics, per-class roles (roles/) and per-mode tactics and behaviour (modes/<mode>/)
   match/          match flow, capture, reserves and returns, breakthrough, spotting, medals, a battle's numbers for the statistics
+  simulation.ts   one battle's step and its order: the browser's battles with bots and the ranked server's run on it
   protocol.ts     what the browser and the ranked server say to each other
 client/           the browser game (Vite)
   index.html      the page and the styles of the HUD and the garage
@@ -143,7 +144,7 @@ docs/online.md    online battles and statistics: requirements and how the parts 
 docs/performance.md    how to profile a battle
 docs/design-system.md  the look of the interface: colours, type, panels, modals, buttons
 scripts/          map-previews.mjs (the garage's dialog shots), screenshots.mjs (the README's pictures), app-icons.mjs (the app icons), medal-icons.mjs (the medals' pictures), i18n-check.mjs (the translations), heatmap.mjs (where bot battles happen on the map), bot-check.mjs, network-check.mjs and map-check.mjs (`npm test`), vehicle-portraits.mjs (the garage's vehicle row), aviation-on.mjs (brings the parked aircraft back), the sound tools (sound-*, shot-*, squeak-*: see sound-recipes.md); lib/ holds what they share
-docs/TODO-*.md    deferred plans: progression, gameplay
+TODO.md           deferred plans in one file: gameplay, career and progression, online play
 ```
 
 </details>

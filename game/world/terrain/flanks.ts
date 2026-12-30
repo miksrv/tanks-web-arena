@@ -1,5 +1,5 @@
 import { COAST, FLANKS } from '../../config'
-import type { LayoutTarget } from './layout'
+import type { LayoutTarget } from './layoutTarget'
 import type { LanePoint, Patch } from './types'
 
 /**

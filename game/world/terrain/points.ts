@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { ASSAULT, BREAKTHROUGH, FRONTLINE, POINTS, STREETS, type BattleMode } from '../../config'
+import { ASSAULT, BREAKTHROUGH, COAST, FRONTLINE, POINTS, STREETS, type BattleMode } from '../../config'
 import { shuffled } from '../../core/math'
 import { breakthroughCorner } from './bases'
-import type { LayoutTarget } from './layout'
-import type { NeutralPoint, Point, PointPlace } from './types'
+import type { LayoutTarget } from './layoutTarget'
+import type { LanePoint, NeutralPoint, Point, PointPlace } from './types'
 
 /**
  * m a height's hill adds to the ground at (x, z): `lift` at the point, falling off to nothing at `POINTS.hill`, with
@@ -123,6 +123,19 @@ export function wayIn(t: LayoutTarget, team: 0 | 1, side: number): [Point, Point
 	})
 	// A railway runs along the street through the point: in beside it, on the comer's side
 	return [at(120, 150), besideRails(t.railway, (ahead) => at(ahead, 115), 1)]
+}
+
+/** The centre lane comes into a point behind a quarter from a flank (away from a sea), on the half of whoever drives in. */
+export function enterFromFlank(t: LayoutTarget, lane: LanePoint[]) {
+	const roll = t.flankRnd() < 0.5 ? 1 : -1
+	const dry = (p: Point) => t.seaward(p.x, p.z) < COAST.start - 40
+	const comers = comersIn(t)
+	const side = [roll, -roll].find((s) => comers.every((c) => wayIn(t, c, s).every(dry))) ?? roll
+	for (const c of comers) {
+		const [far, near] = wayIn(t, c, side)
+		if (c === 0) lane.splice(2, 2, far, near)
+		else lane.splice(-4, 2, near, far)
+	}
 }
 
 /**

@@ -8,7 +8,7 @@ const earth = new THREE.Color(STRUCTURES.revetment.earth)
 const sandbag = new THREE.Color(STRUCTURES.revetment.sandbag)
 
 /** May a revetment stand here: open, level, dry ground clear of buildings. */
-function fits(ctx: BuildContext, x: number, z: number): boolean {
+export function revetmentFits(ctx: BuildContext, x: number, z: number): boolean {
 	const t = ctx.t
 	if (STRUCTURES.revetment.badGround.includes(t.biome(x, z)) || !t.passable(x, z) || t.waterDepth(x, z) > 0)
 		return false
@@ -34,7 +34,7 @@ function facing(t: Terrain, x: number, z: number): number {
 }
 
 /** An earth U open at the back: a front berm and two side berms with a row of sandbags on top. */
-function revetment(ctx: BuildContext, x: number, z: number, face: number) {
+export function revetment(ctx: BuildContext, x: number, z: number, face: number) {
 	const { t, b } = ctx
 	const y = t.height(x, z) - 0.25
 	// Builder frame: local x along the facing, local z across it
@@ -67,7 +67,7 @@ export function revetments(ctx: BuildContext) {
 	const spots: { x: number; z: number }[] = []
 	const span = (r: readonly [number, number]) => r[0] + rnd() * (r[1] - r[0])
 	const put = (x: number, z: number, clear: number, face = facing(t, x, z)): boolean => {
-		if (!fits(ctx, x, z) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < clear)) return false
+		if (!revetmentFits(ctx, x, z) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < clear)) return false
 		spots.push({ x, z })
 		revetment(ctx, x, z, face)
 		return true
@@ -104,7 +104,7 @@ export function revetments(ctx: BuildContext) {
 				const v = side * span(cfg.flankAcross)
 				const x = dx * u + px * v
 				const z = dz * u + pz * v
-				if (!fits(ctx, x, z) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 40)) continue
+				if (!revetmentFits(ctx, x, z) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 40)) continue
 				const h = t.height(x, z)
 				if (!best || h > best.h) best = { x, z, h }
 			}

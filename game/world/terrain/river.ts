@@ -1,6 +1,10 @@
-import { WORLD } from '../../config'
+import * as THREE from 'three'
+import { TERRAIN_GEN, WORLD } from '../../config'
 import type { Simplex2D } from '../../core/noise'
-import type { Crossing, LanePoint, Rnd } from './types'
+import type { LayoutTarget } from './layoutTarget'
+import { WATER_LEVEL, type Crossing, type LanePoint, type Rnd } from './types'
+
+const { smoothstep } = THREE.MathUtils
 
 interface RiverParams {
 	cos: number
@@ -61,6 +65,30 @@ export class River {
 	/** −1 / +1 for the two banks, 0 when there is no river. */
 	side(x: number, z: number): -1 | 0 | 1 {
 		return this.present ? (Math.sign(this.dist(x, z)) as -1 | 0 | 1) : 0
+	}
+
+	/**
+	 * River valley: the bed, a low bank up to the floodplain a couple of metres above the water, then the valley side
+	 * climbing gently back to the surrounding ground; fords raise the bed.
+	 */
+	valley(h: number, crossings: readonly Crossing[], x: number, z: number): number {
+		const rd = Math.abs(this.dist(x, z))
+		const w = this.width / 2
+		const plain = Math.min(h, WATER_LEVEL + TERRAIN_GEN.floodplain)
+		// The valley side is wider where the surrounding ground is higher (slope ≤ ~0.15)
+		const sideW = 90 + Math.max(0, h - plain - 6) * 8
+		if (rd >= w + TERRAIN_GEN.riverBank + sideW) return h
+		const ground =
+			plain + (h - plain) * smoothstep(rd, w + TERRAIN_GEN.riverBank, w + TERRAIN_GEN.riverBank + sideW)
+		let fordK = 0
+		for (const c of crossings) {
+			if (c.kind !== 'ford') continue
+			const along = Math.abs(-(x - c.x) * c.nz + (z - c.z) * c.nx)
+			fordK = Math.max(fordK, 1 - smoothstep(along, 10, c.half))
+		}
+		const bed = WATER_LEVEL - 2.4 + fordK * 1.9 + 0.4 * this.noise.noise(x * 0.1, z * 0.1)
+		const k = smoothstep(rd, w, w + TERRAIN_GEN.riverBank)
+		return rd < w ? bed : bed + (Math.max(ground, bed + 1) - bed) * k
 	}
 
 	/** A bridge or ford at river coordinate `v`, square to the local flow. Bridges draw their style from `r`. */
@@ -131,4 +159,32 @@ export function onBridgeRamp(crossings: readonly Crossing[], x: number, z: numbe
 		if (along >= c.half - 3 && along <= c.half + c.ramp && across <= c.hw + 1) return true
 	}
 	return false
+}
+
+/** Bridge decks: a little below the lower bank, always above the water; the ramp grows with the higher bank. */
+export function setBridgeDecks(t: Pick<LayoutTarget, 'crossings' | 'heightAnalytic'>) {
+	for (const c of t.crossings) {
+		if (c.kind !== 'bridge') continue
+		const reach = c.half + WORLD.bridgeRamp[0]
+		const g = [-1, 1].map((s) => t.heightAnalytic(c.x + c.nx * s * reach, c.z + c.nz * s * reach, false))
+		c.h = THREE.MathUtils.clamp(Math.min(g[0], g[1]) - 2, WATER_LEVEL + 2.5, WATER_LEVEL + 6)
+		c.ramp = THREE.MathUtils.clamp((Math.max(g[0], g[1]) - c.h) / 0.22, WORLD.bridgeRamp[0], WORLD.bridgeRamp[1])
+	}
+}
+
+/** Bridge embankments: flat at deck height past each deck end, then rising to the natural ground over the ramp. */
+export function withEmbankment(h: number, c: Crossing, x: number, z: number): number {
+	const dx = x - c.x
+	const dz = z - c.z
+	const reach = c.half + c.ramp + 24
+	if (Math.abs(dx) > reach || Math.abs(dz) > reach) return h
+	const along = Math.abs(dx * c.nx + dz * c.nz)
+	const across = Math.abs(-dx * c.nz + dz * c.nx)
+	if (along < c.half - 12 || along > c.half + c.ramp || across > c.hw + 22) return h
+	// Under the last metres of the deck the bank is cut so it never pokes through; past the end, the embankment
+	// climbs linearly: the gentlest climb for a given ramp
+	const ramp = THREE.MathUtils.clamp((along - c.half - 2) / (c.ramp - 2), 0, 1)
+	const emb = along < c.half - 3 ? Math.min(h, c.h - 0.2) : c.h + (Math.max(h, WATER_LEVEL + 1.2) - c.h) * ramp
+	// Side slopes no steeper than ~0.33: the shoulder widens with the embankment's height
+	return h + (emb - h) * (1 - smoothstep(across, c.hw, c.hw + Math.max(4, Math.abs(emb - h) * 3)))
 }

@@ -37,6 +37,7 @@ export const DESTRUCTION = {
 		2: { share: 0.38, min: 1.1 },
 		footing: 0.6,
 		jag: 0.35,
+		over: 1.25, // the height is at most this × the mean height of its parts by volume (a stack is no part of it)
 	},
 	/** A solid box at least this wide and tall breaks as a hollow shell of walls this thick, not as a block. */
 	shell: { width: 2.4, height: 1.2, wall: 0.45 },

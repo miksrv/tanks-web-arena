@@ -40,7 +40,7 @@ export function trains(ctx: BuildContext, rw: Railway, rot: number) {
 			if (clear.map((c) => rw.at(c)).some((p) => nearBase(t, p.x, p.z))) continue
 			taken.push([s, s + len])
 			// The kind and the load set the wagon's height, which is cover: rolled with the map, not with its looks
-			for (let i = 0; i < count; i++) wagon(ctx, rw, s + i * step + W.length / 2, rot, roll(rnd()), rnd())
+			for (let i = 0; i < count; i++) wagon(ctx, rw, s + i * step + W.length / 2, rot, wagonKind(rnd()), rnd())
 			break
 		}
 	}
@@ -58,7 +58,8 @@ function topOf(kind: Kind, load: number): number {
 	return kind === 'tank' ? floor + 2 * TANK_R + 0.8 : floor + W.height + 0.45
 }
 
-function roll(r: number): Kind {
+/** The kind of wagon a roll `r` (0…1) gives. */
+export function wagonKind(r: number): Kind {
 	let acc = 0
 	for (const [k, p] of Object.entries(KINDS) as [Kind, number][]) if (r < (acc += p)) return k
 	return 'box'
@@ -99,11 +100,15 @@ class Frame {
 	}
 }
 
-/** One wagon centred at `s`: its running gear and frame, then the body of its kind; a solid collider. */
-function wagon(ctx: BuildContext, rw: Railway, s: number, rot: number, kind: Kind, load: number) {
+/**
+ * One wagon centred at `s`: its running gear and frame, then the body of its kind; a solid collider. `across`: m to
+ * the right of the line (a station's siding).
+ */
+export function wagon(ctx: BuildContext, rw: Railway, s: number, rot: number, kind: Kind, load: number, across = 0) {
 	const { look } = ctx
 	const L = W.length
-	const p = rw.at(s)
+	const on = rw.at(s)
+	const p = { x: on.x - rw.dz * across, z: on.z + rw.dx * across }
 	const y0 = rw.railTop(s)
 	ctx.place('wagon', p.x, p.z, L, W.width, rot, y0 + 0.2, topOf(kind, load) + RAIL_HEAD - 0.2)
 	// Rolled even when nothing is drawn: what is built after the train must come out the same on the ranked server

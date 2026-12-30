@@ -15,6 +15,7 @@ export type BuildingKind =
 	| 'barn'
 	| 'warehouse'
 	| 'tower'
+	| 'station'
 	| 'factory'
 	| 'bunker'
 	| 'wall'
@@ -178,12 +179,33 @@ export class BuildingBuilder extends MergedGeometryBuilder {
 
 	/** Gable roof: triangular prism along the depth axis, its base at y. */
 	prism(w: number, h: number, d: number, color: THREE.Color, x: number, y: number, z: number, rot = 0) {
+		this.profile(
+			[
+				[-w / 2, 0],
+				[w / 2, 0],
+				[0, h],
+			],
+			d,
+			color,
+			x,
+			y,
+			z,
+			rot,
+		)
+	}
+
+	/** A closed outline across the width, counter-clockwise, drawn `d` long along the depth axis, its zero height at y. */
+	profile(
+		points: readonly (readonly [number, number])[],
+		d: number,
+		color: THREE.Color,
+		x: number,
+		y: number,
+		z: number,
+		rot = 0,
+	) {
 		if (!this.visual) return
-		const shape = new THREE.Shape()
-		shape.moveTo(-w / 2, 0)
-		shape.lineTo(w / 2, 0)
-		shape.lineTo(0, h)
-		shape.closePath()
+		const shape = new THREE.Shape(points.map(([px, py]) => new THREE.Vector2(px, py)))
 		const ext = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false })
 		ext.translate(0, 0, -d / 2)
 		this.addTemp(ext, color, placeY(x, y, z, rot))

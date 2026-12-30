@@ -1,5 +1,5 @@
 import { COAST, ENCOUNTER, TERRAIN_GEN, WORLD_HALF } from '../../config'
-import type { LayoutTarget } from './layout'
+import type { LayoutTarget } from './layoutTarget'
 import { wayIn } from './points'
 import type { LanePoint, Patch, Point } from './types'
 

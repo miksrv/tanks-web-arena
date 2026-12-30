@@ -89,12 +89,12 @@ export const MEDALS = {
 	support: 800, // damage allies dealt to enemies the player was spotting
 	steelWall: 1200, // damage the armour stopped…
 	steelWallHits: 6, // …in this many hits at least
-	invader: 50, // capture points earned in a base taken
+	invader: 50, // capture points in a battle won by the capture itself (an Assault's one point): half of it, so two may share it
 	defender: 40, // capture points knocked off the enemy's capture
 	critMaster: 4, // module and crew criticals
 	shoulder: 3, // enemies this tank damaged that someone else knocked out
 	returnsScale: 2, // × every count: kills, damage, spots, blocked… (tanks come back, and so do the targets)
-	returnsCapture: 150, // capture points for «Захватчик» (Invader): a circle and a half taken, alone or with others
+	returnsCapture: 200, // capture points for «Захватчик» (Invader) in the other modes: two circles taken, alone or with others
 }
 
 /**

@@ -125,6 +125,8 @@ export class TankView {
 	private readonly mgTurrets: { group: THREE.Group; side: number }[] = []
 	/** A turret in the air after the ammunition went up (velocity and spin in the hull frame). */
 	private flight: { v: THREE.Vector3; w: THREE.Vector3 } | null = null
+	/** s since its ammunition began to burn out through the hatch (`TANK_VIEW.torch`); Infinity: it does not. */
+	torch = Infinity
 	// [air] /** An aircraft's propeller (it spins with the engine) and its bomb (gone while it is not aboard). */
 	// [air] private prop: THREE.Mesh | null = null
 	// [air] private bombMesh: THREE.Mesh | null = null
@@ -414,6 +416,7 @@ export class TankView {
 	// [air]
 	update(dt: number) {
 		if (this.flight) this.fly(dt)
+		if (this.torch < Infinity) this.torch += dt
 		if (this.recoilLeft > 0) {
 			this.recoilLeft = Math.max(0, this.recoilLeft - dt / recoilTime)
 			this.barrel.position.z = -this.recoilLength * this.recoilLeft * this.recoilLeft
@@ -429,6 +432,7 @@ export class TankView {
 		this.wheelMaterial.color.set(on ? wreckColor : '#ffffff')
 		this.trackMaterial?.color.set(on ? wreckColor : '#ffffff')
 		this.flight = null
+		this.torch = Infinity
 		if (this.def.shape.turret) {
 			this.turret.position.copy(this.turretHome)
 			this.turret.rotation.set(0, this.turret.rotation.y, on ? 0.12 : 0)
@@ -437,7 +441,22 @@ export class TankView {
 		if (on) this.gun.rotation.x = 0.25
 	}
 
-	/** The ammunition rack went up: the turret flies off, tumbling (a casemate has nothing to throw). */
+	/**
+	 * The ammunition rack went up, one of two ways: the turret is thrown off, or it stays and the charges burn out
+	 * through the roof in a jet of flame (`torch`; a casemate has no turret to throw). Only what is seen differs.
+	 */
+	cookOff() {
+		if (this.def.shape.turret && Math.random() < TANK_VIEW.torch.toss) this.blowTurret()
+		else this.torch = 0
+	}
+
+	/** The roof hatch the flame comes out of, in the world. */
+	hatch(out: THREE.Vector3): THREE.Vector3 {
+		const s = this.def.shape
+		return this.turret.localToWorld(out.set(0, s.turret ? s.tH : 0.1, s.turret ? -s.tL * 0.12 : 0))
+	}
+
+	/** The turret flies off, tumbling. */
 	blowTurret() {
 		if (!this.def.shape.turret) return
 		const a = Math.random() * Math.PI * 2

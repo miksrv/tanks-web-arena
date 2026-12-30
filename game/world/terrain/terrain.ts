@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import {
 	ARCHETYPES,
 	COAST,
+	DISTRICTS,
 	NO_RIVER_MODES,
 	POINTS,
 	DRIVE,
@@ -20,13 +21,16 @@ import {
 import { Simplex2D, mulberry32 } from '../../core/noise'
 import { bakeGround } from './bake'
 import { baseBankAt, baseLevel, padAt } from './bank'
-import { MapLayout, type LayoutTarget } from './layout'
+import { districtGround, levelOf, stripDist } from './districts'
+import { MapLayout } from './layout'
+import type { LayoutTarget } from './layoutTarget'
 import { buildTerrainMesh, buildWaterMesh, groundPaint } from './mesh'
 import { Railway } from './railway'
 import { axisAngle, placeBases } from './bases'
 import { hillAt, inGroveCircle } from './points'
 import { bakeRelief, sampleClamped } from './relief'
-import { crossingPath, deckAt, nearCrossing, onBridgeRamp, River } from './river'
+import { poolDist, withBog, withLake } from './pools'
+import { crossingPath, deckAt, nearCrossing, onBridgeRamp, River, withEmbankment } from './river'
 import { RoadNetwork } from './roadNetwork'
 import { inPlace, inWood, inYard } from './patch'
 import { exitDist, type RoadExit } from './roads'
@@ -57,6 +61,7 @@ import {
 	type MapSpec,
 	type NeutralPoint,
 	type Patch,
+	type PlaceKind,
 	type Point,
 	type Relief,
 	type Rnd,
@@ -65,6 +70,12 @@ import {
 } from './types'
 
 const { smoothstep } = THREE.MathUtils
+// The map board's place that needs ground of its own (`MapSpec.place`): a station has its railway, an airfield has
+// none, and neither has a river. For any other place the map's own rolls stand.
+const railFor = (place: PlaceKind | undefined, rolled: boolean) =>
+	place === 'station' || (rolled && place !== 'airfield')
+const mayFlow = (mode: BattleMode, place?: PlaceKind) =>
+	!NO_RIVER_MODES.includes(mode) && place !== 'station' && place !== 'airfield'
 const tmpG = new THREE.Vector2()
 type Blocked = (x: number, z: number) => boolean
 
@@ -125,6 +136,10 @@ export class Terrain implements LayoutTarget {
 	readonly rnd: Rnd
 	/** A stream of its own for what the layout adds on the flanks, so those never shift the rest of a seed's map. */
 	readonly flankRnd: Rnd
+	/** A stream of its own for the districts (`districts.ts`), so they never shift the rest of a seed's map either. */
+	readonly districtRnd: Rnd
+	/** The place the map board asked for (`MapSpec.place`). */
+	readonly place?: PlaceKind
 	/** An earth bank shields each base from the middle of the map. */
 	readonly baseBank: boolean
 	readonly noise: Simplex2D
@@ -146,6 +161,7 @@ export class Terrain implements LayoutTarget {
 	/** Field / meadow split for this map: the fbm zone threshold (low = mostly fields). */
 	private readonly zoneCut: number
 	private readonly toRoute = (x: number, z: number) => this.routeDist(x, z)
+	private readonly toRelief = (x: number, z: number) => this.reliefAt(x, z)
 
 	/** `visual` false: the ground gets no meshes and no paint (the ranked server draws nothing). */
 	constructor(
@@ -170,6 +186,8 @@ export class Terrain implements LayoutTarget {
 		this.weather = askedWeather(spec.weather, this.season) ?? rollWeather(seed, this.season)
 		this.defender = mulberry32(seed * 31 + 17)() < 0.5 ? 0 : 1
 		this.flankRnd = mulberry32(Math.imul(seed, 2246822519) + 211)
+		this.districtRnd = mulberry32(Math.imul(seed, 3266489917) + 977)
+		this.place = spec.place
 		const more = rollLayoutExtras(seed, this.archetype)
 		const relief = more.relief ?? archetypeRelief(this.archetype, style.relief)
 		// A valley's sides would lift a breakthrough's corner points out of it
@@ -179,11 +197,12 @@ export class Terrain implements LayoutTarget {
 		this.features = { ...style.features, revetments: extra() < 0.5 }
 		;({ flora: this.flora, kit: this.kit, stone: this.stone } = rollLooks(seed, this.archetype))
 		this.coastSign = this.archetype === 'coast' ? (extra() < 0.5 ? 1 : -1) : 0
-		const wantsRail = extra() < this.params.railway
+		const rail = extra() < this.params.railway
+		const wantsRail = railFor(spec.place, rail)
 		const zoneCut = -0.15 + 0.4 * r()
 		this.zoneCut = this.params.fields ?? zoneCut
 		// The point of an encounter or an assault, the frontline's points and a breakthrough's sectors sit in the open middle of the map: no river runs through them
-		this.hasRiver = r() < this.params.riverChance && !NO_RIVER_MODES.includes(this.mode)
+		this.hasRiver = r() < this.params.riverChance && mayFlow(this.mode, spec.place)
 		this.riverWidth = WORLD.riverWidth[0] + r() * (WORLD.riverWidth[1] - WORLD.riverWidth[0])
 		// The river flows roughly perpendicular to the base axis; its "across" direction is tilted off the axis a little
 		this.river = new River(this.hasRiver, this.riverWidth, laneRot + (r() - 0.5) * 0.7, r, this.noise)
@@ -194,6 +213,7 @@ export class Terrain implements LayoutTarget {
 		// The railway runs on into the mountains to a tunnel at each end, as a road leaves the map
 		if (wantsRail && !this.hasRiver) this.roadExits.push(...(this.railway = this.layRailway()).exits)
 		new MapLayout(this).run()
+		this.settlements.forEach((s) => (s.level = levelOf(s, this.toRelief))) // once: every sample of the ground asks
 		for (const b of this.bunkers) b.ground = this.heightAnalytic(b.x, b.z, false)
 		this.padsReady = true
 		this.railway?.settle(
@@ -256,16 +276,9 @@ export class Terrain implements LayoutTarget {
 		return sampleClamped(this.relief, x, z)
 	}
 
-	/** Normalised distance to a lake centre (1 = its noisy shoreline radius). */
-	private lakeD(l: Patch, i: number, x: number, z: number): number {
-		const dist = Math.hypot(x - l.x, z - l.z)
-		if (dist > l.r * 2.9) return Infinity
-		return dist / (l.r * (1 + 0.25 * this.noise.noise(x * 0.02 + i * 13, z * 0.02 - i * 7)))
-	}
-
 	/** In a lake's water at least `depth` m deep (not a river's, not a bog's). */
 	inLake(x: number, z: number, depth: number): boolean {
-		return this.waterDepth(x, z) > depth && this.lakes.some((l, i) => this.lakeD(l, i, x, z) < 1.5)
+		return this.waterDepth(x, z) > depth && this.lakes.some((l, i) => poolDist(this.noise, l, i, x, z) < 1.5)
 	}
 
 	/** The ground height at (x, z) from all the map features; baked into the grid once the layout is done. */
@@ -274,18 +287,26 @@ export class Terrain implements LayoutTarget {
 		h = this.withMountains(h, x, z)
 		if (this.coastSign) h = this.withCoast(h, x, z)
 		// Flat ground for bases and settlements (out to their outermost buildings), blended out over a wide ring
-		for (const s of this.settlements) h = this.flattened(h, x, z, s.x, s.z, s.r, TERRAIN_GEN.settlementFlat)
+		// …an airfield's runway level with it; a fortified position keeps the ground it stands on
+		for (const s of this.settlements) {
+			if (s.variant === 'fort') continue
+			const level = levelOf(s, this.toRelief)
+			h = this.flattened(h, x, z, s.x, s.z, s.r, TERRAIN_GEN.settlementFlat, 0, level)
+			if (s.strip) h = districtGround(s, level, h, x, z)
+		}
 		for (const b of this.homes) h = this.flattened(h, x, z, b.x, b.z, baseLevel(this.baseBank))
 		if (this.baseBank) h += baseBankAt(this.homes, this.axis, this.toRoute, x, z)
 		// A point keeps the ground the map has there (a height its hill): only the flag's pad is levelled
 		for (const n of this.neutrals) h = this.flattened(h + hillAt(n, x, z), x, z, n.x, n.z, POINTS.pad, 1, n.lift)
-		if (this.hasRiver) h = this.withRiverValley(h, x, z)
-		this.lakes.forEach((l, i) => (h = this.withLake(h, l, i, x, z)))
-		this.bogs.forEach((l, i) => (h = this.withBog(h, l, i, x, z)))
+		// A quarry's pit is cut last: nothing levelled near it fills it in
+		for (const s of this.settlements) if (s.pit) h = districtGround(s, levelOf(s, this.toRelief), h, x, z)
+		if (this.hasRiver) h = this.river.valley(h, this.crossings, x, z)
+		this.lakes.forEach((l, i) => (h = withLake(this.noise, h, l, i, x, z)))
+		this.bogs.forEach((l, i) => (h = withBog(this.noise, h, l, i, x, z)))
 		if (this.railway && withRail) h = this.railway.shape(h, x, z)
 		h = this.withCauseway(h, x, z)
 		if (this.padsReady) for (const b of this.bunkers) h = padAt(h, x, z, b)
-		if (withBridges) for (const c of this.crossings) if (c.kind === 'bridge') h = this.withEmbankment(h, c, x, z)
+		if (withBridges) for (const c of this.crossings) if (c.kind === 'bridge') h = withEmbankment(h, c, x, z)
 		return h
 	}
 
@@ -307,70 +328,32 @@ export class Terrain implements LayoutTarget {
 		return h + (COAST.depth - h) * smoothstep(c, COAST.start, COAST.sea)
 	}
 
-	private flattened(h: number, x: number, z: number, cx: number, cz: number, r: number, flatTo = 0.55, lift = 0) {
+	private flattened(
+		h: number,
+		x: number,
+		z: number,
+		cx: number,
+		cz: number,
+		r: number,
+		flatTo = 0.55,
+		lift = 0,
+		level?: number,
+	) {
 		const d = Math.hypot(x - cx, z - cz) / r
 		if (d >= 1.7) return h
-		const flat = Math.max(WATER_LEVEL + 3, 8 + this.reliefAt(cx, cz)) + lift
+		const flat = level ?? Math.max(WATER_LEVEL + 3, 8 + this.reliefAt(cx, cz)) + lift
 		return flat + (h - flat) * smoothstep(d, flatTo, 1.7)
 	}
 
 	/**
-	 * River valley: the bed, a low bank up to the floodplain a couple of metres above the water, then the valley side
-	 * climbing gently back to the surrounding ground; fords raise the bed.
-	 */
-	private withRiverValley(h: number, x: number, z: number) {
-		const rd = Math.abs(this.riverDist(x, z))
-		const w = this.riverWidth / 2
-		const plain = Math.min(h, WATER_LEVEL + TERRAIN_GEN.floodplain)
-		// The valley side is wider where the surrounding ground is higher (slope ≤ ~0.15)
-		const sideW = 90 + Math.max(0, h - plain - 6) * 8
-		if (rd >= w + TERRAIN_GEN.riverBank + sideW) return h
-		const ground =
-			plain + (h - plain) * smoothstep(rd, w + TERRAIN_GEN.riverBank, w + TERRAIN_GEN.riverBank + sideW)
-		let fordK = 0
-		for (const c of this.crossings) {
-			if (c.kind !== 'ford') continue
-			const along = Math.abs(-(x - c.x) * c.nz + (z - c.z) * c.nx)
-			fordK = Math.max(fordK, 1 - smoothstep(along, 10, c.half))
-		}
-		const bed = WATER_LEVEL - 2.4 + fordK * 1.9 + 0.4 * this.noise.noise(x * 0.1, z * 0.1)
-		const k = smoothstep(rd, w, w + TERRAIN_GEN.riverBank)
-		return rd < w ? bed : bed + (Math.max(ground, bed + 1) - bed) * k
-	}
-
-	/**
-	 * Lakes: a bowl with a noisy shoreline. The land around is held near the water level and only climbs back to the
-	 * natural ground beyond 1.5 r, so the shore itself is a gentle ramp.
-	 */
-	private withLake(h: number, l: Patch, i: number, x: number, z: number) {
-		const d = this.lakeD(l, i, x, z)
-		if (d >= 2.8) return h
-		const bed = WATER_LEVEL - 3.5 + 0.4 * this.noise.noise(x * 0.1, z * 0.1)
-		const basin = Math.min(h, WATER_LEVEL + 4)
-		const rim = basin + (h - basin) * smoothstep(d, 1.4, 2.8)
-		const k = smoothstep(d, 0.35, 1.5)
-		return d < 0.35 ? bed : bed + (Math.max(rim, bed + 1) - bed) * k
-	}
-
-	/**
-	 * Bogs: a shallow pool (0.5–1 m of water, passable but slow) with the ground around held just above the water,
-	 * so a marsh rather than a bowl.
-	 */
-	private withBog(h: number, l: Patch, i: number, x: number, z: number) {
-		const d = this.lakeD(l, i + 40, x, z)
-		if (d >= 2.4) return h
-		const bed = WATER_LEVEL - 0.75 + 0.25 * this.noise.noise(x * 0.15, z * 0.15)
-		const basin = Math.min(h, WATER_LEVEL + 1.5)
-		const rim = basin + (h - basin) * smoothstep(d, 1.2, 2.4)
-		return bed + (Math.max(rim, bed + 0.3) - bed) * smoothstep(d, 0.6, 1.25)
-	}
-
-	/**
 	 * Roads never drown: a low causeway carries them through hollows, also along the river, except in the channel
-	 * itself and at the crossings (a ford goes into the water on purpose, a bridge has its own embankment).
+	 * itself, at the crossings and in a quarry's pit (a ford goes into the water on purpose, a bridge has its own embankment).
 	 */
 	private withCauseway(h: number, x: number, z: number) {
 		if (h >= WATER_LEVEL + 1 || this.nearCrossing(x, z)) return h
+		// A flooded quarry is waded, like a ford
+		if (this.settlements.some((s) => s.flooded && Math.hypot(s.x - x, s.z - z) < s.r * DISTRICTS.quarry.rim))
+			return h
 		const rdist = this.routeDist(x, z)
 		if (rdist >= 14) return h
 		return h + (WATER_LEVEL + 1 - h) * (1 - smoothstep(rdist, 5, 14))
@@ -382,29 +365,28 @@ export class Terrain implements LayoutTarget {
 		return Math.abs(this.riverDist(x, z)) <= this.riverWidth / 2 + 2 || nearCrossing(this.crossings, x, z)
 	}
 
-	/** Bridge embankments: flat at deck height past each deck end, then rising to the natural ground over the ramp. */
-	private withEmbankment(h: number, c: Crossing, x: number, z: number) {
-		const dx = x - c.x
-		const dz = z - c.z
-		const reach = c.half + c.ramp + 24
-		if (Math.abs(dx) > reach || Math.abs(dz) > reach) return h
-		const along = Math.abs(dx * c.nx + dz * c.nz)
-		const across = Math.abs(-dx * c.nz + dz * c.nx)
-		if (along < c.half - 12 || along > c.half + c.ramp || across > c.hw + 22) return h
-		// Under the last metres of the deck the bank is cut so it never pokes through; past the end, the embankment
-		// climbs linearly: the gentlest climb for a given ramp
-		const ramp = THREE.MathUtils.clamp((along - c.half - 2) / (c.ramp - 2), 0, 1)
-		const emb = along < c.half - 3 ? Math.min(h, c.h - 0.2) : c.h + (Math.max(h, WATER_LEVEL + 1.2) - c.h) * ramp
-		// Side slopes no steeper than ~0.33: the shoulder widens with the embankment's height
-		return h + (emb - h) * (1 - smoothstep(across, c.hw, c.hw + Math.max(4, Math.abs(emb - h) * 3)))
-	}
-
 	/** On the muddy shore of a lake or in a bog. */
 	private boggy(x: number, z: number): boolean {
 		return (
-			this.lakes.some((l, i) => this.lakeD(l, i, x, z) < 0.8) ||
-			this.bogs.some((l, i) => this.lakeD(l, i + 40, x, z) < 1.45)
+			this.lakes.some((l, i) => poolDist(this.noise, l, i, x, z) < 0.8) ||
+			this.bogs.some((l, i) => poolDist(this.noise, l, i + 40, x, z) < 1.45)
 		)
+	}
+
+	/** The ground of the settlement at (x, z), if one has ground of its own there; `street`: a street of one is near. */
+	private placeBiome(x: number, z: number, street: boolean): Biome | null {
+		for (const s of this.settlements) {
+			// A runway is packed earth, a quarry sand and gravel; a fortified position has no ground of its own
+			if (s.strip && stripDist(s.strip, x, z) < s.strip.half) return 'road'
+			if (s.variant === 'fort') continue
+			if (s.variant === 'quarry') {
+				if (Math.hypot(s.x - x, s.z - z) < s.r * DISTRICTS.quarry.rim + 3) return 'sand'
+				continue
+			}
+			if (inPlace(s, x, z) || (street && Math.hypot(s.x - x, s.z - z) < s.r * 1.6))
+				return s.variant === 'village' ? 'village' : s.kind
+		}
+		return null
 	}
 
 	biomeAnalytic(x: number, z: number, h: number): Biome {
@@ -422,10 +404,8 @@ export class Terrain implements LayoutTarget {
 		// Roads before settlements: a road through a village or the town keeps its paint, its speed and its houses off it
 		const streetDist = this.streets.dist(x, z)
 		if (road < 4.5 || streetDist < STREETS.verge) return 'road'
-		const street = streetDist < STREETS.ground
-		for (const s of this.settlements)
-			if (inPlace(s, x, z) || (street && Math.hypot(s.x - x, s.z - z) < s.r * 1.6))
-				return s.variant === 'village' ? 'village' : s.kind
+		const own = this.placeBiome(x, z, streetDist < STREETS.ground)
+		if (own) return own
 		if (this.railway?.onCrown(x, z)) return 'rail'
 		if (!inGroveCircle(this.neutrals, x, z)) for (const f of this.forests) if (inWood(f, x, z)) return 'forest'
 		const zone = this.noise.fbm(x * 0.006 + 11, z * 0.006 - 5, 2)

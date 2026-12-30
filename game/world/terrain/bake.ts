@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { TERRAIN_GEN, TERRAIN_RES, WORLD, WORLD_HALF } from '../../config'
 import { cellSize, sampleClamped, settleSlopes } from './relief'
+import { stripDist } from './districts'
 import { nearCrossing } from './river'
 import type { Terrain } from './terrain'
 import { BIOME_ID, WATER_LEVEL, type Point } from './types'
@@ -35,12 +36,13 @@ function finishGround(t: Terrain, each: Each) {
 	const rim = WORLD_HALF - WORLD.mountainBand - cellSize()
 	each((k, x, z) => {
 		const h = natural[k]
-		// What keeps its shape: the mountains, a bridge and its ramps, the railway's bank, a bunker's pad
+		// What keeps its shape: the mountains, a bridge and its ramps, the railway's bank, a bunker's pad, a runway
 		const built =
 			Math.max(Math.abs(x), Math.abs(z)) > rim ||
 			nearCrossing(t.crossings, x, z) ||
 			t.railway?.covers(x, z) === true ||
-			t.bunkers.some((b) => Math.hypot(b.x - x, b.z - z) < G.bunkerPad.blend)
+			t.bunkers.some((b) => Math.hypot(b.x - x, b.z - z) < G.bunkerPad.blend) ||
+			t.settlements.some((s) => s.strip && stripDist(s.strip, x, z) < s.strip.half + 2)
 		if (built) {
 			fixed[k] = 1
 			return

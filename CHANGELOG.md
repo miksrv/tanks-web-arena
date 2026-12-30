@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.16.0
+
+More places to fight over and more kinds of buildings: airfields, railway stations, quarries and fortified positions.
+
+### Minor Changes
+
+- Maps: airfields with a long open runway, hangars and a control tower
+- Maps: railway stations with sidings, wagons, a platform and a water tower
+- Maps: quarries off in the country, some of them flooded, with blocks of stone for cover
+- Maps: fortified positions with pillboxes, dugouts and anti-tank obstacles
+- Many more forms of houses, barns, warehouses, factory and town buildings; each map has its own few
+- Houses that are hit are left with charred rafters
+- A detonated vehicle may burn out through its hatch in a jet of flame instead of losing its turret
+- The Invader medal takes two captured points, or one in Assault
+
 ## 0.15.0
 
 Bolder tuning and faster levels, bots levelled around you, towns built along streets, a real gun sight, and a reworked Assault and Breakthrough.
