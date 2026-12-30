@@ -112,6 +112,36 @@ The user's ideas of 2026-12-11, not started. Each is one more kind of district (
 - a couple of burned-out aircraft;
 - a couple of other buildings.
 
+## 11. A support vehicle with a towed gun
+
+The user's idea of 2026-12-29, for later. A new class for those who would rather help the team than duel: the vehicle itself cannot shoot, it tows a gun, repairs and restocks its side.
+
+**The gun**
+
+- One gun per vehicle, picked in the garage. Tuning opens new ones: light first (as a light tank's), then medium and heavy, an anti-aircraft gun, perhaps artillery.
+- The vehicle unhitches it, and can hitch it again and move it elsewhere. The gun cannot drive.
+- Unhitched, it works by itself, as a bot: turns, picks targets and fires; nobody controls it. Its ammunition runs out.
+- It is lower than a tank and harder to hit. Enemy bots shoot at it too, and it can be destroyed.
+- The vehicle lost, the gun intact: the gun stays where it stands and the vehicle comes back without one.
+- The gun lost: a mark tells the player to fetch a new one, only from the supply station at their own base, and only while that station stands.
+
+**Support**
+
+- It drives up to allied tanks and works as a supply station: repairs them, refills shells, first-aid and repair kits.
+- Destroyed, it comes back at its own return point.
+
+**Score**: for captures, repair and restocking, and for the gun's hits and the rest of its shooting at half of what a tank gets.
+
+**Later: building** (as Enlisted's engineers)
+
+- Anti-tank hedgehogs, up to 5 standing: one destroyed gives the right to put up another.
+- One field supply station, which restores the same as an ordinary one.
+- Building takes time and costs build points; how many a player has grows with the vehicle's level (they are not earned in the battle).
+
+Suggested while discussing it, not decided: the gun gets a limited arc, some scatter and a set-up time, so that it does not annoy the enemy; about 30 s before a lost gun can be replaced.
+
+Open questions: whether bots play the class and how many a team may have, how the gun is restocked, how it works in online battles (protocol, server). Section 7 keeps guns as scenery only; this idea would change that.
+
 ## Not decided
 
 - **Events on the map** (reinforcements, weather changing mid-battle, a supply crate in the middle): needs more thought, not planned yet.

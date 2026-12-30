@@ -39,7 +39,7 @@ Everything you see and hear is generated in code: the maps, the villages and rui
 - 🤖 **Bots that play as a team**: scouts slip round the flanks, strike groups push together, tank destroyers hold high ground, artillery shells what is spotted. Each side picks a battle plan (a rush, an ambush, a flank, a pincer) and every bot has a temperament.
 - 🎥 **Arcade, sniper and artillery views**: a reticle coloured by the chance to penetrate, a dispersion circle where the shell may really land, an artillery view along the shell's path, so a house really hides a tank from it.
 - 🌅 **Atmosphere**: the garage is a battlefield at sunset, the camera flies in over the field before a battle, far-off guns flash on the sky, birds rise from the fields, every engine and gun has its own voice.
-- ⭐ **Vehicles that grow with you**: every vehicle earns its own levels; its fifth level opens the next vehicle of its line, and every level gives a point of tuning, where every step trades one strength for another.
+- ⭐ **Vehicles that grow with you**: every vehicle earns its own levels; its fifth level opens the next vehicle of its line, and every level gives a point of tuning: a bold gain in one strength for a smaller price in another.
 - 🌐 **Online and statistics**: ranked battles on a server, battle history, medals and per-vehicle statistics for guests and registered players.
 - 📱 **Anywhere**: keyboard and mouse or touch controls, English or Russian, installable as an app (PWA) with offline battles against bots.
 
@@ -107,6 +107,8 @@ npm run build    # typecheck + vite build → dist/
 Battle history needs the API: PHP 8.3+ and [Composer](https://getcomposer.org/), then `npm run api:install` once; `npm run dev` starts it beside the game (an SQLite file, no settings). Without it the game still plays, with no history.
 
 URL parameters for testing: `?autostart&seed=N&tank=t34_85&map=steppe&mode=encounter&weather=fog&speed=2&lang=en&debug` (the full list in `client/src/app/testHooks.ts`); `?debrief` shows the battle summary of a made-up battle, `?profile` prints frame timings ([docs/performance.md](docs/performance.md)). Dev server only: the build ignores them.
+
+A generated map without a battle: `/map.html` on the dev server (`?mode=assault&place=village&season=summer&seed=N`, everything also in its panel; `client/src/dev/mapBoard.ts`).
 
 <details>
 <summary><b>Project structure</b></summary>

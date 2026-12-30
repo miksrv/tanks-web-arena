@@ -74,7 +74,7 @@ One look for the battle screen, the garage and every dialog. The rules live in `
 
 ### Modal
 
-Every dialog of the garage and the battle (controls, sign-in, season, mode, weather, graphics) is one modal. Do not build another.
+Every dialog of the garage and the battle (controls, sign-in, season, mode, weather, settings) is one modal. Do not build another.
 
 ```html
 <div id="help" class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
@@ -97,7 +97,14 @@ modal.open()
 
 ### Picker (cards)
 
-The season, mode, weather and graphics dialogs (`client/src/hud/choiceDialog.ts`, items in `client/src/hud/battleChoices.ts`): one row of cards, a picture (4:3) and a name. The picked card has the selected frame. One line under the row says what the card under the pointer is (or the picked one); a card without a note has none. Five cards are 176px wide; six or more are 156px with a smaller name; two or three are 220px. A random pick's picture is the other pictures side by side as vertical strips.
+The season, mode and weather dialogs (`client/src/hud/choiceDialog.ts`, items in `client/src/hud/battleChoices.ts`): one row of cards, a picture (4:3) and a name. The picked card has the selected frame. One line under the row says what the card under the pointer is (or the picked one); a card without a note has none. Five cards are 176px wide; six or more are 156px with a smaller name; two or three are 220px. A random pick's picture is the other pictures side by side as vertical strips.
+
+### Settings
+
+«Настройки» (Settings), the gear in the garage's top bar and a button on a battle's pause (`#prefs`, `client/src/hud/settingsDialog.ts`; in a battle the graphics are shown but disabled, since a change reloads the page): a row for each setting between hairlines, its name on the left and its value on the right.
+
+- **Either-or** (`.pseg`): tiles side by side, the chosen one with a khaki edge and text; a dim line under them says what the one pointed at means.
+- **Slider** (`.pslide`): a 4px track filled with khaki up to a khaki thumb, the value in khaki on the right.
 
 ### Buttons
 
@@ -144,6 +151,7 @@ The sign-in dialog and the account's settings beside the player's own page (rule
 - **Touch buttons** (`#touch .tbtn`, `client/src/touch.ts`): the panel look, khaki caps or a khaki icon; held, a khaki edge and a `rgba(216, 194, 122, 0.16)` fill. The drive stick comes to the left thumb; fire, the sight and «Команды» (Signals) stand on the right; the pause, the scores and full screen in the top-left corner. No key letters on touch (`small.keys`, the shells' and consumables' keys).
 - **A finger's size**: a touch target is at least 40px on a phone (the corner buttons), the consumables take a touch a little beyond their edge.
 - **A phone on its side** (`max-height: 520px`): the battle's panels and cards and the garage's columns shrink with `zoom` (0.7, the feed 0.8), the minimap is 120px; the shells and the centre card stay in the middle, the trigger and the sight stand above the minimap, the quick commands right above the trigger and as wide; the panels in the bottom corners keep 16px from both edges (an iPhone's rounded corners); the garage's left column scrolls down to the vehicle's card. Insets are `--safe-l` / `--safe-r` (`env(safe-area-inset-*)`; `client/src/orientation.ts` clears the side an iPhone reports without a notch).
+- **The gun sight** (`#vignette`, `#sightMarks`): black round a field of 94vmin, the panels stay over it; the marks are dark lines with a pale edge, never coloured (colour belongs to the reticle and the dispersion circle).
 - **Layers**: names over the tanks, signal marks and pop-ups lie under every panel, card and button (`#labels`, `z-index: -1` in `#hud`).
 
 ### Other parts

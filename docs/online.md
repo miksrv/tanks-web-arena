@@ -103,7 +103,7 @@ Discussed on 2026-12-04. Today an account keeps the player's progress; later, pr
 - Votes for the season, the mode and the weather in the room.
 - Spectators.
 - Progression (upgrades of vehicles and crews, modules, seasonal rewards, tasks): it will need an account. The rank is there already, for guests too; its experience counts battles the browser reported (local and offline) with the server's, so a made-up report raises it, no faster than the limits on a report let it. Should a rank ever open anything, count the server's battles alone.
-- Vehicle builds and locks online: a build (`docs/mechanics/match.md`, Tuning) is kept in the browser and drives a local battle only, the ranked server plays every vehicle as built; and it takes the browser's word for the vehicle, without checking that the player has opened it. Both go to the API with the account, and to the server with the player's ticket.
+- Vehicle builds and locks online: a build (`docs/mechanics/match.md`, Tuning) is kept in the browser and sent to the ranked server with the vehicle's level (protocol 20); the server cuts it to what that level allows, but takes the browser's word for the level, and for the vehicle too, without checking that the player has opened it. Both go to the API with the account, and to the server with the player's ticket.
 - Names that differ only by a look-alike letter («Іvan» with a Ukrainian «І», «lvan») are different names: only the reserved words are compared by what they look like. Keeping each name's skeleton (`App\Libraries\Names::skeleton`) under a unique index would close that.
 - Restoring a forgotten password by email.
 - Several battles at once.
