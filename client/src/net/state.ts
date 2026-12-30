@@ -57,6 +57,7 @@ export function wreck(t: Tank, announce: boolean, by: Tank | null = null) {
 	t.throttle = t.steer = 0
 	t.speed = 0
 	t.view.setWreck(true)
-	if (t.detonated) t.view.blowTurret()
+	if (t.detonated && announce) t.view.cookOff()
+	else if (t.detonated) t.view.blowTurret()
 	if (announce) Tank.onDestroyed?.(t, by)
 }

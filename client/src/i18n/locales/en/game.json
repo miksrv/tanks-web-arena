@@ -215,8 +215,8 @@
       "name": "Invader",
       "why": "capture points {{count}}",
       "whyBase": "point captured",
-      "how_one": "Win with at least {{n}} capture point",
-      "how_other": "Win with at least {{n}} capture points"
+      "how_one": "Win with at least {{n}} capture point (a point is {{base}}; one is enough in Assault)",
+      "how_other": "Win with at least {{n}} capture points (a point is {{base}}; one is enough in Assault)"
     },
     "defender": {
       "name": "Defender",
