@@ -1,17 +1,17 @@
-import { HUD, RENDER, TANKS, tanksOf, type GraphicsId, type Nation, type TankDef } from '@game/config'
-import { saveSettings, settings } from '../settings'
+import { HUD, RENDER, TANKS, tanksOf, type Nation, type TankDef } from '@game/config'
 import type { Records } from '../records'
 import type { MapChoice } from '@game/world/choice'
 import type { Mismatch, ServerStatus } from '@game/protocol'
 import { FramePacer } from '../render/framePacer'
 import { cap, clock, lang, LANGS, num, setLang, t } from '../i18n'
 import { modeName, roleName, vehicleName } from '../i18n/names'
-import { MAP_ITEMS, GRAPHICS_ITEMS, MODE_ITEMS, WEATHER_ITEMS } from './battleChoices'
+import { MAP_ITEMS, MODE_ITEMS, WEATHER_ITEMS } from './battleChoices'
 import { ChoiceDialog } from './choiceDialog'
 import { loadChoice, loadTank, saveChoice, saveTank } from './garageStore'
 import { $, show } from './dom'
 import { Modal } from './modal'
 import { recordBadge } from './careerStats'
+import { SettingsDialog } from './settingsDialog'
 import { TitleScene } from './titleScene'
 import { Tuning } from './tuning'
 import { loadXp, saveXp } from './tuningStore'
@@ -70,6 +70,7 @@ export class Garage {
 	private noteUntil = 0
 	private readonly scene = new TitleScene($('garageScene') as HTMLCanvasElement)
 	private readonly picker = new ChoiceDialog()
+	readonly settings = new SettingsDialog()
 	private readonly pacer = new FramePacer()
 	private cards = new Map<string, HTMLElement>()
 	/** The portraits drawn here from their models (vehicles without a picture), by vehicle id. */
@@ -113,7 +114,7 @@ export class Garage {
 		$('appVersion').textContent = __APP_VERSION__
 		this.buildChoices()
 		this.buildLang()
-		this.buildGraphics()
+		$('prefsBtn').onclick = () => this.settings.open()
 		$('carPrev').onclick = () => this.step(-1)
 		$('carNext').onclick = () => this.step(1)
 		// A vertical wheel scrolls the row sideways
@@ -230,18 +231,6 @@ export class Garage {
 		btn.title = t('garage.lang.title')
 		btn.setAttribute('aria-label', t('garage.lang.title'))
 		btn.onclick = () => setLang(other)
-	}
-
-	/**
-	 * The settings button (a gear) in the top bar. For now it holds one setting, the graphics: a dialog of the two ways
-	 * to draw the picture; another one reloads the page.
-	 */
-	private buildGraphics() {
-		$('gfxBtn').onclick = () =>
-			this.picker.open(t('garage.choices.graphics.title'), GRAPHICS_ITEMS, settings.graphics, (id) => {
-				// With the storage blocked nothing would be left of the choice after the reload
-				if (id !== settings.graphics && saveSettings({ graphics: id as GraphicsId })) location.reload()
-			})
 	}
 
 	private pick(c: MapChoice) {
