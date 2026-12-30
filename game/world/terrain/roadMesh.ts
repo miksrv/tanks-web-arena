@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { ROAD_LOOK, TERRAIN_RES, WORLD, WORLD_HALF } from '../../config'
+import { ROAD_LOOK, STREETS, TERRAIN_RES, WORLD, WORLD_HALF } from '../../config'
 import type { Crossing, Point, Season } from './types'
 import { smoothPath } from './smoothPath'
 
@@ -8,6 +8,7 @@ export interface RoadGround {
 	heights: Float32Array
 	season: Season
 	roads: { paths: Point[][] }
+	streets: { paths: Point[][]; dist(x: number, z: number): number }
 	deckAt(x: number, z: number): Crossing | null
 }
 
@@ -41,10 +42,12 @@ export function buildRoadMesh(g: RoadGround): THREE.Mesh {
 	const pos: number[] = []
 	const col: number[] = []
 	const look = L.colors[g.season]
-	const layers = [
-		{ half: L.verge, lift: L.lift, color: new THREE.Color(look.verge) },
-		{ half: L.half, lift: L.lift * 2, color: new THREE.Color(look.road) },
+	const layersOf = (half: number, verge: number) => [
+		{ half: verge, lift: L.lift, color: new THREE.Color(look.verge) },
+		{ half, lift: L.lift * 2, color: new THREE.Color(look.road) },
 	]
+	const road = layersOf(L.half, L.verge)
+	const street = layersOf(STREETS.half, STREETS.verge)
 	const across = L.across
 	const height = (x: number, z: number) => {
 		const deck = g.deckAt(x, z)
@@ -53,8 +56,15 @@ export function buildRoadMesh(g: RoadGround): THREE.Mesh {
 	/** The row's corners k and k + 1 lie on a bridge's deck. */
 	const onDeck = (row: number[], k: number) =>
 		!!g.deckAt(row[k * 3], row[k * 3 + 2]) || !!g.deckAt(row[k * 3 + 3], row[k * 3 + 5])
-	for (const path of g.roads.paths) {
+	const ribbons = [
+		...g.roads.paths.map((path) => ({ path, layers: road, tapers: true })),
+		// A street mostly ends at another one: no point to it
+		...g.streets.paths.map((path) => ({ path, layers: street, tapers: false })),
+	]
+	for (const { path, layers, tapers } of ribbons) {
 		const pts = smoothPath(path, L.step)
+		/** An end in the open: not on a street. */
+		const open = [pts[0], pts[pts.length - 1]].map((p) => tapers && g.streets.dist(p.x, p.z) > STREETS.verge)
 		for (const layer of layers) {
 			// One row of vertices across the road per point of the path
 			const rows: number[][] = []
@@ -68,7 +78,8 @@ export function buildRoadMesh(g: RoadGround): THREE.Mesh {
 				// A road that ends in the open (not at a tunnel in the mountains) runs out to a point over its last rows
 				const fromEnd = Math.min(i, pts.length - 1 - i)
 				const inside = Math.max(Math.abs(p.x), Math.abs(p.z)) < WORLD_HALF - WORLD.mountainBand
-				const taper = inside && fromEnd < L.taper.length ? L.taper[fromEnd] : 1
+				const taper =
+					open[i * 2 < pts.length ? 0 : 1] && inside && fromEnd < L.taper.length ? L.taper[fromEnd] : 1
 				for (let k = 0; k <= across; k++) {
 					const s = ((k / across) * 2 - 1) * taper
 					const x = p.x + nx * s * layer.half

@@ -132,6 +132,42 @@ export const POINTS = {
 	heightRevetments: 2, // revetments each side finds on its approach to a height (elsewhere one or two)
 }
 
+/**
+ * The place round the one point of an assault or an encounter: a quarter of buildings hides it from whoever drives in,
+ * and no road runs from their start straight into it (its streets: `STREETS`).
+ */
+export const QUARTER = {
+	blocks: { assault: 2, encounter: 1 }, // blocks of houses from the main street toward a start
+	half: 84, // m the streets run to each side of the point
+	empty: 0.03, // the share of its lots left empty; of the lots away from a start: `STREETS`
+	places: { factory: 0.33, village: 0.33 }, // odds of what stands at the point; a ruined town otherwise
+	fewerVillages: 2, // villages left out of the map for it: the number of buildings on a map stays about the same
+}
+
+/**
+ * The streets inside a settlement (`world/terrain/streets.ts`). A town is blocks between parallel streets: two rows of
+ * houses back to back, each facing its own street. The lanes across from street to street are staggered from block to
+ * block, so there is no straight view through. A village is two streets that cross.
+ */
+export const STREETS = {
+	half: 2.2, // m, half width of the roadway
+	verge: 3.2, // m, half width with the verges
+	/**
+	 * By what stands there. `block`: m from street to street; `front`: m from a street's middle to its houses' fronts;
+	 * `pitch`: m along the street from house to house; `cross`: m between the lanes across; `empty`: the share of the
+	 * lots left empty.
+	 */
+	ruins: { block: 45, front: 6.8, pitch: 17, cross: 62, empty: 0.45 },
+	village: { block: 38, front: 6.4, pitch: 15.5, cross: 60, empty: 0.5 },
+	factory: { block: 56, front: 7.5, pitch: 30, cross: 72, empty: 0.45 },
+	ground: 22, // m from a street: the settlement's own ground reaches as far, fields begin past it
+	edge: 0.45, // the share of lots left empty on the outer side of a town's last street, at least
+	set: 1.5, // m a house may stand farther back than the fronts
+	rail: 14, // m from a railway along the main street to the street on each side of it
+	/** A village's own two streets: m each runs from the middle. */
+	villageHalf: [46, 38] as const,
+}
+
 /** The painted roads (the bots' lanes are apart from them and are not painted). */
 export const ROADS = {
 	bypass: 62, // m to one side of a base: the highway passes it there

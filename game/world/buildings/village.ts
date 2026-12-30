@@ -1,12 +1,15 @@
 import * as THREE from 'three'
 import { BUILDING_KIT } from '../../config'
 import { placeY } from '../../core/geometryBuilder'
-import type { Settlement } from '../terrain'
+import { shuffled } from '../../core/math'
+import type { Lot, Settlement } from '../terrain'
 import { C, clearSpot, footprintClear, groundUnder, isWetOrRoad, type BuildContext } from './builder'
 import { burntHouse, zoneDamage } from './damage'
 import { barn, boxFrame, dwelling, roofColor, walls } from './houses'
 import { brickHouse, chapel, warehouse, waterTower } from './kit'
+import { onLot } from './lots'
 import { PUBLIC_SIZE, publicBuilding } from './public'
+import { squareChurch } from './town'
 
 /** The largest w × d footprint of each kind of house (with the roof's overhang). */
 const LARGEST = {
@@ -246,29 +249,27 @@ function centrePiece(ctx: BuildContext, s: Settlement): [number, number] | null 
 	return at
 }
 
-type Placed = { x: number; z: number; room: number }[]
-
-/** The village's public buildings, built first, while there is room: a few of the kinds the map has, each once. */
-function publicBuildings(ctx: BuildContext, placed: Placed, byLane: (off: number) => [number, number, number]) {
+/** The village's public buildings, built first, while there is room: a few of the kinds the map has, each once. Returns the lots left. */
+function publicBuildings(ctx: BuildContext, lots: readonly Lot[]): Lot[] {
 	const { t, rnd } = ctx
 	const kinds = t.kit.publicForms
 	const first = Math.floor(rnd() * kinds.length)
+	const left = shuffled(lots, rnd)
 	for (let i = 0; i < Math.min(BUILDING_KIT.publicPerVillage, kinds.length); i++) {
 		const form = kinds[(first + i) % kinds.length]
 		const [fw, fd] = PUBLIC_SIZE[form]
-		const room = Math.max(fw, fd) / 2 + 2
-		for (let k = 0; k < 8; k++) {
-			const [x, z, prot] = byLane(fd / 2 + 4)
-			if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < p.room + room)) continue
-			if (!footprintClear(t, x, z, fw, fd, prot)) continue
-			publicBuilding(ctx, form, x, z, prot)
-			placed.push({ x, z, room })
+		for (let k = 0; k < Math.min(8, left.length); k++) {
+			const p = onLot(ctx, left[k], fw, fd, 2)
+			if (!p) continue
+			publicBuilding(ctx, form, p[0], p[1], -left[k].along)
+			left.splice(k, 1)
 			break
 		}
 	}
+	return left
 }
 
-/** Village: houses along two crossing lanes through the centre, a church or a well in the middle, garden walls. */
+/** Village: houses along its streets (`Settlement.lots`), a church or a well in the middle, garden walls. */
 export function village(ctx: BuildContext, s: Settlement) {
 	if (s.variant === 'farm') {
 		farm(ctx, s)
@@ -277,48 +278,40 @@ export function village(ctx: BuildContext, s: Settlement) {
 	const { t, rnd } = ctx
 	const { kit } = t
 	const { x: cx, z: cz, r, rot } = s
-	const mid = centrePiece(ctx, s)
+	// The village round a point has its church by the square; one in the country its church or well in the middle
+	const central = s.kind === 'town'
+	if (central) squareChurch(ctx, s, false)
+	else centrePiece(ctx, s)
 	// The share of the village's houses that burnt down
 	const damage = zoneDamage(cx, cz, BUILDING_KIT.damage.village)
-	// Each placed building keeps `room` metres to the next one's (houses 7, a warehouse 11)
-	const placed: { x: number; z: number; room: number }[] = mid ? [{ x: mid[0], z: mid[1], room: 7 }] : []
-	/** A spot beside one of the two lanes, `off` m or more from its middle line: [x, z, the box angle that faces it]. */
-	const byLane = (off: number): [number, number, number] => {
-		const lane = rnd() < 0.5 ? rot : rot + Math.PI / 2
-		const along = (rnd() * 2 - 1) * r * 0.85
-		const side = (rnd() < 0.5 ? 1 : -1) * (off + rnd() * 6)
-		const x = cx + Math.cos(lane) * along - Math.sin(lane) * side
-		const z = cz + Math.sin(lane) * along + Math.cos(lane) * side
-		return [x, z, -lane + (rnd() - 0.5) * 0.3]
-	}
-	publicBuildings(ctx, placed, byLane)
-	const n = placed.length + 7 + Math.floor(rnd() * 4)
-	for (let k = 0; k < n * 4 && placed.length < n; k++) {
-		const [x, z, hrot] = byLane(9)
+	const lots = central ? (s.lots ?? []).filter((l) => rnd() >= l.empty) : shuffled(s.lots ?? [], rnd)
+	const left = publicBuildings(ctx, lots)
+	let n = central ? left.length : 7 + Math.floor(rnd() * 4)
+	for (const lot of left) {
+		if (n <= 0) break
 		const barn = rnd() < 0.25
 		const store = barn && kit.warehouse
 		const brick = !barn && rnd() < kit.brick
-		const room = store ? 11 : 7
-		const crowded = placed.some((p) => Math.hypot(p.x - x, p.z - z) < p.room + room)
-		if (crowded || isWetOrRoad(t, x, z)) continue
+		const sway = -lot.along + (rnd() - 0.5) * 0.12
 		if (store) {
-			const w = 9 + rnd()
-			const d = 17 + rnd() * 4
-			if (!footprintClear(t, x, z, w, d, hrot)) continue
-			warehouse(ctx, x, z, hrot, w, d)
-			placed.push({ x, z, room })
+			// Its long side to the street
+			const p = onLot(ctx, lot, 17.5, 9.5, 1.5)
+			if (!p) continue
+			warehouse(ctx, p[0], p[1], Math.PI / 2 - lot.along, 9.5, 17.5)
+			n--
 			continue
 		}
 		// The largest footprint of the kind (its size is rolled when it is built)
 		const [fw, fd] = barn ? LARGEST.barn : brick ? LARGEST.brickHouse : LARGEST.house
-		if (!footprintClear(t, x, z, fw, fd, hrot)) continue
-		if (barn) house(ctx, x, z, hrot, 'barn')
-		else if (brick) brickHouse(ctx, x, z, hrot)
-		else if (rnd() < damage) burntHouse(ctx, x, z, hrot)
-		else house(ctx, x, z, hrot, 'house')
-		placed.push({ x, z, room })
+		const p = onLot(ctx, lot, fw, fd, 2)
+		if (!p) continue
+		if (barn) house(ctx, p[0], p[1], sway, 'barn')
+		else if (brick) brickHouse(ctx, p[0], p[1], sway)
+		else if (rnd() < damage) burntHouse(ctx, p[0], p[1], sway)
+		else house(ctx, p[0], p[1], sway, 'house')
+		n--
 	}
-	if (kit.waterTower && !ctx.list.some((b) => b.kind === 'tower')) villageTower(ctx, s, placed)
+	if (kit.waterTower && !ctx.list.some((b) => b.kind === 'tower')) villageTower(ctx, s)
 	// Stone garden walls: low, solid, good for hull-down shooting
 	if (!s.walls) return
 	for (let k = 0; k < 3; k++) {
@@ -335,7 +328,7 @@ export function village(ctx: BuildContext, s: Settlement) {
 }
 
 /** The map's water tower at the edge of a village, clear of its houses and lanes. */
-function villageTower(ctx: BuildContext, s: Settlement, placed: readonly { x: number; z: number; room: number }[]) {
+function villageTower(ctx: BuildContext, s: Settlement) {
 	const { t, rnd } = ctx
 	const a0 = rnd() * Math.PI * 2
 	for (let k = 0; k < 8; k++) {
@@ -343,7 +336,7 @@ function villageTower(ctx: BuildContext, s: Settlement, placed: readonly { x: nu
 		const d = s.r * (0.65 + (k % 2) * 0.2)
 		const x = s.x + Math.cos(a) * d
 		const z = s.z + Math.sin(a) * d
-		if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < p.room + 5)) continue
+		if (ctx.list.some((b) => Math.hypot(b.box.x - x, b.box.z - z) < Math.max(b.box.hw, b.box.hd) + 6)) continue
 		if (!footprintClear(t, x, z, 6, 6, -a)) continue
 		waterTower(ctx, x, z, -a)
 		return

@@ -1,4 +1,4 @@
-import { PROPS, ROCKS, WORLD_HALF } from '../../config'
+import { PROPS, ROCKS, STREETS, WORLD_HALF } from '../../config'
 import type { Terrain, TreeSpecies } from '../terrain'
 import { inWood } from '../terrain/patch'
 import type { PropSet, Rock } from './types'
@@ -344,7 +344,7 @@ class Scatter {
 					const x = x0 + Math.cos(dir) * d
 					const z = z0 + Math.sin(dir) * d
 					if (t.biome(x, z) === 'water') break
-					if (this.blocked(x, z, 1.6)) continue
+					if (this.blocked(x, z, 1.6) || t.streets.dist(x, z) < STREETS.verge + 1) continue
 					this.set.fences.push({ x, z, rot: -dir, down: false })
 				}
 			}

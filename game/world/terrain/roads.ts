@@ -1,6 +1,7 @@
-import { COAST, ROADS, WORLD, WORLD_HALF } from '../../config'
+import { COAST, ROADS, STREETS, WORLD, WORLD_HALF } from '../../config'
 import type { LayoutTarget } from './layout'
 import { smoothPath } from './smoothPath'
+import { alongStreets, streetEnd } from './streets'
 import type { LanePoint, Point } from './types'
 
 /** Where a road leaves the map: from its last point in the open to the tunnel portal in the mountains. */
@@ -16,6 +17,34 @@ export function exitDist(exits: readonly RoadExit[], x: number, z: number): numb
 		best = Math.min(best, Math.hypot(x - (ax + dx * k), z - (az + dz * k)))
 	}
 	return best
+}
+
+/**
+ * The highway's points: from one end of the map to the other past both bases, `main` being the lane through the town.
+ * Not so where a quarter hides the point from whoever drives in: no road runs from their start straight into it.
+ * An assault's comes from the defenders' end only; an encounter has none where the road across (`joined`) or the railway along the street serves.
+ */
+function highway(
+	t: LayoutTarget,
+	main: readonly LanePoint[],
+	byW: Point,
+	byE: Point,
+	joined: boolean,
+	out: (p: Point, ux: number, uz: number) => Point,
+): Point[] | null {
+	const { dx, dz } = t.axis
+	if (t.mode === 'encounter' && (joined || t.railway)) return null
+	if (t.mode !== 'assault') return [out(byW, -dx, -dz), byW, ...main.slice(2, -2), byE, out(byE, dx, dz)]
+	const town = t.settlements[0]
+	const k = Math.floor(main.length / 2)
+	const f = t.defender === 0 ? -1 : 1
+	const rear = f > 0 ? main.slice(k, -2) : main.slice(2, k + 1).reverse()
+	const start = f > 0 ? byE : byW
+	const way = [...rear, start, out(start, dx * f, dz * f)]
+	// It joins the road across; without one a ridge is in the way (a pass) and it ends in the town, or a railway
+	// runs along the main street: over it to the street on its other side, and no farther
+	if (joined || !t.railway) return way
+	return [streetEnd({ ...town, r: 0 }, { x: town.x - dx * f, z: town.z - dz * f }, STREETS.rail), ...way]
 }
 
 /**
@@ -52,7 +81,10 @@ export function layRoads(t: LayoutTarget) {
 	const by = (b: Point): Point => ({ x: b.x + px * side * ROADS.bypass, z: b.z + pz * side * ROADS.bypass })
 	const byW = by(W)
 	const byE = by(E)
-	t.roads.add(smoothPath([out(byW, -dx, -dz), byW, ...main.slice(2, -2), byE, out(byE, dx, dz)], 12))
+	const over = !t.railway && t.relief_ !== 'pass' // a road across the map, below
+	const joined = over && !t.hasRiver
+	const way = highway(t, main, byW, byE, joined, out)
+	if (way) t.roads.add(smoothPath(alongStreets(t, way, true), 12))
 
 	/** The nearest point of the roads laid so far on the same bank as `p`, and how far it is. */
 	const nearest = (p: Point): { at: Point | null; d: number } => {
@@ -72,12 +104,12 @@ export function layRoads(t: LayoutTarget) {
 		// on the other
 		const bridges = t.lanes.filter((l, i) => l !== main && t.crossings[i].kind === 'bridge')
 		for (const lane of bridges.sort((a, b) => off(a) - off(b))) {
-			const over = lane.slice(3, -3)
-			const from = nearest(over[0]).at
-			const to = nearest(over[over.length - 1]).at
-			t.roads.add(smoothPath([...(from ? [from] : []), ...over, ...(to ? [to] : [])], 12))
+			const span = lane.slice(3, -3)
+			const from = nearest(span[0]).at
+			const to = nearest(span[span.length - 1]).at
+			t.roads.add(smoothPath([...(from ? [from] : []), ...span, ...(to ? [to] : [])], 12))
 		}
-	} else if (!t.railway && t.relief_ !== 'pass') {
+	} else if (over) {
 		// The road across: through the middle of every lane, from one flank over the edge of the map to the other
 		const mids = t.lanes.map((l) => plain(mid(l))).sort((a, b) => across(a) - across(b))
 		const cross: Point[] = []
@@ -96,12 +128,12 @@ export function layRoads(t: LayoutTarget) {
 			const k = COAST.start + ROADS.beach - t.seaward(p.x, p.z)
 			return { x: p.x + px * s * k, z: p.z + pz * s * k }
 		}
-		t.roads.add(smoothPath([end(mids[0], -1), ...cross, end(mids[mids.length - 1], 1)], 12))
+		t.roads.add(smoothPath(alongStreets(t, [end(mids[0], -1), ...cross, end(mids[mids.length - 1], 1)], true), 12))
 	}
 
 	// Village lanes: to the nearest road, when one is near and no base, circle or river lies between
 	for (const v of t.settlements) {
-		if (v.variant !== 'village') continue
+		if (v.kind !== 'village' || v.variant !== 'village') continue
 		const { at: near, d } = nearest(v)
 		if (!near || d < v.r * 0.8 || d > ROADS.villageReach) continue
 		const at = (k: number): Point => ({ x: v.x + (near.x - v.x) * k, z: v.z + (near.z - v.z) * k })
@@ -117,7 +149,13 @@ export function layRoads(t: LayoutTarget) {
 			continue
 		const bend = (r() - 0.5) * d * 0.3
 		const m = at(0.5)
-		const lane = [plain(v), { x: m.x - ((near.z - v.z) / d) * bend, z: m.z + ((near.x - v.x) / d) * bend }, near]
+		// Out of the village along its street
+		const lane: LanePoint[] = [
+			{ ...plain(v), fixed: true },
+			streetEnd(v, near, v.r),
+			{ x: m.x - ((near.z - v.z) / d) * bend, z: m.z + ((near.x - v.x) / d) * bend },
+			near,
+		]
 		t.roads.add(smoothPath(lane, 12))
 	}
 	t.roads.buildGrid()

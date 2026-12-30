@@ -1,15 +1,25 @@
 import * as THREE from 'three'
 import { shuffled } from '../../core/math'
-import { COAST, FLANKS, TERRAIN_GEN, WORLD, WORLD_HALF, type ArchetypeDef, type BattleMode } from '../../config'
+import {
+	COAST,
+	FLANKS,
+	QUARTER,
+	TERRAIN_GEN,
+	WORLD,
+	WORLD_HALF,
+	type ArchetypeDef,
+	type BattleMode,
+} from '../../config'
 import type { Railway } from './railway'
 import { groves, outerLanePoints } from './flanks'
 import { encounterScreens, screenedLane, type Screens } from './screens'
 import { crossingPath, type River } from './river'
-import { layBreakthrough, layFrontline } from './points'
+import { assaultPoint, comersIn, hasQuarter, layBreakthrough, layFrontline, wayIn } from './points'
 import { inHollow } from './relief'
 import { layRoads, type RoadExit } from './roads'
 import type { RoadNetwork } from './roadNetwork'
 import { smoothPath } from './smoothPath'
+import { alongStreets, layStreets } from './streets'
 import {
 	WATER_LEVEL,
 	type Bunker,
@@ -44,10 +54,12 @@ export interface LayoutTarget {
 	readonly lanes: LanePoint[][]
 	readonly roads: RoadNetwork
 	readonly tracks: RoadNetwork
+	readonly streets: RoadNetwork
 	readonly roadExits: RoadExit[]
 	routeDist(x: number, z: number, far?: boolean): number
 	readonly anchors: LanePoint[]
 	readonly mode: BattleMode
+	readonly defender: 0 | 1
 	readonly params: ArchetypeDef
 	readonly relief_: Relief
 	readonly railway: Railway | null
@@ -185,13 +197,13 @@ export class MapLayout {
 		if (bx * px + bz * pz < 0) [bx, bz] = [-bx, -bz]
 		const k = -(mx * bx + mz * bz)
 		const onLine = (v: number): Point => ({ x: mx + bx * (k + v), z: mz + bz * (k + v) })
-		if (t.mode === 'encounter') {
-			// The fight is for the middle: the town (or the factory district) always stands around the point
-			const n = onLine(0)
+		if (t.mode === 'encounter' || t.mode === 'assault') {
+			// The fight is for one point (an assault's `ASSAULT.shift` m off the middle): the town or the factory always stands around it
+			const n = t.mode === 'assault' ? assaultPoint(t, onLine(0)) : onLine(0)
 			t.neutrals.push(n)
 			t.anchors[1] = { ...n, fixed: true }
-			this.addTown(n.x, n.z, Math.atan2(dz, dx), true)
-			return
+			// The main street runs across the way in: no straight view up it from a start
+			return this.addTown(n.x, n.z, Math.atan2(dz, dx) + Math.PI / 2, true)
 		}
 		if (t.mode === 'breakthrough') {
 			const town = layBreakthrough(t)
@@ -207,10 +219,20 @@ export class MapLayout {
 		this.addTown(a.x, a.z, Math.atan2(dz, dx))
 	}
 
-	/** The town or the factory district; left out on some maps unless `always` (a Frontline's point stands in it). */
+	/** The town, the factory district or (round the one point of an assault or an encounter) a village; left out on some maps unless `always` (a Frontline's point stands in it). */
 	private addTown(x: number, z: number, rot: number, always = false) {
 		if (!always && this.r() < TERRAIN_GEN.noTown) return
-		const variant = this.r() < 0.35 ? 'factory' : 'ruins'
+		const roll = this.r()
+		const { factory, village } = QUARTER.places
+		const variant = hasQuarter(this.t.mode)
+			? roll < factory
+				? 'factory'
+				: roll < factory + village
+					? 'village'
+					: 'ruins'
+			: roll < 0.35
+				? 'factory'
+				: 'ruins'
 		this.t.settlements.push({
 			kind: 'town',
 			x,
@@ -226,7 +248,8 @@ export class MapLayout {
 
 	private villages() {
 		const { t, r } = this
-		const nv = pick(r, t.params.villages)
+		const less = hasQuarter(t.mode) ? QUARTER.fewerVillages : 0
+		const nv = Math.max(0, pick(r, t.params.villages) - less)
 		for (let v = 0; v < nv; v++) {
 			for (let k = 0; k < PLACE_TRIES; k++) {
 				const { x, z } = this.randomPoint(60)
@@ -345,8 +368,9 @@ export class MapLayout {
 			const gE = gate(E, last, k)
 			const screened = screenedLane(this.screens, t, mid, gW, gE)
 			if (screened) {
-				t.lanes.push(screened)
-				t.tracks.add(smoothPath(screened.slice(1, -1), 12))
+				const way = alongStreets(t, screened)
+				t.lanes.push(way)
+				t.tracks.add(smoothPath(way.slice(1, -1), 12))
 				return
 			}
 			const lane: LanePoint[] = [
@@ -360,11 +384,28 @@ export class MapLayout {
 				gE,
 				E,
 			]
-			t.lanes.push(lane)
-			t.tracks.add(smoothPath(lane.slice(1, -1), 12)) // the base centres are where tanks stand, not a way
+			if (hasQuarter(t.mode) && first === t.anchors[1]) this.enterFromFlank(lane)
+			const way = alongStreets(t, lane)
+			t.lanes.push(way)
+			t.tracks.add(smoothPath(way.slice(1, -1), 12)) // the base centres are where tanks stand, not a way
 		})
 		t.tracks.buildGrid()
 		layRoads(t)
+		layStreets(t)
+	}
+
+	/** The centre lane comes into a point behind a quarter from a flank (away from a sea), on the half of whoever drives in. */
+	private enterFromFlank(lane: LanePoint[]) {
+		const { t } = this
+		const roll = t.flankRnd() < 0.5 ? 1 : -1
+		const dry = (p: Point) => t.seaward(p.x, p.z) < COAST.start - 40
+		const comers = comersIn(t)
+		const side = [roll, -roll].find((s) => comers.every((c) => wayIn(t, c, s).every(dry))) ?? roll
+		for (const c of comers) {
+			const [far, near] = wayIn(t, c, side)
+			if (c === 0) lane.splice(2, 2, far, near)
+			else lane.splice(-4, 2, near, far)
+		}
 	}
 
 	/** Bunkers: concrete pillboxes flanking a lane a little before the crossing on each side. */

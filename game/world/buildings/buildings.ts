@@ -82,9 +82,9 @@ export class Buildings {
 		}
 		this.ctx = ctx
 		for (const s of terrain.settlements) {
-			if (s.kind === 'village') village(ctx, s)
-			else if (s.variant === 'factory') factory(ctx, s.x, s.z, s.r, s.rot)
-			else town(ctx, s.x, s.z, s.r, s.rot)
+			if (s.variant === 'factory') factory(ctx, s)
+			else if (s.variant === 'ruins') town(ctx, s)
+			else village(ctx, s)
 		}
 		for (const c of terrain.crossings) if (c.kind === 'bridge') bridge(ctx, c)
 		for (const bk of terrain.bunkers) bunker(ctx, bk.x, bk.z, bk.rot)
