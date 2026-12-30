@@ -8,9 +8,9 @@ import { ATTACK, DEFENCE } from './tactics'
 /**
  * Breakthrough: the sectors are taken one after another, tanks come back. Both sides have one objective, the circle
  * of the sector fought over (`../point.ts`): every class but the artillery goes for it the way a frontline's tanks go
- * for their points (tank destroyers cover it from a firing spot short of it), and moves on with the front. The
- * tactic of the battle (`tactics.ts`) says which way the attack comes at the circle, and whether the defence stands
- * on it or holds it from cover around it.
+ * for their points, and moves on with the front. The attack gathers out of the fight and drives in by groups
+ * (`../pushes.ts`); the tactic of the battle (`tactics.ts`) says how often a group comes round a flank, and whether
+ * the defence stands on the circle or holds it from cover around it.
  */
 export const breakthrough: ModeAi = {
 	brief: (team, w) => {

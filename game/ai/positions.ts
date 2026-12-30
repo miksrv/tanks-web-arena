@@ -196,6 +196,28 @@ export function holdSpot(
 
 const pushTmp = { x: 0, z: 0 }
 
+/** A spot to wait at within `radius` of `around`, out of sight from `from` (behind a rise or a building) if there is one. */
+export function shelter(w: WorldRefs, me: Tank, around: Pt, radius: number, from: Pt, avoid: readonly Pt[]): Pt {
+	const t = w.terrain
+	const eye = { x: from.x, y: t.height(from.x, from.z) + BOT_AI.positions.eye, z: from.z }
+	const top = me.view.hullTop + me.def.shape.tH * 0.8
+	let best: Pt | null = null
+	let bs = -Infinity
+	for (let i = 0; i < 16; i++) {
+		const a = Math.random() * Math.PI * 2
+		const d = Math.sqrt(Math.random()) * radius
+		const p = { x: around.x + Math.cos(a) * d, z: around.z + Math.sin(a) * d }
+		if (!usable(t, p.x, p.z) || crowded(p, avoid) || slopeAt(t, p.x, p.z) > 0.3) continue
+		if (w.buildings.collideCircle(p.x, p.z, me.radius + 1, pushTmp)) continue
+		const s = (seesPoint(w, p, t.height(p.x, p.z) + top, eye) ? 0 : 60) - d * 0.3
+		if (s > bs) {
+			bs = s
+			best = p
+		}
+	}
+	return best ?? t.findSpot(around.x, around.z, radius)
+}
+
 /**
  * The hull fits on `p` clear of the buildings, and the straight way back to it (the hull's width, a metre over the
  * ground) runs past them: a bot reversing into cover must not back into a wall.

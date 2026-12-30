@@ -79,16 +79,45 @@ await withGameCode(async (load) => {
 	const front = new FrontPlan(0, w, { mids: [1, 1, 1], base: 1, guard: 0 })
 	front.update(w, members, 1, dt)
 	assert.equal(new Set(w.tanks.map((t) => front.objectiveOf(w, t, 1).zone)).size, 2)
-	const plan = new PointPlan(0, { together: true })
-	w.zones = [{ ...zone(300, 0), owner: 1 }]
-	members[0].tank.pos.x = 200
+	// The attack goes in by groups: a lone tank waits at the rally point, two go together, one left alone turns back
+	const plan = new PointPlan(0, { together: true, around: 0 })
+	w.zones = [{ ...zone(400, 0), owner: 1 }]
+	w.terrain = { ...w.terrain, forests: [], findSpot: (x, z) => ({ x, z }), passable: () => true, waterDepth: () => 0 }
+	const [one, two] = w.tanks
+	two.pos.x = -200
 	plan.update(w, members, 1, dt)
-	assert.ok(plan.gatherRange() > 0)
+	const rally = plan.rallyOf(one)
+	assert.ok(rally)
+	one.pos.x = rally.x
+	one.pos.z = rally.z
+	plan.update(w, members, 1, dt)
+	assert.ok(plan.rallyOf(one))
+	two.pos.x = rally.x
+	two.pos.z = rally.z
+	plan.update(w, members, 1, dt)
+	assert.equal(plan.rallyOf(one), null)
+	assert.equal(plan.rallyOf(two), null)
+	two.alive = false
+	plan.update(w, members, 1, dt)
+	assert.ok(plan.rallyOf(one))
+	// Still alone after the long wait, it goes by itself and is not called back
+	plan.update(w, members, 1, 41)
+	assert.equal(plan.rallyOf(one), null)
+	plan.update(w, members, 1, dt)
+	assert.equal(plan.rallyOf(one), null)
+	two.alive = true
+	two.pos.x = -200
+	one.alive = false
+	plan.update(w, members, 1, dt)
+	one.alive = true
+	plan.update(w, members, 1, dt)
+	assert.ok(plan.rallyOf(one))
+	// A player already in the circle is backed up at once
 	const player = tank('t34_76')
 	player.isPlayer = true
-	player.pos.x = 300
+	player.pos.x = 400
 	w.tanks.push(player)
 	plan.update(w, members, 2, dt)
-	assert.equal(plan.gatherRange(), 0)
+	assert.equal(plan.rallyOf(one), null)
 	console.log('Objective checks passed')
 })
