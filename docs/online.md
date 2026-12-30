@@ -100,35 +100,16 @@ Discussed on 2026-12-04. Today an account keeps the player's progress; later, pr
 
 ## 7. Later, not now
 
-- Votes for the season, the mode and the weather in the room.
-- Spectators.
-- Progression (upgrades of vehicles and crews, modules, seasonal rewards, tasks): it will need an account. The rank is there already, for guests too; its experience counts battles the browser reported (local and offline) with the server's, so a made-up report raises it, no faster than the limits on a report let it. Should a rank ever open anything, count the server's battles alone.
-- Vehicle builds and locks online: a build (`docs/mechanics/match.md`, Tuning) is kept in the browser and sent to the ranked server with the vehicle's level (protocol 20); the server cuts it to what that level allows, but takes the browser's word for the level, and for the vehicle too, without checking that the player has opened it. Both go to the API with the account, and to the server with the player's ticket.
-- Names that differ only by a look-alike letter («Іvan» with a Ukrainian «І», «lvan») are different names: only the reserved words are compared by what they look like. Keeping each name's skeleton (`App\Libraries\Names::skeleton`) under a unique index would close that.
-- Restoring a forgotten password by email.
-- Several battles at once.
-- Lag compensation takes the browser's word for how far behind it was (up to 0.5 s, `REWIND_MAX`): a changed browser with a short ping could always claim the most. Cap it by the round trip the server measures itself.
-- Shots are sent to both sides with where they were fired from, so a changed browser could find an enemy nobody sees. Leave the origin out for a shooter the side does not see.
-- Connections are limited only in all (200): one address could take them all. Limit them per address too.
-- **One step of the simulation for local and network battles** (its own task, not in a release with other changes). Today the order is written twice, in `Battle.step` (`server/src/battle.ts`) and `simulate` (`client/src/app/gameRounds.ts`): team tactics, bots, signals, tanks, resupply, salvoes, shells, spotting. The two match, but a change to one alone would make local and network battles differ. To do: one class in `game/match/` that runs the step, with hooks for what each side adds (the server: rewind and events; the browser: sound, effects, the HUD). Done when both call it, `npm run check` passes, and bot battles before and after give the same share of wins and damage by class.
-- Snapshots are tuples read by index on both ends (`snap.ts`, `session.ts`): named indexes or an encode/decode pair in `game/protocol.ts` would keep a new field from shifting the others.
-- `Tank.onDestroyed` is one hook for the whole process, set by the server for each battle step: a hook of the world would do.
-- The API on a host of its own.
-- The vehicles' models are built on the ranked server too, though nothing is drawn there (`Tank` owns its `view`; the map's ground, props and buildings are made there without meshes): it costs memory and start-up time. Separate the view from the simulation, so `game/` holds only what a battle needs and `client/` builds the models.
-
-## Open questions
-
-1. Bot battles on the server when it is in reach (one private battle per player) would make them as trustworthy as network battles; the browser would simulate a battle only when the server is out of reach. Worth doing before ratings and ranks?
-2. A person who joins late and a person who played the whole battle: the same weight in the statistics?
+What is left of online play, and its open questions, are in `TODO.md` (Online play).
 
 ## How it is built
 
-| Part          | Where     | What it does                                                                                                                   |
-| ------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Simulation    | `game/`   | The battle itself: the same code in the browser and on the ranked server. `protocol.ts` is what the two say to each other.     |
-| Game          | `client/` | Draws a battle and sends the player's controls. `src/net/`: the lobby, the session, the API's calls.                           |
-| Ranked server | `server/` | Node, one WebSocket port. Runs a battle 30 times a second, sends each player what their side sees, reports results to the API. |
-| API           | `api/`    | PHP (CodeIgniter 4). Players, battles, the ranked server's address. Its calls are listed in [api/README.md](../api/README.md). |
+| Part          | Where     | What it does                                                                                                                                                            |
+| ------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Simulation    | `game/`   | The battle itself: the same code in the browser and on the ranked server, down to one battle's step (`simulation.ts`). `protocol.ts` is what the two say to each other. |
+| Game          | `client/` | Draws a battle and sends the player's controls. `src/net/`: the lobby, the session, the API's calls.                                                                    |
+| Ranked server | `server/` | Node, one WebSocket port. Runs a battle 30 times a second, sends each player what their side sees, reports results to the API.                                          |
+| API           | `api/`    | PHP (CodeIgniter 4). Players, battles, the ranked server's address. Its calls are listed in [api/README.md](../api/README.md).                                          |
 
 The database changes only through migrations (`api/app/Database/Migrations/`). Today it has `players` (id; for a registered one the name, email, password hash; how far its offline battles have been reported; its status; where it was last seen from), `sessions` (a token hash per browser the player is in, and where that browser was last seen from) and `battles` (one row per player and battle, with its source). Sessions and battles go with their player (foreign keys); a battle's source, mode and outcome and a player's status are ENUMs (`api/app/Enums/`).
 
@@ -146,7 +127,7 @@ Trust between the parts:
 | 12           | results wait in the server's memory: a stop hands them over, a crash loses them |
 | 33           | built for vehicles; shots of unseen enemies are still sent                      |
 
-The messages of the two sides must match: a change to `game/protocol.ts` raises `PROTOCOL` there, and the site and the ranked server are then deployed together (they deploy apart: the site by a push to `main`, the server by `npm run server:deploy`). A browser of another version is told so and plays local battles.
+The messages of the two sides must match: a change to `game/protocol.ts`, or to how a seed's map is generated, raises `PROTOCOL` there, and the site and the ranked server are then deployed together (they deploy apart: the site by a push to `main`, the server by `npm run server:deploy`). A browser of another version is told so and plays local battles.
 
 What keeps the server up: nothing a browser sends is trusted to be a message at all (anything else closes that connection), a fault inside a battle stops that battle and frees the server, a connection that asks for no seat is closed after 10 s, one that sends more than 120 messages a second (beyond the half-minute's worth that may arrive at once when a lost network is back) or takes nothing in (a megabyte waiting to be sent) is closed too. A server told to stop (a deploy) takes no new battle and no new player, and gives the hosting up to 10 s, asked again every second, to take the results it still holds. A result the hosting refuses for its signature (a wrong secret, a clock five minutes off) is written to the server's log and kept to be sent again; the same 10 s are given to the results held when the process fails.
 
