@@ -3,7 +3,6 @@ import { emitTankFx, mapDust } from '../fx/tankFx'
 import type { Link } from '../net/link'
 import { ONLINE, type ServerMsg } from '@game/protocol'
 import { OnlineSession } from '../net/session'
-import { resupplyAll } from '@game/tank/ammo'
 import { battleFacts } from '@game/match/facts'
 import { awardMedals, careerEarned } from '@game/match/medals'
 import { experienceOf } from '@game/match/rank'
@@ -70,10 +69,9 @@ export abstract class GameRounds extends GameSetup {
 		this.map.props.passive = true
 		this.map.buildings.passive = true
 		this.controller.remote = this.online
-		this.adoptTeams(this.online.tanks, this.online.player)
-		this.bots = []
-		this.teamBots = [[], []]
-		this.tactics = []
+		this.sim.adopt(this.online.tanks, this.map)
+		this.sim.uncrew()
+		this.showTeams(this.online.player)
 		this.enterRound()
 		this.freeStale()
 		// Come into a battle under way: what it is and what to do, for a moment (otherwise the count shows it)
@@ -137,6 +135,7 @@ export abstract class GameRounds extends GameSetup {
 		this.shells.update(dt, this.world)
 		this.feedback.flushMissMarker()
 		this.signals.watchCapture(this.player, this.world.zones)
+		this.map.props.update(dt)
 		this.drawStep(dt)
 		if (session.result) {
 			session.finish(match, session.result)
@@ -166,9 +165,7 @@ export abstract class GameRounds extends GameSetup {
 	/** Round clock and the screens that go with each phase change. */
 	protected updatePhase(dt: number) {
 		const { match, hud } = this
-		const changed = match.update(dt, this.tanks, this.map.terrain)
-		// A mode with returns: the tanks whose wait is over are back
-		if (match.phase === 'battle') for (const t of match.returning) this.putBack(t)
+		const changed = this.sim.clock(dt)
 		if (changed && match.phase === 'result') this.showResult()
 		// Enter over the field after the battle: straight to its summary (the camera's rise is not waited for)
 		if (!changed && match.phase === 'result' && this.input.justPressed('Enter')) match.timer = 0
@@ -213,7 +210,7 @@ export abstract class GameRounds extends GameSetup {
 	private showResult(online = false) {
 		const { match, hud } = this
 		// The bots stop thinking now: let them roll to a halt instead of driving on blind for the whole result screen
-		for (const b of this.bots) b.tank.throttle = b.tank.steer = 0
+		for (const b of this.sim.bots) b.tank.throttle = b.tank.steer = 0
 		const medals = match.outcome === 'left' ? [] : awardMedals(this.player, this.tanks, match)
 		hud.showResult(resultHtml(match.winner, match.outcome, this.player))
 		this.rig.outro(this.player)
@@ -265,36 +262,24 @@ export abstract class GameRounds extends GameSetup {
 		} else if (this.match.forfeit(this.player.team)) this.showResult()
 	}
 
-	/** One simulation step: bots, tanks, shells, spotting and effects (the round result keeps the world moving). */
+	/** One step of a local battle: the simulation's, then what the player is told and shown of it. */
 	protected simulate(dt: number) {
-		const { tanks, world, shells } = this
-		if (this.match.phase === 'battle') {
-			for (const tac of this.tactics) tac.update(world, this.teamBots[tac.team], this.time, dt)
-			for (const b of this.bots) b.update(dt, world, shells, this.time)
-			this.signals.update(world, this.tactics, this.teamBots, this.time)
-		} else this.signals.age(this.time) // the marks still go on the result screen
-		for (const t of tanks) t.update(dt, world)
-		// Tanks at a supply station of their side take on shells and are repaired; the player hears when it is done
-		const topUp = this.match.phase === 'battle' ? resupplyAll(world.tanks, world.stations, dt) : null
-		if (this.resupplying && !topUp && this.player.ammoShare >= 1) this.hud.log(t('battle.resupplied'), COLOR.good)
+		const { sim, player } = this
+		sim.step(dt)
+		// At a supply station of their side: the player hears when it is done
+		const topUp = sim.resupplying(player)
+		if (this.resupplying && !topUp && player.ammoShare >= 1) this.hud.log(t('battle.resupplied'), COLOR.good)
 		this.resupplying = topUp
-		for (const t of tanks) {
-			const s = t.salvoTick(dt)
-			if (s) shells.fire(t, s)
-		}
-		shells.update(dt, world)
 		this.feedback.flushMissMarker()
-		this.signals.watchCapture(this.player, this.world.zones)
-		this.spotting.update(dt, world, this.time)
+		this.signals.watchCapture(player, this.world.zones)
 		this.drawStep(dt)
 	}
 
-	/** The part of a step that is only for the eye: markers, falling trees, who is in sight, smoke and dust. */
+	/** The part of a step that is only for the eye: markers, who is in sight, smoke and dust. */
 	private drawStep(dt: number) {
 		this.tracers.update(dt, this.shells.list)
 		this.zoneMarkers.update(this.world.zones)
 		this.stationMarkers.update(dt)
-		this.map.props.update(dt)
 		this.map.buildings.update(dt)
 		this.map.works.update(this.world.tanks)
 		this.birds.pass(this.world.tanks, this.rig.camera.position)

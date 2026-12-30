@@ -140,7 +140,7 @@ await withGameCode(async (load) => {
 				null,
 				true,
 			)
-			battle.bots = []
+			battle.sim.uncrew()
 			const gunner = battle.tanks[seat]
 			const shots = []
 			const pull = gunner.fire.bind(gunner)

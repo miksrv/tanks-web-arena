@@ -107,13 +107,3 @@ export function resupply(t: Tank, dt: number, stations: Stations | null): Resupp
 	if (repair) t.hp = Math.min(t.def.hp, t.hp + t.def.hp * STATION.repair * dt)
 	return repair ? 'repair' : shells || kits ? 'supply' : null
 }
-
-/** Every tank at a station of its side; returns what the first one (the player) is getting. */
-export function resupplyAll(tanks: Tank[], stations: Stations | null, dt: number): Resupply {
-	let first: Resupply = null
-	for (let i = 0; i < tanks.length; i++) {
-		const at = resupply(tanks[i], dt, stations)
-		if (i === 0) first = at
-	}
-	return first
-}

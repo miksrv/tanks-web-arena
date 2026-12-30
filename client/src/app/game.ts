@@ -74,7 +74,7 @@ export class Game extends GameRounds {
 		// An online battle runs on the server's clock: no pause and no test speed
 		const dt = paused ? 0 : Math.min(RENDER.maxStep, raw) * (this.online ? 1 : this.timeScale)
 		this.last = now
-		this.time += dt
+		this.sim.time += dt
 		// A paused frame or the garage draws nothing (see `render`) and says nothing about the GPU
 		if (!paused && this.match.phase !== 'garage')
 			this.resolution.update(raw, Math.min(targetFps, this.pacer.refreshRate))
@@ -246,7 +246,7 @@ export class Game extends GameRounds {
 			renderer: this.renderer,
 			foliage: this.foliage,
 			get bots() {
-				return game.bots
+				return game.sim.bots
 			},
 			get world() {
 				return game.world

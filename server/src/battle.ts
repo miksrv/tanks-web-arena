@@ -1,8 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { BotBrain } from '@game/ai/bot'
-import { rivalEdge } from '@game/ai/rivals'
-import { TeamTactics } from '@game/ai/team'
-import { Shells } from '@game/combat/shells'
 import {
 	BOT_NAMES,
 	MATCH,
@@ -15,9 +11,11 @@ import {
 	type TankDef,
 } from '@game/config'
 import { tuned } from '@game/tank/tuning'
-import { zonesFor } from '@game/match/capture'
 import { battleFacts } from '@game/match/facts'
-import { Match, walled } from '@game/match/match'
+// [no-air] begin
+import { walled } from '@game/match/match'
+// [no-air] end
+// [air] import { Match, walled } from '@game/match/match'
 import { awardMedals } from '@game/match/medals'
 import { standingAt } from '@game/match/rank'
 import { Spotting } from '@game/match/spotting'
@@ -34,7 +32,7 @@ import {
 	type Snapshot,
 	type TankResult,
 } from '@game/protocol'
-import { resupply } from '@game/tank/ammo'
+import { Simulation } from '@game/simulation'
 import type { ShotTotals } from '@game/tank/crew'
 import { Tank, type WorldRefs } from '@game/tank/tank'
 import type { Props } from '@game/world/props'
@@ -49,8 +47,8 @@ import { BattleSignals } from './signals'
 import { fallenTrees, ownSnap, ruined, structureState, treeFell, frontSnap, r2, r3, tankSnap } from './snap'
 
 /**
- * One battle, simulated here from start to finish with the game's own systems: the same step as the browser's
- * `Game.simulate`, without anything drawn. People send controls for their vehicles; every other vehicle is a bot.
+ * One battle, simulated here from start to finish by the game's own `Simulation`, as the browser's battle with bots
+ * is, without anything drawn. People send controls for their vehicles; every other vehicle is a bot.
  */
 // Nothing is drawn here: the vehicles are built without the shading of their looks
 TANK_LOOK.bake = false
@@ -61,21 +59,18 @@ const COMMANDS = new Set<ClientMsg['t']>(['fire', 'ammo', 'kit', 'setUp', 'signa
 export class Battle {
 	readonly id = randomUUID()
 	readonly map: MapSeed
+	// [no-air] begin
+	private readonly sim = new Simulation()
+	// [no-air] end
+	// [air] // Aircraft are offline only for now: nobody comes back in one here
+	// [air] private readonly sim = new Simulation(Object.assign(new Match(), { aircraft: false }))
+	private readonly match = this.sim.match
+	private readonly shells = this.sim.shells
 	private readonly terrain: Terrain
 	private readonly props: Props
 	private readonly world: WorldRefs
 	private readonly tanks: Tank[]
-	// [no-air] begin
-	private readonly match = new Match()
-	// [no-air] end
-	// [air] // Aircraft are offline only for now: nobody comes back in one here
-	// [air] private readonly match = Object.assign(new Match(), { aircraft: false })
-	private readonly shells = new Shells()
 	private readonly history: PoseHistory
-	private readonly spotting = new Spotting()
-	private bots: BotBrain[] = []
-	private teamBots: BotBrain[][] | null = null
-	private readonly tactics: TeamTactics[]
 	private readonly seats = new Map<number, Seat>()
 	/** Each vehicle's bot call sign: its name again when a person leaves it. */
 	private readonly callSigns: string[]
@@ -84,7 +79,6 @@ export class Battle {
 	private readonly controls: ControlContext
 	/** Each side's team signals: the people's from the ring, the bots' own. */
 	private readonly signals: BattleSignals
-	private time = 0
 	/** The battle's clock at the end of the step being taken (the vehicles' places of a snapshot are stamped so). */
 	private stepEnd = 0
 	/**
@@ -120,47 +114,38 @@ export class Battle {
 		buildings.onState = (s) => structureState(this.events, s)
 		const { mode, season, weather, archetype } = terrain
 		this.map = { seed, mode, season, weather, archetype }
-		this.tanks = this.match.compose(tuned(TANKS[tankId], build), terrain, level, undefined, { buildings, props })
-		this.signals = new BattleSignals(this.tanks)
-		for (const t of this.tanks) {
-			Object.assign(t, weatherSight(season, weather))
-			t.isPlayer = false
-		}
+		const { sim } = this
+		sim.compose(tuned(TANKS[tankId], build), { terrain, props, buildings }, level)
+		this.tanks = sim.tanks
+		for (const t of this.tanks) t.isPlayer = false
+		sim.start()
+		this.world = sim.world
+		this.signals = new BattleSignals(this.tanks, sim.comms)
 		// The first vehicle was composed as "the player": as a bot it needs a call sign nobody on its side has
 		const first = this.tanks[0]
 		const taken = new Set(this.tanks.map((t) => t.name))
 		first.name = BOT_NAMES[first.def.nation].find((n) => !taken.has(n)) ?? NAME_BOT
 		this.callSigns = this.tanks.map((t) => t.name)
 		this.shooting = this.tanks.map(() => ({ shots: 0, hits: 0, pens: 0 }))
-		// [no-air] begin
-		this.world = { terrain, props: this.props, buildings, tanks: this.tanks, zones: [], stations: null }
-		// [no-air] end
-		// [air] this.world = { terrain, props: this.props, buildings, tanks: this.tanks, air: [], zones: [], stations: null }
-		this.match.start(terrain, zonesFor(terrain, mode))
-		this.world.zones = this.match.capture.zones
-		this.world.stations = this.match.stations
 		// Every vehicle has a place in its side's plan, so one a person leaves later goes on as a bot of that plan
-		const side = (team: 0 | 1) => this.tanks.filter((t) => t.team === team)
-		this.tactics = ([0, 1] as const).map((team) => new TeamTactics(team, this.world, side(team)))
-		this.controls = {
-			tanks: this.tanks,
-			world: this.world,
-			match: this.match,
-			shells: this.shells,
-			signals: this.signals,
-			tactics: this.tactics,
+		sim.crew(this.tanks)
+		this.controls = { sim, signals: this.signals }
+		sim.onBack = (t) => {
+			const i = this.tanks.indexOf(t)
+			this.history.forget(i)
+			this.events.push({ e: 'back', tank: i })
 		}
-		for (const t of this.tanks) this.bots.push(new BotBrain(t, mode))
-		for (const b of this.bots) this.brief(b, this.match.departDelay(b.tank, terrain))
-		// A breakthrough's front has moved on, the bases with it: the bots plan anew
-		this.match.onSector = (added) => {
-			for (const tac of this.tactics) tac.extend(added)
-			for (const b of this.bots) if (b.tank.alive) this.brief(b)
-		}
+		// The rest of a salvo is judged as its first rocket
+		sim.lagOf = (t) => this.seats.get(this.tanks.indexOf(t))?.lag ?? 0
 		// A person's shell meets the vehicles where they saw them when they fired
 		this.history = new PoseHistory(this.tanks, this.shells, () => this.stepEnd)
 		// Everything the browsers draw and count comes from these hooks
 		this.onDead = hookEvents(this.shells, this.tanks, this.shooting, (e) => this.events.push(e))
+	}
+
+	/** The battle's clock, s. */
+	private get time(): number {
+		return this.sim.time
 	}
 
 	// ---------------------------------------------------------------- people
@@ -209,10 +194,7 @@ export class Battle {
 		const player = who && !this.counted.has(who.player) ? who.player : null
 		const seat = newSeat(i, name, who?.player ?? null, player, send)
 		this.seats.set(i, seat)
-		this.teamBots = null
-		this.bots = this.bots.filter((b) => this.tanks.includes(b.tank) && b.tank !== tank)
-		tank.isPlayer = true
-		rivalEdge(this.bots, this.tanks, this.match.hard)
+		this.sim.manned(tank)
 		tank.name = name
 		// A person the API named wears their rank; a guest without a ticket none
 		tank.level = who ? standingAt(who.xp).level : 0
@@ -248,10 +230,9 @@ export class Battle {
 		this.match.breakthrough?.returned(old)
 		old.alive = false
 		old.dispose()
-		this.tanks[i] = fresh
+		this.sim.replace(i, fresh)
 		this.history.forget(i)
 		this.shooting[i] = { shots: 0, hits: 0, pens: 0 }
-		this.tactics[old.team].adopt(old, fresh)
 	}
 
 	/**
@@ -273,14 +254,9 @@ export class Battle {
 		}
 		this.seats.delete(seatNo)
 		this.room?.leave(seatNo)
-		tank.isPlayer = false
 		tank.name = this.callSigns[seatNo]
 		tank.sightStep = 0
-		const bot = new BotBrain(tank, this.map.mode)
-		this.teamBots = null
-		this.bots.push(bot)
-		rivalEdge(this.bots, this.tanks, this.match.hard)
-		this.brief(bot)
+		this.sim.unmanned(tank)
 		tank.level = 0
 		this.events.push({
 			e: 'seat',
@@ -335,12 +311,6 @@ export class Battle {
 
 	// ---------------------------------------------------------------- simulation
 
-	/** A bot plans its battle from where it stands. */
-	private brief(b: BotBrain, wait = 0) {
-		const mates = this.bots.filter((o) => o.tank.team === b.tank.team)
-		b.plan(this.world, this.tactics[b.tank.team], mates.indexOf(b), mates.length, wait, this.time)
-	}
-
 	/** The world is this battle's from here on: the vehicles' losses told to it. */
 	private enter() {
 		Tank.onDestroyed = this.onDead
@@ -355,38 +325,15 @@ export class Battle {
 	step(dt: number) {
 		if (this.over) return
 		this.enter()
-		const { match, tanks, world, shells } = this
-		this.stepEnd = this.time + dt
+		const { sim, match, world } = this
+		this.stepEnd = sim.time + dt
 		// While people gather, the battle's clock (its countdown first) stands
-		if (!this.room) match.update(dt, tanks, this.terrain)
+		if (!this.room) sim.clock(dt)
 		else if (this.room.wait(dt, [...this.seats.keys()])) this.room = null
-		// A mode with returns: the vehicles whose wait is over are back
-		if (match.phase === 'battle') for (const t of match.returning) this.putBack(t)
-		for (const seat of this.seats.values()) control(this.controls, seat, this.time, this.bots)
-		if (match.phase === 'battle') {
-			const bots = (this.teamBots ??= ([0, 1] as const).map((team) =>
-				this.bots.filter((b) => b.tank.team === team),
-			))
-			for (const tac of this.tactics) tac.update(world, bots[tac.team], this.time, dt)
-			for (const b of this.bots) b.update(dt, world, shells, this.time)
-			this.signals.update(world, this.tactics, bots, this.time)
-		}
-		for (const t of tanks) t.update(dt, world)
-		if (match.phase === 'battle') {
-			tanks.forEach((t, i) => {
-				const at = resupply(t, dt, world.stations)
-				const seat = this.seats.get(i)
-				if (seat) seat.resupply = at
-			})
-		}
-		tanks.forEach((t, i) => {
-			const s = t.salvoTick(dt)
-			if (s) shells.fire(t, s, undefined, { lag: this.seats.get(i)?.lag ?? 0 })
-		})
-		shells.update(dt, world)
-		this.spotting.update(dt, world, this.time)
-		this.props.update(dt)
-		this.time += dt
+		for (const seat of this.seats.values()) control(this.controls, seat)
+		sim.step(dt)
+		for (const [i, seat] of this.seats) seat.resupply = sim.resupplying(this.tanks[i])
+		sim.time = this.stepEnd
 		this.history.record(this.time)
 		const events = this.events
 		this.events = []
@@ -399,16 +346,6 @@ export class Battle {
 				seat.send(this.snapshot(seat, told[this.tanks[seat.tank].team], frame))
 		}
 		if (match.phase === 'result') this.finish()
-	}
-
-	/** `t` returns to the battle at its base or on a point of its side; a bot plans its battle anew from there. */
-	private putBack(t: Tank) {
-		if (!this.match.respawn(t, this.tanks, this.world)) return
-		const bot = this.bots.find((b) => b.tank === t)
-		if (bot) this.brief(bot)
-		const i = this.tanks.indexOf(t)
-		this.history.forget(i)
-		this.events.push({ e: 'back', tank: i })
 	}
 
 	/** What one step's snapshots share, made once for everyone: the battle's state, each side's view of the vehicles. */

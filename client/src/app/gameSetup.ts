@@ -1,10 +1,6 @@
 import * as THREE from 'three'
-import { BotBrain } from '@game/ai/bot'
-import { rivalEdge } from '@game/ai/rivals'
-import { TeamTactics } from '@game/ai/team'
 import { CameraRig } from '../camera'
-import { Shells } from '@game/combat/shells'
-import { CAMERA, GRASS, GROUND_SHADE, INCOMING_SOUND, MATCH, TANKS, weatherSight } from '@game/config'
+import { CAMERA, GRASS, GROUND_SHADE, INCOMING_SOUND, MATCH, TANKS } from '@game/config'
 import { Ambience } from '../fx/ambience'
 import { ArtyView } from '../fx/artyView'
 import { Audio } from '../fx/audio'
@@ -26,12 +22,10 @@ import { createRenderer } from '../render/renderer'
 import { graphics } from '../settings'
 import { Tracers } from '../fx/tracers'
 import type { Resupply } from '@game/tank/ammo'
+import { Simulation } from '@game/simulation'
 import type { Tank, WorldRefs } from '@game/tank/tank'
-import { zonesFor } from '@game/match/capture'
-// [air] import { sortFleet } from '@game/air/fleet'
 import { CombatFeedback } from './combatFeedback'
 import { IncomingShells } from './incoming'
-import { Match } from '@game/match/match'
 import { BattleReport } from './battleReport'
 import { COLOR, sectorText } from './messages'
 import { t } from '../i18n'
@@ -39,7 +33,6 @@ import { PlayerController } from './playerController'
 import { TankRecords } from './records'
 import { experienceOf, standingAt } from '@game/match/rank'
 import { xpAtLevel } from '@game/match/progress'
-import { Spotting } from '@game/match/spotting'
 import { TeamSignals, type Squad } from './teamSignals'
 import { StationMarkers } from './stationMarkers'
 import type { Station, Stations } from '@game/match/stations'
@@ -54,6 +47,10 @@ import type { GeneratedMap, MapRequest } from './world'
  * screens of a round's start.
  */
 export abstract class GameSetup {
+	/** The battle itself, as the ranked server runs it too; the rest here is its picture, sound and screens. */
+	protected readonly sim = new Simulation()
+	protected readonly match = this.sim.match
+	protected readonly shells = this.sim.shells
 	protected readonly renderer: THREE.WebGLRenderer
 	protected readonly env = new Environment()
 	protected readonly rig = new CameraRig()
@@ -80,15 +77,12 @@ export abstract class GameSetup {
 		new Foliage(GRASS.layers.fern, 11, this.touchOn || graphics.thinFoliage, this.shade),
 	]
 	protected readonly artyView = new ArtyView()
-	protected readonly shells = new Shells()
 	protected readonly tracers = new Tracers(() => this.player)
 	/** The whistles of shells coming down near the listener. */
 	protected readonly incoming = new IncomingShells(
 		(kind, at, until) => this.audio.incoming(kind, at, until),
 		(kind) => INCOMING_SOUND[kind].reach,
 	)
-	protected readonly spotting = new Spotting()
-	protected readonly match = new Match()
 	protected readonly resolution: AdaptiveResolution
 	protected readonly controller: PlayerController
 	protected readonly feedback: CombatFeedback
@@ -104,17 +98,9 @@ export abstract class GameSetup {
 	protected nextMap: GeneratedMap | null = null
 	/** The map loaded at start is fresh: the first round plays it instead of generating another. */
 	protected mapPlayed = false
-	protected tanks: Tank[] = []
 	protected readonly zoneMarkers = new ZoneMarkers(this.worldGroup)
 	protected readonly stationMarkers = new StationMarkers(this.worldGroup, this.particles)
-	protected bots: BotBrain[] = []
-	/** Each side's shared tactical picture, and its bots. */
-	protected tactics: TeamTactics[] = []
-	protected teamBots: BotBrain[][] = [[], []]
 	protected player!: Tank
-	protected world!: WorldRefs
-
-	protected time = 0
 	protected timeScale: number
 	/** Where the player's tank is being topped up this frame (its base, a held point), if anywhere. */
 	protected resupplying: Resupply = null
@@ -125,6 +111,19 @@ export abstract class GameSetup {
 	protected online: OnlineSession | null = null
 	/** An online round: the flight before the battle waits for the server's count. */
 	protected introPending = false
+
+	protected get tanks(): Tank[] {
+		return this.sim.tanks
+	}
+
+	protected get world(): WorldRefs {
+		return this.sim.world
+	}
+
+	/** The game's clock, s: it runs on between battles too. */
+	protected get time(): number {
+		return this.sim.time
+	}
 
 	constructor(protected readonly opts: TestOptions) {
 		const maxScale = Math.min(window.devicePixelRatio, graphics.maxScale)
@@ -172,12 +171,11 @@ export abstract class GameSetup {
 		this.controller.onMenu = (aim) => this.signals.labels(aim, this.player, this.world, this.time)
 		this.controller.onSignal = (sig, aim) =>
 			this.online ? this.online.signal(sig, aim) : this.signals.send(sig, aim, this.squad(), this.time)
-		this.signals = new TeamSignals(this.hud, this.audio)
+		this.signals = new TeamSignals(this.hud, this.audio, this.sim.comms)
 		// A breakthrough: the front is in the next sector, the bases with it
-		this.match.onSector = (added) => {
-			this.callSector(added)
-			for (const tac of this.tactics) tac.extend(added)
-			for (const b of this.bots) if (b.tank.alive) this.brief(b)
+		this.sim.onSector = (added) => this.callSector(added)
+		this.sim.onBack = (tank, bot) => {
+			if (!bot) this.playerBack(tank)
 		}
 		this.match.onOvertime = () => this.callOvertime()
 		this.hud.setRecords(this.records.all)
@@ -242,32 +240,23 @@ export abstract class GameSetup {
 
 	/** New tanks for both teams on the current map (the player is first). */
 	protected composeTeams() {
-		const { terrain } = this.map
 		const { garage } = this.hud
-		const tanks = this.match.compose(
+		this.sim.compose(
 			garage.def,
-			terrain,
+			this.map,
 			garage.tuning.battleLevel(garage.tankId),
 			// A run nothing is recorded of (a test, the bots' own battle) is never a hard one: its sides stay even
 			this.opts.unrecorded ? false : undefined,
-			this.map,
 		)
-		for (const t of tanks) Object.assign(t, weatherSight(terrain.season, terrain.weather))
+		const [player] = this.tanks
 		// The player wears their rank in the tables, as everyone does online
-		tanks[0].level = standingAt(experienceOf(Object.values(this.records.all))).level
-		this.adoptTeams(tanks, tanks[0])
+		player.level = standingAt(experienceOf(Object.values(this.records.all))).level
+		this.showTeams(player)
 	}
 
 	/** The battle's vehicles (a local battle's own, or an online battle's as the server seats them) into the scene. */
-	protected adoptTeams(tanks: Tank[], player: Tank) {
-		const { terrain, props, buildings } = this.map
-		this.tanks = tanks
+	protected showTeams(player: Tank) {
 		this.player = player
-		// [no-air] begin
-		this.world = { terrain, props, buildings, tanks, zones: [], stations: null }
-		// [no-air] end
-		// [air] this.world = { terrain, props, buildings, tanks: [], air: [], zones: [], stations: null }
-		// [air] sortFleet(this.tanks, this.world)
 		for (const tk of this.tanks) {
 			this.env.scene.add(tk.view.group)
 			// [air] tk.onCrash = () => this.planeDown(tk)
@@ -330,16 +319,11 @@ export abstract class GameSetup {
 		this.composeTeams()
 		this.enterRound()
 		this.freeStale()
-		const { terrain } = this.map
-		this.bots = this.tanks.filter((t) => !t.isPlayer).map((t) => new BotBrain(t, terrain.mode))
+		const bots = this.tanks.filter((t) => !t.isPlayer)
 		// An automated run has nobody at the controls of the player's vehicle: no bot is made better for it
-		rivalEdge(this.bots, this.opts.unrecorded ? [] : this.tanks, this.match.hard)
-		this.teamBots = [0, 1].map((team) => this.bots.filter((b) => b.tank.team === team))
-		const crew = (team: 0 | 1) => this.teamBots[team].map((b) => b.tank)
-		this.tactics = ([0, 1] as const).map((team) => new TeamTactics(team, this.world, crew(team)))
-		for (const b of this.bots) this.brief(b, this.match.departDelay(b.tank, terrain))
+		this.sim.crew(bots, bots, this.opts.unrecorded ? [] : this.tanks)
 		// The battle is opened on the hosting now and reported there when it ends (`showResult`)
-		if (!this.opts.unrecorded) this.records.start(this.player.def.id, terrain.mode)
+		if (!this.opts.unrecorded) this.records.start(this.player.def.id, this.map.terrain.mode)
 	}
 
 	/** A breakthrough's overtime: called out to everyone, as the attack or the defence sees it. */
@@ -368,9 +352,7 @@ export abstract class GameSetup {
 	/** The vehicles are on the map: the match, its circles, the camera and the screens of a round's start. */
 	protected enterRound() {
 		const { terrain } = this.map
-		this.match.start(terrain, zonesFor(terrain, terrain.mode))
-		this.world.zones = this.match.capture.zones
-		this.world.stations = this.match.stations
+		this.sim.start()
 		this.signals.reset(this.match.capture, this.player, terrain.mode !== 'breakthrough')
 		const { buildings, props } = this.world
 		const push = { x: 0, z: 0 }
@@ -411,15 +393,6 @@ export abstract class GameSetup {
 		setTimeout(() => this.hud.garage.onGo?.(), MATCH.autostartDelayMs)
 	}
 
-	/** A mode with returns: `t` comes back (its base, its start or a point); a bot plans its battle anew from there, the player gets the camera back. */
-	protected putBack(t: Tank) {
-		if (!this.match.respawn(t, this.tanks, this.world)) return
-		// [air] sortFleet(this.tanks, this.world)
-		const bot = this.bots.find((b) => b.tank === t)
-		if (bot) this.brief(bot)
-		else this.playerBack(t)
-	}
-
 	/** The player's tank is back in the battle: the camera and the HUD with it. */
 	protected playerBack(tank: Tank) {
 		this.signals.follow(tank)
@@ -428,19 +401,13 @@ export abstract class GameSetup {
 		if (tank.alive) this.hud.log(t('battle.backInBattle'), COLOR.good)
 	}
 
-	/** A bot plans its battle from where it stands (round start, back at the base, the front has moved). */
-	private brief(b: BotBrain, wait = 0) {
-		const mates = this.teamBots[b.tank.team]
-		b.plan(this.world, this.tactics[b.tank.team], mates.indexOf(b), mates.length, wait, this.time)
-		// [air] }
-		// [air]
-		// [air] /** An aircraft struck the ground: a blast where it came down. */
-		// [air] private planeDown(t: Tank) {
-		// [air] 	this.particles.explosion(t.pos.x, t.pos.y, t.pos.z, 1.1)
-		// [air] 	this.audio.explosion(t.pos, 1.2)
-		// [air] 	this.rig.blast(t.pos.x, t.pos.y, t.pos.z, 0.6)
-	}
-
+	// [air] /** An aircraft struck the ground: a blast where it came down. */
+	// [air] private planeDown(t: Tank) {
+	// [air] 	this.particles.explosion(t.pos.x, t.pos.y, t.pos.z, 1.1)
+	// [air] 	this.audio.explosion(t.pos, 1.2)
+	// [air] 	this.rig.blast(t.pos.x, t.pos.y, t.pos.z, 0.6)
+	// [air] }
+	// [air]
 	/** A supply station is destroyed: a blast where it stood, and a line in the feed for both sides. */
 	private stationLost(stations: Stations, s: Station, y: number) {
 		this.particles.explosion(s.x, y, s.z, 0.9)
@@ -474,7 +441,8 @@ export abstract class GameSetup {
 	/** The player's side as the signals see it. */
 	protected squad(): Squad {
 		const team = this.player.team
-		return { player: this.player, world: this.world, tactics: this.tactics[team], bots: this.teamBots[team] }
+		const { world, tactics, teamBots } = this.sim
+		return { player: this.player, world, tactics: tactics[team], bots: teamBots[team] }
 	}
 
 	/** «Завершить бой» (Leave the battle): see `GameRounds.leave`. */

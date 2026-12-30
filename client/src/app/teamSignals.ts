@@ -1,8 +1,9 @@
-import { SIGNAL_ORDER, TeamComms, type Sent, type Signal, type SignalAim } from '@game/ai/comms'
+import { SIGNAL_ORDER, type Sent, type Signal, type SignalAim } from '@game/ai/comms'
 import type { BotBrain } from '@game/ai/bot'
 import type { TeamTactics } from '@game/ai/team'
 import type { Audio } from '../fx/audio'
 import type { Hud } from '../hud'
+import type { Simulation } from '@game/simulation'
 import type { Tank, WorldRefs } from '@game/tank/tank'
 import type { Capture, CaptureZone } from '@game/match/capture'
 import type { SignalEvent } from '@game/protocol'
@@ -28,12 +29,11 @@ function pingColor(s: Sent): string {
 }
 
 /**
- * Team signals in the browser's battle with bots: both sides' signals (`TeamComms`: the rules, the bots' answers and
- * their own calls), and what the player sees of their own side's: the feed, the minimap ping, a click on the radio, the
+ * Team signals as the player gives and sees them (`TeamComms`: the rules, the bots' answers and their own calls, run
+ * by the simulation): of their own side's signals the feed, the minimap ping, a click on the radio, the
  * marks over tanks and on the ground (`hud.signalMarks`). Also the warning when the enemy starts to take a base.
  */
 export class TeamSignals {
-	private readonly comms = [new TeamComms(0), new TeamComms(1)] as const
 	/** Who was taking each base circle last frame. */
 	private capturing: (0 | 1 | null)[] = []
 	private player: Tank | null = null
@@ -41,6 +41,7 @@ export class TeamSignals {
 	constructor(
 		private readonly hud: Hud,
 		private readonly audio: Audio,
+		private readonly comms: Simulation['comms'],
 	) {}
 
 	/** The player's vehicle now. */
@@ -116,11 +117,6 @@ export class TeamSignals {
 	/** Online, per frame, and between battles: the marks age (nobody gives or answers a signal here). */
 	age(time: number) {
 		if (this.player) this.comms[this.player.team].age(time)
-	}
-
-	/** Per step of the battle: both sides' marks age, their bots may call. */
-	update(world: WorldRefs, tactics: readonly TeamTactics[], bots: readonly (readonly BotBrain[])[], time: number) {
-		for (const tac of tactics) this.comms[tac.team].update(world, tac, bots[tac.team], time)
 	}
 
 	/** A signal of the player's side: a line in the feed, a ping on the minimap, the radio opening. */

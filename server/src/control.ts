@@ -1,8 +1,6 @@
 import type { Tank, WorldRefs } from '@game/tank/tank'
 import type { Match } from '@game/match/match'
-import type { Shells } from '@game/combat/shells'
-import type { BotBrain } from '@game/ai/bot'
-import type { TeamTactics } from '@game/ai/team'
+import type { Simulation } from '@game/simulation'
 import { sightSteps } from '@game/tank/sight'
 import { AIM_LIMIT, finite, isAmmo } from './snap'
 import { INPUT_HOLD, nextInput, unit, type Seat } from './seat'
@@ -48,17 +46,13 @@ const EARLY_ROUNDS = 4
 
 /** Stable references shared by all seats of one battle. */
 export interface ControlContext {
-	tanks: Tank[]
-	world: WorldRefs
-	match: Match
-	shells: Shells
+	sim: Simulation
 	signals: BattleSignals
-	tactics: TeamTactics[]
 }
 
 /** Apply the next drive input and any queued commands on the authoritative step. */
-export function control(ctx: ControlContext, seat: Seat, time: number, bots: BotBrain[]) {
-	const { tanks, world, match, shells, signals, tactics } = ctx
+export function control({ sim, signals }: ControlContext, seat: Seat) {
+	const { tanks, world, match, shells, time } = sim
 	const t = tanks[seat.tank]
 	const battle = match.phase === 'battle'
 	drive(t, seat, battle, time)
@@ -75,7 +69,7 @@ export function control(ctx: ControlContext, seat: Seat, time: number, bots: Bot
 			seat.lag = lagOf(msg.view, time)
 			if (shot) shells.fire(t, shot, undefined, { lag: seat.lag })
 		} else if (msg.t === 'ammo' && isAmmo(msg.id)) t.setAmmo(msg.id)
-		else if (msg.t === 'signal' && battle) signals.receive(t, msg, world, tactics[t.team], bots, time)
+		else if (msg.t === 'signal' && battle) signals.receive(t, msg, sim)
 		else if (msg.t === 'setUp' && battle) t.siege.toggle(t)
 		else if (msg.t === 'kit') useKit(t, msg.kit)
 	}
