@@ -3,7 +3,18 @@ import { BotBrain } from '@game/ai/bot'
 import { rivalEdge } from '@game/ai/rivals'
 import { TeamTactics } from '@game/ai/team'
 import { Shells } from '@game/combat/shells'
-import { BOT_NAMES, MATCH, NAME_BOT, TANK_LOOK, TANKS, guestName, weatherSight, type TankDef } from '@game/config'
+import {
+	BOT_NAMES,
+	MATCH,
+	NAME_BOT,
+	TANK_LOOK,
+	TANKS,
+	guestName,
+	weatherSight,
+	type Build,
+	type TankDef,
+} from '@game/config'
+import { tuned } from '@game/tank/tuning'
 import { zonesFor } from '@game/match/capture'
 import { battleFacts } from '@game/match/facts'
 import { Match } from '@game/match/match'
@@ -96,8 +107,11 @@ export class Battle {
 	/** Players whose result of this battle is already theirs (they left it): coming back does not count it again. */
 	private readonly counted = new Set<string>()
 
-	/** The first player sets the battle up: their vehicle and their garage's season, mode and weather. */
-	constructor(tankId: string, choice: MapChoice) {
+	/**
+	 * The first player sets the battle up: their vehicle (its `build` on it; the bots are levelled around its `level`)
+	 * and their garage's season, mode and weather.
+	 */
+	constructor(tankId: string, choice: MapChoice, build: Build, level: number) {
 		const seed = randomSeed()
 		const { terrain, props, buildings } = buildMap(seed, choiceSpec(choice), false)
 		this.terrain = terrain
@@ -106,7 +120,7 @@ export class Battle {
 		buildings.onState = (s) => structureState(this.events, s)
 		const { mode, season, weather, archetype } = terrain
 		this.map = { seed, mode, season, weather, archetype }
-		this.tanks = this.match.compose(TANKS[tankId], terrain)
+		this.tanks = this.match.compose(tuned(TANKS[tankId], build), terrain, level)
 		this.signals = new BattleSignals(this.tanks)
 		for (const t of this.tanks) {
 			Object.assign(t, weatherSight(season, weather))
@@ -161,16 +175,16 @@ export class Battle {
 	}
 
 	/**
-	 * A person comes into the battle on the vehicle they picked. The first one drives the vehicle the battle was
+	 * A person comes into the battle on the vehicle they picked, tuned as they have it (`build`). The first one drives the vehicle the battle was
 	 * composed around; anyone later takes the place of a bot of their side (one of their class if there is one, the
 	 * nearest to the base): the bot's vehicle leaves the battle and theirs stands at the base. Returns the seat, or
 	 * the reason there is none.
 	 */
-	join(tankId: string, send: Seat['send'], who: Ticket | null, creator = false): number | RefusalCode {
+	join(tankId: string, build: Build, send: Seat['send'], who: Ticket | null, creator = false): number | RefusalCode {
 		this.enter()
 		// One seat a player: a second tab would play both sides, and only one of its results could be kept
 		if (who && [...this.seats.values()].some((s) => s.who === who.player)) return 'alreadyIn'
-		const def = TANKS[tankId]
+		const def = tuned(TANKS[tankId], build)
 		const team = def.nation === 'ussr' ? 0 : 1
 		let i = 0
 		if (!creator) {
@@ -198,11 +212,11 @@ export class Battle {
 		this.teamBots = null
 		this.bots = this.bots.filter((b) => this.tanks.includes(b.tank) && b.tank !== tank)
 		tank.isPlayer = true
-		rivalEdge(this.bots, this.tanks)
+		rivalEdge(this.bots, this.tanks, this.match.hard)
 		tank.name = name
 		// A person the API named wears their rank; a guest without a ticket none
 		tank.level = who ? standingAt(who.xp).level : 0
-		this.events.push({ e: 'seat', tank: i, name, human: true, level: tank.level, def: def.id })
+		this.events.push({ e: 'seat', tank: i, name, human: true, level: tank.level, def: def.id, build })
 		try {
 			// The trees down and the buildings hit so far come with it: the world it sees is the server's
 			const snap = this.snapshot(seat, [...fallenTrees(this.props), ...ruined(this.world.buildings)])
@@ -221,8 +235,8 @@ export class Battle {
 		const { terrain } = this
 		const fresh = new Tank(def, old.team, old.name, false, terrain.season)
 		Object.assign(fresh, weatherSight(terrain.season, terrain.weather))
-		// A breakthrough's defenders stand on the sector's point, not at the base behind it
-		const base = this.match.startOf(old.team, terrain)
+		// Where its side starts, or comes back once the battle is under way (`Match.entryOf`)
+		const base = this.match.entryOf(old.team, terrain)
 		const enemy = terrain.bases[1 - old.team]
 		const taken = this.world.tanks.filter((t) => t !== old && t.alive).map((t) => ({ x: t.pos.x, z: t.pos.z }))
 		const { colGap } = MATCH.spawn
@@ -264,10 +278,18 @@ export class Battle {
 		const bot = new BotBrain(tank, this.map.mode)
 		this.teamBots = null
 		this.bots.push(bot)
-		rivalEdge(this.bots, this.tanks)
+		rivalEdge(this.bots, this.tanks, this.match.hard)
 		this.brief(bot)
 		tank.level = 0
-		this.events.push({ e: 'seat', tank: seatNo, name: tank.name, human: false, level: 0, def: tank.def.id })
+		this.events.push({
+			e: 'seat',
+			tank: seatNo,
+			name: tank.name,
+			human: false,
+			level: 0,
+			def: tank.def.id,
+			build: tank.def.build ?? {},
+		})
 		return row
 	}
 
@@ -282,7 +304,14 @@ export class Battle {
 	}
 
 	private seatList(): SeatInfo[] {
-		return this.tanks.map((t) => ({ def: t.def.id, team: t.team, name: t.name, human: t.isPlayer, level: t.level }))
+		return this.tanks.map((t) => ({
+			def: t.def.id,
+			build: t.def.build ?? {},
+			team: t.team,
+			name: t.name,
+			human: t.isPlayer,
+			level: t.level,
+		}))
 	}
 
 	status(): NonNullable<ServerStatus['battle']> {
@@ -463,7 +492,7 @@ export class Battle {
 		if (!seat.player) return null
 		const t = this.tanks[seat.tank]
 		const medals = left ? [] : awardMedals(t, this.tanks, this.match)
-		const facts = battleFacts(t, this.match, this.shooting[seat.tank], medals, left)
+		const facts = battleFacts(t, this.tanks, this.match, this.shooting[seat.tank], medals, left)
 		return { player: seat.player, vehicle: t.def.id, ...facts }
 	}
 }

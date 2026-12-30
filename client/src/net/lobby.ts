@@ -86,11 +86,13 @@ export class Lobby {
 		if (!this.address || this.connecting) return null
 		const kind = this.action
 		this.connecting = true
-		const { tankId: tank, choice } = this.garage
+		const { tankId: tank, choice, tuning } = this.garage
 		this.garage.serverNote(t('garage.server.connecting'))
 		try {
 			// Who the player is, by the hosting's word: the server records the battle for them
-			const ask = { protocol: PROTOCOL, tank, ticket: await api.ticket() }
+			// The vehicle's build and its level go with it: the server plays it so and levels the bots around it
+			const [build, level] = [tuning.build(tank), tuning.battleLevel(tank)]
+			const ask = { protocol: PROTOCOL, tank, build, level, ticket: await api.ticket() }
 			return await connect(
 				this.address,
 				kind === 'create' ? { t: 'create', choice, ...ask } : { t: 'join', ...ask },

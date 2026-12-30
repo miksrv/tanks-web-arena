@@ -1,4 +1,4 @@
-import type { AmmoId, Archetype, BattleMode, SeasonId, StructureState, Weather } from './config'
+import type { AmmoId, Archetype, BattleMode, Build, SeasonId, StructureState, Weather } from './config'
 import type { HitResult } from './combat/armor'
 import type { SplashHit } from './combat/shells'
 import type { Outcome, Phase } from './match/match'
@@ -10,7 +10,7 @@ import type { BattleStats } from './tank/crew'
 // garage (`GET /status`). Requirements: docs/online.md.
 
 /** Both ends must speak the same version: a client with another one is told to reload the page. */
-export const PROTOCOL = 19
+export const PROTOCOL = 20
 export const DEFAULT_PORT = 3100
 /**
  * The ranked server speaks another version than the page: `reload` (the page is older: a new one is out) or
@@ -89,6 +89,8 @@ export interface MapSeed {
 export interface SeatInfo {
 	/** Vehicle id (`TANKS`). */
 	def: string
+	/** The build laid on it (`tuned`): a person's own, a bot's dealt at random. */
+	build: Build
 	team: 0 | 1
 	name: string
 	human: boolean
@@ -208,7 +210,7 @@ export type NetEvent =
 	 * A seat changed hands. A person came: the bot's vehicle is gone and theirs (`def`) stands at the base. A person
 	 * left: a bot drives their vehicle on.
 	 */
-	| { e: 'seat'; tank: number; name: string; human: boolean; level: number; def: string }
+	| { e: 'seat'; tank: number; name: string; human: boolean; level: number; def: string; build: Build }
 	/** A knocked-out vehicle is back in the battle, whole (every mode but a skirmish). */
 	| { e: 'back'; tank: number }
 	| SignalEvent
@@ -304,9 +306,12 @@ export type RefusalCode =
 	| 'noVehicles' // no bot of that side left to take the place of
 
 export type ClientMsg =
-	/** `ticket`: the hosting's proof of who the player is ('' for a guest, whose battle is not recorded). */
-	| { t: 'create'; protocol: number; tank: string; ticket: string; choice: MapChoice }
-	| { t: 'join'; protocol: number; tank: string; ticket: string }
+	/**
+	 * `build`, `level`: the vehicle's tuning and its level, as the browser has them (the server cuts them to size).
+	 * `ticket`: the hosting's proof of who the player is ('' for a guest, whose battle is not recorded).
+	 */
+	| { t: 'create'; protocol: number; tank: string; build: Build; level: number; ticket: string; choice: MapChoice }
+	| { t: 'join'; protocol: number; tank: string; build: Build; level: number; ticket: string }
 	/**
 	 * One step's controls, numbered (`n`, from 1): throttle, steer, the aim point, the step of the gun sight looked through, 0 out of it (the crew
 	 * looks along the turret). Sent once a step; the server acts on them one a step, in order (`OwnSnap.ack`).
