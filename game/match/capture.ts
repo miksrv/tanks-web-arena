@@ -1,4 +1,4 @@
-import { BREAKTHROUGH, CAPTURE, ENCOUNTER, FRONTLINE, POINTS, type BattleMode } from '../config'
+import { ASSAULT, BREAKTHROUGH, CAPTURE, ENCOUNTER, FRONTLINE, POINTS, type BattleMode } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 import { frontLine } from './breakthrough'
@@ -22,7 +22,7 @@ export interface CaptureZone {
 	home: 0 | 1 | null
 	/** A point (neither side's base): a frontline's middle ones, the encounter's, a breakthrough's sectors. */
 	point: boolean
-	/** m: a base's circle `CAPTURE.radius`, a point's larger one on natural ground `POINTS.radius`. */
+	/** m: a base's circle `CAPTURE.radius`, a point's larger one on natural ground `POINTS.radius` (but in a frontline a mode has its own). */
 	radius: number
 	/**
 	 * A base nobody can take («Рубеж», Line): it is also `locked`, has no letter, and is shown on neither the strip at
@@ -52,8 +52,8 @@ export function zonesFor(t: Terrain, mode: BattleMode): CaptureZone[] {
 		label: '',
 		rate: CAPTURE.rate,
 		locked: false,
-		...more,
 		radius: more.point ? POINTS.radius : CAPTURE.radius,
+		...more,
 	})
 	return lettered(circles(t, mode, zone))
 }
@@ -72,15 +72,17 @@ function circles(
 	}
 	if (mode === 'breakthrough') {
 		// The sector points in the order of the attack, the defenders' at the start; only the first is fought over
-		const rate = BREAKTHROUGH.captureRate
-		return frontLine(t).sectors.map((p, i) => zone(p.x, p.z, t.defender, { point: true, rate, locked: i > 0 }))
+		const { captureRate: rate, radius } = BREAKTHROUGH
+		return frontLine(t).sectors.map((p, i) =>
+			zone(p.x, p.z, t.defender, { point: true, radius, rate, locked: i > 0 }),
+		)
 	}
 	const n = t.neutrals[0]
-	if (mode === 'encounter' && n) return [zone(n.x, n.z, -1, { point: true, rate: ENCOUNTER.captureRate })]
-	if (mode === 'assault') {
-		const b = t.bases[t.defender]
-		return [zone(b.x, b.z, t.defender, { home: t.defender })]
-	}
+	if (mode === 'encounter' && n)
+		return [zone(n.x, n.z, -1, { point: true, radius: ENCOUNTER.radius, rate: ENCOUNTER.captureRate })]
+	// An assault: the defenders' point (`ASSAULT`), theirs from the start
+	if (mode === 'assault' && n)
+		return [zone(n.x, n.z, t.defender, { point: true, radius: ASSAULT.radius, rate: ASSAULT.captureRate })]
 	if (mode === 'skirmish') return []
 	return t.bases.map((b, i) => zone(b.x, b.z, i as 0 | 1, { home: i as 0 | 1, fixed: true, locked: true }))
 }
@@ -134,11 +136,9 @@ export function averageRating(tanks: readonly Tank[]): number {
  * a breakthrough), becomes the circle's owner, and the other side may take it back.
  */
 export class Capture {
-	/** A capture was knocked down to zero by `by` standing in the circle (who earns the defence points). */
-	onReset?: (zone: CaptureZone, by: Tank, points: number) => void
 	/** A circle changed hands (`changeHands` only). */
 	onTaken?: (zone: CaptureZone, by: 0 | 1) => void
-	/** Points the other side has taken off a capture under way while outweighing it, for the knock-down's message. */
+	/** Points the other side has taken off a capture under way while outweighing it. */
 	private readonly pushedBack = new Map<CaptureZone, number>()
 
 	constructor(
@@ -191,7 +191,8 @@ export class Capture {
 		const step = z.rate * dt * Math.min(Math.abs(lead), CAPTURE.maxTanks)
 		if (lead > 0) {
 			z.points = Math.min(CAPTURE.points, z.points + step)
-			for (const t of ours) t.stats.capture += step / ours.length
+			// Each of them has the whole of it: taking a circle together is worth as much to everyone as taking it alone
+			for (const t of ours) t.stats.capture += step
 			this.pushedBack.delete(z) // what was pushed back is being made up: a later knock-down counts from here
 		} else if (ours.length && lead < 0) {
 			// The other side outweighs the capturers: the capture goes back, the heavier side shares the credit
@@ -203,7 +204,7 @@ export class Capture {
 			if (z.points <= 0) {
 				// Nothing left to take off: a neutral circle is free for the heavier side to take; in an owned one the
 				// lighter enemy still stands, so the circle is disputed (no resupply there, the HUD shows it)
-				if (pushed > 0 || z.owner === -1) this.knockDown(z, theirs, pushed)
+				if (pushed > 0 || z.owner === -1) this.knockDown(z)
 				else z.contested = true
 			}
 		} else if (ours.length) z.contested = true
@@ -211,17 +212,16 @@ export class Capture {
 			// Only the other side in the circle: the capture is knocked down, the defenders share the credit
 			const lost = z.points
 			for (const t of theirs) t.stats.defense += lost / theirs.length
-			this.knockDown(z, theirs, lost + (this.pushedBack.get(z) ?? 0))
+			this.knockDown(z)
 		}
 		return z.points >= CAPTURE.points ? side : null
 	}
 
-	/** The capture is down to zero: nobody is taking the circle; `total` is what the defenders took off it. */
-	private knockDown(z: CaptureZone, by: Tank[], total: number) {
+	/** The capture is down to zero: nobody is taking the circle. */
+	private knockDown(z: CaptureZone) {
 		z.points = 0
 		z.capturing = null
 		this.pushedBack.delete(z)
-		if (total > 0) for (const t of by) this.onReset?.(z, t, total / by.length)
 	}
 }
 

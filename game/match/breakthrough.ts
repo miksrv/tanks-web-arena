@@ -1,4 +1,4 @@
-import { BREAKTHROUGH, RETURNS } from '../config'
+import { BREAKTHROUGH } from '../config'
 import type { Tank } from '../tank/tank'
 import type { Terrain } from '../world/terrain'
 import type { CaptureZone } from './capture'
@@ -34,9 +34,9 @@ export function frontLine(t: Terrain): { start: Pt; sectors: Pt[]; rear: Pt | nu
  * Entering a sector moves both sides' bases (`terrain.bases`: the attackers' to the point they took last, the
  * defenders' to the point behind the one fought over, or the `rear` in the last sector: where the bots fall back to).
  * The attackers start and come back at their base, only while no enemy stands in its circle (and the enemy's capture
- * of it is not past half). The defenders start on the sector's point and come back there by default, or on the next
- * sector's point (the player picks, as in a frontline), each only while it is open in the
- * same way. A map is played once, so its bases are not put back. The battle's zones lie in the order of `frontLine`:
+ * of it is not past half). The defenders start on the first point and come back behind the sector's point (`rearOf`, `BREAKTHROUGH.rear`)
+ * and drive to it from there; nothing closes that place, so attackers in the circle do not stop them coming back.
+ * A map is played once, so its bases are not put back. The battle's zones lie in the order of `frontLine`:
  * zone k is sector k.
  */
 export class Breakthrough {
@@ -63,8 +63,6 @@ export class Breakthrough {
 	private readonly points: Pt[]
 	/** Where the last sector's defenders fall back to (`frontLine`); null: on the sector's own circle. */
 	private readonly rear: Pt | null
-	/** The point a waiting defender asked to come back on (none: the sector's). */
-	private readonly picks = new Map<Tank, CaptureZone>()
 
 	constructor(private readonly terrain: Terrain) {
 		this.attacker = (1 - terrain.defender) as 0 | 1
@@ -97,9 +95,29 @@ export class Breakthrough {
 	}
 
 	/**
+	 * The defenders' place of the sector fought over: `BREAKTHROUGH.rear` m behind its point, toward the next point
+	 * (the rear in the last sector; with neither, away from the attackers' base), or the nearest open ground from
+	 * there back to the point. The same on every machine of an online battle (no roll in it).
+	 */
+	rearOf(): Pt {
+		const k = this.sector
+		const p = this.points[k]
+		const back = this.points[k + 1] ?? this.rear
+		const from = k > 0 ? this.points[k - 1] : this.start
+		const [tx, tz] = back ? [back.x - p.x, back.z - p.z] : [p.x - from.x, p.z - from.z]
+		const l = Math.hypot(tx, tz) || 1
+		const { terrain } = this
+		for (let d = Math.min(B.rear, back ? l * 0.6 : B.rear); d > 0; d -= 10) {
+			const x = p.x + (tx / l) * d
+			const z = p.z + (tz / l) * d
+			if (terrain.passable(x, z) && terrain.waterDepth(x, z) <= 0 && !terrain.deckAt(x, z)) return { x, z }
+		}
+		return { x: p.x, z: p.z }
+	}
+
+	/**
 	 * The places `team` may come back at, open or closed. The attackers: their base (zone null; the circle of the
-	 * point they took last, none at their start). The defenders: the sector's point first, then the next sector's
-	 * (none in the last sector).
+	 * point they took last, none at their start). The defenders: behind the sector's point (`rearOf`), always open.
 	 */
 	places(team: 0 | 1, zones: readonly CaptureZone[], tanks: readonly Tank[]): SpawnOption[] {
 		if (team === this.attacker) {
@@ -108,10 +126,8 @@ export class Breakthrough {
 			const open = !closedTo(team, base, zone, tanks)
 			return [{ zone: null, x: base.x, z: base.z, label: zone?.label ?? '', open, start: this.sector === 0 }]
 		}
-		return zones
-			.slice(this.sector, this.sector + 2)
-			.filter((z) => z.owner === team)
-			.map((z) => ({ zone: z, x: z.x, z: z.z, label: z.label, open: !closedTo(team, z, z, tanks) }))
+		const rear = this.rearOf()
+		return [{ zone: null, x: rear.x, z: rear.z, label: zones[this.sector]?.label ?? '', open: true, start: true }]
 	}
 
 	/** `team` cannot come back now: every place of its own is closed (an enemy in its circle, or its capture past half). */
@@ -120,17 +136,11 @@ export class Breakthrough {
 	}
 
 	/**
-	 * Where `t` comes back now: the place (a defender's point, or the attackers' base), undefined while none is open.
-	 * The pick if it is still open, else the first open one: the sector's point, or the nearest open one behind it.
+	 * Where `t` comes back now: its side's one place (behind the sector's point, or the attackers' base), undefined
+	 * while it is closed (it is asked again each frame until it opens).
 	 */
 	spawnPlace(t: Tank, zones: readonly CaptureZone[], tanks: readonly Tank[]): SpawnOption | undefined {
-		const open = this.places(t.team, zones, tanks).filter((p) => p.open)
-		// The pick is kept while every place is closed: it is asked again each frame until one opens
-		if (!open.length) return undefined
-		const pick = this.picks.get(t)
-		this.picks.delete(t)
-		const picked = RETURNS.respawnChoice ? open.find((p) => p.zone !== null && p.zone === pick) : undefined
-		return picked ?? open[0]
+		return this.places(t.team, zones, tanks).find((p) => p.open)
 	}
 
 	/**
@@ -169,27 +179,21 @@ export class Breakthrough {
 	}
 
 	/**
-	 * What the waiting player sees and picks from (a defender: the points it may come back on; the attackers have one
-	 * place only); null while the tank is in the battle, and in the overtime (nobody comes back).
+	 * What the waiting player sees (each side has one place, so there is nothing to pick); null while the tank is in
+	 * the battle, and in the overtime (nobody comes back).
 	 */
 	ticket(t: Tank, zones: readonly CaptureZone[], tanks: readonly Tank[]): RespawnTicket | null {
 		const timer = this.waves.wait(t)
 		if (timer === null || this.overtime) return null
 		const options = this.places(t.team, zones, tanks)
 		const first = options.findIndex((o) => o.open)
-		const pick = this.picks.get(t)
-		const picked = options.findIndex((o) => o.zone !== null && o.zone === pick && o.open)
-		const choose = (i: number) => {
-			const zone = options[i]?.open ? options[i].zone : null
-			if (zone) this.picks.set(t, zone)
-		}
 		return {
 			timer,
-			options: options.length > 1 && RETURNS.respawnChoice ? options : [],
-			chosen: Math.max(0, picked >= 0 ? picked : first),
+			options: [],
+			chosen: Math.max(0, first),
 			nowhere: first < 0,
 			blocked: first < 0 && options.length > 0,
-			choose,
+			choose: () => undefined,
 		}
 	}
 

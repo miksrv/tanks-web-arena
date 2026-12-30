@@ -9,7 +9,7 @@ import type { Nation, Role } from './types'
  */
 export type BattleMode = 'skirmish' | 'standard' | 'encounter' | 'assault' | 'frontline' | 'breakthrough'
 /** Modes whose circles lie in the open middle of the map: no river runs there. */
-export const NO_RIVER_MODES: readonly BattleMode[] = ['encounter', 'frontline', 'breakthrough']
+export const NO_RIVER_MODES: readonly BattleMode[] = ['encounter', 'assault', 'frontline', 'breakthrough']
 /** Modes played only in the browser, never on the ranked server (a mode without returns: nobody waits out a battle there). */
 export const OFFLINE_MODES: readonly BattleMode[] = ['skirmish']
 
@@ -94,7 +94,7 @@ export const MEDALS = {
 	critMaster: 4, // module and crew criticals
 	shoulder: 3, // enemies this tank damaged that someone else knocked out
 	returnsScale: 2, // × every count: kills, damage, spots, blocked… (tanks come back, and so do the targets)
-	returnsCapture: 150, // capture points for «Захватчик» (Invader): a point and a half taken alone
+	returnsCapture: 150, // capture points for «Захватчик» (Invader): a circle and a half taken, alone or with others
 }
 
 /**
@@ -147,7 +147,7 @@ export const BATTLE_MODES: readonly BattleMode[] = [
 export type ReservesMode = 'standard' | 'encounter' | 'assault' | 'frontline'
 
 /**
- * Reserves: the bars by the clock. Each side starts with `reserves` (an assault's defence with `defence`); a lost tank
+ * Reserves: the bars by the clock. Each side starts with `reserves` (an assault's defence has none: it comes back to the end); a lost tank
  * costs its side `lossCost` × its rating / the battle's average rating (a heavy more than a light one), and the side holding fewer circles that change hands loses `bleed` a second for every
  * one of the difference. Reserves at zero loses the battle; on time, the side with more left wins (an assault's
  * defence wins on time anyway).
@@ -156,21 +156,19 @@ export const RESERVES: Record<
 	ReservesMode,
 	{
 		reserves: number
-		defence?: number
 		lossCost: number
 		bleed: number
 		wave?: { attack: number; defence: number }
-		camp?: number
 	}
 > = {
 	// No circle changes hands: only the losses count, so there are fewer
 	standard: { reserves: 100, lossCost: 6, bleed: 0 },
 	// The one point in the middle: holding it bleeds the enemy
 	encounter: { reserves: 150, lossCost: 6, bleed: 0.4 },
-	// The attack has more and no base; the defence has its base, fewer reserves and the clock. The attack's waves
-	// come sooner (s between them, in place of `RETURNS.wave`), so a won fight leaves it a window at the base. The
-	// attack starts at its end of the map and comes back at its camp: `camp` of the way from there to the base
-	assault: { reserves: 160, defence: 100, lossCost: 6, bleed: 0, wave: { attack: 15, defence: 60 }, camp: 0.45 },
+	// Only the attack has reserves; the defence has the point (`ASSAULT`) and the clock. The attack's waves
+	// come sooner (s between them, in place of `RETURNS.wave`), so a won fight leaves it a window on the point. The
+	// attack starts and comes back at its base, at its end of the map
+	assault: { reserves: 160, lossCost: 6, bleed: 0, wave: { attack: 20, defence: 50 } },
 	frontline: { reserves: 300, lossCost: 6, bleed: 0.3 },
 }
 
@@ -243,8 +241,22 @@ export const FRONTLINE = {
 	baseCaptureRate: 2.5, // …and at a base: alone, 40 s
 }
 
+/**
+ * «Штурм» (Assault): the one point the defenders hold lies between the bases, `shift` m from the middle toward the
+ * defenders' end of the map. The defenders start on it and come back `rear` m behind it, the attack from further
+ * off. Nothing closes either side's place to come back at: an attacker in the circle does not stop the defence
+ * coming back. Only the attack has reserves: the defence comes back to the end of the battle.
+ */
+export const ASSAULT = {
+	radius: 65, // m, the point's circle: wide enough to hold the houses round it (`POINTS.ring`), to fight from behind them
+	shift: 0, // m
+	rear: 220, // m behind the point (toward their end of the map) the defenders come back at
+	captureRate: 1.5, // points per second per tank of superiority (`CAPTURE.rate` for a base): alone 67 s, three or more 22 s
+}
+
 /** «Встречный бой» (Encounter): the point in the middle, taken and lost any number of times. */
 export const ENCOUNTER = {
+	radius: 65, // m, the point's circle: it holds the houses round it, as an assault's
 	captureRate: 3, // capture points per second per tank of superiority (see `CAPTURE`): alone, 33 s
 	/**
 	 * A wood across the straight way from each start to the point, the two mirrored: the point is not in sight from
@@ -261,27 +273,34 @@ export const ENCOUNTER = {
  * «Прорыв» (Breakthrough), a prototype: the attackers' start in a corner of the map, and the three sector points: the
  * middle, a corner next to the start and the corner opposite it. The front runs into the middle, out to the corner
  * and along an edge of the map (the fourth corner is a place of the map with no circle). The attackers take the point of the active
- * sector; the front then moves on: the point becomes their base, and the defenders come back at the point behind the
- * next one (on the last one itself in the last sector). Knocked-out tanks of both sides come back at their side's
- * base of the sector while no enemy stands in its circle; every one the attackers lose costs them reserves. The
+ * sector; the front then moves on: the point becomes their base. The defenders start and come back behind the
+ * sector's point (`rear`), which nothing closes; the attackers at their base of the sector, while no enemy stands
+ * in its circle. Every tank the attackers lose costs them reserves. The
  * attackers win by taking the last sector, the defenders when the attackers' reserves or the time run out; a side
  * with no tank in the battle and its base closed has lost.
  */
 export const BREAKTHROUGH = {
+	radius: 65, // m, a sector point's circle: it holds the houses round it, as an assault's
 	corner: 260, // m from the map's centre to a corner's base or point, along each axis
 	cornerShift: 50, // m a base or a corner point may lie off its corner, at most half of it along each axis
 	middleShift: 40, // m the middle point may lie off the map's centre, at most half of it along each axis
 	noArchetypes: ['coast', 'pass'] as readonly string[], // a sea or a ridge would take a corner or the middle
 	sectors: 3, // sector points to take: the middle, a corner next to the start, the defenders' corner
-	roundTime: 300, // s on the clock at the start, and the most it ever shows
-	sectorTime: 180, // s added to the clock for every sector taken, up to `roundTime` (the last one ends the battle)
+	roundTime: 360, // s on the clock at the start, and the most it ever shows
+	sectorTime: 240, // s added to the clock for every sector taken, up to `roundTime` (the last one ends the battle)
 	reserves: 220, // points the attackers start with
 	lossCost: 6, // reserves a knocked-out attacker of the battle's average rating costs (× its rating / the average)
 	sectorBonus: 40, // reserves the attackers get back for a sector taken
 	// s between a side's waves (see `RETURNS.wave`): the attack's sooner, so a won fight leaves it a window to take the circle
-	wave: { attack: 15, defence: 70 },
-	captureRate: 5, // capture points per second per tank of superiority (see `CAPTURE`): alone, 20 s
+	wave: { attack: 10, defence: 60 },
+	captureRate: 3, // capture points per second per tank of superiority (see `CAPTURE`): alone 33 s, three or more 11 s
 	finalPush: 60, // s before the end the bots stop fighting on the way and drive into the circle
+	/**
+	 * m behind the sector's point (toward the next one, or the defenders' rear in the last sector) the defenders come
+	 * back at (they start on the first point itself): they drive to the point from there, and nothing closes the place (an attacker in the circle
+	 * does not stop them coming back).
+	 */
+	rear: 200,
 	overtimeGrace: 5, // s the overtime goes on with no attacker in the last circle (their capture standing) before it ends
 }
 

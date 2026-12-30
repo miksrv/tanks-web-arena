@@ -1,6 +1,7 @@
 import {
 	BOT_NAMES,
 	NAME_YOU,
+	BOTS,
 	BREAKTHROUGH,
 	MATCH,
 	RETURNS,
@@ -15,11 +16,13 @@ import {
 import { pickOne, shuffled } from '../core/math'
 // [air] import { airMode, refitFor } from '../air/fleet'
 import { Tank, type WorldRefs } from '../tank/tank'
+import { tuned } from '../tank/tuning'
 import type { Terrain } from '../world/terrain'
 
 import { Breakthrough } from './breakthrough'
+import { botBuild, botLevel, cleanLevel } from './progress'
 import { Capture, inZone, type CaptureZone } from './capture'
-import { assaultCamp, Reserves } from './reserves'
+import { assaultRear, Reserves } from './reserves'
 import { Stations } from './stations'
 
 export type Phase = 'garage' | 'countdown' | 'battle' | 'result'
@@ -115,7 +118,7 @@ export class Match {
 	outcome: Outcome = 'destroyed'
 	round = 0
 	mode: BattleMode = 'standard'
-	/** Assault: the side holding its base. */
+	/** Assault: the side holding the point. */
 	defender: 0 | 1 = 0
 	capture = new Capture([])
 	/** The reserves and returning tanks of a mode with them (every one but the skirmish and the breakthrough). */
@@ -128,8 +131,8 @@ export class Match {
 	onSector?: (added: number) => void
 	/** A breakthrough's clock ran out with the attack in the last circle: the overtime has begun (no more returns). */
 	onOvertime?: () => void
-	/** An assault: where the attack comes back (`assaultCamp`), its start being only where it is placed first. */
-	private camp: { x: number; z: number } | null = null
+	/** An assault's defence comes back here, behind its point (`assaultRear`). */
+	private rear: { x: number; z: number } | null = null
 	/** A mode with returns: the tanks whose wait ended in the last `update` (the game puts them back). */
 	returning: Tank[] = []
 
@@ -138,10 +141,20 @@ export class Match {
 	/** Per person's vehicle: most enemies alive while it was the last of its team (the Kolobanov medal). */
 	private readonly lastStands = new Map<Tank, number>()
 
-	/** Build both teams. Returns the list with the player first. */
-	compose(playerDef: TankDef, terrain: Terrain): Tank[] {
+	/** A hard battle (`BOTS.hard`): the bots facing the player are stronger. Rolled when the teams are built. */
+	hard = false
+
+	/**
+	 * Build both teams. Returns the list with the player first. `level` is the level of the player's vehicle: the
+	 * bots' vehicles, on both sides, are levelled around it and tuned at random (`botLevel`, `botBuild`); in a hard
+	 * battle the other side's are above it. `hard`: whether it is one (rolled unless given: a test run has none).
+	 */
+	compose(playerDef: TankDef, terrain: Terrain, level = 1, hard = Math.random() < BOTS.hard.chance): Tank[] {
 		const playerTeam: 0 | 1 = playerDef.nation === 'ussr' ? 0 : 1
 		this.enter(terrain)
+		this.hard = hard
+		const [lo, hi] = BOTS.hard.levels
+		const above = () => cleanLevel(level) + lo + Math.floor(Math.random() * (hi - lo + 1))
 		// [no-air] begin
 		const rosters = pickRosters(playerDef, playerTeam)
 		// [no-air] end
@@ -152,7 +165,11 @@ export class Match {
 			rosters[team].forEach((id, i) => {
 				if (team === playerTeam && i === 0)
 					tanks.unshift(new Tank(playerDef, team, NAME_YOU, true, terrain.season))
-				else tanks.push(new Tank(TANKS[id], team, names[i % names.length], false, terrain.season))
+				else {
+					const lvl = this.hard && team !== playerTeam ? cleanLevel(above()) : botLevel(level)
+					const def = tuned(TANKS[id], botBuild(lvl))
+					tanks.push(new Tank(def, team, names[i % names.length], false, terrain.season))
+				}
 			})
 		}
 		this.placeTeams(tanks, terrain)
@@ -173,11 +190,11 @@ export class Match {
 	 */
 	private placeTeams(tanks: Tank[], terrain: Terrain) {
 		for (const team of [0, 1] as const) {
-			const base = this.breakthrough?.startAt(team) ?? terrain.bases[team]
+			const base = this.startOf(team, terrain)
 			const cx = base.x > 0 ? -WORLD_HALF : WORLD_HALF
 			const cz = base.z > 0 ? -WORLD_HALF : WORLD_HALF
-			// A breakthrough's defenders stand on the first point, in the middle: they face the attackers' start
-			const foe = this.breakthrough && team !== this.breakthrough.attacker ? terrain.bases[1 - team] : null
+			// The defenders of a breakthrough or an assault stand on their point: they face the attackers' start
+			const foe = base !== terrain.bases[team] ? terrain.bases[1 - team] : null
 			const yaw = foe ? Math.atan2(foe.x - base.x, foe.z - base.z) : Math.atan2(cx - base.x, cz - base.z)
 			const rx = Math.cos(yaw)
 			const rz = -Math.sin(yaw) // right of the facing direction
@@ -213,7 +230,7 @@ export class Match {
 		this.stations = new Stations(terrain, zones, this.breakthrough)
 		this.returning = []
 		this.lastStands.clear()
-		this.camp = mode === 'assault' ? assaultCamp(terrain) : null
+		this.rear = mode === 'assault' ? assaultRear(terrain) : null
 		this.round++
 	}
 
@@ -277,19 +294,24 @@ export class Match {
 		// [no-air] end
 		// [air] const taken = tanks.filter((o) => o !== t && o.alive && !o.def.air).map((o) => ({ x: o.pos.x, z: o.pos.z }))
 		let zone: ReturnType<Reserves['spawnZone']> = null
+		let own: { x: number; z: number } = base
 		if (this.reserves) zone = this.reserves.spawnZone(t, base, this.capture.zones, w.tanks)
-		// A breakthrough: the attackers at their base, the defenders on a point of theirs; not while it is closed
-		else if (this.breakthrough) zone = this.breakthrough.spawnPlace(t, this.capture.zones, w.tanks)?.zone
+		// A breakthrough: the attackers at their base (not while it is closed), the defenders behind the sector's point
+		else if (this.breakthrough) {
+			const place = this.breakthrough.spawnPlace(t, this.capture.zones, w.tanks)
+			zone = place?.zone
+			if (place && !place.zone) own = place
+		}
 		if (zone === undefined) return false
 		this.reserves?.returned(t)
 		this.breakthrough?.returned(t)
 		// [no-air] begin
-		const at = zone ?? base
+		const at = zone ?? own
 		// [no-air] end
 		// [air] // Into its side's aircraft, if it asked for it and it is free (it takes off over the base), or its own again
 		// [air] if (this.aircraft) refitFor(t, tanks, this.mode)
 		// [air] const at = t.def.air ? base : (zone ?? base)
-		const reach = at === base ? MATCH.spawn.colGap * 3 : RETURNS.spawnRadius
+		const reach = at === own ? MATCH.spawn.colGap * 3 : RETURNS.spawnRadius
 		const r = t.radius + 1
 		const blocked = (x: number, z: number) =>
 			w.buildings.collideCircle(x, z, r, pushTmp) || w.props.rockAt(x, z, r) || w.props.treeAt(x, z, r)
@@ -299,9 +321,9 @@ export class Match {
 		return true
 	}
 
-	/** Where `team` comes back when it comes back at its base: the base, or an assault's attack's camp. */
+	/** Where `team` comes back when it comes back at its base: the base, or the place behind the point of an assault's defence. */
 	private returnBase(terrain: Terrain, team: 0 | 1) {
-		return this.camp && team !== this.defender ? this.camp : terrain.bases[team]
+		return (team === this.defender ? this.rear : null) ?? terrain.bases[team]
 	}
 
 	/** The player's wait for the return (null while the tank is in the battle, and in a skirmish). */
@@ -320,7 +342,19 @@ export class Match {
 
 	/** Where a vehicle new to the battle stands: its side's base, a breakthrough's defenders on the sector's point. */
 	startOf(team: 0 | 1, terrain: Terrain): { x: number; z: number } {
+		if (terrain.mode === 'assault' && team === terrain.defender) return terrain.neutrals[0] ?? terrain.bases[team]
 		return this.breakthrough?.startAt(team) ?? terrain.bases[team]
+	}
+
+	/**
+	 * Where a vehicle that joins the battle stands: at its side's start before the battle, and once it is under way
+	 * where its side comes back (an assault's and a breakthrough's defenders behind their point, not on it among
+	 * the attackers).
+	 */
+	entryOf(team: 0 | 1, terrain: Terrain): { x: number; z: number } {
+		if (this.phase !== 'battle') return this.startOf(team, terrain)
+		if (this.breakthrough && team !== this.breakthrough.attacker) return this.breakthrough.rearOf()
+		return this.breakthrough ? this.startOf(team, terrain) : this.returnBase(terrain, team)
 	}
 
 	/**
