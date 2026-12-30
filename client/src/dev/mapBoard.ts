@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { ARCHETYPES, BATTLE_MODES, GRASS, GROUND_SHADE, SEASONS, WEATHER } from '@game/config'
+import { ARCHETYPES, BATTLE_MODES, GRASS, GROUND_SHADE, SEASONS, WEATHER, type StructureState } from '@game/config'
 import { disposeTree } from '@game/core/dispose'
 import { buildMap, randomSeed, type BattleMap } from '@game/world/map'
 import type { MapSpec, Terrain } from '@game/world/terrain'
@@ -13,9 +13,21 @@ import { createRenderer } from '../render/renderer'
 
 // The map board (`/map.html` on the dev server): a generated map to fly round, without a battle. Everything it shows
 // is in its address, so a map can be opened again or sent: `?seed=N&mode=assault&map=steppe&season=summer
-// &weather=clear&place=village&view=place|top|start`. What is left out is rolled from the seed.
+// &weather=clear&place=village&view=place|top|start&state=4|3|2|1` (`state`: every building brought down to it). What is left out is rolled from the seed.
 
-const PLACES = { ruins: 'город', village: 'деревня', factory: 'завод', none: 'нет' } as const
+const PLACES = {
+	ruins: 'город',
+	village: 'деревня',
+	factory: 'завод',
+	airfield: 'аэродром',
+	station: 'станция',
+	quarry: 'карьер',
+	fort: 'укрепрайон',
+	none: 'нет',
+} as const
+type Place = keyof typeof PLACES
+/** The places off in the country: a map may have one besides whatever stands in its centre. */
+const COUNTRY: readonly string[] = ['quarry', 'fort']
 const MODES: Record<string, string> = {
 	skirmish: 'Схватка',
 	standard: 'Рубеж',
@@ -24,6 +36,8 @@ const MODES: Record<string, string> = {
 	frontline: 'Линия фронта',
 	breakthrough: 'Прорыв',
 }
+/** The states of a building (`DESTRUCTION`): 4 whole … 1 destroyed. */
+const STATES: Record<string, string> = { 3: 'повреждены', 2: 'разбиты', 1: 'разрушены' }
 /** Seeds tried for a map with the asked place in its middle. */
 const PLACE_TRIES = 60
 
@@ -53,7 +67,12 @@ const one = (name: string, known: readonly string[]) => {
 	return v !== null && known.includes(v) ? v : undefined
 }
 
-const placeOf = (t: Terrain) => t.settlements.find((s) => s.kind === 'town')?.variant ?? 'none'
+const placeOf = (t: Terrain) => (t.settlements.find((s) => s.kind === 'town')?.variant ?? 'none') as Place
+/** The map has the asked place: in its centre, or (a quarry, a fortified position) off in the country. */
+const has = (t: Terrain, place: string) =>
+	COUNTRY.includes(place) ? t.settlements.some((s) => s.variant === place) : placeOf(t) === place
+/** The place of the address (not «нет», no place at all: that one is found by trying seeds). */
+const askedPlace = () => one('place', Object.keys(PLACES))
 
 function spec(): MapSpec {
 	return {
@@ -61,6 +80,7 @@ function spec(): MapSpec {
 		archetype: one('map', Object.keys(ARCHETYPES)),
 		season: one('season', SEASONS),
 		weather: one('weather', Object.keys(WEATHER)) ?? 'clear',
+		place: askedPlace() === 'none' ? undefined : askedPlace(),
 	} as MapSpec
 }
 
@@ -68,10 +88,10 @@ function spec(): MapSpec {
 function pickSeed(): number {
 	const asked = params.get('seed')
 	if (asked && Number.isFinite(Number(asked))) return Number(asked)
-	const place = one('place', Object.keys(PLACES))
+	const place = askedPlace()
 	let seed = randomSeed()
 	for (let k = 0; place && k < PLACE_TRIES; k++) {
-		if (placeOf(buildMap(seed, spec(), false).terrain) === place) break
+		if (has(buildMap(seed, spec(), false).terrain, place)) break
 		seed = randomSeed()
 	}
 	return seed
@@ -90,6 +110,8 @@ function load() {
 	}
 	map = buildMap(seed, spec())
 	const { terrain, props, buildings } = map
+	const state = Number(one('state', Object.keys(STATES)) ?? 4) as StructureState
+	for (const s of buildings.structures) buildings.setState(s, state, true)
 	works = new Fieldworks(map)
 	env.applyMap(terrain.season, terrain.weather)
 	shade.uShadeMap.value = bakeGroundShade(map)
@@ -109,7 +131,10 @@ function load() {
 function look(view: View) {
 	if (!map) return
 	const t = map.terrain
-	const at = t.settlements.find((s) => s.kind === 'town') ?? t.neutrals.at(0) ?? { x: 0, z: 0 }
+	const asked = askedPlace()
+	const at = t.settlements.find((s) => s.variant === asked) ??
+		t.settlements.find((s) => s.kind === 'town') ??
+		t.neutrals.at(0) ?? { x: 0, z: 0 }
 	const from = t.bases[t.mode === 'assault' ? 1 - t.defender : 0]
 	const l = Math.hypot(from.x - at.x, from.z - at.z) || 1
 	const ux = (from.x - at.x) / l
@@ -146,7 +171,7 @@ function draw() {
 	const go = (name?: string, value?: string) => {
 		if (name && value) params.set(name, value)
 		else if (name) params.delete(name)
-		if (name !== 'seed') params.delete('seed')
+		if (name !== 'seed' && name !== 'state') params.delete('seed')
 		load()
 	}
 	const list = (label: string, name: string, items: Record<string, string>, any = 'любой') => {
@@ -160,10 +185,11 @@ function draw() {
 	}
 	const same = (keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, k]))
 	list('Режим', 'mode', MODES)
-	list('Центр', 'place', PLACES)
+	list('Место', 'place', PLACES)
 	list('Местность', 'map', same(Object.keys(ARCHETYPES)), 'любая')
 	list('Сезон', 'season', same(SEASONS))
 	list('Погода', 'weather', same(Object.keys(WEATHER)), 'ясно')
+	list('Постройки', 'state', STATES, 'целы')
 	const seed = add('input', '', add('label', 'Номер'))
 	seed.value = params.get('seed') ?? ''
 	seed.onchange = () => go('seed', seed.value)
@@ -179,13 +205,16 @@ function draw() {
 			look(v)
 		}
 	}
-	view('Центр', 'place')
+	view('Место', 'place')
 	view('Вся карта', 'top')
 	view('Со старта', 'start')
 	const built = map.buildings.structures.length
+	const others = COUNTRY.filter((c) => has(t, c)).map((c) => PLACES[c as Place])
+	const country = others.length ? `, в стороне: ${others.join(', ')}` : ''
+	const rail = `${t.railway ? ', железная дорога' : ''}${t.hasRiver ? ', река' : ''}`
 	add(
 		'small',
-		`${MODES[t.mode]}, ${t.archetype}, ${t.season}. В центре: ${PLACES[placeOf(t) as keyof typeof PLACES]}. Построек: ${built}`,
+		`${MODES[t.mode]}, ${t.archetype}, ${t.season}. В центре: ${PLACES[placeOf(t)]}${country}${rail}. Построек: ${built}`,
 	)
 	add(
 		'small',
