@@ -81,6 +81,14 @@ void main() {
 
 const STRIDE = 13
 
+interface Vec {
+	x: number
+	y: number
+	z: number
+}
+/** Where a streak begins, worked out anew for each one (no garbage a frame). */
+const tail: Vec = { x: 0, y: 0, z: 0 }
+
 /** Streaks drawn in one call, each written in place. */
 class Streaks {
 	readonly mesh: THREE.Mesh
@@ -104,8 +112,34 @@ class Streaks {
 		this.count = 0
 	}
 
-	set(i: number, values: readonly number[]) {
-		this.buf.array.set(values, i * STRIDE)
+	/** Streak `i`: from `a` to `b`, its width in m and in pixels (least, most), and four numbers of its own. */
+	set(
+		i: number,
+		a: Vec,
+		b: Vec,
+		width: number,
+		px0: number,
+		px1: number,
+		p: number,
+		q: number,
+		r: number,
+		s: number,
+	) {
+		const m = this.buf.array
+		let o = i * STRIDE
+		m[o++] = a.x
+		m[o++] = a.y
+		m[o++] = a.z
+		m[o++] = b.x
+		m[o++] = b.y
+		m[o++] = b.z
+		m[o++] = width
+		m[o++] = px0
+		m[o++] = px1
+		m[o++] = p
+		m[o++] = q
+		m[o++] = r
+		m[o] = s
 		this.buf.needsUpdate = true
 	}
 
@@ -162,10 +196,10 @@ export class Tracers {
 			const v = Math.hypot(s.vx, s.vy, s.vz) || 1
 			const back = Math.min(length, s.dist) / v
 			const k = scale(s)
-			this.bolts.set(n++, [
-				...[s.x - s.vx * back, s.y - s.vy * back, s.z - s.vz * back, s.x, s.y, s.z],
-				...[width * k, px[0] * k, px[1] * k, 1, 0, 0, 0],
-			])
+			tail.x = s.x - s.vx * back
+			tail.y = s.y - s.vy * back
+			tail.z = s.z - s.vz * back
+			this.bolts.set(n++, tail, s, width * k, px[0] * k, px[1] * k, 1, 0, 0, 0)
 		}
 		this.bolts.count = n
 	}
@@ -182,22 +216,21 @@ export class Tracers {
 		const { width, px, life, rapidLife, pieces, opacity } = TRACER.trail
 		const v = Math.hypot(s.vx, s.vy, s.vz) || 1
 		const back = s.dist / v
-		const from = this.laid.get(s) ?? {
-			x: s.x - s.vx * back,
-			y: s.y - s.vy * back,
-			z: s.z - s.vz * back,
-			t: this.time,
+		let from = this.laid.get(s)
+		if (!from) {
+			from = { x: s.x - s.vx * back, y: s.y - s.vy * back, z: s.z - s.vz * back, t: this.time }
+			this.laid.set(s, from)
 		}
 		const k = scale(s)
-		this.trail.set(this.next, [
-			...[from.x, from.y, from.z, s.x, s.y, s.z],
-			...[width * k, px[0] * k, px[1] * k, opacity],
-			...[from.t, this.time, s.owner.def.gun.magazine ? rapidLife : life],
-		])
+		const fade = s.owner.def.gun.magazine ? rapidLife : life
+		this.trail.set(this.next, from, s, width * k, px[0] * k, px[1] * k, opacity, from.t, this.time, fade)
 		this.next = (this.next + 1) % pieces
 		this.filled = Math.max(this.filled, this.next || pieces)
 		this.trail.count = this.filled
-		this.laid.set(s, { x: s.x, y: s.y, z: s.z, t: this.time })
+		from.x = s.x
+		from.y = s.y
+		from.z = s.z
+		from.t = this.time
 	}
 
 	/** A new battle: nothing in the air. */

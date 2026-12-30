@@ -250,6 +250,7 @@ export abstract class GameSetup {
 			garage.tuning.battleLevel(garage.tankId),
 			// A run nothing is recorded of (a test, the bots' own battle) is never a hard one: its sides stay even
 			this.opts.unrecorded ? false : undefined,
+			this.map,
 		)
 		for (const t of tanks) Object.assign(t, weatherSight(terrain.season, terrain.weather))
 		// The player wears their rank in the tables, as everyone does online

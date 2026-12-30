@@ -50,6 +50,13 @@ function candidates(nation: Nation, role: Role, rating: number): string[] {
 }
 
 const pushTmp = { x: 0, z: 0 }
+
+/** What stands on a map that a vehicle cannot be put into. */
+export type Obstacles = Pick<WorldRefs, 'buildings' | 'props'>
+
+/** Is a vehicle of radius `r` at (x, z) in a building or a rock? (Trees it knocks down.) */
+export const walled = (w: Obstacles, x: number, z: number, r: number) =>
+	w.buildings.collideCircle(x, z, r, pushTmp) || w.props.rockAt(x, z, r)
 const ratingOf = (ids: string[]) => ids.reduce((sum, id) => sum + TANKS[id].rating, 0)
 
 /**
@@ -148,8 +155,16 @@ export class Match {
 	 * Build both teams. Returns the list with the player first. `level` is the level of the player's vehicle: the
 	 * bots' vehicles, on both sides, are levelled around it and tuned at random (`botLevel`, `botBuild`); in a hard
 	 * battle the other side's are above it. `hard`: whether it is one (rolled unless given: a test run has none).
+	 * `ground`: the map's buildings and rocks, which nobody starts in (the defenders of an assault or a breakthrough
+	 * start on a point among its houses).
 	 */
-	compose(playerDef: TankDef, terrain: Terrain, level = 1, hard = Math.random() < BOTS.hard.chance): Tank[] {
+	compose(
+		playerDef: TankDef,
+		terrain: Terrain,
+		level = 1,
+		hard = Math.random() < BOTS.hard.chance,
+		ground?: Obstacles,
+	): Tank[] {
 		const playerTeam: 0 | 1 = playerDef.nation === 'ussr' ? 0 : 1
 		this.enter(terrain)
 		this.hard = hard
@@ -172,7 +187,7 @@ export class Match {
 				}
 			})
 		}
-		this.placeTeams(tanks, terrain)
+		this.placeTeams(tanks, terrain, ground)
 		return tanks
 	}
 
@@ -188,7 +203,7 @@ export class Match {
 	 * Spawn in two rows at each base, facing the map's corner farthest from it: the way the camera looks on its flight
 	 * before the battle (`CAMERA.intro`), so it comes down behind the tank with no turn.
 	 */
-	private placeTeams(tanks: Tank[], terrain: Terrain) {
+	private placeTeams(tanks: Tank[], terrain: Terrain, ground?: Obstacles) {
 		for (const team of [0, 1] as const) {
 			const base = this.startOf(team, terrain)
 			const cx = base.x > 0 ? -WORLD_HALF : WORLD_HALF
@@ -209,7 +224,10 @@ export class Match {
 				const x = base.x + rx * col * colGap - Math.sin(yaw) * row * rowGap
 				const z = base.z + rz * col * colGap - Math.cos(yaw) * row * rowGap
 				// A blocked place in the rows: anywhere free near the base, clear of the tanks already placed
-				const spot = terrain.passable(x, z) ? { x, z } : terrain.findSpot(base.x, base.z, 35, taken)
+				const r = t.radius + 1
+				const blocked = ground && ((px: number, pz: number) => walled(ground, px, pz, r))
+				const free = terrain.passable(x, z) && !blocked?.(x, z)
+				const spot = free ? { x, z } : terrain.findSpot(base.x, base.z, 35, taken, 10, blocked)
 				taken.push(spot)
 				t.spawn(spot.x, spot.z, yaw, terrain)
 			})
@@ -340,7 +358,7 @@ export class Match {
 		return this.reserves ?? this.breakthrough
 	}
 
-	/** Where a vehicle new to the battle stands: its side's base, a breakthrough's defenders on the sector's point. */
+	/** Where a side stands before the battle: its base, the defenders of an assault or a breakthrough on their point. */
 	startOf(team: 0 | 1, terrain: Terrain): { x: number; z: number } {
 		if (terrain.mode === 'assault' && team === terrain.defender) return terrain.neutrals[0] ?? terrain.bases[team]
 		return this.breakthrough?.startAt(team) ?? terrain.bases[team]

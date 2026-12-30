@@ -553,7 +553,9 @@ export class Audio {
 	 * by the start.
 	 */
 	music(garage: boolean, countLeft: number | null) {
-		const level = countLeft === null ? 1 : Math.min(1, Math.max(0, 1 - countLeft / MUSIC.worldFrom))
+		// With the music turned all the way down there is no piece to keep silence under
+		const quiet = countLeft !== null && settings.music > 0
+		const level = quiet ? Math.min(1, Math.max(0, 1 - countLeft / MUSIC.worldFrom)) : 1
 		if (level !== this.worldLevel) {
 			this.worldLevel = level
 			if (this.ctx && this.mix) this.mix.gain.setTargetAtTime(MIX * level, this.ctx.currentTime, 0.05)

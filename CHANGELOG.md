@@ -8,15 +8,17 @@ Bolder tuning and faster levels, bots levelled around you, towns built along str
 
 - Tuning: a step now gains about twice what it costs, up to 24 % at an axis' end
 - Vehicle levels come about twice as fast: some 20 battles to level 10
+- Stock vehicles turn their turrets and shift gears a little slower: tuning wins it back
 - Network battles: your vehicle fights as you tuned it
 - Bots' vehicles are levelled and tuned around yours; half the battles are hard, with stronger enemies
 - Recorded score: +20 % for a victory, +20 % for playing with other people, −20 % for a battle left
 - Assault: the point is in the middle of the map; defenders start on it and come back without limit
-- Breakthrough: defenders come back behind the sector's point; the clock is 6 minutes plus 4 a sector
+- Breakthrough: defenders come back behind the sector's point; 6 minutes, up to 4 more a sector taken
 - Bots attack in groups in Assault and Breakthrough: they gather out of sight and go in together
 - Wider circles in Assault, Encounter and Breakthrough, with houses inside to fight from
 - Towns, villages and factories are built along streets, and a quarter of buildings hides the point
 - Capture pays every vehicle in the circle in full, however many take it together
+- Score: a kill assist and spotting damage pay a little less, a point taken a little more
 - Gun sight: a round field with marks etched on the glass, by nation and vehicle
 - Shells are glowing bolts; your own leaves a trail and a flash where it strikes
 - Big guns throw more smoke, and your own shot clouds the sight for a moment

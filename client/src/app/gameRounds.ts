@@ -156,6 +156,7 @@ export abstract class GameRounds extends GameSetup {
 		this.hud.setPing(null)
 		// Shells still in flight were the server's: here they would start hitting things on their own
 		this.shells.list.length = 0
+		this.tracers.clear()
 		this.shells.passive = false
 		this.controller.remote = null
 		// The server reports the battle to the hosting itself: the totals there change a moment later
@@ -244,7 +245,7 @@ export abstract class GameRounds extends GameSetup {
 				before,
 				xpBefore,
 				online,
-				hud.garage.tuning.battleLevel(this.player.def.id),
+				hud.garage.tuning.standing(this.player.def.id).level,
 			),
 		)
 		// The next map is built once the camera has risen over the field: building it stops the picture for a moment

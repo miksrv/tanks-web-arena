@@ -17,7 +17,7 @@ import {
 import { tuned } from '@game/tank/tuning'
 import { zonesFor } from '@game/match/capture'
 import { battleFacts } from '@game/match/facts'
-import { Match } from '@game/match/match'
+import { Match, walled } from '@game/match/match'
 import { awardMedals } from '@game/match/medals'
 import { standingAt } from '@game/match/rank'
 import { Spotting } from '@game/match/spotting'
@@ -120,7 +120,7 @@ export class Battle {
 		buildings.onState = (s) => structureState(this.events, s)
 		const { mode, season, weather, archetype } = terrain
 		this.map = { seed, mode, season, weather, archetype }
-		this.tanks = this.match.compose(tuned(TANKS[tankId], build), terrain, level)
+		this.tanks = this.match.compose(tuned(TANKS[tankId], build), terrain, level, undefined, { buildings, props })
 		this.signals = new BattleSignals(this.tanks)
 		for (const t of this.tanks) {
 			Object.assign(t, weatherSight(season, weather))
@@ -240,7 +240,8 @@ export class Battle {
 		const enemy = terrain.bases[1 - old.team]
 		const taken = this.world.tanks.filter((t) => t !== old && t.alive).map((t) => ({ x: t.pos.x, z: t.pos.z }))
 		const { colGap } = MATCH.spawn
-		const spot = terrain.findSpot(base.x, base.z, colGap * 3, taken, colGap)
+		const r = fresh.radius + 1
+		const spot = terrain.findSpot(base.x, base.z, colGap * 3, taken, colGap, (x, z) => walled(this.world, x, z, r))
 		fresh.spawn(spot.x, spot.z, Math.atan2(enemy.x - spot.x, enemy.z - spot.z), terrain)
 		// Gone, not knocked out: nothing may go on aiming at it, and nobody is credited with it
 		this.match.reserves?.returned(old)

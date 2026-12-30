@@ -30,7 +30,7 @@ Collected on 2026-12-01 from Enlisted, Battlefield V and World of Tanks; nothing
 
 Collected on 2026-12-02 after the first battles of the prototype; nothing here is decided yet. Battlefield V makes the attack stronger in the open (vehicles, the initiative) and the defence stronger on the point (cover, a short way back).
 
-Measured on 2026-12-08 with bot-only battles (100 a variant): with four sectors the attack never won and took 1.15 sectors a battle. Now three sectors, the defenders coming back on the sector's point, waves 15 s against 70 s, capture at 5 points/s, 220 reserves and 5 minutes at the start: the attack wins about 40 % of bot battles. The ideas below are still open.
+Measured on 2026-12-08 with bot-only battles (100 a variant): with four sectors the attack never won and took 1.15 sectors a battle. With three sectors, the defenders coming back on the sector's point, waves 15 s against 70 s, capture at 5 points/s, 220 reserves and 5 minutes at the start (the numbers of that day), the attack won about 40 % of bot battles. 0.15.0 changed them (`BREAKTHROUGH`, `docs/mechanics/match.md`). The ideas below are still open.
 
 The sides, in the order they were recommended (1 and 2 belong together: each alone tips the balance):
 
