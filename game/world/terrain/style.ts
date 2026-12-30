@@ -168,5 +168,13 @@ function rollKit(seed: number): BuildingKit {
 		hallRoof: Math.floor(r() * BUILDING_KIT.hallRoofs),
 		well: Math.floor(r() * BUILDING_KIT.wells),
 		woodChurch: r() < BUILDING_KIT.woodChurch,
+		brickForms: some(BUILDING_KIT.brickForms),
+		storeForms: some(BUILDING_KIT.storeForms),
+		civicForms: some(BUILDING_KIT.civicForms),
+		worksForms: some(BUILDING_KIT.worksForms),
+		waterTowerForm: Math.floor(r() * BUILDING_KIT.waterTowers),
+		stationHouse: Math.floor(r() * BUILDING_KIT.stationHouses),
+		hangar: Math.floor(r() * BUILDING_KIT.hangars),
+		controlTower: Math.floor(r() * BUILDING_KIT.controlTowers),
 	}
 }

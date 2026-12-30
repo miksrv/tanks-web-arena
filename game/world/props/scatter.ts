@@ -1,4 +1,4 @@
-import { PROPS, ROCKS, STREETS, WORLD_HALF } from '../../config'
+import { DISTRICTS, PROPS, ROCKS, STREETS, WORLD_HALF } from '../../config'
 import type { Terrain, TreeSpecies } from '../terrain'
 import { inWood } from '../terrain/patch'
 import type { PropSet, Rock } from './types'
@@ -238,6 +238,29 @@ class Scatter {
 		}
 	}
 
+	/**
+	 * The belt before a fortified position: two rows of dragon's teeth or steel hedgehogs across its front, with a
+	 * way through on each side of the middle and wherever a road or a lane runs.
+	 */
+	fortBelts() {
+		const { t } = this
+		const kind = t.features.obstacles === 'hedgehogs' ? 'hedgehog' : 'tooth'
+		for (const s of t.settlements) {
+			const f = s.face
+			if (s.variant !== 'fort' || !f) continue
+			DISTRICTS.fort.belt.forEach((ahead, row) => {
+				for (let k = -17; k <= 17; k++) {
+					if (Math.abs(k) === 6 || Math.abs(k) === 7) continue
+					const off = (k + row * 0.5) * 3.3
+					const x = s.x + f.x * (14 + ahead) + f.z * off
+					const z = s.z + f.z * (14 + ahead) - f.x * off
+					if (!okGround(t, x, z) || t.routeDist(x, z) < 7 || this.blocked(x, z, 1.1)) continue
+					this.set.rocks.push({ x, z, r: 1.1, kind, variant: 0 })
+				}
+			})
+		}
+	}
+
 	/** Bushes in clusters, favouring forest edges and meadows. */
 	bushes() {
 		const { t, rnd } = this
@@ -331,7 +354,7 @@ class Scatter {
 	fences() {
 		const { t, rnd } = this
 		for (const s of t.settlements) {
-			if (s.kind !== 'village') continue
+			if (s.kind !== 'village' || s.variant === 'quarry' || s.variant === 'fort') continue
 			const n = s.variant === 'farm' ? 2 : 3 + Math.floor(rnd() * 3)
 			for (let f = 0; f < n; f++) {
 				const a0 = rnd() * Math.PI * 2
@@ -362,6 +385,7 @@ export function scatterProps(terrain: Terrain, blocked: Blocked): PropSet {
 	s.fewWillows()
 	s.poles()
 	s.obstacles()
+	s.fortBelts()
 	s.bushes()
 	s.rocks()
 	s.haystacks()

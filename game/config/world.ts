@@ -266,27 +266,41 @@ export const BUILDING_KIT = {
 	warehouse: 0.5, // barns in the villages are long kolkhoz warehouses
 	waterTower: 0.45, // a water tower at the edge of one village
 	// Forms of the village houses and barns (game/world/buildings/houses.ts): how many the game has, how many a map builds
-	houseForms: { of: 6, perMap: [2, 3] as const },
-	barnForms: { of: 4, perMap: [1, 2] as const },
+	houseForms: { of: 9, perMap: [2, 3] as const },
+	barnForms: { of: 6, perMap: [1, 2] as const },
 	roofTone: 0.1, // ± share: one roof lighter or darker than the next
 	logCourses: 6, // courses of logs in a log house's wall
 	trims: ['trim', 'trimBlue', 'trimGreen', 'trimOchre'] as const, // window frame colours: a map has one
 	// Things in the yards (a woodpile, an outhouse, a root cellar, a shed, a cart, a table): kinds in the game, per map
 	yard: { of: 6, perMap: [2, 3] as const },
 	yardChance: 0.7, // of the houses have one
-	// Houses of the town (game/world/buildings/ruins.ts): two to four floors under one of four kinds of roof (hipped,
-	// gabled, flat behind a parapet, with a corner turret); a map's town has a few of the kinds
-	townRoofs: { of: 4, perMap: [2, 3] as const },
+	// Houses of the town (game/world/buildings/ruins.ts): two to four floors under one of six kinds of roof (hipped,
+	// gabled, flat behind a parapet, with a corner turret, a mansard, stepped gables); a map's town has a few of the kinds
+	townRoofs: { of: 6, perMap: [2, 3] as const },
 	townFloors: [2, 4] as const,
 	floor: 3, // m a floor
 	// How badly a zone was hit, 0 (whole) to 1 (flattened): each town, factory and village rolls its own in this range,
 	// and each of its buildings its own state from that
 	damage: { town: [0.3, 0.9] as const, factory: [0.15, 0.75] as const, village: [0, 0.4] as const, point: 0.8 },
-	hallRoofs: 3, // factory roofs: a gable, a saw-tooth, flat with a lantern; a map has one
+	hallRoofs: 5, // factory roofs: a gable, a saw-tooth, flat with a lantern, a barrel vault, a raised clerestory; a map has one
 	// Public buildings of a village (game/world/buildings/public.ts): a school, a shop, a smithy, a granary on stilts,
-	// a fire watchtower, the village council
-	publicForms: { of: 6, perMap: [2, 3] as const },
+	// a fire watchtower, the village council, a club, a fire shed, a sawmill
+	publicForms: { of: 9, perMap: [2, 3] as const },
 	publicPerVillage: 2, // at most
 	wells: 3, // a roofed well, a sweep well, a windlass under a lid; a map has one
 	woodChurch: 0.45, // a map's churches are wooden tent churches instead of stone ones
+	// Each of these stands in the place of an ordinary building of the same size: a map has other buildings, not more
+	brickForms: { of: 3, perMap: [1, 2] as const }, // two-storey brick houses: gabled, half-timber, with a stair bay
+	storeForms: { of: 4, perMap: [1, 2] as const }, // warehouses: gabled, barrel-roofed, with a loading dock, a brick store
+	waterTowers: 3, // timber tank on a brick shaft, tank on a trestle, all brick; a map has one
+	// Public buildings of a town (game/world/buildings/civic.ts): a town hall, a cinema, a fire station, a school
+	civicForms: { of: 4, perMap: [1, 2] as const },
+	civicChance: 0.3, // of a town's lots tried for one that is not built yet
+	civicDamage: 0.6, // × the town's damage: the odds that a ruin stands there instead
+	// Buildings of a factory besides its halls (works.ts): a boiler house, tanks, a cooling tower, an office, a gantry crane
+	worksForms: { of: 5, perMap: [2, 3] as const },
+	worksChance: 0.35, // of its lots tried for one that is not built yet
+	stationHouses: 3, // a plastered range, a timber station with a clock turret, a brick one between two pavilions
+	hangars: 3, // timber with a gable, barrel-roofed, brick with a flat roof; a map has one
+	controlTowers: 3, // a plank shaft, a platform on legs, a two-storey staff house; a map has one
 }

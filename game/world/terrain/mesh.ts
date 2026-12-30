@@ -1,9 +1,10 @@
 import * as THREE from 'three'
-import { FORD, GRASS, TERRAIN_GEN, TERRAIN_RES, WORLD_HALF } from '../../config'
+import { DISTRICTS, FORD, GRASS, TERRAIN_GEN, TERRAIN_RES, WORLD_HALF } from '../../config'
 import type { Simplex2D } from '../../core/noise'
+import { stripDist } from './districts'
 import { PALETTE } from './palette'
 import { buildRoadMesh, type RoadGround } from './roadMesh'
-import { BIOME_ID, WATER_LEVEL, type Biome, type Season } from './types'
+import { BIOME_ID, WATER_LEVEL, type Biome, type Season, type Settlement } from './types'
 
 const { smoothstep } = THREE.MathUtils
 
@@ -11,6 +12,8 @@ const { smoothstep } = THREE.MathUtils
 export interface TerrainGrid extends RoadGround {
 	biomes: Uint8Array
 	noise: Simplex2D
+	/** For their runways: packed earth, lighter than a road's ruts. */
+	settlements?: readonly Settlement[]
 }
 
 type Plot = 'grain' | 'ploughed' | 'green'
@@ -64,6 +67,8 @@ function vertexColor(
 			break
 		default: // forest, road, mud, village, base: flat paint
 			out.copy(col[b])
+			if (b === 'road' && g.settlements?.some((s) => s.strip && stripDist(s.strip, x, z) < s.strip.half + 2))
+				out.lerp(col.sand, DISTRICTS.airfield.pale)
 	}
 	out.multiplyScalar(winter ? 0.96 + 0.04 * n.noise(x * 0.3, z * 0.3) : 0.9 + 0.1 * n.noise(x * 0.3, z * 0.3))
 }

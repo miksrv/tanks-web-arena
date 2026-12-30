@@ -1,74 +1,17 @@
 import * as THREE from 'three'
 import { shuffled } from '../../core/math'
-import {
-	COAST,
-	FLANKS,
-	QUARTER,
-	TERRAIN_GEN,
-	WORLD,
-	WORLD_HALF,
-	type ArchetypeDef,
-	type BattleMode,
-} from '../../config'
-import type { Railway } from './railway'
+import { COAST, FLANKS, QUARTER, TERRAIN_GEN, WORLD, WORLD_HALF } from '../../config'
 import { groves, outerLanePoints } from './flanks'
 import { encounterScreens, screenedLane, type Screens } from './screens'
-import { crossingPath, type River } from './river'
-import { assaultPoint, comersIn, hasQuarter, layBreakthrough, layFrontline, wayIn } from './points'
+import type { LayoutTarget } from './layoutTarget'
+import { crossingPath, setBridgeDecks } from './river'
+import { assaultPoint, enterFromFlank, hasQuarter, layBreakthrough, layFrontline } from './points'
+import { centreDistrict, countryDistricts, stripDist } from './districts'
 import { inHollow } from './relief'
-import { layRoads, type RoadExit } from './roads'
-import type { RoadNetwork } from './roadNetwork'
+import { layRoads } from './roads'
 import { smoothPath } from './smoothPath'
 import { alongStreets, layStreets } from './streets'
-import {
-	WATER_LEVEL,
-	type Bunker,
-	type Crossing,
-	type Features,
-	type LanePoint,
-	type NeutralPoint,
-	type LayoutAxis,
-	type Patch,
-	type Point,
-	type Relief,
-	type Rnd,
-	type Settlement,
-} from './types'
-
-/** The terrain state the layout fills in (Terrain implements it). */
-export interface LayoutTarget {
-	readonly rnd: Rnd
-	readonly flankRnd: Rnd
-	readonly axis: LayoutAxis
-	readonly bases: Point[]
-	readonly features: Features
-	readonly river: River
-	readonly hasRiver: boolean
-	readonly riverWidth: number
-	readonly crossings: Crossing[]
-	readonly settlements: Settlement[]
-	readonly forests: Patch[]
-	readonly lakes: Patch[]
-	readonly bogs: Patch[]
-	readonly bunkers: Bunker[]
-	readonly lanes: LanePoint[][]
-	readonly roads: RoadNetwork
-	readonly tracks: RoadNetwork
-	readonly streets: RoadNetwork
-	readonly roadExits: RoadExit[]
-	routeDist(x: number, z: number, far?: boolean): number
-	readonly anchors: LanePoint[]
-	readonly mode: BattleMode
-	readonly defender: 0 | 1
-	readonly params: ArchetypeDef
-	readonly relief_: Relief
-	readonly railway: Railway | null
-	readonly neutrals: NeutralPoint[]
-	windmill: { x: number; z: number; rot: number } | null
-	heightAnalytic(x: number, z: number, withBridges?: boolean): number
-	reliefAt(x: number, z: number): number
-	seaward(x: number, z: number): number
-}
+import { WATER_LEVEL, type Crossing, type LanePoint, type Point, type Rnd, type Settlement } from './types'
 
 const pick = (rnd: Rnd, [a, b]: readonly [number, number]) => a + Math.floor(rnd() * (b - a + 1))
 const { placeTries: PLACE_TRIES } = TERRAIN_GEN
@@ -100,10 +43,12 @@ export class MapLayout {
 		}
 		this.screens = encounterScreens(this.t)
 		this.villages()
+		const fort = countryDistricts(this.t, (x, z, rr) => this.openCountry(x, z, rr))
 		this.farmsteads()
 		this.forestPatches()
-		this.bridgeDecks()
+		setBridgeDecks(this.t)
 		this.roadsAndLanes()
+		fort()
 		this.bunkerPositions()
 		this.lakePatches()
 		this.bogPatches()
@@ -117,12 +62,27 @@ export class MapLayout {
 		const { settlements, bases, neutrals, railway } = this.t
 		return (
 			settlements.every((s) => Math.hypot(s.x - x, s.z - z) > s.r + rr + 20) &&
+			settlements.every((s) => !s.strip || stripDist(s.strip, x, z) > s.strip.half + rr + 20) &&
 			bases.every((b) => Math.hypot(b.x - x, b.z - z) > rr + 90) &&
 			neutrals.every((n) => Math.hypot(n.x - x, n.z - z) > rr + 70) &&
 			(!railway || railway.dist(x, z) > rr + 18) &&
 			this.t.seaward(x, z) < COAST.start - rr - 30 &&
 			(!this.screens || this.screens.woods.every((w) => Math.hypot(w.x - x, w.z - z) > w.r + rr + 10))
 		)
+	}
+
+	/** Room for a district off in the country: clear of the places, the river and its bridges. */
+	private openCountry(x: number, z: number, rr: number) {
+		return (
+			this.riverGap(x, z) > rr + this.halfRiver + 25 &&
+			this.clearOfPlaces(x, z, rr) &&
+			this.clearOfBridges(x, z, rr)
+		)
+	}
+
+	/** No runway within `d` m: a lake's or a bog's basin would sink its end. */
+	private offRunways(x: number, z: number, d: number) {
+		return this.t.settlements.every((s) => !s.strip || stripDist(s.strip, x, z) > s.strip.half + d)
 	}
 
 	private clearOfBridges(x: number, z: number, rr: number) {
@@ -203,7 +163,8 @@ export class MapLayout {
 			t.neutrals.push(n)
 			t.anchors[1] = { ...n, fixed: true }
 			// The main street runs across the way in: no straight view up it from a start
-			return this.addTown(n.x, n.z, Math.atan2(dz, dx) + Math.PI / 2, true)
+			this.addTown(n.x, n.z, Math.atan2(dz, dx) + Math.PI / 2, true)
+			return
 		}
 		if (t.mode === 'breakthrough') {
 			const town = layBreakthrough(t)
@@ -216,15 +177,27 @@ export class MapLayout {
 			return
 		}
 		const a = t.anchors[1]
-		this.addTown(a.x, a.z, Math.atan2(dz, dx))
+		const town = this.addTown(a.x, a.z, Math.atan2(dz, dx), false, true)
+		// A station stands on the line: the middle lane runs through it
+		if (town?.variant === 'station') t.anchors[1] = { x: town.x, z: town.z, fixed: true }
 	}
 
-	/** The town, the factory district or (round the one point of an assault or an encounter) a village; left out on some maps unless `always` (a Frontline's point stands in it). */
-	private addTown(x: number, z: number, rot: number, always = false) {
-		if (!always && this.r() < TERRAIN_GEN.noTown) return
+	/**
+	 * The town, the factory district or (round the one point of an assault or an encounter) a village; left out on some
+	 * maps unless `always` (a Frontline's point stands in it). On some maps a district stands there instead
+	 * (`centreDistrict`; `movable`: nothing holds the centre where it is). Returns what was put there.
+	 */
+	private addTown(x: number, z: number, rot: number, always = false, movable = false): Settlement | null {
+		const asked = this.t.place
+		const district = centreDistrict(this.t, x, z, movable)
+		if (!always && this.r() < TERRAIN_GEN.noTown && !asked) return null
 		const roll = this.r()
+		if (district) {
+			this.t.settlements.push(district)
+			return district
+		}
 		const { factory, village } = QUARTER.places
-		const variant = hasQuarter(this.t.mode)
+		const rolled = hasQuarter(this.t.mode)
 			? roll < factory
 				? 'factory'
 				: roll < factory + village
@@ -233,7 +206,8 @@ export class MapLayout {
 			: roll < 0.35
 				? 'factory'
 				: 'ruins'
-		this.t.settlements.push({
+		const variant = asked === 'ruins' || asked === 'factory' || asked === 'village' ? asked : rolled
+		const town: Settlement = {
 			kind: 'town',
 			x,
 			z,
@@ -243,7 +217,9 @@ export class MapLayout {
 			church: true,
 			walls: false,
 			orchard: false,
-		})
+		}
+		this.t.settlements.push(town)
+		return town
 	}
 
 	private villages() {
@@ -309,22 +285,6 @@ export class MapLayout {
 		}
 	}
 
-	/** Bridge decks: a little below the lower bank, always above the water; the ramp grows with the higher bank. */
-	private bridgeDecks() {
-		const { t } = this
-		for (const c of t.crossings) {
-			if (c.kind !== 'bridge') continue
-			const reach = c.half + WORLD.bridgeRamp[0]
-			const g = [-1, 1].map((s) => t.heightAnalytic(c.x + c.nx * s * reach, c.z + c.nz * s * reach, false))
-			c.h = THREE.MathUtils.clamp(Math.min(g[0], g[1]) - 2, WATER_LEVEL + 2.5, WATER_LEVEL + 6)
-			c.ramp = THREE.MathUtils.clamp(
-				(Math.max(g[0], g[1]) - c.h) / 0.22,
-				WORLD.bridgeRamp[0],
-				WORLD.bridgeRamp[1],
-			)
-		}
-	}
-
 	/**
 	 * Roads and lanes: base → crossing → base for every crossing (or straight through an anchor). Each lane leaves
 	 * the base from its own gate (spread 45 m apart across the axis) and winds through two intermediate points with
@@ -384,7 +344,7 @@ export class MapLayout {
 				gE,
 				E,
 			]
-			if (hasQuarter(t.mode) && first === t.anchors[1]) this.enterFromFlank(lane)
+			if (hasQuarter(t.mode) && first === t.anchors[1]) enterFromFlank(t, lane)
 			const way = alongStreets(t, lane)
 			t.lanes.push(way)
 			t.tracks.add(smoothPath(way.slice(1, -1), 12)) // the base centres are where tanks stand, not a way
@@ -392,20 +352,6 @@ export class MapLayout {
 		t.tracks.buildGrid()
 		layRoads(t)
 		layStreets(t)
-	}
-
-	/** The centre lane comes into a point behind a quarter from a flank (away from a sea), on the half of whoever drives in. */
-	private enterFromFlank(lane: LanePoint[]) {
-		const { t } = this
-		const roll = t.flankRnd() < 0.5 ? 1 : -1
-		const dry = (p: Point) => t.seaward(p.x, p.z) < COAST.start - 40
-		const comers = comersIn(t)
-		const side = [roll, -roll].find((s) => comers.every((c) => wayIn(t, c, s).every(dry))) ?? roll
-		for (const c of comers) {
-			const [far, near] = wayIn(t, c, side)
-			if (c === 0) lane.splice(2, 2, far, near)
-			else lane.splice(-4, 2, near, far)
-		}
 	}
 
 	/** Bunkers: concrete pillboxes flanking a lane a little before the crossing on each side. */
@@ -451,6 +397,7 @@ export class MapLayout {
 				const x = (r() * 2 - 1) * (this.playable - rr - 10)
 				const z = (r() * 2 - 1) * (this.playable - rr - 10)
 				if (this.riverGap(x, z) < rr + 70 || !this.clearOfPlaces(x, z, rr)) continue
+				if (!this.offRunways(x, z, rr * 2.9)) continue
 				if (t.routeDist(x, z, true) < rr + 12) continue
 				if (t.bases.some((b) => Math.hypot(b.x - x, b.z - z) < rr + 100)) continue
 				if (!inHollow(t.reliefAt.bind(t), x, z, rr)) continue
@@ -475,7 +422,7 @@ export class MapLayout {
 				const rr = 24 + r() * 26
 				const { x, z } = this.randomPoint(rr + 10)
 				if (this.riverGap(x, z) < rr + 70 || !this.clearOfPlaces(x, z, rr)) continue
-				if (!this.clearOfBridges(x, z, rr)) continue
+				if (!this.clearOfBridges(x, z, rr) || !this.offRunways(x, z, rr * 2.5)) continue
 				if (t.forests.some((o) => Math.hypot(o.x - x, o.z - z) < o.r * 0.6 + rr)) continue
 				if ([...t.lakes, ...t.bogs].some((o) => Math.hypot(o.x - x, o.z - z) < o.r + rr + 25)) continue
 				if (t.bunkers.some((o) => Math.hypot(o.x - x, o.z - z) < rr * 2.4 + 14)) continue
