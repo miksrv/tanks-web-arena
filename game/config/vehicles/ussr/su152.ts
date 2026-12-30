@@ -23,6 +23,7 @@ export const su152: TankDef = {
 	armor: { front: 75, side: 60, rear: 60, top: 25, tFront: 75, tSide: 60, tRear: 60 },
 	viewRange: 340,
 	sight: 3.2,
+	marks: 'chevrons',
 	camo: 0.2,
 	shape: {
 		...KV_SPG_HULL,

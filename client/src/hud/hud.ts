@@ -135,6 +135,7 @@ export class Hud {
 		wireFullscreenButton($('fullBtn'))
 		wireInstallButton($('installBtn'), $('rotateInstallBtn'))
 		$('leaveBtn').addEventListener('click', () => this.askLeave())
+		$('pausePrefsBtn').onclick = () => this.garage.settings.open(true)
 		this.garage.onStats = (id) => this.go(this.mine(), id, true)
 		this.garage.registered = () => this.stats.account.registered
 		$('accountBtn').onclick = () => {
@@ -336,6 +337,7 @@ export class Hud {
 			)
 		show($('dim'), askForLock && f.paused)
 		show($('leaveBtn'), askForLock && f.canLeave)
+		show($('pausePrefsBtn'), askForLock && (f.paused || f.canLeave))
 		this.labels.update(f.player, f.tanks, f.rig.camera, f.time)
 		this.signalMarks.update(f.player, f.rig.camera, f.world.terrain)
 		this.notifications.update(f.dt, f.rig.camera)

@@ -22,6 +22,7 @@ export const su100: TankDef = {
 	armor: { front: 110, side: 45, rear: 45, top: 20, tFront: 110, tSide: 45, tRear: 45 },
 	viewRange: 370,
 	sight: 4.2,
+	marks: 'chevrons',
 	camo: 0.3,
 	shape: {
 		...T34_SPG_HULL,

@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { COMBAT, GRAVITY, HE_FRAG, MORTAR, ZONES, type CrewRole, type FragKind } from '../config'
 import type { Station } from '../match/stations'
 import type { Structure } from '../world/buildings'
@@ -26,7 +26,7 @@ export interface Shell {
 	howitzer: boolean
 	gravity: number
 	life: number
-	/** Distance flown, for the tracer length. */
+	/** m flown (the tracer is no longer than this). */
 	dist: number
 	/** Rocket mortar round: leaves a smoke trail and bursts with a shock wave. */
 	shock: boolean
@@ -120,9 +120,7 @@ interface Contact {
 
 /** Shells in flight: segment-swept each frame against tanks (alive or wrecked), buildings, rocks, trees and the ground. */
 export class Shells {
-	readonly lines: THREE.LineSegments
 	readonly list: Shell[] = []
-	private readonly pos = new Float32Array(COMBAT.maxShells * 6)
 	/** Every shot, right after it is added (muzzle flash, sound, shake). */
 	onFire?: (owner: Tank, shot: ShotParams) => void
 	onTankHit?: (target: Tank, by: Tank, hit: HitResult, shell: ShellSpec) => void
@@ -143,20 +141,16 @@ export class Shells {
 	 * (`remove` takes a shell away when the server says where it landed).
 	 */
 	passive = false
+	/** A shell is out of the air, its position being where it ended (`Tracers` draws the last of its way). */
+	onGone?: (s: Shell) => void
 	private nextId = 1
-
-	constructor() {
-		const geo = new THREE.BufferGeometry()
-		geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3))
-		geo.setDrawRange(0, 0)
-		const mat = new THREE.LineBasicMaterial({ color: '#ffd080', transparent: true, opacity: 0.9 })
-		this.lines = new THREE.LineSegments(geo, mat)
-		this.lines.frustumCulled = false
-	}
 
 	/** `id`: the shell's number as the server gave it (a local battle numbers its own). */
 	fire(owner: Tank, p: ShotParams, id = this.nextId++, look: ShellLook = {}) {
-		if (this.list.length >= COMBAT.maxShells) this.list.shift()
+		if (this.list.length >= COMBAT.maxShells) {
+			const old = this.list.shift()
+			if (old) this.onGone?.(old)
+		}
 		this.stats.fired++
 		this.list.push({
 			id,
@@ -191,7 +185,9 @@ export class Shells {
 	/** The shell is gone (an online battle: the server reported its impact). */
 	remove(id: number) {
 		const i = this.list.findIndex((s) => s.id === id)
-		if (i >= 0) this.list.splice(i, 1)
+		if (i < 0) return
+		const [s] = this.list.splice(i, 1)
+		this.onGone?.(s)
 	}
 
 	update(dt: number, w: WorldRefs) {
@@ -218,7 +214,8 @@ export class Shells {
 			const bz = s.z + s.vz * dt
 			s.vy -= s.gravity * dt
 			s.life -= dt
-			s.dist += Math.hypot(bx - s.x, by - s.y, bz - s.z)
+			const step = Math.hypot(bx - ax, by - ay, bz - az)
+			s.dist += step
 			const c = this.passive && !s.ghost ? null : this.contact(s, w, ax, ay, az, bx, by, bz)
 			if (!c) {
 				s.x = bx
@@ -231,14 +228,19 @@ export class Shells {
 				if (s.life <= 0 || Math.abs(s.x) > COMBAT.outOfWorld || Math.abs(s.z) > COMBAT.outOfWorld) {
 					this.list.splice(i, 1)
 					this.stats.expired++
+					this.onGone?.(s)
 				}
 				continue
 			}
 			if (!s.ghost) this.resolve(s, w, c, ax, ay, az, bx, by, bz)
+			s.x = ax + (bx - ax) * c.t
+			s.y = ay + (by - ay) * c.t
+			s.z = az + (bz - az) * c.t
+			s.dist -= step * (1 - c.t)
 			this.list.splice(i, 1)
+			this.onGone?.(s)
 		}
 		dropFromFallen(w)
-		this.writeTracers()
 	}
 
 	/**
@@ -463,28 +465,5 @@ export class Shells {
 			if (dmg > 0) t.damage(dmg, by)
 			if (dmg > 0 || fx.tracked || fx.ring || fx.crew.length) this.onSplash?.(t, by, { dmg, ...fx })
 		}
-	}
-
-	/** Tracer streaks behind every shell in flight. */
-	private writeTracers() {
-		const arr = this.pos
-		let k = 0
-		for (const s of this.list) {
-			if (k >= COMBAT.maxShells) break
-			if (s.hidden) continue
-			const v = Math.hypot(s.vx, s.vy, s.vz) || 1
-			const tl = Math.min(COMBAT.tracerLen, s.dist)
-			const o = k * 6
-			arr[o] = s.x
-			arr[o + 1] = s.y
-			arr[o + 2] = s.z
-			arr[o + 3] = s.x - (s.vx / v) * tl
-			arr[o + 4] = s.y - (s.vy / v) * tl
-			arr[o + 5] = s.z - (s.vz / v) * tl
-			k++
-		}
-		const g = this.lines.geometry
-		g.setDrawRange(0, k * 2)
-		;(g.attributes.position as THREE.BufferAttribute).needsUpdate = true
 	}
 }

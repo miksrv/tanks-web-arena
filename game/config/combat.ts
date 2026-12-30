@@ -42,7 +42,6 @@ export const COMBAT = {
 	ramDamageMult: 1.4, // × relative speed × mass ratio (wrecks stay as cover until the round ends)
 	shellLife: 6, // s, max flight
 	howitzerShellLife: 18, // s, howitzer shells fly longer arcs (the siege mortar's longest)
-	tracerLen: 10, // m
 	maxShells: 128,
 	groundStep: 1, // m between ground samples along a shell's step (a crest narrower than this can be missed)
 	treeTrunk: 0.7, // m per unit of tree scale: a shell passing this close to a trunk (below its top) brings the tree down and bursts on it
@@ -252,7 +251,7 @@ export const DRIVE = {
 	 * cut (`shiftPull` of the acceleration), the hull nods (`HULL_ROCK.shift`) and takes up again. A gear is left
 	 * for the one below `down` of a gear under its start. A petrol-electric drive has no gears.
 	 */
-	gearbox: { spinUp: 0.6, spinDown: 0.3, idlePull: 0.35, shift: 0.24, shiftPull: 0.1, down: 0.25 },
+	gearbox: { spinUp: 0.6, spinDown: 0.3, idlePull: 0.35, shift: 0.3, shiftPull: 0.1, down: 0.25 },
 	softGroundAccel: 0.6, // share of the acceleration left on the slowest ground
 	speedTurnLoss: 0.35, // share of the hull turn rate lost at top speed
 	yawResponse: 6, // 1/s: how fast the hull turn rate follows the steering

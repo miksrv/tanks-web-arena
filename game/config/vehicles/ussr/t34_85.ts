@@ -22,6 +22,7 @@ export const t34_85: TankDef = {
 	armor: { front: 95, side: 55, rear: 45, top: 20, tFront: 90, tSide: 75, tRear: 52 },
 	viewRange: 380,
 	sight: 3.8,
+	marks: 'chevrons',
 	viewSector: 58,
 	camo: 0.16,
 	shape: {
