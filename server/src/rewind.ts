@@ -8,7 +8,7 @@ import { wrapAngle } from '@game/core/math'
 // where they are on the server by then (the browser draws the others a trip and `INTERP_DELAY` behind).
 
 /** s the vehicles' places are kept for, and the most a shot is judged in the past (a slower link aims ahead). */
-export const REWIND_MAX = 0.5
+const REWIND_MAX = 0.5
 
 /**
  * s a person's view of the battle was behind when they fired: their browser was drawing the snapshot of `view` (the

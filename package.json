@@ -1,7 +1,7 @@
 {
   "name": "tanks-web-arena",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.16.1",
   "type": "module",
   "scripts": {
     "dev": "vite -c client/vite.config.ts",
@@ -33,7 +33,7 @@
     "@types/three": "^0.188.0",
     "@types/ws": "^8.18.2",
     "eslint": "^10.17.0",
-    "eslint-config-prettier": "^10.2.0",
+    "eslint-config-prettier": "^10.3.0",
     "globals": "^17.15.1",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",

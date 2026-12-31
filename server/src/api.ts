@@ -111,7 +111,7 @@ async function deliver(item: (typeof pending)[number]): Promise<boolean> {
 let flushing: Promise<void> | null = null
 
 /** Deliver what waits, oldest first, until one is not taken. Resolves when this round of tries is over. */
-export function flush(): Promise<void> {
+function flush(): Promise<void> {
 	// Cleared in `finally`, never inside the round: with nothing waiting the round ends before `flushing` is even
 	// set, and clearing it there left a finished round in place for good, so nothing was ever delivered again
 	flushing ??= deliverAll().finally(() => {
