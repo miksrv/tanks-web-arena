@@ -1,6 +1,6 @@
 # Design system
 
-One look for the battle screen, the garage and every dialog. The rules live in `client/index.html` (the `:root` variables and the rules above `#hud`); this page says what they are and how to use them. A new element is built from what is here: no new colours, corner styles, fonts or shadows.
+One look for the battle screen, the garage and every dialog. The variables (`:root`) are in `client/index.html`, with the loading screen; the rules are in `client/src/styles/`, a file per screen, joined in order by `index.css` (a later file may refine an earlier one); this page says what they are and how to use them. A new element is built from what is here: no new colours, corner styles, fonts or shadows.
 
 ## Principles
 
@@ -139,7 +139,7 @@ A whole screen over the garage, for what is too much for a modal, with its own a
 
 ### Forms
 
-The sign-in dialog and the account's settings beside the player's own page (rules under `.account` in index.html). A field that cannot be changed now is disabled, its text dim, and its form has no button.
+The sign-in dialog and the account's settings beside the player's own page (`client/src/styles/account.css`). A field that cannot be changed now is disabled, its text dim, and its form has no button.
 
 - **Field** (`label.field`): a caption over the input. The input is `--hud-tile` with a hairline edge, `--hud-radius-s`, 14px ink text; focused, a khaki edge.
 - **Tabs**: two tiles side by side; the chosen one has the selected frame.

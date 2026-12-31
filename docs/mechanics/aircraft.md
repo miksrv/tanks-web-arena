@@ -7,7 +7,7 @@ The prototype worked and is put aside for now: no battle has aircraft, the bots 
 The code is kept, out of the build:
 
 - the aircraft's own files are whole but out of the type check, the lint and the bundle (nothing imports them): `game/air/`, `game/ai/pilot.ts`, `game/ai/airGunner.ts`, `game/config/air.ts`, `game/config/vehicles/air/`, `game/tank/model/plane.ts`, `client/src/fx/planeEngines.ts`, `client/src/hud/planeSight.ts` (the excludes are in `game/tsconfig.json`, `client/tsconfig.json` and `eslint.config.js`);
-- where they plug into the rest, the lines are commented out with `// [air]`, and what stands in for them meanwhile sits between `// [no-air] begin` and `// [no-air] end`; the sight's markup and styles in `client/index.html` are inside `[air] begin` … `[air] end` comments;
+- where they plug into the rest, the lines are commented out with `// [air]`, and what stands in for them meanwhile sits between `// [no-air] begin` and `// [no-air] end`; the sight's markup in `client/index.html` and its styles in `client/src/styles/sight.css` are inside `[air] begin` … `[air] end` comments;
 - the texts (`battle.air.*`, `hud.air.*`, the names `il2` and `ju87`) stay in the translations.
 
 To bring it back: `node scripts/aviation-on.mjs` (drops the `[no-air]` blocks, uncomments the `[air]` lines and the excludes, formats), then `npm run check`, and fix what the code beside it changed meanwhile. The rules below are those of the prototype as it was.

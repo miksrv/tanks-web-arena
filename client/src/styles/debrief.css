@@ -1,0 +1,620 @@
+/* The summary of the battle just fought */
+
+/*
+ * The battle just fought, once on the return to the garage: a screen of its own over it (no address, no top
+ * bar), everything down the middle: the outcome, the numbers in a row, the score with the medals beside it,
+ * both sides, the exchange of hits, the way out
+ */
+#debriefPage {
+	position: absolute;
+	inset: 0;
+	z-index: 12;
+	display: none;
+	background: var(--map-ground);
+}
+#debriefPage.on {
+	display: block;
+}
+#debriefScroll {
+	height: 100%;
+	overflow: auto;
+}
+#debrief {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: 48px;
+	max-width: 1240px;
+	margin: 0 auto;
+	padding: 32px 20px 40px;
+}
+#debrief .gpanel h2 {
+	justify-content: center;
+}
+/* the way out, alone at the very bottom: large */
+#debrief .dactions {
+	display: flex;
+	justify-content: center;
+}
+#debrief .dactions .btn {
+	min-width: 360px;
+	padding: 18px 48px;
+	font-family: inherit;
+	font-size: 20px;
+	font-weight: bold;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--on-accent);
+	background: var(--khaki);
+	border: 1px solid var(--khaki);
+	border-radius: var(--hud-radius);
+	cursor: pointer;
+}
+#debrief .dactions .btn:hover {
+	filter: brightness(1.08);
+}
+/* the battle's summary plays in: each part waits for its moment (data-at), then rises into place */
+#debrief [data-at]:not(.count) {
+	transition:
+		opacity 0.45s ease-out,
+		transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+#debrief.playing [data-at]:not(.count):not(.in) {
+	opacity: 0;
+	transform: translateY(12px);
+}
+#debrief .dskip {
+	position: sticky;
+	bottom: 10px;
+	margin: 0;
+	text-align: center;
+	font-size: 12px;
+	letter-spacing: 0.06em;
+	color: var(--dim);
+}
+#debrief:not(.playing) .dskip {
+	display: none;
+}
+/* the outcome in big letters, closing in from wide spacing, a khaki rule opening under it */
+#debrief .dhead {
+	padding: 10px 0 6px;
+	text-align: center;
+	text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
+}
+#debrief .dhead .kicker {
+	font-size: 12px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+#debrief .dhead .outcome {
+	margin: 8px 0 0;
+	font-size: 88px;
+	line-height: 1;
+	font-weight: 800;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--ink);
+}
+#debrief .dhead.win .outcome {
+	color: var(--khaki);
+}
+#debrief .dhead.loss .outcome {
+	color: var(--bad);
+}
+#debrief .dhead .rule {
+	display: block;
+	width: 420px;
+	max-width: 70%;
+	height: 2px;
+	margin: 14px auto 12px;
+	background: linear-gradient(90deg, transparent, var(--khaki), transparent);
+}
+#debrief .dhead.loss .rule {
+	background: linear-gradient(90deg, transparent, var(--bad), transparent);
+}
+#debrief.playing .dhead.in .outcome {
+	animation: debrief-title 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+#debrief.playing .dhead.in .rule {
+	animation: debrief-rule 0.9s ease-out 0.35s both;
+}
+@keyframes debrief-title {
+	from {
+		opacity: 0;
+		letter-spacing: 0.6em;
+		filter: blur(8px);
+	}
+}
+@keyframes debrief-rule {
+	from {
+		transform: scaleX(0);
+	}
+}
+#debrief .dhead .reason {
+	margin: 0;
+	font-size: 15px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+}
+#debrief .dhead .vehicle {
+	margin: 6px 0 0;
+	font-size: 13px;
+	letter-spacing: 0.04em;
+	color: var(--dim);
+}
+#statsPage .ussr,
+#debrief .ussr {
+	--team: var(--team-red);
+}
+#statsPage .germany,
+#debrief .germany {
+	--team: var(--team-blue);
+}
+#debrief .dhead .vehicle span {
+	color: var(--team);
+}
+/* «Рекорд!» (New best): a khaki badge that pops in */
+#debrief .best {
+	padding: 3px 8px;
+	font-size: 11px;
+	font-style: normal;
+	font-weight: bold;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--on-accent);
+	background: var(--khaki);
+	border-radius: var(--hud-radius-s);
+}
+#debrief.playing .best.in {
+	animation: debrief-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes debrief-pop {
+	from {
+		opacity: 0;
+		transform: scale(0.3);
+	}
+}
+/*
+ * the score on the page itself, across its width: the title between two hairlines, the total large in the
+ * middle, under it a column per part (what was done, the points for it), hairlines between the columns
+ */
+#debrief .dscore h2 {
+	display: flex;
+	align-items: center;
+	gap: 18px;
+	margin: 0;
+	font-size: 13px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--khaki);
+}
+#debrief .dscore h2::before,
+#debrief .dscore h2::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	background: var(--line);
+}
+#debrief .dscore .total {
+	position: relative;
+	margin: 26px auto 26px;
+	width: max-content;
+}
+#debrief .dscore .total .count {
+	display: block;
+	font-size: 80px;
+	line-height: 1;
+	font-weight: 800;
+	color: var(--khaki);
+	text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
+}
+#debrief .dscore .total .best {
+	position: absolute;
+	left: calc(100% + 14px);
+	top: 50%;
+	translate: 0 -50%;
+	white-space: nowrap;
+}
+/* the rank after the battle: the badge, the rank and its level, the level's bar filling by what the battle brought */
+#debrief .drank {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin: 0 auto;
+	width: min(100%, 640px);
+}
+#debrief .drank .rankicon,
+.crank .rankicon {
+	flex: none;
+	width: 44px;
+	height: 44px;
+	fill: var(--khaki);
+}
+#debrief .drank .who,
+.crank .who {
+	display: flex;
+	flex-direction: column;
+	flex: none;
+	min-width: 96px;
+}
+#debrief .drank .who b,
+.crank .who b {
+	font-size: 17px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--ink);
+}
+#debrief .drank small,
+.crank small {
+	font-size: 12px;
+	color: var(--dim);
+}
+#debrief .drank .bar,
+.crank .bar {
+	flex: 1;
+	min-width: 0;
+}
+#debrief .drank .bar small {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: 6px;
+}
+#debrief .drank .track,
+.crank .track {
+	height: 6px;
+	background: var(--line);
+	border-radius: 3px;
+	overflow: hidden;
+}
+#debrief .drank .track i,
+.crank .track i {
+	display: block;
+	height: 100%;
+	background: var(--khaki);
+}
+#debrief .drank .track i {
+	width: var(--to);
+	transition: width 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s;
+}
+#debrief.playing .drank:not(.in) .track i {
+	width: var(--from);
+}
+/* the vehicle's level under the rank: its portrait where the badge is */
+#debrief .dvehicle {
+	margin-top: 22px;
+}
+#debrief .dvehicle .rankicon {
+	width: 62px;
+	margin: 0 -9px;
+	object-fit: contain;
+}
+#debrief .drank .best {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 2px);
+	white-space: nowrap;
+}
+#debrief .sparts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+#debrief .spart {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 10px;
+	text-align: center;
+	border-left: 1px solid var(--line);
+}
+#debrief .spart:first-child {
+	border-left: 0;
+}
+#debrief .spart span {
+	font-size: 11px;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+#debrief .spart b {
+	font-size: 28px;
+	line-height: 1.1;
+	font-weight: 800;
+}
+#debrief .spart b:last-child {
+	font-size: 18px;
+	color: var(--khaki);
+}
+#debrief .spart.zero b {
+	color: var(--dim);
+}
+/* what leaving the battle took from the score */
+#debrief .spart.minus b {
+	color: var(--bad);
+}
+/* the battle's numbers: a row of counters in the middle, on the page itself */
+#debrief .dtiles {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 28px 56px;
+}
+#debrief .dtile {
+	position: relative;
+	min-width: 120px;
+	text-align: center;
+}
+#debrief .dtile .count {
+	display: block;
+	font-size: 48px;
+	line-height: 1.1;
+	font-weight: 800;
+}
+#debrief .dtile span {
+	display: block;
+	margin-top: 4px;
+	font-size: 11px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+#debrief .dtile small {
+	display: block;
+	margin-top: 3px;
+	font-size: 12px;
+	color: var(--dim);
+}
+/* over the number, as a tag, clear of it */
+#debrief .dtile .best {
+	position: absolute;
+	bottom: calc(100% + 6px);
+	left: 50%;
+	transform: translateX(-50%);
+	white-space: nowrap;
+}
+#debrief.playing .dtile .best.in {
+	animation-name: debrief-pop-centred;
+}
+@keyframes debrief-pop-centred {
+	from {
+		opacity: 0;
+		transform: translateX(-50%) scale(0.3);
+	}
+}
+/* a medal: its painted picture (client/src/hud/medalIcon.ts), fitted whole into the box it is given */
+.medalicon {
+	object-fit: contain;
+}
+/* a medal whose picture is not painted yet: its outline */
+.medalicon.blank {
+	fill: none;
+	stroke: var(--dim);
+	stroke-width: 2;
+}
+/* the battle's medals, each landing with a glint */
+#debrief .dmedals {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 14px;
+}
+#debrief .dmedal {
+	position: relative;
+	overflow: hidden;
+	width: 160px;
+	padding: 14px 10px 12px;
+	text-align: center;
+	background: var(--hud-tile);
+	border-top: 2px solid var(--khaki);
+	border-radius: var(--hud-radius-s);
+}
+#debrief .dmedal .medalicon {
+	width: 64px;
+	height: 88px;
+	filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
+}
+#debrief .dmedal b {
+	display: block;
+	margin-top: 6px;
+	font-size: 13px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--khaki);
+}
+#debrief .dmedal small {
+	display: block;
+	margin-top: 3px;
+	font-size: 12px;
+	color: var(--dim);
+}
+#debrief .dmedal::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: linear-gradient(105deg, transparent 38%, rgba(241, 226, 182, 0.28) 50%, transparent 62%);
+	transform: translateX(-130%);
+}
+#debrief.playing .dmedal.in {
+	animation: debrief-medal 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+#debrief.playing .dmedal.in::after {
+	animation: debrief-glint 1s ease-out 0.35s both;
+}
+@keyframes debrief-medal {
+	from {
+		opacity: 0;
+		transform: scale(1.6) rotate(-8deg);
+	}
+}
+@keyframes debrief-glint {
+	to {
+		transform: translateX(130%);
+	}
+}
+/* both sides, the player's on the left */
+#debrief .sides,
+#debrief .xsides {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 18px;
+}
+#debrief .side h3,
+#debrief .xside h3 {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	margin: 0 0 6px;
+	padding-bottom: 6px;
+	font-size: 14px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	border-bottom: 2px solid currentColor;
+}
+#debrief .side h3 {
+	color: var(--team);
+}
+#debrief .side table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 13px;
+}
+#debrief .side th {
+	padding: 3px 6px;
+	font-size: 10px;
+	font-weight: normal;
+	letter-spacing: 0.08em;
+	text-align: right;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+#debrief .side td {
+	padding: 5px 6px;
+	text-align: right;
+	border-bottom: 1px solid var(--line);
+}
+#debrief .side tr:last-child td {
+	border-bottom: 0;
+}
+#debrief .side th:nth-child(2),
+#debrief .side td:nth-child(2) {
+	text-align: left;
+}
+#debrief .side td small {
+	margin-left: 6px;
+	font-size: 11px;
+	color: var(--dim);
+}
+/* the level of the tanker's vehicle: a bare number after its name, as on a vehicle's card in the garage */
+#debrief .side td .lvl {
+	margin-left: 6px;
+	font-size: 11px;
+	font-style: normal;
+	font-weight: 600;
+	color: var(--khaki);
+}
+#debrief .side td.place {
+	width: 16px;
+	text-align: left;
+	color: var(--dim);
+}
+#debrief .side tr.me td {
+	color: var(--khaki);
+	background: rgba(216, 194, 122, 0.1);
+}
+#debrief .side .person {
+	width: 11px;
+	height: 11px;
+	margin-right: 5px;
+	vertical-align: -1px;
+	fill: currentColor;
+}
+/* the exchange of hits: a card per enemy vehicle, the damage large with a bar */
+#debrief .xside.dealt h3 {
+	color: var(--ok);
+}
+#debrief .xside.taken h3 {
+	color: var(--bad);
+}
+#debrief .xcard {
+	margin-bottom: 8px;
+	padding: 10px 12px;
+	background: var(--hud-tile);
+	border-left: 3px solid transparent;
+	border-radius: var(--hud-radius-s);
+}
+#debrief .dealt .xcard.killed {
+	border-left-color: var(--ok);
+}
+#debrief .taken .xcard.killed {
+	border-left-color: var(--bad);
+}
+#debrief .xtop {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+}
+#debrief .xtop .who {
+	flex: 1;
+	min-width: 0;
+	font-size: 14px;
+	font-weight: bold;
+}
+#debrief .xtop .who small {
+	margin-left: 6px;
+	font-size: 12px;
+	font-weight: normal;
+	color: var(--dim);
+}
+#debrief .xtop b {
+	font-size: 20px;
+}
+#debrief .xtop .kill {
+	padding: 1px 6px;
+	font-size: 10px;
+	font-style: normal;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	border: 1px solid currentColor;
+	border-radius: var(--hud-radius-s);
+}
+#debrief .dealt .kill {
+	color: var(--ok);
+}
+#debrief .taken .kill {
+	color: var(--bad);
+}
+#debrief .xbar {
+	height: 4px;
+	margin: 7px 0;
+	background: rgba(0, 0, 0, 0.45);
+	border-radius: 2px;
+}
+#debrief .xbar i {
+	display: block;
+	height: 100%;
+	border-radius: 2px;
+	background: var(--ok);
+}
+#debrief .taken .xbar i {
+	background: var(--bad);
+}
+#debrief .chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+	font-size: 12px;
+	color: var(--dim);
+}
+#debrief .xchip b {
+	color: var(--ink);
+}
+#debrief .places {
+	display: block;
+	margin-top: 4px;
+	font-size: 12px;
+	color: var(--dim);
+}

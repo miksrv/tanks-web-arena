@@ -2,7 +2,7 @@
 // ranked server, the scripts and the configs it
 // - drops the lines between `// [no-air] begin` and `// [no-air] end` (what stands in for the aircraft meanwhile),
 // - uncomments the lines marked `// [air] `,
-// - in client/index.html takes away the `/* [air] begin` … `[air] end */` and `<!-- [air] begin` … `[air] end -->`
+// - in client/index.html and client/src/styles/ takes away the `/* [air] begin` … `[air] end */` and `<!-- [air] begin` … `[air] end -->`
 //   lines round the aircraft's sight,
 // then formats what it changed. Run once, then `npm run check`: the code beside the aircraft may have moved on since.
 //
@@ -23,7 +23,7 @@ function walk(dir, out = []) {
 		if (SKIP.has(name)) continue
 		const p = join(dir, name)
 		if (statSync(p).isDirectory()) walk(p, out)
-		else if (/\.(ts|mjs|js|json|html)$/.test(name) && p !== SELF) out.push(p)
+		else if (/\.(ts|mjs|js|json|html|css)$/.test(name) && p !== SELF) out.push(p)
 	}
 	return out
 }

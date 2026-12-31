@@ -1,7 +1,7 @@
 import { installed } from './pwa/install'
 
 /**
- * A phone held upright: the `#rotate` screen covers the page (its `@media` rule in client/index.html says the same;
+ * A phone held upright: the `#rotate` screen covers the page (its `@media` rule in client/src/styles/touch.css says the same;
  * keep the two alike). Tablets play either way; a phone only on its side.
  */
 const PHONE_UPRIGHT = '(hover: none) and (pointer: coarse) and (orientation: portrait) and (max-width: 600px)'

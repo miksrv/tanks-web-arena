@@ -1,0 +1,238 @@
+/* The statistics page and what is beside it */
+
+/*
+ * «Статистика» (Statistics): a page over the garage on the loading screen's map ground: the history
+ * (#career), a registered player's account on the left
+ */
+#statsPage {
+	position: absolute;
+	inset: 0;
+	z-index: 10;
+	display: none;
+	flex-direction: column;
+	box-sizing: border-box;
+	/* under the garage's own top bar, which stays over the page; the page
+	   scrolls below it */
+	padding-top: 76px;
+	background: var(--map-ground);
+}
+#statsScroll {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	/* the content fades out under the top bar's edge */
+	mask-image: linear-gradient(transparent, #000 14px);
+}
+#statsPage.on {
+	display: flex;
+}
+#garage.paged .gbar {
+	z-index: 11;
+}
+#statsPage .pbar,
+#statsPage .pcols {
+	box-sizing: border-box;
+	/* edge to edge, as the garage's top bar and columns: the same 20px at the sides */
+	width: 100%;
+}
+#garage .pbar {
+	/* the back button as tall as the top bar's buttons */
+	--go-h: 40px;
+	display: flex;
+	align-items: center;
+	gap: 18px;
+	padding: 12px 20px;
+}
+#garage .pbar h2 {
+	margin: 0;
+	font-size: 18px;
+	line-height: 1;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--khaki);
+}
+#garage .pbar h2 small {
+	display: block;
+	margin-top: 5px;
+	font-size: 11px;
+	font-weight: normal;
+	letter-spacing: 0.12em;
+	color: var(--dim);
+}
+#garage .barbtn svg.chevron {
+	width: 9px;
+	height: 14px;
+}
+#statsPage .pcols {
+	display: grid;
+	grid-template-columns: 340px minmax(0, 1fr);
+	align-items: start;
+	gap: 12px;
+	padding: 0 20px 28px;
+}
+#statsPage.solo .pcols {
+	grid-template-columns: minmax(0, 1fr);
+}
+#statsPage .pmain,
+#career {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+#statsPage [hidden] {
+	display: none !important;
+}
+/* a registered player's card beside their statistics: the name in the game, the sign-in name, the link */
+#statsPage #playerCard h2 {
+	margin: 0 0 4px;
+	font-size: 24px;
+	letter-spacing: 0.04em;
+	text-transform: none;
+	color: var(--ink);
+	overflow-wrap: anywhere;
+}
+/* the card's head: the picture in a ring, the name and since when beside it; under them the rank */
+#playerCard .pwho {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+#playerCard .pwho > div {
+	min-width: 0;
+}
+#playerCard .avatar {
+	flex: none;
+	width: 72px;
+	height: 72px;
+	fill: var(--dim);
+	fill-rule: evenodd;
+	background: var(--hud-tile);
+	border-radius: 50%;
+}
+#playerCard .avatar .face {
+	opacity: 0.45;
+}
+#playerCard .avatar .ring {
+	fill: none;
+	stroke: var(--khaki);
+	stroke-width: 1.5;
+}
+#playerCard .rank {
+	margin-top: 14px;
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+}
+#playerCard .crank {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+}
+#playerCard .crank .bar {
+	flex: 1 1 100%;
+}
+#playerCard .since {
+	margin: 0;
+	font-size: 12px;
+	color: var(--dim);
+}
+#playerCard .row {
+	margin-top: 14px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+#playerCard .done {
+	margin: 10px 0 0;
+	font-size: 12px;
+	color: var(--khaki);
+}
+/* the column beside the history: the player's card, and on one's own page the account's settings under it */
+#statsPage .pside,
+#statsPage .settings {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+#statsPage .settings .login {
+	margin: 10px 0 0;
+	font-size: 12px;
+	color: var(--dim);
+}
+/* «Страница не найдена» (Page not found): the whole screen, nothing over it (no top bar, no title), in the
+   middle; «Нет подключения» (No connection): a panel under the page's title */
+#garage:has(#statsPage.lost.on) .gbar,
+#statsPage.lost .pbar {
+	display: none;
+}
+#statsPage.lost #notFound {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	max-width: none;
+	margin: 0;
+	background: none;
+	border: 0;
+	box-shadow: none;
+}
+#statsPage.lost #notFound .code {
+	font-size: 140px;
+}
+#notFound {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 640px;
+	margin: 24px auto 0;
+	padding: 40px 32px;
+	text-align: center;
+}
+#notFound .code {
+	font-size: 96px;
+	font-weight: bold;
+	line-height: 1;
+	letter-spacing: 0.08em;
+	color: var(--khaki);
+}
+#notFound .sign {
+	width: 64px;
+	height: 64px;
+	fill: var(--dim);
+}
+#statsPage #notFound h2 {
+	margin: 12px 0 8px;
+	justify-content: center;
+	font-size: 18px;
+	text-align: center;
+}
+#notFound p {
+	margin: 0 0 20px;
+	font-size: 14px;
+	color: var(--dim);
+}
+#statsPage .none,
+#debrief .none {
+	margin: 0;
+	font-size: 13px;
+	color: var(--dim);
+}
+#statsPage h3 small,
+#debrief h3 small,
+#career h2 small {
+	font-size: 11px;
+	font-weight: normal;
+	letter-spacing: 0.06em;
+	text-transform: none;
+	color: var(--dim);
+}
+#statsPage .count,
+#statsPage td,
+#debrief .count,
+#debrief td,
+#career b {
+	font-variant-numeric: tabular-nums;
+}
