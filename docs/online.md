@@ -157,12 +157,12 @@ npm run api:install      # once: the API's PHP libraries (needs PHP 8.3+ and Com
 npm run dev              # the game on :5181, and the API beside it (an SQLite file in api/writable/)
 npm run dev:lan          # the same, reachable from the local network
 npm run server           # build the ranked server and run it here on :3100
-npm run server:deploy    # build it, copy it to the server machine and restart it there in Docker
+npm run server:deploy    # build it, copy it to the server machine and restart it there (not while a battle is on)
 ```
 
 Settings, all outside the repository:
 
 - `api/.env` (see `api/env`): `game.server`, the ranked server's `host:port` the game is told to use, and `game.secret`.
-- `server/.env`, read by `server:deploy`: `API_URL` (the API as the server reaches it, e.g. `http://<this machine>:5181/api/`) and `API_SECRET` (the same value as `game.secret`).
+- The ranked server's environment: `API_URL` (the API as the server reaches it, e.g. `http://<this machine>:5181/api/`), `API_SECRET` (the same value as `game.secret`) and `PORT`. On the server machine they are in the `env` file beside `compose.yaml` (a Docker Compose project: the service `game` behind Caddy), which `server:deploy` never touches.
 
 The `?server=host:port` URL parameter names another server for one page.
