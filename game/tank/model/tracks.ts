@@ -5,7 +5,7 @@ import { TRACK_BELT_U, TRACK_TILE_LINKS } from './textures'
 import type { TrackEnd, TrackRun } from './wheels'
 
 /** Both track bands of a vehicle, and how the belt texture runs along them. */
-export interface TrackMesh {
+interface TrackMesh {
 	geometry: THREE.BufferGeometry
 	/** Texture tiles per metre of belt: a whole number of links goes round the band. */
 	tilesPerMetre: number

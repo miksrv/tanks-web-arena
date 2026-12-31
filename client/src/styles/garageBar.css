@@ -1,0 +1,94 @@
+/* The buttons of the garage's top bar, and the garage in a small window */
+
+#garage .barbtn {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	box-sizing: border-box;
+	height: var(--go-h);
+	max-width: 220px;
+	padding: 0 14px 0 12px;
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: bold;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--ink);
+	background: var(--hud-bg);
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius);
+	cursor: pointer;
+}
+#garage .barbtn span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+#garage .barbtn.guest {
+	color: var(--khaki);
+}
+#garage .barbtn svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	fill: var(--khaki);
+}
+#garage .barbtn:hover {
+	border-color: var(--khaki);
+}
+#garage .helpbtn {
+	box-sizing: border-box;
+	width: var(--go-h);
+	height: var(--go-h);
+	flex: none;
+	padding: 0;
+	font-size: 20px;
+	font-weight: bold;
+	font-family: inherit;
+	color: var(--khaki);
+	background: var(--hud-bg);
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius);
+	cursor: pointer;
+}
+#garage .helpbtn svg {
+	display: block;
+	width: 18px;
+	height: 18px;
+	margin: auto;
+	fill: currentColor;
+}
+#garage .helpbtn:hover {
+	border-color: var(--khaki);
+}
+/* the language switch: the other language's two letters in place of an icon */
+#garage #langBtn {
+	font-size: 14px;
+}
+/* the sound switch: waves while on, a cross while off */
+#soundBtn .cross,
+#soundBtn.off .waves {
+	display: none;
+}
+#soundBtn.off .cross {
+	display: inline;
+}
+#soundBtn.off {
+	color: var(--dim);
+}
+@media (max-height: 740px) {
+	#garage .gleft {
+		gap: 8px;
+	}
+}
+@media (max-width: 1180px) {
+	#garage h1 small {
+		display: none;
+	}
+	#garage .gleft {
+		width: 410px;
+	}
+	#garage .ggo {
+		width: 300px;
+	}
+}

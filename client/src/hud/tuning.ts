@@ -12,7 +12,7 @@ import type { FreeArea } from './titleScene'
 import { loadBuilds, saveBuilds } from './tuningStore'
 
 /** What the tuning asks the garage. */
-export interface TuningHost {
+interface TuningHost {
 	/** The experience of a vehicle: its summed battle scores. */
 	xpOf(id: string): number
 	/** A registered player: only they change a build (a guest's vehicles are as built). */

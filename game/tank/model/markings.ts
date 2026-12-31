@@ -21,7 +21,7 @@ export function star(r: number): THREE.ShapeGeometry {
 }
 
 /** A plus-shaped cross with arms `a` long (from the centre) and `t` thick. */
-export function cross(a: number, t: number): THREE.ShapeGeometry {
+function cross(a: number, t: number): THREE.ShapeGeometry {
 	return polygon([
 		[t, t],
 		[a, t],

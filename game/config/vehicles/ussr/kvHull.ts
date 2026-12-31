@@ -5,7 +5,7 @@ import type { Hull } from '../parts'
  * high, a wedge nose behind the idler, a rounded tail; six small road wheels on torsion bars with three return rollers,
  * the drive sprocket at the rear, tracks 700 mm wide.
  */
-export const KV_HULL = {
+const KV_HULL = {
 	hullL: 6.7,
 	hullW: 3.3,
 	hullH: 0.68,

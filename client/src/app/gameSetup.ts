@@ -140,7 +140,7 @@ export abstract class GameSetup {
 			particles: this.particles,
 			audio: this.audio,
 			rig: this.rig,
-			shells: this.shells,
+			sim: this.sim,
 			report: this.report,
 			player: () => this.player,
 			tanks: () => this.tanks,
@@ -404,14 +404,13 @@ export abstract class GameSetup {
 	// [air] /** An aircraft struck the ground: a blast where it came down. */
 	// [air] private planeDown(t: Tank) {
 	// [air] 	this.particles.explosion(t.pos.x, t.pos.y, t.pos.z, 1.1)
-	// [air] 	this.audio.explosion(t.pos, 1.2)
+	// [air] 	this.audio.tankBlast(t.pos, 1.2, false)
 	// [air] 	this.rig.blast(t.pos.x, t.pos.y, t.pos.z, 0.6)
 	// [air] }
 	// [air]
 	/** A supply station is destroyed: a blast where it stood, and a line in the feed for both sides. */
 	private stationLost(stations: Stations, s: Station, y: number) {
 		this.particles.explosion(s.x, y, s.z, 0.9)
-		this.audio.explosion(s)
 		const ours = stations.owner(s) === this.player.team
 		this.hud.log(
 			t(ours ? 'battle.supplyOursDestroyed' : 'battle.supplyTheirsDestroyed'),

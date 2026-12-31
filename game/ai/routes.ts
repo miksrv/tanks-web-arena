@@ -49,7 +49,7 @@ export function overFallenBridge(t: Terrain, path: readonly Pt[], wp: number): n
  * hull and cost a heavy one its speed, a lake's water stops everyone. A leg that starts or ends inside the wood or the
  * lake, or that follows a road or a lane through a wood, is left as it is.
  */
-export function roundWoods(t: Terrain, from: Pt, path: Pt[]): Pt[] {
+function roundWoods(t: Terrain, from: Pt, path: Pt[]): Pt[] {
 	const { woodsCut, woodsClear, woodsRoad, lakeReach } = BOT_AI.avoidance
 	const blocks = [
 		...t.forests.map((f) => ({ x: f.x, z: f.z, r: f.r, cut: woodsCut, lake: false })),

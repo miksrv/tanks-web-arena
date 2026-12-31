@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { ENGINES, TANK_FX, TANK_VIEW, type EngineVoice } from '@game/config'
+import { ENGINES, TANK_FX, TANK_VIEW, type EngineSpec } from '@game/config'
 import { jitter } from '@game/core/math'
 import type { Tank } from '@game/tank/tank'
 import type { Terrain } from '@game/world/terrain'
@@ -104,7 +104,7 @@ export function emitTankFx(particles: Particles, t: Tank, dt: number, terrain: T
 
 /** The pipes: thin smoke at idle, more under load, a black cloud on a kick of the throttle and on a shift up. */
 function exhaust(particles: Particles, t: Tank, dt: number, sp: number) {
-	const e: EngineVoice = ENGINES[t.def.engine]
+	const e: EngineSpec = ENGINES[t.def.engine]
 	let s = states.get(t)
 	if (!s) states.set(t, (s = { gear: 0, throttle: 0, soot: 0 }))
 	const move = Math.min(1, sp / Math.max(0.1, t.def.speed * t.engine))

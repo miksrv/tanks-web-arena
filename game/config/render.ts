@@ -13,7 +13,7 @@ export const RENDER = {
 /** How the picture is drawn: the player's choice in the garage. Only the looks differ, never what is on the map or how far one sees. */
 export type GraphicsId = 'standard' | 'light'
 
-export interface GraphicsDef {
+interface GraphicsDef {
 	maxScale: number // render scale ceiling (× devicePixelRatio capped here); the adaptive scaler works below it
 	minScale: number
 	antialias: boolean
@@ -61,7 +61,7 @@ export const ADAPTIVE_RESOLUTION = {
 }
 
 /** Sky, haze and light of one season. */
-export interface SkyDef {
+interface SkyDef {
 	bg: string
 	fog: string
 	fogNear: number
@@ -125,7 +125,7 @@ export const SKY: Record<SeasonId, SkyDef> = {
  * How the weather and the hour change the season's sky: a tint mixed into the sky colours (`k` = share), light
  * multipliers and, for dawn and dusk, a low sun on its own bearing.
  */
-export interface WeatherLook {
+interface WeatherLook {
 	tint?: string
 	k?: number
 	sun?: string

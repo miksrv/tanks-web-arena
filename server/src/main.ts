@@ -76,7 +76,6 @@ const wss = new WebSocketServer({ server: http, maxPayload: 4096, perMessageDefl
 
 /** The battle is over, by its rules or by a fault: the server is free and its people's connections are closed. */
 function endBattle() {
-	battle?.release()
 	battle = null
 	for (const ws of players) ws.close()
 	players.clear()

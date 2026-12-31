@@ -1,5 +1,5 @@
 import { wrapAngle } from '@game/core/math'
-import { TICK_RATE, type TankSnap } from '@game/protocol'
+import { TICK_RATE, V, type SeenTank } from '@game/protocol'
 import type { Tank, WorldRefs } from '@game/tank/tank'
 
 /** One step of the server's clock: the player's controls go out once a step and the vehicle is driven a step on each. */
@@ -95,16 +95,16 @@ export class Predictor {
 	constructor(private readonly tank: Tank) {}
 
 	/** Start prediction at the confirmed spawn even if interpolation still shows the old life. */
-	readServerPose(s: Exclude<TankSnap, 0>) {
+	readServerPose(s: SeenTank) {
 		const t = this.tank
 		write(t, {
-			x: s[0],
-			z: s[1],
-			yaw: s[2],
-			turretYaw: s[3],
-			gunPitch: s[4],
-			speed: s[5],
-			yawRate: s[6],
+			x: s[V.x],
+			z: s[V.z],
+			yaw: s[V.yaw],
+			turretYaw: s[V.turretYaw],
+			gunPitch: s[V.gunPitch],
+			speed: s[V.speed],
+			yawRate: s[V.yawRate],
 			revs: t.revs,
 			gear: t.gear,
 			shift: t.shift,
@@ -156,7 +156,7 @@ export class Predictor {
 	 * input sent since. The step from where it was predicted to where it is now is eased in, or taken at once when
 	 * it is large.
 	 */
-	reconcile(s: Exclude<TankSnap, 0>, ack: number, w: WorldRefs) {
+	reconcile(s: SeenTank, ack: number, w: WorldRefs) {
 		const t = this.tank
 		if (!this.cur || !this.prev) return
 		while (this.pending.length && this.pending[0].n <= ack) this.pending.shift()

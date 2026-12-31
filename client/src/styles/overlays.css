@@ -1,0 +1,267 @@
+/* What lies over the scene: the outcome, the ping, the names and marks; keys, focus and reduced motion for all */
+
+#result {
+	left: 50%;
+	top: 40%;
+	transform: translate(-50%, -50%);
+	font-size: 34px;
+	text-align: center;
+	display: none;
+	min-width: 380px;
+	text-transform: uppercase;
+	letter-spacing: 0.1em;
+	padding: 14px 30px;
+}
+/* the outcome: the one thing to read at a glance */
+#result .outcome {
+	display: block;
+	font-size: 84px;
+	line-height: 1;
+	font-weight: 800;
+	letter-spacing: 0.12em;
+}
+/* the outcome comes first, over the camera rising from the field; why after it (the rest is on the statistics page) */
+#result .outcome {
+	animation: result-title 1.4s ease-out both;
+}
+#result small {
+	animation: result-rest 0.9s ease-out 2s both;
+}
+@keyframes result-title {
+	from {
+		opacity: 0;
+		transform: scale(1.25);
+	}
+}
+@keyframes result-rest {
+	from {
+		opacity: 0;
+	}
+}
+#result .outcome.win {
+	color: var(--khaki);
+}
+#result .outcome.loss {
+	color: var(--bad);
+}
+/* the count to the battle's summary: kept in place while empty, so nothing moves when it starts */
+#result .back {
+	min-height: 1.4em;
+	color: var(--khaki);
+}
+#result .next {
+	margin-top: 18px;
+	font-size: 12px;
+	letter-spacing: 0.12em;
+	color: var(--dim);
+}
+#result small {
+	font-size: 13px;
+	display: block;
+	margin-top: 8px;
+	letter-spacing: 0.08em;
+	color: var(--ink);
+}
+/* an online battle's ping, small in the corner; the debug line goes under it */
+#ping {
+	position: absolute;
+	left: 14px;
+	top: 12px;
+	font-size: 11px;
+	letter-spacing: 0.04em;
+	color: var(--dim);
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+	display: none;
+}
+#ping.fair {
+	color: var(--warn);
+}
+#ping.poor {
+	color: var(--bad);
+}
+#fps {
+	position: absolute;
+	left: 14px;
+	top: 28px;
+	font-size: 11px;
+	opacity: 0.85;
+	display: none;
+	font-family: Menlo, Consolas, monospace;
+	letter-spacing: 0;
+}
+#hit {
+	position: fixed;
+	inset: 0;
+	background: rgba(255, 40, 20, 0);
+}
+#vignette {
+	position: fixed;
+	inset: 0;
+	display: none;
+	/* the gun sight's tube: its round field, a little darker toward the edge, and black around it */
+	background: radial-gradient(circle at center, transparent 36vmin, rgba(0, 0, 0, 0.35) 45.5vmin, #040504 47vmin);
+}
+/* the marks on the sight's glass (sightMarks.ts), as wide as its field */
+#sightMarks {
+	position: fixed;
+	left: 50%;
+	top: 50%;
+	width: 94vmin;
+	height: 94vmin;
+	display: none;
+	transform: translate(-50%, -50%);
+}
+#sightMarks path {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5px;
+	vector-effect: non-scaling-stroke;
+}
+#sightMarks path.bold {
+	stroke-width: 2px;
+}
+#sightMarks .solid {
+	fill: currentColor;
+}
+#sightMarks text {
+	fill: currentColor;
+	font-size: 19px;
+	font-weight: 600;
+	text-anchor: middle;
+	dominant-baseline: central;
+	text-shadow: none;
+}
+#sightMarks .ink {
+	color: rgba(10, 11, 9, 0.92);
+}
+#sightMarks .halo {
+	color: rgba(235, 232, 215, 0.4);
+}
+#sightMarks .halo path {
+	stroke-width: 4px;
+}
+#sightMarks .halo text {
+	stroke: currentColor;
+	stroke-width: 3px;
+}
+@media (max-height: 520px) {
+	/* the ring's pointer clear of the points' badges */
+	#sightMarks .dial {
+		transform: scale(0.72);
+	}
+	#sightMarks text {
+		font-size: 27px;
+	}
+}
+.popup {
+	position: absolute;
+	left: 0;
+	top: 0;
+	font-size: 15px;
+	font-weight: bold;
+	white-space: nowrap;
+	text-shadow: 0 1px 2px #000;
+	will-change: transform;
+}
+.label {
+	position: absolute;
+	left: 0;
+	top: 0;
+	font-size: 11px;
+	white-space: nowrap;
+	text-align: center;
+	will-change: transform;
+	letter-spacing: 0.03em;
+}
+/* a team signal's mark: over a tank (above its name) or on the ground (a spot, a circle) */
+.tmark,
+.gmark {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	width: max-content;
+	margin: 0 auto 3px;
+	padding: 2px 7px 2px 5px;
+	background: var(--hud-bg);
+	border: 1px solid var(--khaki-dim);
+	border-radius: var(--hud-radius-s);
+	color: var(--ink);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	text-shadow: none;
+}
+.tmark svg,
+.gmark svg {
+	width: 15px;
+	height: 15px;
+	color: var(--khaki);
+}
+.tmark.help {
+	animation: markPulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes markPulse {
+	to {
+		border-color: var(--khaki);
+		box-shadow: 0 0 8px var(--khaki-dim);
+	}
+}
+.gmark {
+	position: absolute;
+	left: 0;
+	top: 0;
+	margin: 0;
+	white-space: nowrap;
+	will-change: transform;
+}
+.gmark em {
+	font-style: normal;
+	font-weight: normal;
+	color: var(--dim);
+}
+.gmark::after {
+	content: '';
+	position: absolute;
+	left: 50%;
+	top: 100%;
+	width: 1px;
+	height: 14px;
+	background: var(--khaki-dim);
+}
+.label .person {
+	width: 10px;
+	height: 10px;
+	margin: 0 4px -1px 0;
+	fill: var(--khaki);
+	filter: drop-shadow(0 1px 1px #000);
+}
+.label .lbar {
+	width: 46px;
+	height: 4px;
+	background: rgba(0, 0, 0, 0.6);
+	margin: 2px auto 0;
+}
+.label .lbar > div {
+	height: 100%;
+}
+kbd {
+	font-family: inherit;
+	font-weight: bold;
+}
+button:focus-visible,
+summary:focus-visible {
+	outline: 2px solid var(--khaki);
+	outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

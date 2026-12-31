@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { DRIVE, ENGINES, WORLD_HALF, type EngineVoice } from '../config'
+import { DRIVE, ENGINES, WORLD_HALF, type EngineSpec } from '../config'
 import { RAD_TO_DEG, wrapAngle } from '../core/math'
 import type { Terrain } from '../world/terrain'
 import type { Tank } from './tank'
@@ -60,7 +60,7 @@ const G = DRIVE.gearbox
 function runEngine(me: Tank, dt: number) {
 	me.revs += clamp((me.throttle === 0 ? 0 : 1) - me.revs, -dt / G.spinDown, dt / G.spinUp)
 	me.shift = Math.max(0, me.shift - dt)
-	const engine: EngineVoice = ENGINES[me.def.engine]
+	const engine: EngineSpec = ENGINES[me.def.engine]
 	// Forward only: a tank backs in its one reverse gear. Over its own top speed (a road) it stays in top gear
 	const pos = engine.electric ? 0 : clamp(me.speed / me.def.speed, 0, 1) * engine.gears
 	if (pos > me.gear + 1) {

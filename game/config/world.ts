@@ -200,7 +200,7 @@ export type TreeSpecies =
 	| 'apple'
 
 /** Tree species odds of an archetype, per role. Orchards are always apple trees. */
-export interface FloraDef {
+interface FloraDef {
 	conifer: Partial<Record<TreeSpecies, number>> // forests and lone trees
 	leafy: Partial<Record<TreeSpecies, number>> // forests and lone trees
 	alley: Partial<Record<TreeSpecies, number>> // rows along the roads

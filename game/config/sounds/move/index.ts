@@ -1,4 +1,4 @@
-import type { EngineId } from '../../sound'
+import type { EngineId } from '../../engines'
 import type { Role } from '../../types'
 import type { SoundRecipe } from '../types'
 import type { MoveSetId, MoveSets } from './sets'

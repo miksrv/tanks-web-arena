@@ -1,6 +1,17 @@
 import { AUDIO_FX, ENGINE_MIX, type EngineId, type Role } from '@game/config'
-import type { EngineState } from './engineSound'
 import type { Place } from './place'
+
+/** What the driver and the vehicle are doing this frame. */
+export interface EngineState {
+	throttle: number
+	speed: number
+	maxSpeed: number
+	/** Hull turn rate, rad/s: a turn on the spot runs the tracks. */
+	turn: number
+	/** Turret traverse as a share of its top speed (the traverse drive hums). */
+	traverse: number
+	alive: boolean
+}
 
 /** A vehicle near the listener whose engine may be heard. `key` tells the vehicles apart from frame to frame. */
 export interface EngineSource extends EngineState {
@@ -11,7 +22,7 @@ export interface EngineSource extends EngineState {
 	z: number
 }
 
-/** The running sound of one vehicle (`EngineSound`, `MoveSound`), in the voice named `key`. */
+/** The running sound of one vehicle (`MoveSound`), in the voice named `key`. */
 export interface RunningSound {
 	readonly key: string
 	update(t: number, s: EngineState): void

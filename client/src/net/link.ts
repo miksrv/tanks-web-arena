@@ -51,7 +51,7 @@ export async function fetchStatus(
 	}
 }
 
-export type Welcome = Extract<ServerMsg, { t: 'welcome' }>
+type Welcome = Extract<ServerMsg, { t: 'welcome' }>
 
 /** An open connection to a battle the server has let the player into. */
 export interface Link {

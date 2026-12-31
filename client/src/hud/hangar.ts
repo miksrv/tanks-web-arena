@@ -3,21 +3,19 @@ import { GRADE, HANGAR, type Nation, type TankDef } from '@game/config'
 // The graded tone mapping the battle uses is patched into three.js by this module
 import '../render/renderer'
 import type { TankView } from '@game/tank/tankView'
-import { PortraitPainter, showcaseModel } from './vehiclePortrait'
 import { buildHangar, HANGAR_LAMPS } from './hangarScene'
+import { showcaseModel } from './vehiclePortrait'
 import type { FreeArea } from './titleScene'
 
 const C = HANGAR.camera
 
 /**
- * The garage's hangar: a hall of the player's nation with the selected vehicle on a turntable. It has a canvas and a
+ * The hangar: a hall of the player's nation with the selected vehicle on a turntable. It has a canvas and a
  * renderer of its own (the battle renderer keeps its size, scene and state). One vehicle model exists at a time: the
  * previous one is disposed when another is picked. The mouse turns the camera round the vehicle, the wheel moves
- * it closer; while the mouse is idle the turntable turns. The same renderer draws the small portraits of the vehicle
- * row into their 2D canvases.
+ * it closer; while the mouse is idle the turntable turns.
  *
- * Not on screen for now: the main screen shows `TitleScene`. Kept for the garage of a later release, with the same
- * calls (setNation, setTank, resize, frame, portrait, render).
+ * The scene of the tuning screen (`tuning.ts`); the garage itself stands on `TitleScene`.
  */
 export class Hangar {
 	private readonly renderer: THREE.WebGLRenderer
@@ -30,10 +28,8 @@ export class Hangar {
 	private hall: ReturnType<typeof buildHangar> | null = null
 	private nation: Nation | null = null
 	private view: TankView | null = null
-	/** Vehicles taken off the turntable and drawn portraits, waiting for the next frame to be disposed. */
+	/** Vehicles taken off the turntable, waiting for the next frame to be disposed. */
 	private readonly stale: TankView[] = []
-
-	private readonly portraits = new PortraitPainter()
 
 	private readonly box = new THREE.Box3()
 	private readonly target = new THREE.Vector3(0, C.targetY, 0)
@@ -123,16 +119,6 @@ export class Hangar {
 		this.render()
 	}
 
-	/**
-	 * Draw `def` on a clear background into a 2D canvas (its width and height are taken as device pixels). It is
-	 * drawn in a corner of the hangar's own canvas and copied from there, so the hall must be drawn again before
-	 * the browser shows the page (`frame`, or `render`).
-	 */
-	portrait(def: TankDef, target: HTMLCanvasElement) {
-		const view = this.portraits.draw(this.renderer, def, target)
-		if (view) this.stale.push(view)
-	}
-
 	render() {
 		const { camera, canvas, free, ratio } = this
 		const w = canvas.width
@@ -159,7 +145,7 @@ export class Hangar {
 		camera.lookAt(this.target)
 		this.renderer.render(this.scene, camera)
 		// Only now, with the vehicle on the turntable drawn: its materials keep the shader programs in use, so the
-		// ones before it and the portraits' do not take the programs with them (and force a compile per vehicle)
+		// ones before it do not take the programs with them (and force a compile per vehicle)
 		for (const v of this.stale) v.dispose()
 		this.stale.length = 0
 	}

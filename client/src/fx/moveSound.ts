@@ -1,6 +1,5 @@
 import { MOVE_SOUND, type SoundRecipe } from '@game/config'
-import type { RunningSound } from './engineMix'
-import type { EngineState } from './engineSound'
+import type { EngineState, RunningSound } from './engineMix'
 import { takeBuffer } from './recipeSound'
 import { squeakLoop } from './squeakSound'
 

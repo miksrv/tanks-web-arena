@@ -286,7 +286,7 @@ export abstract class GameRounds extends GameSetup {
 		this.birds.update(dt)
 		// Heard where the rest of the sound is (`Audio.listen`): at the tank, not at an artillery view's camera
 		const ear = this.controller.cameraTarget(this.player).pos
-		this.ambience.update(dt, ear, this.map.terrain, this.tanks, this.shells.list)
+		this.ambience.update(dt, ear, this.tanks)
 		this.incoming.update(this.shells.list, ear, (x, z) => this.map.terrain.height(x, z))
 		// Visibility: enemies are drawn only while the team sees them, and so are their dust, exhaust and fire
 		// [no-air] begin

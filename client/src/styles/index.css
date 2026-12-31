@@ -1,0 +1,17 @@
+/*
+ * The styles of the game, in the order they apply: a later file may refine an earlier one, so the order is part of the
+ * rules. The tokens (the variables of :root), the page itself and the loading screen are in client/index.html: they are
+ * needed before this arrives. How to use it all: docs/design-system.md.
+ */
+@import './look.css';
+@import './sight.css';
+@import './battle.css';
+@import './dialogs.css';
+@import './garage.css';
+@import './stats.css';
+@import './debrief.css';
+@import './career.css';
+@import './account.css';
+@import './garageBar.css';
+@import './overlays.css';
+@import './touch.css';

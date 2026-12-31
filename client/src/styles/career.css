@@ -1,0 +1,417 @@
+/* The battle history on the statistics page */
+
+/* the history: the totals, how the battles went, the best battles, classes and sides, medals, vehicles */
+/* the totals: a panel each, a flat icon over the number, a short caption under it */
+/* the rank: the badge, the rank and its level, the level's bar */
+.crank {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+.crank .bar small {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 2px 12px;
+	margin-top: 6px;
+}
+#career .ctiles {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 12px;
+}
+#career .ctile {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 16px 10px 14px;
+	text-align: center;
+	background: var(--hud-bg);
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius);
+}
+#career .ctile svg {
+	width: 40px;
+	height: 40px;
+	fill: var(--dim);
+	fill-rule: evenodd;
+}
+#career .ctile b {
+	margin-top: 8px;
+	font-size: 30px;
+	line-height: 1.1;
+	font-weight: 800;
+	color: var(--khaki);
+}
+#career .ctile span {
+	margin-top: 3px;
+	font-size: 11px;
+	font-weight: bold;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+/* the best battles and the classes side by side, as tall as each other; the best rows share the height */
+#career .ccols {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+	gap: 12px;
+}
+#career .best {
+	display: flex;
+	flex-direction: column;
+}
+#career .brow {
+	flex: 1;
+	align-content: center;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	padding: 9px 0;
+	border-bottom: 1px solid var(--line);
+}
+#career .brow:last-child {
+	border-bottom: 0;
+}
+#career .brow span {
+	font-size: 11px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+#career .brow b {
+	grid-row: span 2;
+	align-self: center;
+	font-size: 28px;
+	font-weight: 800;
+	color: var(--khaki);
+}
+#career .brow small {
+	font-size: 14px;
+}
+#career .split {
+	display: grid;
+	grid-template-columns: 140px minmax(0, 1fr) 48px 92px;
+	align-items: center;
+	gap: 10px;
+	padding: 4px 0;
+	font-size: 13px;
+}
+#career .split .track {
+	height: 6px;
+	background: rgba(0, 0, 0, 0.45);
+	border-radius: 3px;
+}
+#career .split .track i {
+	display: block;
+	height: 100%;
+	background: var(--team, var(--khaki));
+	border-radius: 3px;
+}
+#career .split b {
+	text-align: right;
+}
+#career .split small {
+	font-size: 12px;
+	color: var(--dim);
+}
+#career h3 {
+	margin: 14px 0 6px;
+	font-size: 11px;
+	font-weight: normal;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+/* six to a row on a wide screen: twelve medals make two full rows */
+/* the twelve medals in two rows of six (four rows of three when narrow) */
+#career .mcards {
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: 8px;
+}
+#career .mcard {
+	position: relative;
+	padding: 14px 12px 12px;
+	text-align: center;
+	background: var(--hud-tile);
+	border-radius: var(--hud-radius-s);
+}
+#career .mcard .medalicon {
+	width: 52px;
+	height: 72px;
+}
+#career .mcard.none .medalicon {
+	opacity: 0.28;
+	filter: grayscale(1);
+}
+#career .mcard b {
+	display: block;
+	margin-top: 8px;
+	font-size: 13px;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--khaki);
+}
+#career .mcard.none b {
+	color: var(--dim);
+}
+#career .mcard small {
+	display: block;
+	margin-top: 4px;
+	font-size: 12px;
+	line-height: 1.35;
+	color: var(--dim);
+}
+#career .mcard .count {
+	position: absolute;
+	top: 8px;
+	right: 9px;
+	font-size: 13px;
+	font-weight: bold;
+}
+/* «Машины» (Vehicles): its heading and a short table that scrolls, on the page itself (no panel; its header
+   stays, a click on it sorts), then a panel under the picked vehicle's name: its model turning on the left,
+   its numbers and medals on the right */
+#career .vehicles h2 {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	margin: 6px 2px 8px;
+	font-size: 13px;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--khaki);
+}
+#career .vehicles h2 small {
+	font-size: 12px;
+	font-weight: normal;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--dim);
+}
+#career .vscroll {
+	max-height: 300px;
+	overflow-y: auto;
+	background: var(--hud-bg);
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius);
+	scrollbar-width: thin;
+	scrollbar-color: var(--hud-edge) transparent;
+}
+#career .vtable {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 13px;
+}
+#career .vtable th,
+#career .vtable td {
+	padding: 8px 12px;
+	text-align: right;
+	white-space: nowrap;
+	border-bottom: 1px solid var(--line);
+}
+#career .vtable tbody tr:last-child td {
+	border-bottom: 0;
+}
+#career .vtable th:first-child,
+#career .vtable td:first-child {
+	width: 100%;
+	text-align: left;
+}
+#career .flag {
+	width: 18px;
+	height: 12px;
+	margin-right: 9px;
+	vertical-align: -1px;
+	border-radius: 1px;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+#career .vtable th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	font-size: 10px;
+	font-weight: normal;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--dim);
+	background: var(--hud-bg);
+	backdrop-filter: blur(8px);
+	cursor: pointer;
+	user-select: none;
+}
+#career .vtable th:hover,
+#career .vtable th.up,
+#career .vtable th.down {
+	color: var(--ink);
+}
+/* the sort's arrow: down for the largest first, up for the smallest */
+#career .vtable th i {
+	display: inline-block;
+	width: 0;
+	height: 0;
+	margin-left: 5px;
+	vertical-align: 1px;
+	border: 4px solid transparent;
+	border-bottom-width: 0;
+	border-top-color: var(--khaki);
+	visibility: hidden;
+}
+#career .vtable th.up i,
+#career .vtable th.down i {
+	visibility: visible;
+}
+#career .vtable th.up i {
+	transform: rotate(180deg);
+}
+#career .vtable tr[data-id] {
+	cursor: pointer;
+	outline: none;
+}
+#career .vtable tr[data-id]:hover td,
+#career .vtable tr[data-id]:focus-visible td {
+	background: rgba(255, 255, 255, 0.05);
+}
+#career .vtable tr.on td {
+	background: rgba(216, 194, 122, 0.1);
+}
+#career .vtable tr.on td:first-child {
+	color: var(--khaki);
+}
+#career .vtable td small {
+	margin-left: 6px;
+	font-size: 11px;
+	letter-spacing: 0.04em;
+	color: var(--dim);
+}
+/* the vehicle's name over its model's top left corner (the model may pass under it) */
+#career .vname {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 1;
+	pointer-events: none;
+}
+#career .vcard .vname h2 {
+	margin: 0;
+	font-size: 15px;
+}
+#career .vname small {
+	display: block;
+	margin-top: 3px;
+	font-size: 12px;
+	color: var(--dim);
+}
+#career .vbody {
+	display: grid;
+	grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+	align-items: stretch;
+	gap: 16px;
+}
+/* as high as the tiles beside it: the canvas is laid over its box, so it never sets the row's height */
+#career .vmodel {
+	position: relative;
+	min-width: 0;
+}
+#career .vspin {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+	cursor: grab;
+	touch-action: pan-y;
+}
+#career .vspin:active {
+	cursor: grabbing;
+}
+#career .vtiles {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
+}
+#career .vtile {
+	padding: 10px 8px 9px;
+	text-align: center;
+	background: var(--hud-tile);
+	border-radius: var(--hud-radius-s);
+}
+#career .vtile b {
+	display: block;
+	font-size: 20px;
+	color: var(--khaki);
+	font-variant-numeric: tabular-nums;
+}
+#career .vtile span {
+	display: block;
+	margin-top: 2px;
+	font-size: 10px;
+	font-weight: bold;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+#career .vtile small {
+	display: block;
+	margin-top: 4px;
+	font-size: 11px;
+	line-height: 1.35;
+	color: var(--dim);
+}
+@media (max-width: 1240px) {
+	#career .ctiles {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	#career .ccols {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@media (max-width: 1000px) {
+	#statsPage .pcols {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@media (max-width: 1100px) {
+	#career .mcards {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	#career .vbody {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	#career .vmodel {
+		height: 240px;
+	}
+}
+@media (max-width: 760px) {
+	#debrief .sides,
+	#debrief .xsides {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	#debrief .dactions .btn {
+		min-width: 0;
+		width: 100%;
+	}
+	#career .vtiles {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	#debrief .dhead .outcome {
+		font-size: 60px;
+	}
+	#career .vscroll {
+		overflow-x: auto;
+	}
+}
+/* a phone on its side: the page smaller, as the garage's columns */
+@media (max-height: 520px) {
+	#statsPage {
+		padding-top: 52px;
+	}
+	#statsPage .pbar,
+	#statsPage .pcols,
+	#debrief {
+		zoom: 0.75;
+		/* clear of the notch and the round corners (the insets are of the screen, the padding is zoomed) */
+		padding-left: calc(var(--safe-l) / 0.75 + 20px);
+		padding-right: calc(var(--safe-r) / 0.75 + 20px);
+	}
+}

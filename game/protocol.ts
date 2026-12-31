@@ -101,12 +101,42 @@ export interface SeatInfo {
 	level: number
 }
 
-/**
- * A vehicle in a snapshot: x, z, yaw, turret yaw, gun pitch, speed, yaw rate, hp, flags (`F`), kills, damage dealt,
- * battle score (`scoreOf`). 0 instead of the list: an enemy the player's side does not see.
- */
-export type TankSnap =
-	[number, number, number, number, number, number, number, number, number, number, number, number] | 0
+/** A vehicle the player's side sees, in a snapshot: a bare list, to keep it short; `V` names its places. */
+export type SeenTank = [
+	x: number,
+	z: number,
+	yaw: number,
+	turretYaw: number,
+	gunPitch: number,
+	speed: number,
+	yawRate: number,
+	hp: number,
+	/** Which of `F` hold. */
+	flags: number,
+	kills: number,
+	damage: number,
+	/** Its battle score (`scoreOf`). */
+	score: number,
+]
+
+/** The places of a `SeenTank`. */
+export const V = {
+	x: 0,
+	z: 1,
+	yaw: 2,
+	turretYaw: 3,
+	gunPitch: 4,
+	speed: 5,
+	yawRate: 6,
+	hp: 7,
+	flags: 8,
+	kills: 9,
+	damage: 10,
+	score: 11,
+} as const
+
+/** A vehicle in a snapshot; 0: an enemy the player's side does not see. */
+export type TankSnap = SeenTank | 0
 
 /** `setUp`: a siege mortar set up or being set up. */
 export const F = {
@@ -157,10 +187,10 @@ export interface OwnSnap {
 export type FrontSnap = [number | null, number | null, number, number, boolean]
 
 /** A base circle: points, owner (−1 neutral), the side taking it (−1 nobody), contested. */
-export type ZoneSnap = [number, number, number, boolean]
+type ZoneSnap = [number, number, number, boolean]
 
 /** A supply station, in the battle's order (`Stations.list`): s of rebuilding left, put up. */
-export type StationSnap = [number, boolean]
+type StationSnap = [number, boolean]
 
 /** Things that happened in a step, in their order. Vehicles are named by their seat number. */
 export type NetEvent =

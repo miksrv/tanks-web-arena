@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.1
+
+A clean-up under the hood: the game plays and sounds as before.
+
+### Patch Changes
+
+- Sound: less work for the browser, old sounds that were already silent are gone
+
 ## 0.16.0
 
 More places to fight over and more kinds of buildings: airfields, railway stations, quarries and fortified positions.

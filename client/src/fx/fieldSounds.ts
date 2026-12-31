@@ -1,17 +1,16 @@
-// The old procedural sounds kept while the rest is made anew (`SOUND_REBUILD.kept`): the war beyond the map (far
-// guns and machine-gun bursts), birds leaving their cover and a flight overhead. Built of the layers of
-// `LegacySound`; `Audio` calls them.
+// The synthesised sounds of the field: the war beyond the map (far guns and machine-gun bursts), birds leaving their
+// cover and a flight overhead. Built of the layers of `Synth`; `Audio` calls them.
 
-import { AMBIENCE, SOUND_REBUILD, type FarGun } from '@game/config'
+import { AMBIENCE, type FarGun } from '@game/config'
 import type { DroneState, SoundAt } from './audio'
-import type { Flight, LegacySound } from './legacySound'
+import type { Flight, Synth } from './synth'
 
 /** The engines of a flight overhead: each a little off the note, and one a fifth above. */
 const DRONE = [1, 1.012, 0.991, 1.506]
 
 /** A flock of birds leaving its cover: a flurry of wing beats. */
-export function wings(o: LegacySound, at: SoundAt) {
-	const s = o.voice(at, 200, false, true, 'wings')
+export function wings(o: Synth, at: SoundAt) {
+	const s = o.voice(at, 200)
 	if (!s) return
 	const n = 9 + Math.floor(Math.random() * 6)
 	for (let i = 0; i < n; i++) {
@@ -32,8 +31,8 @@ export function wings(o: LegacySound, at: SoundAt) {
  * A gun far beyond the map, at `at`: the report without its crack, low and long, late by the way it has come
  * (`lag` s). `level` 0…1.
  */
-export function farGun(o: LegacySound, at: { x: number; z: number }, level: number, lag: number) {
-	const s = o.voice(at, Math.hypot(at.x - o.ear.x, at.z - o.ear.z) * 1.4, false, true, 'farGun')
+export function farGun(o: Synth, at: { x: number; z: number }, level: number, lag: number) {
+	const s = o.voice(at, Math.hypot(at.x - o.ear.x, at.z - o.ear.z) * 1.4)
 	if (!s) return
 	s.lag = lag
 	const size = 0.8 + Math.random() * 0.6
@@ -61,9 +60,9 @@ export function farGun(o: LegacySound, at: { x: number; z: number }, level: numb
 }
 
 /** A machine gun far beyond the map, at `at`: a burst of `rounds` dull taps, `rate` a second. `level` 0…1. */
-export function farBurst(o: LegacySound, at: { x: number; z: number }, level: number, gun: FarGun) {
+export function farBurst(o: Synth, at: { x: number; z: number }, level: number, gun: FarGun) {
 	const reach = Math.hypot(at.x - o.ear.x, at.z - o.ear.z) * AMBIENCE.bursts.reach
-	const s = o.voice(at, reach, false, true, 'farBurst')
+	const s = o.voice(at, reach)
 	if (!s) return
 	const pick = ([lo, hi]: readonly [number, number]) => lo + Math.random() * (hi - lo)
 	const tone = pick(gun.tone)
@@ -106,7 +105,7 @@ export function farBurst(o: LegacySound, at: { x: number; z: number }, level: nu
  * The aircraft of a flight overhead, per frame while it is on; `null` when it is gone. A few engines droning
  * a little out of tune (the slow beat between them), higher as they come and lower as they leave.
  */
-export function drone(o: LegacySound, state: DroneState | null) {
+export function drone(o: Synth, state: DroneState | null) {
 	const F = AMBIENCE.flight
 	if (!state) {
 		const f = o.flight
@@ -120,11 +119,7 @@ export function drone(o: LegacySound, state: DroneState | null) {
 	}
 	if (o.muted) return
 	const ctx = o.ctx
-	// Kept (`SOUND_REBUILD.kept`): through the kept sounds' own way out and reverb
-	const kept = SOUND_REBUILD.kept.includes('drone')
-	const out = kept ? o.kept : o.legacy
-	const reverb = kept ? o.keptReverb : o.reverb
-	const f = (o.flight ??= startFlight(ctx, out, reverb, o.buffers.brown))
+	const f = (o.flight ??= startFlight(ctx, o.out, o.reverb, o.buffers.brown))
 	const [, side] = o.place(state, F.reach)
 	const d = Math.hypot(state.x - o.ear.x, state.z - o.ear.z, state.height)
 	const v = Math.max(0, 1 - d / F.reach)

@@ -1,4 +1,4 @@
-import type { NoiseKind } from './engineSound'
+export type NoiseKind = 'white' | 'brown'
 
 /**
  * Two seconds of looping noise: white for cracks and hiss, brown (integrated white) for blasts and rumble. With two
@@ -20,16 +20,6 @@ export function makeNoise(ctx: AudioContext, kind: NoiseKind, channels = 1): Aud
 		}
 	}
 	return buf
-}
-
-/** The curve of the soft clipper every world sound goes through (`AUDIO_FX.drive`): straight near zero, flat at the top. */
-export function driveCurve(pre: number, amount: number): Float32Array<ArrayBuffer> {
-	const curve = new Float32Array(1024)
-	for (let i = 0; i < curve.length; i++) {
-		const u = (i / (curve.length - 1)) * 2 - 1
-		curve[i] = Math.tanh((amount * u) / pre) / amount
-	}
-	return curve
 }
 
 /** Open-field reverb: a short pre-delay, then decaying stereo noise that darkens as it fades. */

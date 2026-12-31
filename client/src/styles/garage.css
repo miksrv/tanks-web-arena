@@ -1,0 +1,935 @@
+/* The garage: its panels, the vehicle row, the tuning, the ways into battle */
+
+/* garage: its scene is drawn behind its panels */
+#garage {
+	position: absolute;
+	inset: 0;
+	display: none;
+	pointer-events: auto;
+	overflow: hidden;
+	background: #0c100d;
+}
+#garageScene {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	touch-action: none;
+}
+/* the left of the scene is in shadow, under the panels */
+#garage .gshade {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: linear-gradient(90deg, rgba(5, 7, 6, 0.86) 0, rgba(5, 7, 6, 0.72) 510px, transparent 880px);
+}
+#garage .copyright {
+	position: absolute;
+	bottom: 10px;
+	right: 20px;
+	font-size: 11px;
+	color: var(--dim);
+	pointer-events: none;
+}
+#garage .copyright a {
+	color: var(--dim);
+	text-underline-offset: 2px;
+	pointer-events: auto;
+}
+#garage .copyright a:hover {
+	color: var(--khaki);
+}
+/* the top bar: the name, the nations, statistics and controls */
+#garage .gbar {
+	--go-h: 40px;
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0;
+	display: flex;
+	align-items: center;
+	gap: 28px;
+	padding: 12px 20px 26px;
+	background: linear-gradient(180deg, rgba(8, 10, 9, 0.92), rgba(8, 10, 9, 0.62) 62%, transparent);
+	pointer-events: none;
+}
+#garage .gbar > * {
+	pointer-events: auto;
+}
+#garage h1 {
+	margin: 0;
+	font-size: 34px;
+	line-height: 1;
+	letter-spacing: 0.06em;
+	white-space: nowrap;
+}
+#garage h1 .wordmark {
+	display: inline-block;
+}
+#garage h1 small {
+	display: block;
+	font-size: 11px;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--dim);
+	font-weight: normal;
+	margin-top: 5px;
+}
+#garage .tools {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+/* the two nations share the width of the left column */
+#garage .nations {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+}
+#garage .tools {
+	margin-left: auto;
+}
+#garage .nation {
+	--accent: var(--khaki);
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	padding: 7px 22px 7px 14px;
+	font-family: inherit;
+	font-size: 16px;
+	font-weight: bold;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	text-align: left;
+	color: var(--dim);
+	background: var(--hud-bg);
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius);
+	border-bottom: 3px solid transparent;
+	cursor: pointer;
+	transition:
+		background 0.15s,
+		color 0.15s,
+		border-color 0.15s;
+}
+#garage .nation.ussr {
+	--accent: var(--team-red);
+}
+#garage .nation.germany {
+	--accent: var(--team-blue);
+}
+#garage .nation:hover {
+	color: var(--ink);
+	background: rgb(38, 44, 51);
+}
+#garage .nation.on {
+	color: var(--ink);
+	border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+	border-bottom-color: var(--accent);
+	background: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--accent) 10%, rgb(20, 24, 29)),
+		color-mix(in srgb, var(--accent) 30%, rgb(20, 24, 29))
+	);
+}
+#garage .emblem {
+	width: 28px;
+	height: 28px;
+	flex: none;
+	fill: var(--accent);
+	opacity: 0.45;
+	transition: opacity 0.15s;
+}
+#garage .germany .emblem {
+	fill: #111;
+}
+#garage .germany .emblem .rim {
+	fill: #e8e8e8;
+}
+#garage .nation:hover .emblem,
+#garage .nation.on .emblem {
+	opacity: 1;
+}
+/* the panels over the hangar */
+#garage .gpanel {
+	box-sizing: border-box;
+	padding: 12px 14px 14px;
+	background: var(--hud-bg);
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius);
+}
+#garage .gpanel h2 {
+	display: flex;
+	justify-content: space-between;
+	margin: 0 0 10px;
+	font-size: 13px;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--khaki);
+}
+#garage .gpanel h2 small {
+	font-size: 12px;
+	font-weight: normal;
+	color: var(--dim);
+}
+#garage .gleft {
+	position: absolute;
+	left: 20px;
+	top: 88px;
+	width: 490px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+#garage .battleopts {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 8px;
+}
+#garage .pick {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+	padding: 7px 10px 8px;
+	font-family: inherit;
+	text-align: left;
+	color: var(--ink);
+	background: var(--hud-tile);
+	border: 1px solid transparent;
+	border-radius: var(--hud-radius-s);
+	cursor: pointer;
+}
+#garage .pick:hover {
+	border-color: var(--khaki);
+}
+#garage .pick b {
+	font-size: 14px;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 100%;
+}
+#garage .carousel {
+	display: flex;
+	align-items: stretch;
+	gap: 6px;
+}
+#garage .arrow {
+	flex: none;
+	width: 26px;
+	padding: 0;
+	font-size: 28px;
+	line-height: 1;
+	font-family: inherit;
+	color: var(--khaki);
+	background: var(--hud-tile);
+	border: 1px solid transparent;
+	border-radius: var(--hud-radius-s);
+	cursor: pointer;
+}
+#garage .arrow:hover:not(:disabled) {
+	border-color: var(--khaki);
+}
+#garage .arrow:disabled {
+	opacity: 0.25;
+	cursor: default;
+}
+#garage .tanks {
+	position: relative;
+	flex: 1;
+	display: flex;
+	gap: 8px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+#garage .tanks::-webkit-scrollbar {
+	display: none;
+}
+#garage .tank {
+	/* three cards fill the row */
+	flex: 0 0 calc((100% - 16px) / 3);
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 4px 4px 6px;
+	text-align: center;
+	border: 1px solid transparent;
+	border-radius: var(--hud-radius-s);
+	background: var(--hud-tile);
+	cursor: pointer;
+}
+#garage .tank:hover {
+	background: rgba(255, 255, 255, 0.12);
+}
+#garage .tank.on {
+	border-color: var(--khaki);
+	box-shadow: inset 0 0 0 1px var(--khaki);
+}
+#garage .tank img,
+#garage .tank canvas {
+	flex: none;
+	width: 100%;
+	height: 64px;
+}
+/* a picture drawn ahead (2:1) keeps its shape in a card of any width */
+#garage .tank img {
+	object-fit: contain;
+}
+/* the name in one line, the class just under it */
+#garage .tank b {
+	max-width: 100%;
+	margin-top: 4px;
+	font-size: 11px;
+	line-height: 1.2;
+	letter-spacing: 0.01em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+#garage .tank small {
+	line-height: 1.2;
+	font-size: 10px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+#garage .stat {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 13px;
+	margin-top: 6px;
+}
+#garage .stat span {
+	width: 86px;
+	color: var(--dim);
+}
+#garage .stat .sbar {
+	flex: 1;
+	height: 6px;
+	border-radius: 3px;
+	overflow: hidden;
+	background: rgba(0, 0, 0, 0.45);
+}
+#garage .stat .sbar > div {
+	height: 100%;
+	background: var(--khaki);
+	/* a newly selected vehicle: the bar moves to its value (STAT_TWEEN in garage.ts) */
+	transition: width 0.35s cubic-bezier(0.33, 1, 0.68, 1);
+}
+#garage .stat b {
+	width: 40px;
+	text-align: right;
+}
+/* the selected vehicle: what it is, its numbers and its record */
+#garage .head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+#pickName {
+	font-size: 24px;
+	line-height: 1.1;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+#pickRole {
+	flex: none;
+	padding: 2px 8px;
+	font-size: 11px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--khaki);
+	border: 1px solid var(--khaki-dim);
+	border-radius: var(--hud-radius-s);
+}
+/* the bars under the vehicle's name */
+#pickStats {
+	margin-top: 10px;
+}
+/* the way into battle, alone at the top right */
+#garage .ggo {
+	position: absolute;
+	right: 20px;
+	top: 88px;
+	width: 350px;
+}
+/* battles, win rate and kills of the vehicle: a click opens its statistics */
+#pickRec,
+#tuneRec {
+	display: none;
+	justify-content: space-between;
+	width: 100%;
+	margin: 14px 0 0;
+	padding: 7px 10px;
+	font-family: inherit;
+	font-size: 10px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--dim);
+	background: var(--hud-tile);
+	border: 1px solid transparent;
+	border-radius: var(--hud-radius-s);
+	cursor: pointer;
+}
+#pickRec b,
+#tuneRec b {
+	margin-left: 4px;
+	font-size: 13px;
+	letter-spacing: 0.02em;
+	color: var(--khaki);
+}
+#pickRec:hover,
+#tuneRec:hover {
+	border-color: var(--khaki);
+}
+/*
+ * the tuning of a vehicle («Настройка», Tuning): the hangar in place of the battlefield, the axes of the build
+ * in the left column under the vehicle's card, its numbers at the top right. Parts of the garage only (.g-main)
+ * and of the tuning only (.g-tune)
+ */
+#hangarScene {
+	position: absolute;
+	inset: 0;
+	display: none;
+	width: 100%;
+	height: 100%;
+	touch-action: none;
+}
+#garage.tuning #hangarScene {
+	display: block;
+}
+#garage.tuning #garageScene,
+#garage.tuning .g-main,
+#garage:not(.tuning) .g-tune {
+	display: none;
+}
+/* the tuning's own bar under the top one, as a page's: the way back and what is open */
+#garage .tunebar {
+	position: absolute;
+	left: 0;
+	top: 64px;
+}
+#garage.tuning .gleft,
+#garage.tuning .tside {
+	top: 136px;
+}
+/* the vehicle is named in the bar above: its card here is the bars alone */
+#garage.tuning #pickCard .head {
+	display: none;
+}
+#garage.tuning #pickStats {
+	margin-top: 0;
+}
+#garage.tuning #pickStats .stat:first-child {
+	margin-top: 0;
+}
+#garage.tuning #pickRec,
+#garage.tuning #pickLevel,
+#garage.tuning #pickLock {
+	display: none !important;
+}
+#garage .tside {
+	position: absolute;
+	right: 20px;
+	top: 88px;
+	width: 350px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	/* a low window: the column scrolls instead of running off the page */
+	max-height: calc(100vh - 150px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+}
+/* the table's last row has its own room under it */
+#garage .tside .gpanel:last-child {
+	padding-bottom: 7px;
+}
+#garage #tuneLevel {
+	display: flex;
+	box-sizing: border-box;
+	margin-top: 0;
+	cursor: default;
+}
+#garage #tuneRec {
+	margin-top: 8px;
+}
+/* the vehicle's level and the way to its tuning, under its record */
+#pickLevel,
+#tuneLevel {
+	display: none;
+	align-items: center;
+	box-sizing: border-box;
+	min-height: 31px;
+	gap: 10px;
+	width: 100%;
+	margin: 8px 0 0;
+	padding: 7px 10px;
+	font-family: inherit;
+	font-size: 10px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--dim);
+	background: var(--hud-tile);
+	border: 1px solid transparent;
+	border-radius: var(--hud-radius-s);
+	cursor: pointer;
+}
+#pickLevel:hover {
+	border-color: var(--khaki);
+}
+#pickLevel b,
+#tuneLevel b {
+	font-size: 13px;
+	letter-spacing: 0.02em;
+	color: var(--khaki);
+}
+#pickLevel .xbar,
+#tuneLevel .xbar {
+	flex: 1;
+	height: 4px;
+	border-radius: 2px;
+	overflow: hidden;
+	background: rgba(0, 0, 0, 0.45);
+}
+#pickLevel .xbar i,
+#tuneLevel .xbar i {
+	display: block;
+	height: 100%;
+	background: var(--khaki);
+}
+#pickLevel .free {
+	color: var(--khaki);
+}
+/* a vehicle not opened yet: what opens it */
+/* the same plate as the level's, in its place: nothing moves from one vehicle to the next */
+#pickLock {
+	display: none;
+	align-items: center;
+	box-sizing: border-box;
+	min-height: 31px;
+	margin: 8px 0 0;
+	padding: 7px 10px;
+	font-size: 10px;
+	line-height: 1.3;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--dim);
+	background: var(--hud-tile);
+	border: 1px solid transparent;
+	border-radius: var(--hud-radius-s);
+}
+/* no record line over it (no battles yet, or not opened): the plate keeps the bars' distance */
+#pickCard.norec #pickLevel,
+#pickCard.norec #pickLock {
+	margin-top: 14px;
+}
+#garage .tank {
+	position: relative;
+}
+#garage .tank .lock {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	display: none;
+	width: 11px;
+	height: 13px;
+	fill: var(--dim);
+}
+#garage .tank.locked .lock {
+	display: block;
+}
+/* the level of a vehicle the player has, in the corner the padlock takes on one they do not */
+#garage .tank .lvl {
+	position: absolute;
+	top: 4px;
+	right: 7px;
+	font-size: 12px;
+	font-style: normal;
+	font-weight: 600;
+	line-height: 14px;
+	color: var(--khaki);
+}
+#garage .tank.locked .lvl {
+	display: none;
+}
+/* no battle on a vehicle the player does not have: the local game is as dead as the network one */
+#garage #goBtn:disabled,
+#garage #goBtn:disabled:hover {
+	color: var(--dim);
+	background: var(--hud-bg);
+	border-color: var(--hud-edge);
+	box-shadow: none;
+	cursor: default;
+}
+#garage #goBtn:disabled .note {
+	color: var(--dim);
+}
+#garage .tank.locked img,
+#garage .tank.locked canvas {
+	opacity: 0.4;
+	filter: grayscale(1);
+}
+/* not to be chosen: a click turns the card over, and its back says what opens it */
+#garage .tank.locked {
+	transform-style: preserve-3d;
+	transition: transform 0.45s ease;
+}
+#garage .tank.locked:hover {
+	background: var(--hud-tile);
+}
+#garage .tank.locked.flip {
+	transform: perspective(600px) rotateY(180deg);
+}
+#garage .tank.locked > * {
+	backface-visibility: hidden;
+	-webkit-backface-visibility: hidden;
+}
+#garage .tank .back {
+	display: none;
+}
+#garage .tank.locked .back {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 6px;
+	font-size: 10px;
+	line-height: 1.3;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	transform: rotateY(180deg);
+}
+#garage .tank.locked b {
+	color: var(--dim);
+}
+#tuneNote {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--dim);
+}
+#tuneAxes .axis {
+	margin-top: 12px;
+}
+#tuneAxes .axis > b {
+	display: block;
+	margin-bottom: 3px;
+	font-size: 10px;
+	letter-spacing: 0.12em;
+	text-align: center;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+#tuneAxes .rail {
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	align-items: center;
+	gap: 8px;
+}
+#tuneAxes .end {
+	font-size: 12px;
+	line-height: 1.2;
+	color: var(--dim);
+}
+#tuneAxes .end.plus {
+	text-align: right;
+}
+#tuneAxes .end.on {
+	color: var(--khaki);
+}
+#tuneAxes .nodes {
+	display: flex;
+}
+/* a step of an axis: a dot on the rail; the middle one (the vehicle as built) is a diamond */
+#tuneAxes .node {
+	position: relative;
+	width: 26px;
+	height: 24px;
+	padding: 0;
+	background: none;
+	border: 0;
+	cursor: pointer;
+}
+#tuneAxes .node::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 50%;
+	height: 2px;
+	margin-top: -1px;
+	background: var(--hud-edge);
+}
+#tuneAxes .node::after {
+	content: '';
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	box-sizing: border-box;
+	width: 10px;
+	height: 10px;
+	margin: -5px 0 0 -5px;
+	border: 2px solid var(--dim);
+	border-radius: 50%;
+	background: #14181d;
+}
+#tuneAxes .node.mid::after {
+	border-radius: 2px;
+	transform: rotate(45deg);
+}
+#tuneAxes .node.on::before {
+	background: var(--khaki-dim);
+}
+#tuneAxes .node.on::after {
+	border-color: var(--khaki);
+	background: var(--khaki);
+}
+/* a step chosen and not applied yet: the ring without the fill */
+#tuneAxes .node.new::after {
+	background: #14181d;
+}
+#garage .tbtn.main:not(:disabled) {
+	color: var(--on-accent);
+	background: var(--khaki);
+}
+#tuneAxes .node.at::after {
+	border-color: var(--khaki);
+	box-shadow: 0 0 0 3px var(--khaki-dim);
+}
+#tuneAxes .node:hover:not(:disabled)::after {
+	border-color: var(--khaki);
+}
+#tuneAxes .node:disabled {
+	cursor: default;
+}
+#tuneAxes .node:disabled:not(.at)::after {
+	opacity: 0.35;
+}
+#garage .tbtns {
+	display: flex;
+	gap: 8px;
+	margin-top: 16px;
+}
+#garage .tbtn {
+	flex: 1;
+	padding: 8px 10px;
+	font-family: inherit;
+	font-size: 11px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--ink);
+	background: var(--hud-tile);
+	border: 1px solid transparent;
+	border-radius: var(--hud-radius-s);
+	cursor: pointer;
+}
+#garage .tbtn:hover:not(:disabled) {
+	border-color: var(--khaki);
+}
+#garage .tbtn:disabled {
+	color: var(--dim);
+	cursor: default;
+}
+#tuneStats .trow {
+	display: flex;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 5px 0;
+	font-size: 13px;
+	border-top: 1px solid var(--hud-edge);
+}
+#tuneStats .trow:first-child {
+	border-top: 0;
+}
+#tuneStats .trow span {
+	color: var(--dim);
+}
+/* what the steps on the axes add or take, then the number as the vehicle is built, in a column at the edge */
+#tuneStats .trow span {
+	flex: 1;
+}
+#tuneStats .trow b {
+	flex: none;
+	width: 70px;
+	text-align: right;
+}
+#tuneStats .trow em {
+	font-style: normal;
+	font-weight: 600;
+	text-align: right;
+}
+#tuneStats .trow em.better {
+	color: var(--khaki);
+}
+#tuneStats .trow em.worse {
+	color: var(--team-red);
+}
+/*
+ * the two ways into battle, one under the other: «Сетевая игра» (Network game) on the ranked server, the main
+ * one, and «Локальная игра» (Local game) here in the browser. Each is an icon, a name over a line that says
+ * more, and a chevron
+ */
+#garage .go {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 78px;
+	padding: 10px 16px;
+	text-align: left;
+	box-shadow: 0 0 40px rgba(216, 194, 122, 0.25);
+	background: var(--khaki);
+	color: var(--on-accent);
+	border: 1px solid transparent;
+	cursor: pointer;
+	font-family: inherit;
+	border-radius: var(--hud-radius);
+	transition: background 0.15s;
+}
+#garage .go + .go {
+	margin-top: 10px;
+}
+#garage .go svg {
+	flex: none;
+	width: 38px;
+	height: 38px;
+	fill: currentColor;
+}
+#garage .go svg.globe {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+}
+#garage .go svg.chevron {
+	width: 9px;
+	height: 14px;
+	opacity: 0.7;
+}
+#garage .go .text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+#garage .go b {
+	font-size: 21px;
+	line-height: 1;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+}
+#garage .go .note {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	font-size: 12px;
+	line-height: 1.25;
+}
+#garage .go:hover:not(:disabled) {
+	background: #f0dc96;
+}
+#garage .go:disabled {
+	color: var(--dim);
+	background: var(--hud-bg);
+	border-color: var(--hud-edge);
+	box-shadow: none;
+	cursor: default;
+}
+/*
+ * the local game: the second way in, so a lower outlined button under the filled one (one main action per
+ * screen); with the server out of reach it is the only way in, and takes the fill
+ */
+#garage .go.local {
+	min-height: 64px;
+	background: var(--hud-bg);
+	border-color: var(--khaki-dim);
+	color: var(--khaki);
+	box-shadow: none;
+}
+#garage .go.local b {
+	font-size: 17px;
+}
+#garage .go.local svg {
+	width: 34px;
+	height: 34px;
+	margin: 0 2px;
+}
+#garage .go.local svg.chevron {
+	width: 9px;
+	height: 14px;
+	margin: 0;
+}
+#garage .go.local .note {
+	color: var(--ink);
+}
+#garage .go.local:hover {
+	background: rgba(216, 194, 122, 0.12);
+	border-color: var(--khaki);
+}
+#garage .go:disabled + .go.local {
+	background: var(--khaki);
+	border-color: transparent;
+	color: var(--on-accent);
+	box-shadow: 0 0 40px rgba(216, 194, 122, 0.25);
+}
+#garage .go:disabled + .go.local .note {
+	color: inherit;
+}
+#garage .go:disabled + .go.local:hover {
+	background: #f0dc96;
+}
+/*
+ * the network game's line is the server's state, and a dot says it at a glance: green free or gathering, amber
+ * a battle on (ringed dark, to be seen on the khaki)
+ */
+#garage .go.net em {
+	font-style: normal;
+}
+#garage .go.net .dot {
+	flex: none;
+	align-self: flex-start;
+	box-sizing: border-box;
+	width: 11px;
+	height: 11px;
+	margin-top: 2px;
+	border: 2px solid var(--on-accent);
+	border-radius: 50%;
+	background: var(--dim);
+}
+#garage .go.net.free .dot {
+	background: var(--ok);
+}
+#garage .go.net.busy .dot {
+	background: var(--warn);
+}
+#garage .go.net:disabled .dot {
+	border-color: transparent;
+	background-clip: padding-box;
+}
+/* the garage has just opened: the server is being asked, the dot is a spinner and a click does nothing yet */
+#garage .go.net.checking {
+	pointer-events: none;
+}
+#garage .go.net.checking .dot {
+	background: none;
+	border: 1.5px solid rgba(22, 25, 15, 0.3);
+	border-top-color: var(--on-accent);
+	animation: net-spin 0.8s linear infinite;
+}
+@keyframes net-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}

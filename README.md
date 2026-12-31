@@ -125,7 +125,7 @@ game/             the simulation the browser and the ranked server share (no DOM
   simulation.ts   one battle's step and its order: the browser's battles with bots and the ranked server's run on it
   protocol.ts     what the browser and the ranked server say to each other
 client/           the browser game (Vite)
-  index.html      the page and the styles of the HUD and the garage
+  index.html      the page: the markup of the HUD and the garage, the loading screen
   public/         files copied to the site as they are: the app manifest and icons among them
   src/
     main.ts       entry point
@@ -133,7 +133,8 @@ client/           the browser game (Vite)
     app/          game loop, rounds, player controller, battle report and summary, battle history, map loading
     net/          the ranked server's lobby and session, the API's calls
     render/       renderer, environment, adaptive resolution, grass, ground shade, field works
-    hud/          garage and its scene (the hangar kept for later), the pages over it (statistics, a player's page), reticle, minimap, ribbons, scoreboard
+    styles/       the styles of every screen, a file each, joined in order by index.css
+    hud/          garage and its scene, the tuning screen and its hangar, the pages over it (statistics, a player's page), reticle, minimap, ribbons, scoreboard
     i18n/         the game's text in Russian and English (i18next; one JSON per area and language in locales/)
     pwa/          the installed game: its service worker (built to /sw.js) and the «Установить» (Install) button
     fx/           particles, ground marks, precipitation, birds, procedural audio, music, the war beyond the map

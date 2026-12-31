@@ -103,7 +103,7 @@ Once, by hand:
 
 1. Create the database and a user for it.
 2. Put `/api/.env` on the hosting (from `env`): `CI_ENVIRONMENT = production`, `app.baseURL`, `database.default.*`, `game.server`, `game.secret` (and `game.proxies`, if players' addresses all come out the same; `game.origins`, if the game is served from another host than the API).
-3. Give the ranked server `API_URL` and `API_SECRET` (the value of `game.secret`) in `server/.env`.
+3. Give the ranked server `API_URL` and `API_SECRET` (the value of `game.secret`) in its environment (`docs/online.md`, Running it).
 
 After every deploy that adds a migration, in the hosting's console: `php spark migrate` in `/api`.
 
@@ -111,6 +111,4 @@ The hosting must run PHP 8.3 or newer (it runs 8.4) with `intl`, `mbstring`, `js
 
 ## Later
 
-Restoring a forgotten password by email; progression (experience per vehicle, currency, upgrades of vehicles and crews, tasks; the player's rank is there already, counted from the battles' scores), which will need an account, gets tables of its own through migrations. What it can stand on today: a battle is one row per player, stored once (the unique `player_id, battle_id`), so what it earns can be granted once; `source` says which rows to trust (`server` only, for anything compared between players); a player deleted takes their sessions and battles along (foreign keys), so will the tables to come; `status` bans a cheat. The `identity` service is what controllers ask who the caller is.
-
-Guests that never came back and sessions long unseen are not cleaned up yet: `seen_at` is there for it.
+What is planned is in `TODO.md` (Online play). Progression that needs tables of its own can stand on what is here: a battle is one row per player, stored once (the unique `player_id, battle_id`), so what it earns can be granted once; `source` says which rows to trust (`server` only, for anything compared between players); a player deleted takes their sessions and battles along (foreign keys).

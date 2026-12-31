@@ -9,7 +9,7 @@ import { shedsLeaves } from './species'
 import type { Bush, Fence, Hay, Rock, Tree } from './types'
 
 /** What `crush` writes: the push-out of the hull and the share of its speed it keeps after felling a tree. */
-export interface CrushResult {
+interface CrushResult {
 	x: number
 	z: number
 	kept: number

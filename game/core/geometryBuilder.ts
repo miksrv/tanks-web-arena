@@ -23,7 +23,7 @@ export function placeEuler(x: number, y: number, z: number, rx: number, ry: numb
 }
 
 /** Extra vertex data for textured models. */
-export interface SurfaceOptions {
+interface SurfaceOptions {
 	/**
 	 * Texture coordinates by box projection, in metres: each triangle is projected along the axis its face looks
 	 * down most, so a tiling texture lies on every plate without stretching (the texture's `repeat` sets its size).

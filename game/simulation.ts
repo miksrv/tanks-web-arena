@@ -13,7 +13,7 @@ import type { Tank, WorldRefs } from './tank/tank'
 import type { BattleMap } from './world/map'
 
 /** What the simulation needs of a map: its ground and what stands on it. */
-export type Field = Pick<BattleMap, 'terrain' | 'props' | 'buildings'>
+type Field = Pick<BattleMap, 'terrain' | 'props' | 'buildings'>
 
 const TEAMS = [0, 1] as const
 
@@ -44,6 +44,8 @@ export class Simulation {
 
 	/** A vehicle has come back to the battle; `bot`: a bot drives it. */
 	onBack: ((t: Tank, bot: boolean) => void) | null = null
+	/** A vehicle is knocked out, by `by` (null: nobody's doing). */
+	onDestroyed: ((t: Tank, by: Tank | null) => void) | null = null
 	/** A breakthrough's front has moved on, adding `added` s to the clock. */
 	onSector: ((added: number) => void) | null = null
 	/** s a vehicle's shots of a salvo are judged in the past (the ranked server's lag compensation). */
@@ -80,12 +82,18 @@ export class Simulation {
 	/** These vehicles on this map are the battle's (the list is kept as it is, not copied). */
 	adopt(tanks: Tank[], { terrain, props, buildings }: Field) {
 		this.tanks = tanks
+		for (const t of tanks) this.watch(t)
 		this.supplied.clear()
 		// [no-air] begin
 		this.world = { terrain, props, buildings, tanks, zones: [], stations: null }
 		// [no-air] end
 		// [air] this.world = { terrain, props, buildings, tanks: [], air: [], zones: [], stations: null }
 		// [air] sortFleet(tanks, this.world)
+	}
+
+	/** The loss of `t` is this battle's to tell. */
+	private watch(t: Tank) {
+		t.onDestroyed = (dead, by) => this.onDestroyed?.(dead, by)
 	}
 
 	/** The round begins: the match, its circles and its supply stations. */
@@ -149,6 +157,7 @@ export class Simulation {
 	replace(i: number, fresh: Tank) {
 		const old = this.tanks[i]
 		this.tanks[i] = fresh
+		this.watch(fresh)
 		// [air] sortFleet(this.tanks, this.world)
 		this.supplied.delete(old)
 		this.setBots(this.brains.filter((b) => b.tank !== old))

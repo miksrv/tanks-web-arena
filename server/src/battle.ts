@@ -97,7 +97,6 @@ export class Battle {
 	readonly started = Math.round(Date.now() / 1000)
 	/** Each seat's shooting: shots fired, direct hits on enemies, penetrations. */
 	private readonly shooting: ShotTotals[]
-	private onDead: typeof Tank.onDestroyed = null
 	/** Players whose result of this battle is already theirs (they left it): coming back does not count it again. */
 	private readonly counted = new Set<string>()
 
@@ -140,7 +139,7 @@ export class Battle {
 		// A person's shell meets the vehicles where they saw them when they fired
 		this.history = new PoseHistory(this.tanks, this.shells, () => this.stepEnd)
 		// Everything the browsers draw and count comes from these hooks
-		this.onDead = hookEvents(this.shells, this.tanks, this.shooting, (e) => this.events.push(e))
+		hookEvents(sim, this.shooting, (e) => this.events.push(e))
 	}
 
 	/** The battle's clock, s. */
@@ -160,13 +159,12 @@ export class Battle {
 	}
 
 	/**
-	 * A person comes into the battle on the vehicle they picked, tuned as they have it (`build`). The first one drives the vehicle the battle was
-	 * composed around; anyone later takes the place of a bot of their side (one of their class if there is one, the
+	 * A person comes into the battle on the vehicle they picked, tuned as they have it (`build`). The first one drives
+	 * the vehicle the battle was composed around; anyone later takes the place of a bot of their side (one of their class if there is one, the
 	 * nearest to the base): the bot's vehicle leaves the battle and theirs stands at the base. Returns the seat, or
 	 * the reason there is none.
 	 */
 	join(tankId: string, build: Build, send: Seat['send'], who: Ticket | null, creator = false): number | RefusalCode {
-		this.enter()
 		// One seat a player: a second tab would play both sides, and only one of its results could be kept
 		if (who && [...this.seats.values()].some((s) => s.who === who.player)) return 'alreadyIn'
 		const def = tuned(TANKS[tankId], build)
@@ -242,7 +240,6 @@ export class Battle {
 	leave(seatNo: number): PlayerRow | null {
 		const seat = this.seats.get(seatNo)
 		if (!seat) return null
-		this.enter()
 		const tank = this.tanks[seatNo]
 		let row: PlayerRow | null = null
 		if (this.match.phase === 'battle' && !this.over) {
@@ -311,20 +308,9 @@ export class Battle {
 
 	// ---------------------------------------------------------------- simulation
 
-	/** The world is this battle's from here on: the vehicles' losses told to it. */
-	private enter() {
-		Tank.onDestroyed = this.onDead
-	}
-
-	/** The battle is done with: nothing of the simulation holds on to it (its map, its vehicles). */
-	release() {
-		if (Tank.onDestroyed === this.onDead) Tank.onDestroyed = null
-	}
-
 	/** One step of the battle, then a snapshot to every person in it. */
 	step(dt: number) {
 		if (this.over) return
-		this.enter()
 		const { sim, match, world } = this
 		this.stepEnd = sim.time + dt
 		// While people gather, the battle's clock (its countdown first) stands

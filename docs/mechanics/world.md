@@ -142,7 +142,7 @@ Four more kinds of place, each on some maps. They are the same in every mode: no
 
 ## Tree species and building kit (`FLORA`, `BUILDING_KIT`, `rollFlora`/`rollKit` in `game/world/terrain/style.ts`)
 
-Each map takes only a limited set out of the thirteen species and four new buildings, so maps differ from one another. Both rolls come from their own seed-based RNGs (`terrain.flora`, `terrain.kit`) and do not shift the map layout.
+Each map takes only a limited set of the tree species and building forms, so maps differ from one another. Both rolls come from their own seed-based RNGs (`terrain.flora`, `terrain.kit`) and do not shift the map layout.
 
 | Species    | Where                                    | Look                                                  |
 | ---------- | ---------------------------------------- | ----------------------------------------------------- |

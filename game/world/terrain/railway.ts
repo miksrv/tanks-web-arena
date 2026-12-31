@@ -29,7 +29,7 @@ export interface RailCrossing {
  * An underpass: the line crosses a way on a girder bridge. `gap`: half the opening at the ground along the line;
  * `half`: half the deck; `top`: the rail top on it; `ground`: the ground under it.
  */
-export interface RailBridge {
+interface RailBridge {
 	s: number
 	sin: number
 	gap: number

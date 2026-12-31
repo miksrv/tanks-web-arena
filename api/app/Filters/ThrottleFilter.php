@@ -3,9 +3,7 @@
 namespace App\Filters;
 
 use App\Libraries\Identity;
-use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
-use CodeIgniter\HTTP\ResponseInterface;
 use Config\Cache;
 use Config\Game;
 
@@ -15,7 +13,7 @@ use Config\Game;
  * API), `throttle:signUps` (new players), `throttle:signIns` (passwords tried), `throttle:reports` (battles opened
  * and reported). A call over the limit is answered 429 `too many`, with when to come back in `Retry-After`.
  */
-class ThrottleFilter implements FilterInterface
+class ThrottleFilter extends BeforeFilter
 {
     public function before(RequestInterface $request, $arguments = null)
     {
@@ -30,10 +28,8 @@ class ThrottleFilter implements FilterInterface
         }
 
         if (! $throttler->check($key, $config->{$limit}, $config->{$limit . 'Window'})) {
-            return service('response')
-                ->setStatusCode(429)
-                ->setHeader('Retry-After', (string) max(1, $throttler->getTokenTime()))
-                ->setJSON(['error' => 'too many']);
+            return $this->refuse(429, 'too many')
+                ->setHeader('Retry-After', (string) max(1, $throttler->getTokenTime()));
         }
 
         return null;
@@ -58,10 +54,5 @@ class ThrottleFilter implements FilterInterface
         $packed = (string) inet_pton($address);
 
         return strlen($packed) === 16 ? bin2hex(substr($packed, 0, 8)) : $address;
-    }
-
-    public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
-    {
-        return null;
     }
 }

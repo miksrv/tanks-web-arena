@@ -74,7 +74,7 @@ export function supportOf(t: Tank): number {
  * The shares a finished battle adds to `t`'s score (`SCORE.bonus`): each 0 where it is not earned; `left`, under 0,
  * is what leaving the battle takes.
  */
-export interface ScoreBonus {
+interface ScoreBonus {
 	win: number
 	company: number
 	left: number

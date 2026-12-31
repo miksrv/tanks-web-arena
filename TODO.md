@@ -39,8 +39,6 @@ Collected on 2026-12-01 from Enlisted, Battlefield V and World of Tanks; nothing
 
 Collected on 2026-12-02 after the first battles of the prototype; nothing here is decided yet. Battlefield V makes the attack stronger in the open (vehicles, the initiative) and the defence stronger on the point (cover, a short way back).
 
-Measured on 2026-12-08 with bot-only battles (100 a variant): with four sectors the attack never won and took 1.15 sectors a battle. With three sectors, the defenders coming back on the sector's point, waves 15 s against 70 s, capture at 5 points/s, 220 reserves and 5 minutes at the start (the numbers of that day), the attack won about 40 % of bot battles. 0.15.0 changed them (`BREAKTHROUGH`, `docs/mechanics/match.md`). The ideas below are still open.
-
 The sides, in the order they were recommended (1 and 2 belong together: each alone tips the balance):
 
 1. **Fortifications at the sector points**: the tank revetments and the earth bank the bases already have, on the attackers' side of each point.
@@ -107,7 +105,7 @@ Open: whether the repair kit only hurries the timer (the mild draft above), or a
 
 ### 10. More districts on the map
 
-The airfield, the railway station, the quarry and the fortified position are built (`docs/mechanics/world.md`, Districts). Left from them, to look at in play:
+Left from the airfield, the station, the quarry and the fortified position (`docs/mechanics/world.md`, Districts), to look at in play:
 
 - How the bots fight there: nothing was taught to them (the runway is open ground, the pit and the belt of obstacles are just the map).
 - An airfield or a station round the one point of an Assault or an Encounter has no quarter hiding the point: see whether the attack is too easy there.
@@ -165,7 +163,7 @@ The user's idea of 2026-12-30, for later. One or two small hit boxes on a vehicl
 
 ## Career and progression
 
-Deferred: of what is here the player's rank, the vehicles' own levels with their tuning and the vehicle lines are in the game (`docs/mechanics/match.md`); the lines there, not the draft below, are the ones played. Ideas and decisions from the discussion of 2026-12-06; this replaces the earlier World of Tanks style plan (stock modules, repairs and income by tier). To continue.
+Deferred: of what is here the player's rank, the vehicles' own levels with their tuning and the vehicle lines are in the game (`docs/mechanics/match.md`). Ideas and decisions from the discussion of 2026-12-06; this replaces the earlier World of Tanks style plan (stock modules, repairs and income by tier). To continue.
 
 ### Principles
 
@@ -178,22 +176,8 @@ Deferred: of what is here the player's rank, the vehicles' own levels with their
 ### One garage, base vehicles open
 
 - One garage for local and network battles; both count (as the statistics do now).
-- About 10 **base vehicles** per side are open to everyone, all classes among them.
-- The rest open by playing: each vehicle earns its own experience, which opens the next vehicle of its line. No stock modules: a new vehicle is ready as it comes.
-- Exclusive vehicles (the KV-1 (r) as a trophy, later ones) for achievements.
-- The matchmaker is untouched: it already picks bots by `rating`, so a vehicle further up its line meets stronger opponents.
-
-A draft of the lines (vehicles added since have no place in it yet: BT-7, T-28, Valentine, M17, KV-1S, Pz. 38(t), Pz. IV G and J, StuG III F, Wirbelwind):
-
-| USSR                                   | Germany                                     |
-| -------------------------------------- | ------------------------------------------- |
-| T-60 → T-70                            | Pz.II C → Luchs                             |
-| **T-34-76** → T-34-85                  | **Pz.III J** → Pz.IV H → Panther            |
-| **KV-1** → KV-2 / IS-2 (a fork)        | **Tiger** → Sturmtiger                      |
-| **SU-85** → SU-100                     | **StuG III** → StuH 42                      |
-| **SU-152** → ISU-152                   | **Marder III** → Nashorn → Ferdinand        |
-| **SU-76M** → SU-122                    | **Wespe** → Hummel                          |
-| T-48, Sherman, BM-13 (each on its own) | Panzerwerfer (on its own); KV-1 (r): trophy |
+- The base vehicles, the lines and the levels are in the game (`UNLOCKS`, `docs/mechanics/match.md`).
+- Exclusive vehicles, for achievements.
 
 ### Guests and accounts
 
@@ -276,9 +260,9 @@ With every upgrade a trade-off, a vehicle's `rating` barely moves with progressi
 
 ### Order of releases
 
-Done first, ahead of the list: the player's rank (levels from the battle scores, shown only; `docs/mechanics/match.md`). A vehicle's experience is its summed score in the same history, so vehicle levels (step 1) start from what was already played.
+The player's rank, the vehicles' experience and the lines are done.
 
-1. Experience per vehicle, the lines, first battle of the day; a guest banks, an account opens.
+1. First battle of the day.
 2. Currency and skins; the stations renamed «Полевой склад».
 3. Kill rings, the rested bonus, daily tasks.
 4. Crew sliders.
@@ -289,7 +273,6 @@ Done first, ahead of the list: the player's rank (levels from the battle scores,
 - Three equipment slots or four, and at which vehicle level they open.
 - The default fourth consumable.
 - Removing equipment: free, or for currency.
-- Experience per battle and how many battles a step of a line takes (10–15?).
 - Which skins come first.
 - The crew: how far a slider may go, what a member earns experience for (the battle, or their own work), moving a crew to another vehicle, resetting points, whether bots' crews have levels, how a wound combines with the slider.
 - Smoke: how many per battle, which classes carry it, whether bots use it, how it meets the artillery view.
@@ -303,17 +286,15 @@ Requirements and what is built: `docs/online.md`.
 - Votes for the season, the mode and the weather in the room.
 - Spectators.
 - Progression (upgrades of vehicles and crews, modules, seasonal rewards, tasks): it will need an account. The rank is there already, for guests too; its experience counts battles the browser reported (local and offline) with the server's, so a made-up report raises it, no faster than the limits on a report let it. Should a rank ever open anything, count the server's battles alone.
-- Vehicle builds and locks online: a build (`docs/mechanics/match.md`, Tuning) is kept in the browser and sent to the ranked server with the vehicle's level (protocol 20); the server cuts it to what that level allows, but takes the browser's word for the level, and for the vehicle too, without checking that the player has opened it. Both go to the API with the account, and to the server with the player's ticket.
+- Vehicle builds and locks online: a build (`docs/mechanics/match.md`, Tuning) is kept in the browser and sent to the ranked server with the vehicle's level ; the server cuts it to what that level allows, but takes the browser's word for the level, and for the vehicle too, without checking that the player has opened it. Both go to the API with the account, and to the server with the player's ticket.
 - Names that differ only by a look-alike letter («Іvan» with a Ukrainian «І», «lvan») are different names: only the reserved words are compared by what they look like. Keeping each name's skeleton (`App\Libraries\Names::skeleton`) under a unique index would close that.
 - Restoring a forgotten password by email.
 - Several battles at once.
 - Lag compensation takes the browser's word for how far behind it was (up to 0.5 s, `REWIND_MAX`): a changed browser with a short ping could always claim the most. Cap it by the round trip the server measures itself.
 - Shots are sent to both sides with where they were fired from, so a changed browser could find an enemy nobody sees. Leave the origin out for a shooter the side does not see.
 - Connections are limited only in all (200): one address could take them all. Limit them per address too.
-- **One step of the simulation for local and network battles** (its own task, not in a release with other changes). Today the order is written twice, in `Battle.step` (`server/src/battle.ts`) and `simulate` (`client/src/app/gameRounds.ts`): team tactics, bots, signals, tanks, resupply, salvoes, shells, spotting. The two match, but a change to one alone would make local and network battles differ. To do: one class in `game/match/` that runs the step, with hooks for what each side adds (the server: rewind and events; the browser: sound, effects, the HUD). Done when both call it, `npm run check` passes, and bot battles before and after give the same share of wins and damage by class.
-- Snapshots are tuples read by index on both ends (`snap.ts`, `session.ts`): named indexes or an encode/decode pair in `game/protocol.ts` would keep a new field from shifting the others.
-- `Tank.onDestroyed` is one hook for the whole process, set by the server for each battle step: a hook of the world would do.
 - The API on a host of its own.
+- Guests that never came back and sessions long unseen are not cleaned up: `seen_at` is there for it.
 - The vehicles' models are built on the ranked server too, though nothing is drawn there (`Tank` owns its `view`; the map's ground, props and buildings are made there without meshes): it costs memory and start-up time. Separate the view from the simulation, so `game/` holds only what a battle needs and `client/` builds the models.
 
 ### Open questions

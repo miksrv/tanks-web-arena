@@ -5,7 +5,7 @@ import type { SeasonId } from './world'
 
 export type Weather = 'clear' | 'overcast' | 'dawn' | 'dusk' | 'fog' | 'rain' | 'snow'
 
-export interface WeatherDef {
+interface WeatherDef {
 	/** View range multiplier for every vehicle. */
 	view: number
 	/** Fog distance multiplier for the ground view (the satellite view gets `artyFog`). */
@@ -31,7 +31,7 @@ export const WEATHER: Record<Weather, WeatherDef> = {
 const HAZE_SIGHT = 0.85
 
 /** How far any crew sees in this season and weather, m, whatever its view range: up to the haze's edge. */
-export const hazeSight = (season: SeasonId, weather: Weather) => SKY[season].fogFar * WEATHER[weather].fog * HAZE_SIGHT
+const hazeSight = (season: SeasonId, weather: Weather) => SKY[season].fogFar * WEATHER[weather].fog * HAZE_SIGHT
 
 /** A vehicle's view on a map of `season` and `weather` (its `viewMult` and `viewCap`): `Object.assign` it to the tank. */
 export const weatherSight = (season: SeasonId, weather: Weather) => ({

@@ -45,7 +45,7 @@ function at(times: readonly number[], levels: readonly number[], t: number): num
  * `take` made for a gun of `caliber` mm (`SHOT_SOUND.scale`): longer and lower for a larger one, shorter and higher
  * for a smaller. The same take when it has no calibre of its own or it is the gun's.
  */
-export function scaleShot(take: ShotTake, caliber: number): ShotTake {
+function scaleShot(take: ShotTake, caliber: number): ShotTake {
 	if (!take.caliber || take.caliber === caliber) return take
 	const k = caliber / take.caliber
 	const long = Math.pow(k, SHOT_SOUND.scale.time)

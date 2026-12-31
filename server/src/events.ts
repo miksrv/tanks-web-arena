@@ -1,21 +1,14 @@
-import type { Shells } from '@game/combat/shells'
 import type { NetEvent } from '@game/protocol'
+import type { Simulation } from '@game/simulation'
 import type { ShotTotals } from '@game/tank/crew'
 import type { Tank } from '@game/tank/tank'
 import { ammoId, r2 } from './snap'
 
 // The battle's events for the browsers: shots, hits, impacts and losses, taken from the simulation's hooks.
 
-/**
- * Hook the shells onto `push` (and count each seat's shooting in `shooting`); returns the hook for a vehicle's loss,
- * which the battle sets on `Tank.onDestroyed` while it is the one stepping.
- */
-export function hookEvents(
-	shells: Shells,
-	tanks: readonly Tank[],
-	shooting: ShotTotals[],
-	push: (e: NetEvent) => void,
-): NonNullable<typeof Tank.onDestroyed> {
+/** Hook the battle's shells and losses onto `push` (and count each seat's shooting in `shooting`). */
+export function hookEvents(sim: Simulation, shooting: ShotTotals[], push: (e: NetEvent) => void) {
+	const { shells, tanks } = sim
 	const no = (t: Tank | null) => (t ? tanks.indexOf(t) : -1)
 	shells.onFire = (owner, p) => {
 		const id = shells.list[shells.list.length - 1].id
@@ -62,5 +55,5 @@ export function hookEvents(
 			wall: imp.wall,
 		})
 	shells.onSplash = (target, by, hit) => push({ e: 'splash', target: no(target), by: no(by), ...hit })
-	return (t, by) => push({ e: 'dead', tank: no(t), by: no(by), detonated: t.detonated })
+	sim.onDestroyed = (t, by) => push({ e: 'dead', tank: no(t), by: no(by), detonated: t.detonated })
 }

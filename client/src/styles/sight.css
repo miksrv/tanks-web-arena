@@ -1,0 +1,230 @@
+/* The reticle and the gun sight */
+
+/* reticle */
+#ring {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 1400px;
+	height: 1400px;
+	transform: translate(-50%, -50%) rotate(-90deg);
+	display: none;
+}
+#ring circle {
+	fill: none;
+	stroke-width: 3.5;
+}
+#ring .track {
+	stroke: rgba(0, 0, 0, 0.45);
+}
+#ring .arc {
+	stroke: var(--warn);
+	stroke-linecap: round;
+}
+#ring.ready .arc {
+	stroke: var(--ok);
+}
+#ring.stalled .arc {
+	stroke: var(--bad);
+}
+/* the reticle: a ring as wide as the converged dispersion, coloured by the armour under it; the reload ring runs along it */
+#cross {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	box-sizing: border-box;
+	width: 26px;
+	height: 26px;
+	color: rgba(255, 255, 255, 0.9);
+	border: 2px solid currentColor;
+	border-radius: 50%;
+	transform: translate(-50%, -50%);
+	box-shadow:
+		0 0 2px #000 inset,
+		0 0 2px #000;
+	transition: color 0.15s;
+}
+#cross.green {
+	color: #7fe07f;
+}
+#cross.orange {
+	color: #f0b040;
+}
+#cross.red {
+	color: #ff5a5a;
+}
+#aimInfo.green {
+	color: #7fe07f;
+}
+#aimInfo.orange {
+	color: #f0b040;
+}
+#aimInfo.red {
+	color: #ff5a5a;
+}
+/* [air] begin: the aircraft's sight (course, nose, bomb fall), parked (docs/mechanics/aircraft.md)
+#planeSight {
+	display: none;
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+#planeAim,
+#planeNose,
+#planeBomb {
+	position: absolute;
+	left: 0;
+	top: 0;
+	box-sizing: border-box;
+	box-shadow:
+		0 0 2px #000,
+		0 0 2px #000 inset;
+	will-change: transform;
+}
+#planeAim {
+	left: 50%;
+	top: 50%;
+	width: 26px;
+	height: 26px;
+	border: 2px solid rgba(255, 255, 255, 0.9);
+	border-radius: 50%;
+	transform: translate(-50%, -50%);
+}
+#planeNose {
+	width: 16px;
+	height: 16px;
+	box-shadow: none;
+	background:
+		linear-gradient(rgba(255, 220, 150, 0.95), rgba(255, 220, 150, 0.95)) center / 100% 2px no-repeat,
+		linear-gradient(rgba(255, 220, 150, 0.95), rgba(255, 220, 150, 0.95)) center / 2px 100% no-repeat;
+	filter: drop-shadow(0 0 1px #000);
+}
+#planeBomb {
+	width: 30px;
+	height: 30px;
+	border: 2px dashed var(--khaki);
+	border-radius: 50%;
+}
+#planeInfo {
+	position: absolute;
+	left: 50%;
+	top: calc(50% + 34px);
+	transform: translateX(-50%);
+	font-size: 13px;
+	white-space: nowrap;
+	color: rgba(255, 255, 255, 0.9);
+	text-shadow: 0 0 3px #000;
+}
+#planeInfo.warn {
+	color: #f2d65a;
+}
+[air] end */
+/* the dispersion circle on the gun's line of fire: its size and colour show the convergence */
+#gunCircle {
+	position: absolute;
+	left: 0;
+	top: 0;
+	box-sizing: border-box;
+	width: 14px;
+	height: 14px;
+	border: 2px solid rgba(255, 220, 150, 0.9);
+	border-radius: 50%;
+	box-shadow:
+		0 0 2px #000,
+		0 0 2px #000 inset;
+	display: none;
+	will-change: transform;
+	transition: border-color 0.15s;
+}
+#gunCircle.green {
+	border-color: #7fe07f;
+}
+#gunCircle.yellow {
+	border-color: #f2d65a;
+}
+#gunCircle.red {
+	border-color: #ff6a5a;
+}
+#freeLook {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, 44px);
+	display: none;
+	padding: 1px 8px;
+	font-size: 11px;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--khaki);
+	background: var(--panel);
+	border-bottom: 1px solid var(--khaki-dim);
+}
+/* sixth sense: a light bulb on the vehicle panel, lit while the enemy has just spotted the player */
+#sixth {
+	position: absolute;
+	left: 0;
+	top: -42px;
+	display: none;
+	width: 30px;
+	height: 30px;
+	color: #ffd84a;
+	filter: drop-shadow(0 0 6px rgba(255, 200, 40, 0.9));
+	animation: sixthGlow 0.5s ease-in-out infinite alternate;
+}
+/* in the panel's top right corner, on the line of the vehicle's name and class */
+#status.schema #sixth {
+	left: auto;
+	right: 12px;
+	top: 8px;
+	width: 22px;
+	height: 22px;
+}
+#sixth svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+@keyframes sixthGlow {
+	to {
+		filter: drop-shadow(0 0 12px rgba(255, 220, 90, 1));
+	}
+}
+#aimInfo {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	transform: translate(28px, 22px);
+	font-size: 12px;
+	white-space: nowrap;
+	letter-spacing: 0.03em;
+}
+/* the gun sight's magnification now: left of the reticle, across from #aimInfo */
+#sightZoom {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	display: none;
+	transform: translate(calc(-100% - 28px), 22px);
+	font-size: 12px;
+	white-space: nowrap;
+	letter-spacing: 0.03em;
+}
+#hitdir {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 0;
+	height: 0;
+}
+#hitdir .arrow {
+	position: absolute;
+	left: -12px;
+	top: -120px;
+	width: 24px;
+	height: 14px;
+	background: rgba(255, 60, 40, 0.85);
+	clip-path: polygon(50% 0, 100% 100%, 0 100%);
+	transform-origin: 12px 120px;
+	opacity: 0;
+	transition: opacity 0.4s;
+}

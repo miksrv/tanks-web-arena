@@ -1,0 +1,411 @@
+/* The modal and the dialogs, the Tab table */
+
+/*
+ * The modal (client/src/hud/modal.ts, docs/design-system.md): a dimmed backdrop with one sheet in the
+ * middle, the title in khaki capitals and a cross at the top right. Every dialog of the garage and the
+ * battle is one; its own rules only size the sheet and lay out its body.
+ */
+.modal {
+	position: absolute;
+	inset: 0;
+	z-index: 20;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+	background: rgba(6, 8, 7, 0.6);
+	pointer-events: auto;
+}
+.modal.on {
+	display: flex;
+}
+.modal .sheet:focus {
+	outline: none;
+}
+.modal .sheet {
+	position: relative;
+	box-sizing: border-box;
+	width: min(940px, 100%);
+	max-height: 100%;
+	overflow: auto;
+	padding: 22px 28px 20px;
+	background: rgb(20, 24, 29);
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius);
+	text-shadow: none;
+}
+.modal h2 {
+	margin: 0 0 14px;
+	font-size: 18px;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--khaki);
+}
+#help .groups {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 6px 40px;
+}
+#help section {
+	margin-bottom: 10px;
+}
+#help section:last-child {
+	grid-column: 2;
+	grid-row: 1 / span 2;
+}
+#help h3 {
+	margin: 0 0 6px;
+	padding-bottom: 5px;
+	border-bottom: 1px solid var(--line);
+	font-size: 11px;
+	font-weight: normal;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--dim);
+}
+#help .row {
+	display: grid;
+	grid-template-columns: 112px 1fr;
+	align-items: center;
+	gap: 12px;
+	padding: 4px 0;
+	font-size: 13px;
+	line-height: 1.35;
+}
+#help .keys {
+	display: flex;
+	gap: 5px;
+}
+#help kbd {
+	box-sizing: border-box;
+	min-width: 30px;
+	height: 28px;
+	padding: 0 8px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 12px;
+	color: var(--ink);
+	background: linear-gradient(#3a4039, #2a2f2a);
+	border: 1px solid rgba(236, 230, 210, 0.28);
+	border-bottom-width: 3px;
+	border-radius: 4px;
+}
+.modal-x {
+	position: absolute;
+	top: 12px;
+	right: 14px;
+	width: 32px;
+	height: 32px;
+	font-size: 22px;
+	line-height: 1;
+	color: var(--dim);
+	background: none;
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius-s);
+	cursor: pointer;
+	font-family: inherit;
+}
+.modal-x:hover {
+	color: var(--ink);
+	border-color: var(--dim);
+}
+/* the sheet is as wide as its row of cards */
+#choice .sheet {
+	width: auto;
+}
+#choice .cards {
+	display: grid;
+	grid-template-columns: repeat(var(--cols, 5), var(--tile, 176px));
+	gap: 10px;
+}
+#choice .card {
+	display: flex;
+	flex-direction: column;
+	padding: 0 0 9px;
+	font-family: inherit;
+	text-align: left;
+	color: var(--ink);
+	background: var(--hud-tile);
+	border: 1px solid transparent;
+	border-radius: var(--hud-radius-s);
+	overflow: hidden;
+	cursor: pointer;
+}
+#choice .card:hover {
+	background: rgba(255, 255, 255, 0.12);
+}
+#choice .card.on {
+	border-color: var(--khaki);
+	box-shadow: inset 0 0 0 1px var(--khaki);
+}
+#choice .card b {
+	padding: 0 10px;
+	font-size: 13px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+#choice .cards.small {
+	--tile: 156px;
+}
+#choice .cards.few {
+	--tile: 220px;
+	grid-template-columns: repeat(var(--cols), minmax(0, var(--tile)));
+}
+#choice .small .card b {
+	font-size: 12px;
+	letter-spacing: 0.04em;
+}
+#choice .art {
+	position: relative;
+	aspect-ratio: 4 / 3;
+	margin-bottom: 8px;
+	overflow: hidden;
+	background: rgb(27, 32, 38);
+}
+#choice .art img,
+#choice .art svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+/* a random pick, or rain and snow: a vertical strip of each shot */
+#choice .art .strips {
+	display: flex;
+	gap: 2px;
+	height: 100%;
+}
+#choice .art .strips img {
+	flex: 1;
+	min-width: 0;
+}
+/* a battle mode: its diagram over a map as the minimap draws it, dimmed */
+#choice .plan img {
+	filter: brightness(0.5) saturate(0.6);
+}
+#choice .plan svg {
+	position: absolute;
+	inset: 0;
+}
+#choice .plan .q {
+	font-size: 40px;
+	font-weight: bold;
+	fill: var(--khaki);
+}
+#choice .plan .base {
+	fill-opacity: 0.3;
+	stroke-width: 2.5;
+}
+#choice .plan .a {
+	stroke: var(--team-red);
+	fill: var(--team-red);
+}
+#choice .plan .b {
+	stroke: var(--team-blue);
+	fill: var(--team-blue);
+}
+#choice .plan .n {
+	stroke: var(--khaki);
+	fill: var(--khaki);
+}
+#choice .plan .push {
+	stroke-width: 2;
+	stroke-dasharray: 4 3;
+}
+#choice .plan .tip {
+	stroke: none;
+}
+#choice .plan .wall {
+	fill: none;
+	stroke: var(--team-blue);
+	stroke-width: 2.5;
+}
+/* the settings: a row each, the name on the left and the value on the right */
+#prefs .sheet {
+	width: min(600px, 100%);
+}
+#prefs .prow {
+	display: grid;
+	grid-template-columns: 170px 1fr;
+	gap: 20px;
+	padding: 12px 0;
+	border-top: 1px solid var(--line);
+}
+#prefs .pname {
+	font-size: 14px;
+	line-height: 34px;
+}
+#prefs .pseg {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+#prefs .pseg button {
+	height: 34px;
+	font-family: inherit;
+	font-size: 13px;
+	color: var(--ink);
+	background: var(--hud-tile);
+	border: 1px solid transparent;
+	border-radius: var(--hud-radius-s);
+	cursor: pointer;
+}
+#prefs .pseg button:not(:disabled):hover,
+#prefs .pseg button.on {
+	border-color: var(--khaki);
+}
+#prefs .pseg button.on {
+	color: var(--khaki);
+}
+#prefs .pseg button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+/* two lines high whatever the text, so the sheet does not jump */
+#prefs .pnote {
+	min-height: 2.9em;
+	margin: 8px 0 0;
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--dim);
+}
+#prefs .pslide {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	height: 34px;
+}
+#prefs output {
+	width: 46px;
+	font-size: 13px;
+	text-align: right;
+	color: var(--khaki);
+}
+#prefs input {
+	flex: 1;
+	min-width: 0;
+	height: 34px;
+	margin: 0;
+	appearance: none;
+	background: linear-gradient(90deg, var(--khaki) var(--at, 100%), var(--line) var(--at, 100%)) center / 100% 4px
+		no-repeat;
+	cursor: pointer;
+}
+#prefs input:focus-visible {
+	outline: 2px solid var(--khaki);
+	outline-offset: 2px;
+}
+#prefs input::-webkit-slider-thumb {
+	appearance: none;
+	width: 14px;
+	height: 22px;
+	background: var(--khaki);
+	border: 0;
+	border-radius: var(--hud-radius-s);
+}
+#prefs input::-moz-range-thumb {
+	width: 14px;
+	height: 22px;
+	background: var(--khaki);
+	border: 0;
+	border-radius: var(--hud-radius-s);
+}
+/* a window too narrow for one row: four cards a row */
+@media (max-width: 1279px) {
+	#choice .cards {
+		grid-template-columns: repeat(4, var(--tile, 176px));
+	}
+}
+/*
+ * what the card pointed at (or the picked one) is: as wide as the cards, never wider (the sheet takes its width
+ * from them), two lines high whatever the text, so the sheet does not jump
+ */
+#choice .note {
+	width: 0;
+	min-width: 100%;
+	min-height: 2.9em;
+	margin: 12px 0 0;
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--dim);
+}
+@media (max-width: 760px) {
+	#help .groups {
+		grid-template-columns: 1fr;
+	}
+	#help section:last-child {
+		grid-column: auto;
+		grid-row: auto;
+	}
+	#choice .cards {
+		grid-template-columns: repeat(3, minmax(0, var(--tile, 176px)));
+	}
+}
+#scores {
+	left: 50%;
+	top: 24%;
+	transform: translateX(-50%);
+	display: none;
+	min-width: 580px;
+}
+#scores table {
+	border-collapse: collapse;
+	width: 100%;
+}
+#scores td,
+#scores th {
+	padding: 3px 10px;
+	text-align: left;
+}
+#scores th {
+	font-weight: normal;
+	font-size: 11px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--dim);
+	border-bottom: 1px solid var(--khaki-dim);
+}
+#scores tr:nth-child(even) td {
+	background: rgba(255, 255, 255, 0.03);
+}
+#scores tr.me td {
+	color: var(--ok);
+	font-weight: bold;
+}
+#scores tr.dead td {
+	opacity: 0.5;
+}
+#scores .person {
+	width: 11px;
+	height: 11px;
+	margin: 0 5px -1px 0;
+	fill: var(--khaki);
+}
+/* a tanker's rank before the name, where the person stands for one without */
+#scores .rankicon,
+#debrief .side .rankicon,
+#roomList .rankicon,
+.label .rankicon {
+	width: 16px;
+	height: 16px;
+	margin-right: 4px;
+	vertical-align: -3px;
+	fill: var(--khaki);
+}
+.label .rankicon {
+	filter: drop-shadow(0 1px 1px #000);
+}
+/* the Tab table's names are mostly small letters: the badge sits by their middle, a little lower */
+#scores .rankicon {
+	vertical-align: -4.5px;
+}
+#scores .ussr {
+	color: #ff8a80;
+}
+#scores .germany {
+	color: #9ccbff;
+}

@@ -1,6 +1,6 @@
 import type { Audio } from '../fx/audio'
 import type { EngineSource } from '../fx/engineMix'
-import type { EngineState } from '../fx/engineSound'
+import type { EngineState } from '../fx/engineMix'
 import type { Tank } from '@game/tank/tank'
 
 /** An engine switched off (the garage, a wreck). */

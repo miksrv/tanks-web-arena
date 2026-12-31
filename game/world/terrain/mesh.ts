@@ -9,7 +9,7 @@ import { BIOME_ID, WATER_LEVEL, type Biome, type Season, type Settlement } from 
 const { smoothstep } = THREE.MathUtils
 
 /** What the mesh builder reads from the terrain. */
-export interface TerrainGrid extends RoadGround {
+interface TerrainGrid extends RoadGround {
 	biomes: Uint8Array
 	noise: Simplex2D
 	/** For their runways: packed earth, lighter than a road's ruts. */

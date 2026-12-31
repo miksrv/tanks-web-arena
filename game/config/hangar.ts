@@ -29,7 +29,7 @@ export interface HangarLook {
 	emblemRim: string | null
 }
 
-/** The garage's hangar: a hall with a turntable in the middle, one for each nation (`client/src/hud/hangar.ts`). */
+/** The tuning screen's hangar: a hall with a turntable in the middle, one for each nation (`client/src/hud/hangar.ts`). */
 export const HANGAR = {
 	half: 18, // m from the turntable to each wall
 	height: 7.5, // m to the roof

@@ -1,0 +1,723 @@
+/* The look every screen shares, and the battle's panels: the bars at the top, the vehicle, the ammunition, the ribbons */
+
+/*
+ * The look of every screen, the battle and the garage alike. Its rules: the Roboto typeface a little narrowed (--hud-stretch); panels are dark slate (--hud-bg) with a hairline
+ * edge and a small rounding (--hud-radius, --hud-radius-s for the tiles inside them); the accent is the
+ * khaki yellow (--khaki): the clock, keys, the selected tile's frame; the USSR is --team-red and Germany
+ * --team-blue. The garage and the dialogs follow the same rules.
+ */
+#hud {
+	z-index: 1; /* its own stack, so the names over the tanks can lie under every panel and button */
+	font-family: var(--hud-font);
+	font-stretch: var(--hud-stretch);
+}
+/* names, signal marks and pop-ups belong to the scene: under the panels, the cards and the touch buttons */
+#labels {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+}
+/*
+ * before the player has the controls (the room, the count, the camera's flight down): no HUD but the card in the
+ * middle and the dialogs; it fades in once control is handed over
+ */
+#hud.prelude > :is(#top, #zones, #log, #feed, #status, #ribbons, #ammoRow, #mapWrap, #scores, #ping, #labels) {
+	visibility: hidden;
+}
+/* not the scores nor the ping: they are shown and hidden in the battle, and would fade in every time */
+#hud:not(.prelude) > :is(#top, #zones, #log, #feed, #status, #ribbons, #ammoRow, #mapWrap, #labels) {
+	animation: hud-in 0.5s ease;
+}
+@keyframes hud-in {
+	from {
+		opacity: 0;
+	}
+}
+.panel {
+	background: var(--hud-bg);
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius);
+}
+/* top: one plate with the clock in the middle, each side's number beside it and its bar beyond */
+#top {
+	position: absolute;
+	left: 50%;
+	top: 10px;
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 3px 12px;
+	background: var(--hud-bg);
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius);
+}
+#timer {
+	min-width: 44px;
+	text-align: center;
+	font-weight: 700;
+	font-size: 17px;
+	line-height: 20px;
+	color: var(--khaki);
+}
+#top .team {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+#top .team b {
+	min-width: 30px;
+	font-size: 17px;
+	line-height: 20px;
+	text-align: center;
+	color: #fff;
+}
+#top .bar {
+	display: flex;
+	width: 150px;
+	height: 10px;
+	border-radius: 3px;
+	overflow: hidden;
+	background: rgba(0, 0, 0, 0.45);
+}
+/* what is left stays at the clock's end of the bar */
+#teamA .bar {
+	flex-direction: row-reverse;
+}
+#top .bar i {
+	display: block;
+	height: 100%;
+	border-radius: 3px;
+	transition: width 0.3s linear;
+}
+#top .ussr .bar i {
+	background: var(--team-red);
+}
+#top .germany .bar i {
+	background: var(--team-blue);
+}
+/* the other modes: one segment per vehicle, a lost one goes dark */
+#top .bar.pips {
+	gap: 3px;
+	background: none;
+	overflow: visible;
+}
+#top .bar.pips i {
+	flex: 1;
+	border-radius: 2px;
+	transition: background 0.3s;
+}
+#top .bar.pips i.out {
+	background: rgba(255, 255, 255, 0.13);
+}
+/* a breakthrough's overtime: the clock is out, the battle goes on */
+#timer.overtime {
+	color: var(--team-red);
+	animation: reserveLow 0.9s ease-in-out infinite alternate;
+}
+/* a side that is not counted (a breakthrough's defenders) */
+#top .bar.endless i {
+	opacity: 0.35;
+}
+#top .bar.low {
+	animation: reserveLow 0.9s ease-in-out infinite alternate;
+}
+@keyframes reserveLow {
+	to {
+		opacity: 0.45;
+	}
+}
+/* the capture circles under the clock: a disc with the letter, the capture as an arc around it */
+#zones {
+	position: absolute;
+	left: 50%;
+	top: 43px;
+	transform: translateX(-50%);
+	display: flex;
+	gap: 0;
+}
+#zones .zone {
+	position: relative;
+	width: 38px;
+	height: 38px;
+	margin: 0 -2px;
+	filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+#zones svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+#zones b {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 16px;
+	font-weight: 700;
+	color: #fff;
+	text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+}
+#zones .disc {
+	fill: #454b4d;
+	transition: fill 0.3s;
+}
+#zones .ussr .disc {
+	fill: var(--team-red);
+}
+#zones .germany .disc {
+	fill: var(--team-blue);
+}
+#zones .track,
+#zones .arc {
+	fill: none;
+	stroke-width: 3.5;
+	visibility: hidden;
+}
+#zones .track {
+	stroke: rgba(0, 0, 0, 0.55);
+}
+#zones .taking .track,
+#zones .taking .arc {
+	visibility: visible;
+}
+#zones .by-ussr .arc {
+	stroke: #ff7468;
+}
+#zones .by-germany .arc {
+	stroke: #7dbcf5;
+}
+#zones .taking .disc {
+	animation: zoneTaking 0.6s ease-in-out infinite alternate;
+}
+/* as many defenders as capturers: the capture stands still */
+#zones .frozen .disc {
+	animation: none;
+}
+#zones .frozen .arc {
+	opacity: 0.45;
+}
+/* a breakthrough's sector that is not fought over now */
+#zones .locked {
+	opacity: 0.45;
+}
+@keyframes zoneTaking {
+	to {
+		filter: brightness(1.45);
+	}
+}
+/* status: the vehicle's diagram, its name and class, the health bar with the number in it, the consumables */
+#status {
+	left: 14px;
+	bottom: 14px;
+	padding: 10px 14px 10px 12px;
+}
+#tankName {
+	font-size: 18px;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: #fff;
+}
+#tankRole {
+	font-size: 11px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--dim);
+	margin-left: 6px;
+}
+#status .bar {
+	position: relative;
+	height: 16px;
+	margin: 5px 0 8px;
+	border-radius: var(--hud-radius-s);
+	overflow: hidden;
+	background: rgba(0, 0, 0, 0.5);
+}
+#status .bar > div {
+	height: 100%;
+	width: 100%;
+	background: #4caf3a;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+	transition: width 0.15s;
+}
+#hpText {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-weight: 700;
+	font-size: 12px;
+	line-height: 1;
+	letter-spacing: 0.03em;
+	color: #fff;
+}
+/* the vehicle's diagram (HUD.status.style 'schema'): a standard outline per class, damage, the side of a hit */
+#schema {
+	display: none;
+}
+#status.schema {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+#status.schema .info {
+	flex: 1;
+	min-width: 178px;
+}
+/* the name's line keeps the corner free for the "spotted" lamp */
+#status.schema .info > div:first-child {
+	padding-right: 26px;
+	white-space: nowrap;
+}
+#status.schema #schema {
+	display: block;
+	flex: none;
+	width: 68px;
+	margin: 0 2px;
+}
+#schema svg {
+	display: block;
+	width: 100%;
+	overflow: visible;
+}
+/* one line weight for the whole outline; the tracks are outlines too */
+#schema .trk,
+#schema .hull,
+#schema .tur {
+	stroke: #d3d7c8;
+	stroke-width: 0.11;
+	stroke-linejoin: round;
+}
+#schema .trk {
+	fill: rgba(255, 255, 255, 0.04);
+}
+#schema .hull {
+	fill: rgba(255, 255, 255, 0.04);
+}
+#schema .mod {
+	fill: none;
+	stroke: #d3d7c8;
+	stroke-width: 0.07;
+	opacity: 0.55;
+}
+/* the turret hides the hull lines under it */
+#schema .tur {
+	fill: #262b2f;
+}
+#schema .gun {
+	fill: none;
+	stroke: #d3d7c8;
+	stroke-width: 0.26;
+	stroke-linecap: round;
+}
+#schema .crew {
+	fill: #9aa091;
+}
+#schema .crew.hurt {
+	fill: var(--bad);
+	stroke: #fff;
+	stroke-width: 0.06;
+}
+/* broken, burning or wounded: red */
+#schema .bad .trk {
+	fill: var(--bad);
+	stroke: var(--bad);
+}
+#schema .bad .mod {
+	fill: var(--bad);
+	stroke: var(--bad);
+	opacity: 1;
+}
+#schema .bad .tur,
+#schema .bad .gun {
+	stroke: var(--bad);
+}
+#schema .fire .mod {
+	fill: var(--bad);
+	stroke: #ffd166;
+	opacity: 1;
+	animation: schemaFire 0.5s steps(2) infinite;
+}
+@keyframes schemaFire {
+	50% {
+		fill: #8a1f14;
+	}
+}
+#schema .hit {
+	fill: none;
+	stroke: var(--bad);
+	stroke-width: 0.35;
+	stroke-linecap: round;
+}
+/* the part a shell has just struck: the whole plate, track or turret in orange, fading out */
+#schema .struck {
+	opacity: 0;
+	fill: none;
+	stroke: var(--warn);
+	stroke-width: 0.34;
+	stroke-linecap: round;
+}
+#schema .struck .trk {
+	fill: var(--warn);
+	stroke: none;
+}
+#schema [data-part='hit'] {
+	opacity: 0;
+}
+/*
+ * What is broken and who is wounded: red tags in a row above the panel, so the panel keeps its size
+ * (the diagram shows the same in red)
+ */
+#damage {
+	position: absolute;
+	left: -1px;
+	bottom: calc(100% + 6px);
+	display: flex;
+	flex-wrap: wrap-reverse;
+	gap: 4px;
+	width: max-content;
+	max-width: calc(100% + 2px);
+}
+#modules,
+#crew {
+	display: contents;
+}
+#modules span,
+#crew span {
+	display: none;
+	padding: 2px 8px;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: #ffb3ab;
+	background: rgba(120, 24, 18, 0.88);
+	border: 1px solid rgba(255, 90, 90, 0.55);
+	border-radius: var(--hud-radius-s);
+}
+/* consumables: a tile each with its picture, the key in the corner; a spent one is dimmed */
+#consum {
+	display: flex;
+	gap: 6px;
+}
+#consum span {
+	position: relative;
+	width: 30px;
+	height: 28px;
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius-s);
+	background: var(--hud-tile);
+}
+#consum svg {
+	position: absolute;
+	left: 4px;
+	top: 4px;
+	width: 17px;
+	height: 17px;
+}
+#consum kbd {
+	position: absolute;
+	right: 3px;
+	bottom: 0;
+	font-family: inherit;
+	font-size: 10px;
+	font-weight: 700;
+	color: var(--khaki);
+}
+#consum span.used {
+	opacity: 0.3;
+	filter: grayscale(1);
+}
+#consum span[hidden] {
+	display: none;
+}
+/* a siege mortar set up: its tile framed like a selected one */
+#consum span.on {
+	border-color: var(--khaki);
+}
+/* team signal ring (Q): equal sectors around a hub, the picked one in the accent */
+#radial {
+	display: none;
+	position: fixed;
+	left: 50%;
+	top: 50%;
+	width: 0;
+	height: 0;
+	pointer-events: none;
+	z-index: 6;
+}
+#radial > svg {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	overflow: visible;
+	filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+}
+#radial > svg path {
+	fill: var(--hud-bg);
+	stroke: var(--hud-edge);
+	stroke-width: 1;
+	transition: fill 0.08s;
+}
+#radial > svg path.on {
+	fill: var(--khaki);
+	stroke: var(--khaki);
+}
+#radial .hub {
+	fill: var(--hud-bg);
+	stroke: var(--hud-edge);
+	stroke-width: 1;
+}
+#radial .opt {
+	position: absolute;
+	left: -46px;
+	top: -30px;
+	width: 92px;
+	height: 60px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.15;
+	text-wrap: balance;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+	color: var(--ink);
+}
+#radial .opt svg {
+	width: 20px;
+	height: 20px;
+	flex: none;
+	color: var(--khaki);
+}
+#radial .opt.on svg {
+	color: var(--on-accent);
+}
+#radial .opt.on {
+	color: var(--on-accent);
+	text-shadow: none;
+}
+#radial .centre {
+	position: absolute;
+	left: -52px;
+	top: -26px;
+	width: 104px;
+	height: 52px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 3px;
+	text-align: center;
+}
+#radial .centre b {
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.1;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+	color: var(--ink);
+}
+#radial .centre span {
+	font-size: 10px;
+	letter-spacing: 0.04em;
+	color: var(--dim);
+}
+#radial .centre b.go {
+	color: var(--khaki);
+}
+#radial .centre span:empty {
+	display: none;
+}
+#radial .pointer {
+	position: absolute;
+	left: -3px;
+	top: -3px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--khaki);
+	opacity: 0.8;
+}
+/* ammo */
+#ammoRow {
+	left: 50%;
+	bottom: 14px;
+	transform: translateX(-50%);
+	padding: 5px;
+}
+/* shells: one tile per type (key, picture, name, rounds left), the loaded one in a yellow frame */
+#ammo {
+	display: flex;
+	gap: 4px;
+}
+.chip {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 92px;
+	padding: 5px 10px;
+	border: 2px solid transparent;
+	border-radius: var(--hud-radius-s);
+	color: var(--dim);
+	opacity: 0.7;
+	transition:
+		opacity 0.15s,
+		background 0.15s,
+		border-color 0.15s;
+}
+.chip kbd {
+	font-family: inherit;
+	font-size: 17px;
+	font-weight: 700;
+	line-height: 1;
+}
+.chip svg {
+	flex: none;
+	width: 28px;
+	height: 11px;
+}
+.chip .body {
+	fill: #b9bfae;
+}
+.chip .mark {
+	fill: none;
+	stroke-width: 2;
+	stroke: #c0392b;
+}
+.chip.apcr .mark {
+	stroke: #e8e4d8;
+	stroke-width: 1.4;
+}
+.chip.he .mark {
+	stroke: #f0a020;
+}
+.chip span {
+	font-size: 11px;
+	letter-spacing: 0.06em;
+}
+.chip b {
+	margin-left: auto;
+	font-size: 19px;
+	line-height: 1;
+	color: var(--ink);
+}
+.chip.on {
+	opacity: 1;
+	border-color: var(--khaki);
+	background: rgba(216, 194, 122, 0.12);
+	color: #fff;
+}
+.chip.on b {
+	color: #fff;
+}
+.chip.on .body {
+	fill: #f2ecd8;
+}
+.chip.empty b {
+	color: var(--bad);
+}
+.chip.empty svg {
+	opacity: 0.35;
+}
+/* the top-up line: a plate of its own above the shells, so it never stretches their panel */
+#resupply {
+	display: none;
+	position: absolute;
+	left: 50%;
+	bottom: calc(100% + 6px);
+	transform: translateX(-50%);
+	padding: 4px 10px;
+	white-space: nowrap;
+	border: 1px solid var(--hud-edge);
+	border-radius: var(--hud-radius-s);
+	background: var(--hud-bg);
+	font-size: 11px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	color: var(--dim);
+}
+/* a shell in a ring that closes as the next rounds are loaded */
+#resupplyRing {
+	flex: none;
+	width: 22px;
+	height: 22px;
+	fill: currentColor;
+}
+#resupplyRing circle {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.2;
+}
+#resupplyRing .track {
+	opacity: 0.22;
+}
+#resupply.low #resupplyRing {
+	display: none;
+}
+#resupply.low {
+	display: flex;
+	color: var(--warn);
+}
+#resupply.on {
+	display: flex;
+	color: var(--ok);
+}
+/* the ribbons move up while the top-up line is shown */
+#ribbons:has(+ #ammoRow #resupply:is(.on, .low)) {
+	bottom: 104px;
+}
+/* battle ribbons */
+#ribbons {
+	position: absolute;
+	left: 50%;
+	bottom: 68px;
+	transform: translateX(-50%);
+	display: flex;
+	flex-wrap: wrap-reverse;
+	justify-content: center;
+	gap: 4px;
+	width: max-content;
+	max-width: 40vw;
+	white-space: nowrap;
+}
+.ribbon {
+	padding: 2px 9px 2px 7px;
+	font-size: 11px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	background: var(--hud-bg);
+	border-left: 2px solid var(--khaki);
+	border-radius: var(--hud-radius-s);
+}
+.ribbon.out {
+	opacity: 0;
+	transition: opacity 0.5s;
+}
+.ribbon b {
+	margin-right: 4px;
+	color: var(--khaki);
+}
+.ribbon b:empty {
+	margin: 0;
+}
+.ribbon.new {
+	animation: ribbon 0.6s ease-out;
+	background: rgba(216, 194, 122, 0.35);
+}
+@keyframes ribbon {
+	from {
+		transform: translateY(-10px) scale(1.15);
+	}
+	to {
+		transform: none;
+	}
+}
