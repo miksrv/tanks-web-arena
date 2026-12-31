@@ -1,4 +1,4 @@
-import { AMBIENCE, birdsongShare, CAMERA, MATCH, RENDER } from '@game/config'
+import { birdsongShare, CAMERA, MATCH, RENDER } from '@game/config'
 import { graphics } from '../settings'
 import { ONLINE } from '@game/protocol'
 import { BattleProfile, profiling } from '../render/profile'
@@ -117,8 +117,7 @@ export class Game extends GameRounds {
 		const counting = this.match.phase === 'countdown' && !this.online?.room
 		this.audio.music(garage && !this.fade.busy, counting ? this.match.timer : null)
 		const { weather, season } = this.map.terrain
-		this.audio.rain(!garage && weather === 'rain' ? 0.1 : 0)
-		this.audio.wind(garage ? 0 : AMBIENCE.wind.level * (AMBIENCE.wind.weather[weather] ?? 0.5))
+		this.audio.rain(!garage && weather === 'rain')
 		this.audio.winter(!garage && season === 'winter')
 		this.audio.birds(garage ? 0 : birdsongShare(season, weather))
 	}

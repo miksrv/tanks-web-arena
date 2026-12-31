@@ -117,7 +117,7 @@ Looks only: none of this moves the gun, the armour or the hit boxes.
 
 ## Sound (`client/src/fx/audio.ts`, numbers in `game/config/sound.ts` and `game/config/worldSound.ts`)
 
-Every sound is made in the browser from numbers measured off reference recordings (`game/config/sounds/`); no recording ships with the game. How a set is measured and checked: `scripts/sound-recipes.md`. The old procedural sounds are off (`SOUND_REBUILD.legacy`), except the war beyond the map (`SOUND_REBUILD.kept`).
+Every sound is made in the browser from numbers measured off reference recordings (`game/config/sounds/`); no recording ships with the game. How a set is measured and checked: `scripts/sound-recipes.md`. The war beyond the map, the birds leaving their cover and the aircraft overhead have no recording behind them: they are synthesised (`client/src/fx/fieldSounds.ts`). The player's cues still waiting for a recording (the kits, the aimed and empty-gun cues, the sixth sense, the fire alarm) are off (`SYNTH_CUES`).
 
 - How far each is heard: shots 1000 m (`SHOT_SOUND`), hits and bursts 600 m (`HIT_SOUND`), a shell into water 500 m, on a building 400 m, through armour 300 m, a tree falling 250 m, engines 180 m (`ENGINE_MIX`), ricochets 120 m, a fire 90 m, a shell coming down 70 m (a howitzer's) or 45 m (a rocket's, louder). Farther sounds are duller and come late, at 340 m/s; every one is panned by its side.
 - Guns (`GUN_SOUNDS`): every gun has its measured shot, scaled to its calibre; a rocket of a salvo is brought to one level (`SHOT_SOUND.salvo`).

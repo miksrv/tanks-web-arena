@@ -1,7 +1,7 @@
 import type { GunSoundId } from './sounds/gunSounds'
 // Shared data types of the vehicle and ammunition tables.
 
-import type { EngineId } from './sound'
+import type { EngineId } from './engines'
 import type { PaintId } from './fx'
 import type { Build } from './progress'
 

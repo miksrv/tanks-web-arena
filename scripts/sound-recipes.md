@@ -2,7 +2,7 @@
 
 A guide for the agent remaking the sounds of another vehicle class. It is how the light tanks' movement (`small-tanks`) was made, with what worked, what did not, and how the copies were checked. The game ships no recording: only numbers measured off the recordings, and code that builds the sound from them.
 
-**Status.** Light tanks' movement (`small-tanks`, `MOVE_SOUNDS.light`): done and approved by the user (December 2026); its recordings were deleted afterwards. Gun shots: every gun of the game has its shot (`GUN_SOUNDS`), in the game and on the board; made from `Tank_Cannons` (cannons 40–135 mm, `katusha.wav` for the BM-13), `Launches` (the Pz. Werfer) and `Shots/300mm.wav` (the Sturmtiger); approved by the user (2026-12-09), recordings deleted afterwards. Ricochets: made from `Riccos` (`RICOCHETS`), in the game and on the board; approved by the user (2026-12-09), recordings deleted afterwards. How far each is heard: shots `SHOT_SOUND.reach` (1000 m) > engines `ENGINE_MIX.reach` (180 m) > ricochets `RICOCHET_SOUND.reach` (120 m). Shells coming down (`Trajectory`, `INCOMING`): approved, recordings deleted (2026-12-09). Hits (`Hard`, `Soft`): approved, recordings deleted (2026-12-09). Movement of every class (`Big`, `Medium`, `SAU`, `tank2`…`tank14`, see "Movement of every class" below): made 2026-12-09, approved by the user (2026-12-27). Kept from the old procedural sounds (2026-12-09, the user liked them): the guns and machine guns far beyond the map, the birds leaving their cover and a flight of aircraft overhead (`SOUND_REBUILD.kept`). Made 2026-12-10 with `shot-recipe.mjs` from single recordings in `sound-refs/` (their numbers in `game/config/worldSound.ts`, beside the ricochets, the incoming shells and the hits): a tank's or a tank destroyer's shell going through armour, AP/APCR `armorhit1.wav` or HE `armorhit2.wav` (`ARMOR_HIT_SOUND`, with tones, heard alone: the burst over it is skipped, `CombatFeedback.pierced`; the shot that kills is heard as the vehicle's blast instead; one the armour held with no ricochet still rings with a ricochet's clang; howitzers, rockets and the Sturmtiger only burst); any shell on a building or a bridge, `buildinghit.wav` (`WALL_HIT_SOUND`, with tones); a tree or a pole falling, `falling_tree1.wav` (`FALL_SOUND`, from `Props.onFell`); the nearest fire, `tankfire.wav` (`FIRE_SOUND`, no tones): its 15.6 s made into a loop of the middle, the seam crossfaded (`client/src/fx/fireSound.ts`). The fire's copy has its rare crackles about 3 dB softer than the recording (5 ms levels above 1.5 kHz: 99th percentile −26.1 against −23.6 dB): the bands' 40 ms steps along a long take smooth them; a crackle layer measured apart would bring them back. The radio of a quick command (the Q ring): `Radar03_loop.wav` measured with `shot-recipe.mjs --tones` (`RADIO`, `RADIO_SOUND`), 2026-12-10. The rest are still to be remade (the old procedural sounds are off meanwhile: `SOUND_REBUILD.legacy`).
+**Status.** Everything listed under "What is made from recordings" is done and in the game (December 2026). The recordings of a group are deleted once the user has approved it.
 
 ## Files
 
@@ -29,7 +29,7 @@ A guide for the agent remaking the sounds of another vehicle class. It is how th
    `node scripts/squeak-recipe.mjs sound-refs/<set> NAME_SQUEAKS > game/config/sounds/<set>Squeaks.ts`
    and link it in the set's recipe: `squeaks: NAME_SQUEAKS`.
 4. Take the squeaks' lines out of the loops' `rings` (see "Squeaks" below), with a comment saying which and why.
-5. Put the set into `MOVE_SETS` and choose who takes it in `MOVE_SOUNDS` (both `game/config/sounds/move/index.ts`).
+5. Put the set into `MOVE_SETS` and choose who takes it in `MOVE_SOUNDS` (`sets.ts` and `index.ts` in `game/config/sounds/move/`).
 6. Check by numbers (below), then let the user listen on `/sounds.html` (with `?squeaks` while the squeaks are being made), and then in the game: the mix there is not the board's.
 7. Once the user approves, they may delete the recordings (see "After a set is done").
 
@@ -48,7 +48,7 @@ A guide for the agent remaking the sounds of another vehicle class. It is how th
 
 ## How the copies are compared
 
-**By ear (the user).** `/sounds.html` on the dev server. «Движение: звуки» and «Выстрелы: звуки»: each copy («Звук») with the recording beside it («Образец», shown only while the recording is in `sound-refs/`), 4 s each for movement. «Скрипы» (only at `/sounds.html?squeaks`: shown while a set's squeaks are being made, hidden once the user is happy with them): each squeak found, as a piece of the recording around it («Образец»), the same through a band-pass on it («Только скрип»), the copy alone («Копия») and over the copy of the loop («Копия в шуме»); every button plays 4 s, repeating the piece (one short squeak cannot be judged). The user marks «норм» or writes a note per row and pastes the list («Скопировать замечания») into the chat.
+**By ear (the user).** `/sounds.html` on the dev server. «Движение: записи» (Movement: recordings) and «Орудия: выстрел и попадание» (Guns: shot and hit): each copy («Звук») with the recording beside it («Образец», shown only while the recording is in `sound-refs/`), 4 s each for movement. «Скрипы» (only at `/sounds.html?squeaks`: shown while a set's squeaks are being made, hidden once the user is happy with them): each squeak found, as a piece of the recording around it («Образец»), the same through a band-pass on it («Только скрип»), the copy alone («Копия») and over the copy of the loop («Копия в шуме»); every button plays 4 s, repeating the piece (one short squeak cannot be judged). The user marks «норм» or writes a note per row and pastes the list («Скопировать замечания») into the chat.
 
 **By numbers (the agent), before asking the user to listen.** Render the copies and measure them like the recordings:
 
@@ -97,7 +97,7 @@ The shot belongs to the gun, not the vehicle (`GunDef.sound`): a vehicle given a
 | `game/config/sound.ts`                         | `SHOT_SOUND`: reach, level, loudness by calibre, salvo level, scaling exponents                |
 | `client/src/fx/shotSound.ts`                   | `ShotMaker` (builds a shot step by step), `scaleShot`, `gunShot(id)`, `shotBuffer`             |
 | `client/src/fx/gunShots.ts`                    | Plays shots in the game: made between frames as soon as a gun is in the battle, then fired     |
-| `client/src/dev/shotBoard.ts`                  | Board section «Выстрелы: образцы и копии», one row per gun                                     |
+| `client/src/dev/shotBoard.ts`                  | Board section «Орудия: выстрел и попадание», one row per gun                                   |
 
 ### A new gun
 
@@ -167,13 +167,13 @@ Where a shell lands or strikes: a vehicle, the ground, a building (every `Shells
 
 ## Movement of every class
 
-The user's folders (2026-12-09): `Big` the heavy tanks, `Medium` the medium, `SAU` the SPGs and tank destroyers (`small-tanks`, done before, the light), and `tank2`…`tank14` of unknown vehicles. `Big` also held a second vehicle, `T35_*` (`--only '^T35_'`), measured and later removed, unused.
+The user's folders (2026-12-09): `Big` the heavy tanks, `Medium` the medium, `SAU` the SPGs and tank destroyers (`small-tanks`, done before, the light), and `tank2`…`tank14` of unknown vehicles.
 
 - Every folder is measured into `game/config/sounds/move/<set>.ts` and named in `MOVE_SETS` (`game/config/sounds/move/sets.ts`).
 - `MOVE_SOUNDS` picks a vehicle's set: its class's (`class`), unless its chassis, told by its engine (`EngineId`), has one of its own (`chassis`); `null` is no tracks (the BM-13 lorry). One voice per class and chassis (`moveSoundOf`, key `role:engine`).
 - A chassis set without a standing loop of its own takes its class's engine; its tracks are brought to the level of its class's (`SoundRecipe.runGain`: the recordings were made at different gains, 0.08–0.33 RMS).
-- The chassis sets are first tries by measurement (dark or bright, how fast the links knock: band levels, the envelope's strongest pulse), not by ear; the user has approved them (2026-12-27). They are heard on `/sounds.html` («Движение (новые звуки)» (Movement, new sounds), a row per class and chassis with its vehicles). `tank4`, `tank5`, `tank11` and `t35` were measured but not used, and removed (2026-12-10).
-- `Big` and `Medium` squeak much more than the light tanks (8 and 12.6 a second, peaks over the recording's RMS). Their own squeaks were measured and laid first (`BIG_SQUEAKS`, `MEDIUM_SQUEAKS`, removed since), and the rings at their pitches taken out of the loops; in a battle they were too high and too loud, so the heavy and medium tanks now squeak as the light ones do, 1.3 × as often (the user, 2026-12-10).
+- The chassis sets are first tries by measurement (dark or bright, how fast the links knock: band levels, the envelope's strongest pulse), not by ear; the user has approved them (2026-12-27). They are heard on `/sounds.html` («Движение» (Movement), a row per class and chassis with its vehicles).
+- `Big` and `Medium` squeak much more than the light tanks (8 and 12.6 a second, peaks over the recording's RMS). In a battle their own squeaks were too high and too loud, so the rings at their pitches are taken out of the loops and the heavy and medium tanks now squeak as the light ones do, 1.3 × as often (the user, 2026-12-10).
 
 A vehicle going up (`TANK_BLAST_SOUND`, 2026-12-10): the hits' bursts, `Soft` as for a 100 mm shell × the vehicle's size, and `Hard` after it when its ammunition goes up; the shot that killed it is heard as this, not as `armorhit`. The movement recipes keep only their loops (`idle`, `run`): their measured `start` and `stop`, never played, were cleared out of the build.
 
@@ -185,11 +185,13 @@ The rain (`rain01`…`rain05.wav`, `RAIN_SOUND`) on a map where it rains and the
 
 - Measured: levels and bands of every copy within ~1 dB of its recording; the pulsing of 1.5–6 kHz in `Medium` 2–6 dB under the recordings even with the squeaks (it was 6–12 without).
 
-## What is remade, and where it is
+## What is made from recordings, and where it is
 
 Gun shots (`GUN_SOUNDS`, `client/src/fx/gunShots.ts`), ricochets (`RICOCHET_SOUND`, `fx/ricochets.ts`: the shot method plus tones, `shot-recipe.mjs --tones`), shells coming down for SPGs, rocket launchers and the Sturmtiger only (`INCOMING_SOUND`, `app/incoming.ts`, `fx/incomingSound.ts`), hits (`HIT_SOUND`, `fx/hitSounds.ts`: `Hard` for SPGs, rocket launchers and the Sturmtiger, `Soft` for the tanks, scaled to the calibre), shells going through armour, striking buildings, trees falling and a fire (`game/config/worldSound.ts`, `fx/worldHits.ts`, `fx/fireSound.ts`), the radio of a quick command (`RADIO_SOUND`), the rain, the winter and birds singing (`RAIN_SOUND`, `WINTER_SOUND`, `BIRDSONG_SOUND`; `fx/weatherBed.ts`, `fx/birdSong.ts`) and movement of every vehicle (`MOVE_SOUNDS` in `game/config/sounds/move/index.ts`: a set per class, some chassis their own, by the engine; played by `fx/moveSound.ts`: the engine always, its revs following throttle, speed and turns; the tracks over it with the speed).
 
-Until a group is remade its old procedural sounds are off (`SOUND_REBUILD.legacy`, `game/config/sound.ts`).
+The fire's copy is a loop of the middle of its recording, the seam crossfaded; its rare crackles are about 3 dB softer than recorded, as the bands' 40 ms steps smooth them (a crackle layer measured apart would bring them back).
+
+Two groups have no recording and are synthesised (`client/src/fx/synth.ts`): the war beyond the map, the birds leaving their cover and the aircraft overhead (`fieldSounds.ts`: the user liked them as they are, 2026-12-09), and the player's cues still waiting for a recording (`cueSounds.ts`: the kits, the aimed and empty-gun cues, the sixth sense, the fire alarm), which are off (`SYNTH_CUES`).
 
 ## Music
 

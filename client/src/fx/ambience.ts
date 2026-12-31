@@ -1,9 +1,7 @@
 import * as THREE from 'three'
 import { AMBIENCE, WORLD_HALF, type Weather } from '@game/config'
 import { mergePositions } from '@game/world/props/species'
-import type { Shell } from '@game/combat/shells'
 import type { Tank } from '@game/tank/tank'
-import type { Terrain } from '@game/world/terrain'
 import type { Audio } from './audio'
 
 const A = AMBIENCE
@@ -47,7 +45,7 @@ function planeGeometry(): THREE.BufferGeometry {
 
 /**
  * The war beyond the map (`AMBIENCE`): guns and machine guns heard from far off, the flash of the guns on the sky
- * behind the mountains, a flight of aircraft high overhead now and then, the wind. Nothing here touches the battle.
+ * behind the mountains, a flight of aircraft high overhead now and then, the fires on it. Nothing here touches the battle.
  */
 export class Ambience {
 	/** The flashes and the aircraft: in the scene for the page's life. */
@@ -63,9 +61,8 @@ export class Ambience {
 	private flight: { x: number; z: number; y: number; yaw: number; speed: number; left: number; n: number } | null =
 		null
 	private lastRange = 0
-	private nextPlaces = 0
+	private nextFires = 0
 	private answer = 0
-	private readonly heard = new WeakSet<Shell>()
 	private readonly spot = { x: 0, z: 0 }
 	private readonly tmp = new THREE.Matrix4()
 	private readonly q = new THREE.Quaternion()
@@ -106,7 +103,7 @@ export class Ambience {
 		this.flies = A.flight.weather.includes(weather)
 		this.nextGun = 2 + Math.random() * 6
 		this.nextBurst = between(A.bursts.every) * 0.5
-		this.answer = this.nextPlaces = 0
+		this.answer = this.nextFires = 0
 		this.nextFlight = between(A.flight.first)
 		this.endFlight()
 		for (const f of this.flashes) {
@@ -115,11 +112,8 @@ export class Ambience {
 		}
 	}
 
-	/**
-	 * The sounds of the places near the listener: the nearest vehicle on fire that is in sight (a wreck smoulders)
-	 * and the river.
-	 */
-	private places(ear: { x: number; z: number }, terrain: Terrain, tanks: readonly Tank[]) {
+	/** The nearest vehicle on fire that is in sight is heard burning (a wreck smoulders). */
+	private fires(ear: { x: number; z: number }, tanks: readonly Tank[]) {
 		const { audio, spot } = this
 		let best = 0
 		let strength = 0
@@ -134,30 +128,6 @@ export class Ambience {
 			spot.z = t.pos.z
 		}
 		audio.fire(best > 0 ? spot : null, strength)
-		const d = terrain.hasRiver ? terrain.riverDist(ear.x, ear.z) : Infinity
-		if (Math.abs(d) >= A.river.reach) return audio.river(null)
-		// The nearest point of the river's middle: down the slope of the distance to it
-		const gx = (terrain.riverDist(ear.x + 2, ear.z) - terrain.riverDist(ear.x - 2, ear.z)) / 4
-		const gz = (terrain.riverDist(ear.x, ear.z + 2) - terrain.riverDist(ear.x, ear.z - 2)) / 4
-		spot.x = ear.x - gx * d
-		spot.z = ear.z - gz * d
-		audio.river(spot)
-	}
-
-	/** A howitzer shell on its way down near the listener whistles for its last moments (`AMBIENCE.whistle`). */
-	private incoming(ear: { x: number; z: number }, terrain: Terrain, shells: readonly Shell[]) {
-		const W = A.whistle
-		for (const s of shells) {
-			if (!s.howitzer || s.vy >= 0 || s.ghost || this.heard.has(s)) continue
-			// When and where it meets the ground under it, by its fall alone
-			const h = s.y - terrain.height(s.x, s.z)
-			const t = (s.vy + Math.sqrt(s.vy * s.vy + 2 * s.gravity * Math.max(0, h))) / s.gravity
-			if (t > W.time) continue
-			this.heard.add(s)
-			this.spot.x = s.x + s.vx * t
-			this.spot.z = s.z + s.vz * t
-			if (Math.hypot(this.spot.x - ear.x, this.spot.z - ear.z) < W.near) this.audio.whistle(this.spot, t)
-		}
 	}
 
 	/** A far machine gun fires: one of the kinds in `AMBIENCE.bursts.guns`, by their shares. */
@@ -169,17 +139,10 @@ export class Ambience {
 	}
 
 	/** Per frame of a battle; `ear` is where the listener is. */
-	update(
-		dt: number,
-		ear: { x: number; z: number },
-		terrain: Terrain,
-		tanks: readonly Tank[],
-		shells: readonly Shell[],
-	) {
-		this.incoming(ear, terrain, shells)
-		if ((this.nextPlaces -= dt) <= 0) {
-			this.nextPlaces = A.places
-			this.places(ear, terrain, tanks)
+	update(dt: number, ear: { x: number; z: number }, tanks: readonly Tank[]) {
+		if ((this.nextFires -= dt) <= 0) {
+			this.nextFires = A.fire.every
+			this.fires(ear, tanks)
 		}
 		if ((this.nextGun -= dt) <= 0) {
 			this.nextGun = between(A.guns.every)
@@ -201,7 +164,6 @@ export class Ambience {
 	stop() {
 		this.endFlight()
 		this.audio.fire(null)
-		this.audio.river(null)
 	}
 
 	/** A point beyond the mountains, in a direction of its own. */

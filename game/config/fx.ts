@@ -24,24 +24,8 @@ export const AUDIO_FX = {
 	// is this much quieter and shorter than it was written, and the blow itself is a thud and a burst of noise
 	ring: { level: 0.4, length: 0.45 },
 	plate: [1, 2.32, 4.25, 6.63], // inharmonic partials of a struck steel plate: armour clangs, breech, debris
-	/**
-	 * Every sound of the world goes through one soft clipper: a quiet (far) sound passes clean, a loud (near) one is
-	 * squeezed and gains overtones, which is what makes a blast dense and lets its bass be heard on small speakers.
-	 */
-	drive: { pre: 0.5, amount: 1.5, post: 1.15 }, // input scale (sums up to 1 / pre fit), curvature, level after it
-	/** A big sound of the player's own (the gun, a blast right beside) pushes the engines and the weather down. */
+	/** The player's own gun pushes the engines down for a moment. */
 	duck: { to: 0.4, hold: 0.14, back: 0.22 }, // level, s held, s time constant of the way back
-	/**
-	 * A gun's report coming back off the woods and the hills: a few later, darker copies from other sides. Each is a
-	 * sound of its own at `dist` m in some direction, heard after the way there and back.
-	 */
-	echo: { count: 3, dist: [70, 260] as const, reach: 620, gain: 0.5, from: 0.6 }, // `from`: only sounds nearer than this share of their reach
-	/**
-	 * Bursts close together (a rocket salvo landing): of those within `window` s, only the first `echoes` get their
-	 * echoes, and past `max` a burst is not heard at all (it would be lost in the others, and cost a phone's sound
-	 * hundreds of nodes).
-	 */
-	bursts: { window: 0.35, echoes: 2, max: 6 },
 }
 
 /** CPU-simulated point particles. */

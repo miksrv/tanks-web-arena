@@ -112,17 +112,11 @@ export class CombatFeedback {
 		if (owner === player && rig.mode === 'sniper' && !gun.magazine) particles.sightSmoke(rig.camera, p.caliber)
 		this.d.startle(p.origin.x, p.origin.z)
 		audio.gun(gun.sound, gun.caliber, at, gun.salvo !== undefined)
-		// The old sounds: silent while the sounds are made anew (`SOUND_REBUILD`)
-		if (p.rocket || p.shock) audio.rocket(at)
-		const brake = (owner.def.shape.gunLook?.brake ?? 'none') !== 'none'
-		if (!p.rocket) {
-			const howitzer = gun.howitzer === true || gun.derp === true || gun.mortar === true
-			audio.shot({ caliber: p.caliber, velocity: p.speed, brake, howitzer }, at)
-		}
 		if (owner === player) {
 			// The player's own shot: the camera is thrown back against it and the view jumps up
 			const k = p.shock ? MORTAR.shake : p.rocket ? SHAKE.rocket : SHAKE.shot[0] + p.caliber * SHAKE.shot[1]
 			// Keep automatic bursts readable. A brake limits pitch, steep howitzers push less horizontally.
+			const brake = (owner.def.shape.gunLook?.brake ?? 'none') !== 'none'
 			const impulse = k * (gun.magazine ? 0.45 : 1)
 			rig.addShake(impulse)
 			rig.knock(
@@ -244,9 +238,8 @@ export class CombatFeedback {
 		this.d.particles.glint(at.x, at.y + 0.3, at.z, height * FX_SHOT.glint)
 	}
 
-	private impactSound(imp: Impact, by: Tank, big: boolean, water: boolean) {
+	private impactSound(imp: Impact, by: Tank, water: boolean) {
 		const { audio } = this.d
-		audio.impact(imp, big || imp.solid, water, by.def.gun.caliber)
 		// Into water: a splash, whatever the shell, in place of its burst (`WATER_HIT_SOUND`)
 		if (water) audio.waterHit(by.def.gun.caliber, imp)
 		// A building or a bridge struck: its own blow, whatever the shell (`WALL_HIT_SOUND`)
@@ -260,7 +253,7 @@ export class CombatFeedback {
 	}
 
 	private onImpact(imp: Impact, by: Tank) {
-		const { particles, audio } = this.d
+		const { particles } = this.d
 		const player = this.d.player()
 		const big = imp.he && imp.splash > 3
 		// On a wall, a rock or a tree even an AP shell bursts with a flash, not only a puff of earth
@@ -280,11 +273,10 @@ export class CombatFeedback {
 		const water = !imp.solid && imp.y < TERRAIN_GEN.waterLevel + 0.4
 		if (big && !water && !imp.shock && (by.def.gun.howitzer || by.def.gun.salvo))
 			particles.shellPlume(imp.x, imp.y, imp.z, k)
-		this.impactSound(imp, by, big, water)
+		this.impactSound(imp, by, water)
 		if (imp.shock) {
 			// A rocket mortar round: a fireball and a column of smoke, bigger than a tank going up
 			particles.explosion(imp.x, imp.y, imp.z, 1.25)
-			audio.explosion(imp)
 		}
 		if (imp.he) {
 			const power = imp.shock ? 1.2 : Math.min(1, Math.max(0.15, imp.splash / 6))
@@ -336,14 +328,11 @@ export class CombatFeedback {
 		particles.explosion(dead.pos.x, dead.pos.y, dead.pos.z, dead.detonated ? 1.15 : 1)
 		// A heavy vehicle goes up lower and louder than a light one
 		const size = Math.min(1.6, Math.max(0.6, dead.def.hp / GUN_SOUND.blastHp))
-		audio.explosion(dead.pos, size)
-		// The new sound (`TANK_BLAST_SOUND`): the old explosion above is silent with the rest of the old sounds
 		audio.tankBlast(dead.pos, size, dead.detonated)
 		this.died = dead
 		if (dead.detonated && dead.view.torch === Infinity) {
 			// The rack going up: a second, taller blast where the turret was (burning out, it jets from the hatch instead)
 			particles.explosion(dead.pos.x, dead.pos.y + 2.5, dead.pos.z, 1.3)
-			audio.explosion(dead.pos, size * 1.2)
 		}
 		// The wreck lurches, its neighbours rock away and the camera feels it by the distance
 		dead.shove(Math.random() - 0.5, Math.random() - 0.5, HULL_ROCK.death * (dead.detonated ? 1.6 : 1))

@@ -287,23 +287,7 @@ export const AMBIENCE = {
 			number
 		>,
 	},
-	// A vehicle on fire, heard within `reach` m: the roar below `roar` Hz, how fast the flames flutter and the
-	// crackle snaps (× the speed of the noise that shakes them); a wreck only smoulders (`wreck` × the level)
-	fire: { reach: 90, level: 0.5, wreck: 0.3, roar: 380, flutter: 0.0012, snap: 0.006, crackle: 0.05 },
-	// Running water, heard within `reach` m of the river's middle: the wash at `wash` Hz and how fast it burbles
-	river: { reach: 110, level: 0.16, wash: 1050, burble: 0.0006 },
-	// A howitzer or mortar shell coming down within `near` m of the listener is heard for its last `time` s: a
-	// whistle falling from the first pitch to the second, Hz
-	whistle: { near: 130, time: 1.5, pitch: [2300, 800] as const, level: 0.16 },
-	places: 0.25, // s between looks for the nearest fire and the river
-	/** The wind over the field, by the weather (× `level`). */
-	wind: {
-		level: 0.05,
-		gust: 0.11, // Hz: how fast it swells and drops
-		low: [150, 0.45] as const, // the rumble under it: below this, Hz, and its level against the band
-		weather: { clear: 0.5, overcast: 0.7, dawn: 0.4, dusk: 0.4, fog: 0.3, rain: 0.8, snow: 1 } as Record<
-			string,
-			number
-		>,
-	},
+	// The nearest vehicle on fire within `reach` m is heard (`FIRE_SOUND`), a wreck only smouldering (`wreck` × the
+	// level); looked for every `every` s
+	fire: { reach: 90, wreck: 0.3, every: 0.25 },
 }

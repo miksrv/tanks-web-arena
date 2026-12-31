@@ -2,12 +2,13 @@ import { AMBIENCE, birdsongShare } from '@game/config'
 import type { Audio } from '../fx/audio'
 import type { BoardUi } from './squeakBoard'
 
-// The sound board's sections of the player's cues made anew and of the old sounds kept (`SOUND_REBUILD.kept`).
+// The sound board's sections of the player's cues, of the hits and the weather, and of the synthesised sounds of the
+// field.
 
 type Ui = Pick<BoardUi, 'heading' | 'row' | 'button'>
 
-/** The player's cues made anew from recordings. */
-export function buildCuesNew({ heading, row, button }: Ui, audio: Audio) {
+/** The player's cues, from recordings. */
+export function buildCues({ heading, row, button }: Ui, audio: Audio) {
 	heading('Сигналы', 'Звуки в своём танке, расстояние на них не влияет.')
 	button(
 		'Играть',
@@ -25,7 +26,6 @@ export function buildCuesNew({ heading, row, button }: Ui, audio: Audio) {
 	)
 }
 
-/** The old sounds kept (`SOUND_REBUILD.kept`): played as they are with the old sounds off. */
 /** Shells striking armour and buildings, a tree falling, a fire: the user's recordings (2026-12-10). */
 export function buildWorldHits({ heading, row, button }: Ui, audio: Audio) {
 	heading(
@@ -62,7 +62,7 @@ export function buildWorldHits({ heading, row, button }: Ui, audio: Audio) {
 			if (on) timer = window.setInterval(() => set(true), 100)
 		})
 	}
-	bed('rain', 'Дождь', 'на карте с дождём: записи по очереди, случайно', (on) => audio.rain(on ? 0.1 : 0))
+	bed('rain', 'Дождь', 'на карте с дождём: записи по очереди, случайно', (on) => audio.rain(on))
 	bed('winter', 'Зима', 'на зимней карте, в любую погоду', (on) => audio.winter(on))
 	bed('birds', 'Птицы поют', 'весна, лето, осень без дождя и снега; в тумане реже и тише', (on) =>
 		audio.birds(on ? 1 : 0),
@@ -70,11 +70,9 @@ export function buildWorldHits({ heading, row, button }: Ui, audio: Audio) {
 	bed('birdsFog', 'Птицы в тумане', 'реже и тише', (on) => audio.birds(on ? birdsongShare('summer', 'fog') : 0))
 }
 
-export function buildKept({ heading, row, button }: Ui, audio: Audio) {
-	heading(
-		'Атмосфера (старые звуки, оставлены)',
-		'Война за краем карты, птицы и самолёты: старые процедурные звуки, оставленные при переделке. Направление случайное, как в бою.',
-	)
+/** The synthesised sounds of the field (`fieldSounds.ts`). */
+export function buildField({ heading, row, button }: Ui, audio: Audio) {
+	heading('Атмосфера', 'Война за краем карты, птицы и самолёты: звуки без записей. Направление случайное, как в бою.')
 	const one = (key: string, title: string, sub: string, play: () => void) =>
 		button('Играть', row(`kept:${key}`, title, sub), play)
 	const far = () => {
