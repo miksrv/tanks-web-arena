@@ -1,7 +1,7 @@
 import { F, type Snapshot, type TankSnap } from '@game/protocol'
 import { setNetScore } from '@game/match/score'
 import type { Match } from '@game/match/match'
-import { Tank } from '@game/tank/tank'
+import type { Tank } from '@game/tank/tank'
 
 /**
  * A vehicle's numbers and flags from a snapshot. The player's own burning, tracks and siege set-up are the browser's
@@ -59,5 +59,5 @@ export function wreck(t: Tank, announce: boolean, by: Tank | null = null) {
 	t.view.setWreck(true)
 	if (t.detonated && announce) t.view.cookOff()
 	else if (t.detonated) t.view.blowTurret()
-	if (announce) Tank.onDestroyed?.(t, by)
+	if (announce) t.onDestroyed?.(t, by)
 }

@@ -10,7 +10,6 @@ await withGameCode(async (load) => {
 	const { OnlineSession } = await load('client/src/net/session')
 	const { Match } = await load('game/match/match')
 	const { zonesFor } = await load('game/match/capture')
-	const { Tank } = await load('game/tank/tank')
 	const { Shells } = await load('game/combat/shells')
 	const link = { ping: null, send: () => undefined }
 	const backs = []
@@ -43,16 +42,7 @@ await withGameCode(async (load) => {
 		swap: (old) => old.dispose(),
 		back: (vehicle) => backs.push(vehicle),
 	}
-	// A browser and server normally have separate destruction hooks. Do not echo client effects to the server.
-	const render = () => {
-		const hook = Tank.onDestroyed
-		Tank.onDestroyed = null
-		try {
-			session.update(1 / 30, b.time, deps)
-		} finally {
-			Tank.onDestroyed = hook
-		}
-	}
+	const render = () => session.update(1 / 30, b.time, deps)
 	let frames = 0
 	const step = () => {
 		b.step(1 / 30)
@@ -103,7 +93,6 @@ await withGameCode(async (load) => {
 	assert.equal(session.tanks[j].def.id, 't34_76')
 	assert(session.tanks[j].alive)
 	b.leave(j)
-	b.release()
 	console.log('7v7 roster, signals, batched respawn and seat replacement passed')
 
 	// A magazine gun fires at its own rate whatever the ping (`rtt`, ms; each message up to `jitter` ms later still)
@@ -172,7 +161,6 @@ await withGameCode(async (load) => {
 			const fired = ((shots.length - 1) * 1000) / (shots.at(-1) - shots[0])
 			console.log(id, 'ping', rtt, 'ms:', fired.toFixed(1), 'of', rate, 'rounds a second')
 			assert.ok(fired > rate * 0.92 && fired < rate * 1.05)
-			battle.release()
 		}
 	} finally {
 		performance.now = real

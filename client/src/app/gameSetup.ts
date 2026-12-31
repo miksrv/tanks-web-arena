@@ -140,7 +140,7 @@ export abstract class GameSetup {
 			particles: this.particles,
 			audio: this.audio,
 			rig: this.rig,
-			shells: this.shells,
+			sim: this.sim,
 			report: this.report,
 			player: () => this.player,
 			tanks: () => this.tanks,

@@ -178,7 +178,8 @@ export class Tank {
 	 * frame, for the points of the fight for a circle (`SCORE.support.point`).
 	 */
 	circle: 0 | 1 | -1 | null = null
-	static onDestroyed: ((t: Tank, by: Tank | null) => void) | null = null
+	/** Told when the tank is knocked out, and by whom (its battle sets it: `Simulation.onDestroyed`). */
+	onDestroyed: ((t: Tank, by: Tank | null) => void) | null = null
 	/** Who damaged it in this life and who called the artillery onto it: the support others earn off it. */
 	readonly support = new SupportLedger()
 
@@ -457,7 +458,7 @@ export class Tank {
 			if (this.circle !== null) pointFight(from, this.circle, SCORE.support.point.kill)
 		}
 		this.support.knockedOut(enemy ? from : null)
-		Tank.onDestroyed?.(this, from)
+		this.onDestroyed?.(this, from)
 		return true
 	}
 

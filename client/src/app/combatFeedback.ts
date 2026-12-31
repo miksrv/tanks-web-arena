@@ -2,12 +2,13 @@ import * as THREE from 'three'
 import { CAMERA, FX_SHOT, GUN_SOUND, HULL_ROCK, hitKind, MORTAR, TERRAIN_GEN, type CrewRole } from '@game/config'
 import type { CameraRig } from '../camera'
 import type { HitResult } from '@game/combat/armor'
-import type { Impact, Shells, SplashHit } from '@game/combat/shells'
+import type { Impact, SplashHit } from '@game/combat/shells'
 import type { Audio } from '../fx/audio'
 import type { Particles } from '../fx/particles'
 import type { Hud } from '../hud'
+import type { Simulation } from '@game/simulation'
 import { rockAngle } from '@game/tank/hullRock'
-import { Tank, type ShotParams } from '@game/tank/tank'
+import type { ShotParams, Tank } from '@game/tank/tank'
 import type { BattleReport } from './battleReport'
 import { COLOR, hitTakenText, killHtml, playerHitText } from './messages'
 import { cap, t } from '../i18n'
@@ -18,7 +19,7 @@ interface FeedbackDeps {
 	particles: Particles
 	audio: Audio
 	rig: CameraRig
-	shells: Shells
+	sim: Simulation
 	report: BattleReport
 	/** The current round's player tank (it changes every round). */
 	player: () => Tank
@@ -83,12 +84,13 @@ export class CombatFeedback {
 	private died: Tank | null = null
 
 	constructor(private readonly d: FeedbackDeps) {
-		d.shells.onFire = (owner, p) => this.onFire(owner, p)
-		d.shells.onTankHit = (target, by, hit, shell) => this.onTankHit(target, by, hit, shell.ammo.he)
-		d.shells.onImpact = (imp, by) => this.onImpact(imp, by)
-		d.shells.onSplash = (target, by, hit) => this.onSplash(target, by, hit)
-		d.shells.onTrail = (x, y, z) => d.particles.smoke(x, y, z, 0.6)
-		Tank.onDestroyed = (t, by) => this.onDestroyed(t, by)
+		const { shells } = d.sim
+		shells.onFire = (owner, p) => this.onFire(owner, p)
+		shells.onTankHit = (target, by, hit, shell) => this.onTankHit(target, by, hit, shell.ammo.he)
+		shells.onImpact = (imp, by) => this.onImpact(imp, by)
+		shells.onSplash = (target, by, hit) => this.onSplash(target, by, hit)
+		shells.onTrail = (x, y, z) => d.particles.smoke(x, y, z, 0.6)
+		d.sim.onDestroyed = (t, by) => this.onDestroyed(t, by)
 	}
 
 	/** Call after the shells have moved: shows «Мимо» (Miss) for a player howitzer round that hurt nobody. */

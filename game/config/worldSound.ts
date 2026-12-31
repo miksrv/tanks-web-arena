@@ -58,7 +58,7 @@ export const ARMOR_HIT_SOUND = {
 }
 
 /**
- * A vehicle going up (`Tank.onDestroyed`), the user's choice (2026-12-10): the bursts of the shells (`HIT_SOUND`), a
+ * A vehicle going up (`Simulation.onDestroyed`), the user's choice (2026-12-10): the bursts of the shells (`HIT_SOUND`), a
  * tank's (`soft`) as for a shell of `caliber` mm × the vehicle's size (a heavy one lower and louder); its ammunition
  * going up, a howitzer's (`hard`) over it as of `rack` mm × the size, `rackAfter` s later. The shell that killed it
  * is heard as this, not as its blow on the armour (`ARMOR_HIT_SOUND`).

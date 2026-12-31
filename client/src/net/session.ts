@@ -458,6 +458,7 @@ export class OnlineSession {
 			fresh.spawn(start.x, start.z, Math.atan2(enemy.x - start.x, enemy.z - start.z), terrain)
 			tank.alive = false
 			this.tanks[ev.tank] = fresh
+			fresh.onDestroyed = tank.onDestroyed
 			this.replaced.set(ev.tank, at)
 			d.swap(tank, fresh)
 			tank = fresh
