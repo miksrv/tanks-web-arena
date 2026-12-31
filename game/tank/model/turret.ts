@@ -5,7 +5,7 @@ import { platedBody } from './platedTurret'
 import { strut } from './truck'
 
 /** Where the gun pivots, in the frame of the part that carries it. */
-export interface GunMount {
+interface GunMount {
 	y: number
 	z: number
 }

@@ -13,7 +13,7 @@ import type { Tank, WorldRefs } from './tank/tank'
 import type { BattleMap } from './world/map'
 
 /** What the simulation needs of a map: its ground and what stands on it. */
-export type Field = Pick<BattleMap, 'terrain' | 'props' | 'buildings'>
+type Field = Pick<BattleMap, 'terrain' | 'props' | 'buildings'>
 
 const TEAMS = [0, 1] as const
 

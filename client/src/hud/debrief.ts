@@ -1,5 +1,5 @@
 import { TANKS, UNLOCKS } from '@game/config'
-import { vehicleStanding } from '@game/match/progress'
+import { vehicleStanding, type VehicleStanding } from '@game/match/progress'
 import { standingAt } from '@game/match/rank'
 import type { ExchangeRow } from '../app/battleReport'
 import type { BattleSummary, TankerRow } from '../app/battleSummary'
@@ -96,6 +96,19 @@ function scoreHtml(s: BattleSummary, record: boolean, start: number): string {
 	)
 }
 
+/** Where a level stands, a rank's or a vehicle's. */
+type Level = Pick<VehicleStanding, 'level' | 'into' | 'need'>
+
+/** A level's bar filling from where it stood by what the battle brought (`gain`); `top`: what the last level says. */
+function levelBar(was: Level, now: Level, gain: number, top: string): string {
+	const share = ({ into, need }: Level) => (need ? Math.round((into / need) * 100) : 100)
+	const left = now.need ? t('debrief.rank.left', { n: num(now.need - now.into) }) : top
+	return (
+		`<div class="bar"><div class="track"><i style="--from:${now.level > was.level ? 0 : share(was)}%;--to:${share(now)}%"></i></div>` +
+		`<small><span>${t('debrief.rank.gain', { n: num(gain) })}</span><span>${left}</span></small></div>`
+	)
+}
+
 /**
  * The player's rank after the battle: the badge, the rank and the level, and the level's bar filling from where it
  * stood by what the battle brought; a new level or rank is called out. Nothing for a battle that does not count.
@@ -104,15 +117,12 @@ function rankHtml(s: BattleSummary, start: number): string {
 	if (s.xpBefore === null) return ''
 	const was = standingAt(s.xpBefore)
 	const now = standingAt(s.xpBefore + s.score)
-	const share = (into: number, need: number) => (need ? Math.round((into / need) * 100) : 100)
 	const up = now.level > was.level
 	const news = now.rank !== was.rank ? t('debrief.rank.newRank') : up ? t('debrief.rank.newLevel') : ''
-	const left = now.need ? t('debrief.rank.left', { n: num(now.need - now.into) }) : t('profile.rank.top')
 	return (
 		`<section class="drank" ${at(start)}>${rankIcon(now)}` +
 		`<div class="who"><b>${rankName(now.rank)}</b><small>${t('profile.rank.level', { n: now.level })}</small></div>` +
-		`<div class="bar"><div class="track"><i style="--from:${up ? 0 : share(was.into, was.need)}%;--to:${share(now.into, now.need)}%"></i></div>` +
-		`<small><span>${t('debrief.rank.gain', { n: num(s.score) })}</span><span>${left}</span></small></div>` +
+		levelBar(was, now, s.score, t('profile.rank.top')) +
 		(news ? `<em class="best">${news}</em>` : '') +
 		`</section>`
 	)
@@ -128,7 +138,6 @@ function vehicleHtml(s: BattleSummary, start: number): string {
 	const xp = s.before?.score ?? 0
 	const was = vehicleStanding(xp)
 	const now = vehicleStanding(xp + s.score)
-	const share = (into: number, need: number) => (need ? Math.round((into / need) * 100) : 100)
 	const up = now.level > was.level
 	const opened = Object.entries(UNLOCKS.of)
 		.filter(([, u]) => 'after' in u && u.after === s.vehicle)
@@ -139,14 +148,12 @@ function vehicleHtml(s: BattleSummary, start: number): string {
 		: up
 			? t('debrief.vehicle.newLevel', { count: now.level - was.level })
 			: ''
-	const left = now.need ? t('debrief.rank.left', { n: num(now.need - now.into) }) : t('debrief.vehicle.top')
 	const picture = portraitOf(s.vehicle)
 	return (
 		`<section class="drank dvehicle" ${at(start)}>` +
 		(picture ? `<img class="rankicon" src="${picture}" alt="" />` : '<span class="rankicon"></span>') +
 		`<div class="who"><b>${vehicleName(TANKS[s.vehicle])}</b><small>${t('garage.tuning.level', { n: num(now.level) })}</small></div>` +
-		`<div class="bar"><div class="track"><i style="--from:${up ? 0 : share(was.into, was.need)}%;--to:${share(now.into, now.need)}%"></i></div>` +
-		`<small><span>${t('debrief.rank.gain', { n: num(s.score) })}</span><span>${left}</span></small></div>` +
+		levelBar(was, now, s.score, t('debrief.vehicle.top')) +
 		(news ? `<em class="best">${news}</em>` : '') +
 		`</section>`
 	)

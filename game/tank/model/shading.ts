@@ -6,7 +6,7 @@ import { TANK_LOOK } from '../../config'
 // (`tankSurface` in `textures.ts`), the soot of the muzzle, and the soft shade under the belly.
 
 /** Another part of the vehicle that shades this one: its geometry and where its frame sits in this part's frame. */
-export interface Occluder {
+interface Occluder {
 	geo: THREE.BufferGeometry
 	offset: THREE.Vector3
 }

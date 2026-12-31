@@ -53,7 +53,7 @@ export function flatSpot(t: Terrain, cx: number, cz: number, radius: number, avo
 	return best
 }
 
-export interface VantageOpts {
+interface VantageOpts {
 	/** Point to keep in view (an enemy, or the stretch of lane the enemy will come along). */
 	watch?: { x: number; y: number; z: number } | null
 	/** Bushes count extra (scouts, tank destroyers). */

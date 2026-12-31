@@ -4,7 +4,7 @@ import { Spotting } from '../match/spotting'
 import type { Tank, WorldRefs } from '../tank/tank'
 import { Avoidance } from './avoidance'
 import { Fighter } from './fight'
-import { BotGunner, type HoldFire } from './gunner'
+import { BotGunner } from './gunner'
 import { BotKits } from './kits'
 import { gunHasLos } from './lineOfFire'
 import { vantage } from './positions'
@@ -110,11 +110,6 @@ export class BotBrain implements Bot {
 	/** Pick the target again on the next step (a call to the artillery). */
 	retargetNow() {
 		this.retarget = 0
-	}
-
-	/** Debug: why the last gunnery pass did not fire. */
-	get why(): HoldFire {
-		return this.gunner.why
 	}
 
 	get tactics(): TeamTactics {

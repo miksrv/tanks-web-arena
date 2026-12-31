@@ -274,7 +274,7 @@ export function tankSurface(material: THREE.Material, edges: boolean) {
 }
 
 /** Uniform of `scrollTracks`: how far the left (x) and the right (y) track have run, in texture tiles. */
-export type TrackScroll = THREE.IUniform<THREE.Vector2>
+type TrackScroll = THREE.IUniform<THREE.Vector2>
 
 /** Material hook: the belt texture runs along each track by its own distance (the side is the sign of x). */
 export function scrollTracks(

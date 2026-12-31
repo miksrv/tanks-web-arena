@@ -68,7 +68,7 @@ export interface HowitzerSolution {
 	vy: number
 }
 /** What of a gun its arc depends on: how high it rises, and a siege mortar's slower shell. */
-export type ArcGun = Pick<GunDef, 'elevMax' | 'siege'>
+type ArcGun = Pick<GunDef, 'elevMax' | 'siege'>
 
 /**
  * The arc a howitzer shell flies to a point `dist` m away and `dy` above the muzzle: the time of flight by the law of

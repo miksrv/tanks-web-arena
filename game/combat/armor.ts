@@ -212,7 +212,7 @@ interface Plate {
 	ring: boolean
 }
 
-export function plateAt(tank: Tank, h: BoxHit): Plate {
+function plateAt(tank: Tank, h: BoxHit): Plate {
 	const a = tank.def.armor
 	// The barrel has no plate: the turret front stands in for what HE bursting on it meets
 	if (h.part === 'gun')

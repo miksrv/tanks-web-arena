@@ -84,7 +84,7 @@ function roundStrip(strip: Strip, path: LanePoint[]): LanePoint[] {
 }
 
 /** Offsets (along, across) in a district's frame → world: `along` runs with its runway or its railway. */
-export function districtFrame(s: Pick<Settlement, 'x' | 'z' | 'rot'>) {
+function districtFrame(s: Pick<Settlement, 'x' | 'z' | 'rot'>) {
 	const c = Math.cos(s.rot)
 	const n = Math.sin(s.rot)
 	return (a: number, q: number): Point => ({ x: s.x + c * a - n * q, z: s.z + n * a + c * q })

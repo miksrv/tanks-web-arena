@@ -215,7 +215,7 @@ export const BALKENKREUZ = { edge: 0.417, rim: 0.35, core: 0.25 }
 export const RED_STAR = { core: 0.78, edge: '#e8c04a' }
 
 /** A camouflage colour sprayed over the base coat. */
-export interface PaintSpots {
+interface PaintSpots {
 	color: string
 	cover: number // share of the surface, 0..1
 	cells?: number // patches across one tile of the texture (default 3): fewer = larger

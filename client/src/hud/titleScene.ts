@@ -41,8 +41,6 @@ interface Fire {
  * mountains under the sunset. The camera stays put (it only
  * breathes); the fires, the smoke and their light are what moves. It has a canvas and a renderer of its own, which
  * also draws the small portraits of the vehicle row. One model of the selected vehicle exists at a time.
- *
- * It stands in for the garage's hangar (`Hangar`), kept for the garage of a later release: the same calls.
  */
 export class TitleScene {
 	private readonly renderer: THREE.WebGLRenderer

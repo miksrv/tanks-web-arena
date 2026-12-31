@@ -6,7 +6,7 @@ import type { TankDef } from '../config/types'
 export const endOf = (axis: AxisId, step: number): AxisEnd => TUNING.axes[axis][step > 0 ? 'plus' : 'minus']
 
 /** × each tuned number of a vehicle with this build (1: as built). */
-export function tuningOf(build: Build): Record<TunedStat, number> {
+function tuningOf(build: Build): Record<TunedStat, number> {
 	const m: Record<TunedStat, number> = {
 		aimTime: 1,
 		dispersion: 1,

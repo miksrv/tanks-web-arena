@@ -5,7 +5,7 @@ import { isLang, type Lang } from './i18n/langs'
 
 const STORE_KEY = 'tanks-web-arena.settings'
 
-export interface Settings {
+interface Settings {
 	/** The sound switch (M, and the speaker in the garage): off silences the battle, the garage and the music. */
 	sound: boolean
 	/** How loud the music and the battle's sounds are, 0…1 of the slider in the settings (`loudness`). */

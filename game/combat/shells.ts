@@ -47,7 +47,7 @@ export interface Shell {
  * flash, the sound, a `ghost` tracer that ends at what it meets); the server's shell for it comes a round trip later
  * `quiet` (no second flash) and `hidden`, and its impact is the server's as for any other shell.
  */
-export interface ShellLook {
+interface ShellLook {
 	quiet?: boolean
 	ghost?: boolean
 	hidden?: boolean

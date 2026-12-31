@@ -4,8 +4,7 @@
  * from the front and a little from above; behind it the hill falls to a valley with a river and a stone bridge, a
  * large village with a church, tall smoke over its burnt houses and over burnt-out enemy vehicles, woods, and
  * mountains far off under the sunset.
- * The camera does not move round it; only the fires, the smoke and the light live. The garage's hangar (`HANGAR`)
- * waits for the garage of a later release. Metres, radians, seconds.
+ * The camera does not move round it; only the fires, the smoke and the light live. Metres, radians, seconds.
  */
 export const TITLE_SCENE = {
 	seed: 1943, // the same field every time

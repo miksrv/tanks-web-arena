@@ -136,7 +136,7 @@ function pickSome(r: Rnd, of: number, n: number): number[] {
 }
 
 /** The stones of a map, from a stream of their own: a few of the game's kinds and one colour of stone. */
-export function rollStone(seed: number): Stone {
+function rollStone(seed: number): Stone {
 	const r = mulberry32(Math.imul(seed, 2246822519) + 101)
 	const [n0, n1] = ROCKS.perMap
 	return {

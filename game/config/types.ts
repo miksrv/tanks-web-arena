@@ -261,8 +261,8 @@ export interface TurretLook {
 	housing?: { len: number; w: number }
 }
 
-export type Mantlet = 'box' | 'round' | 'ball' | 'saukopf' | 'shield' | 'none'
-export type MuzzleBrake = 'none' | 'single' | 'double' | 'multi'
+type Mantlet = 'box' | 'round' | 'ball' | 'saukopf' | 'shield' | 'none'
+type MuzzleBrake = 'none' | 'single' | 'double' | 'multi'
 
 export interface GunLook {
 	/** Box plate (Pz. III/IV, Tiger), round casting (Panther, IS-2), ball mount, Saukopf cone, open gun shield. */

@@ -2,7 +2,7 @@ import type { GunSoundId } from './sounds/gunSounds'
 import type { GunDef } from './types'
 
 /** What a gun's barrel and shell give wherever it is mounted: the rest (loading, laying, traverse) is the vehicle's. */
-export interface Ballistics {
+interface Ballistics {
 	sound: GunSoundId // its shot: the gun's key in `GUNS` (`GUN_SOUNDS`)
 	caliber: number // mm
 	pen: number // mm at 100 m with the stock shell

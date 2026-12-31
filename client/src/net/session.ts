@@ -20,6 +20,7 @@ import {
 	F,
 	INTERP_DELAY,
 	TICK_RATE,
+	V,
 	type NetEvent,
 	type OwnSnap,
 	type RoomSnap,
@@ -33,7 +34,7 @@ type Result = Extract<ServerMsg, { t: 'result' }>
 type Kit = 'repair' | 'medkit' | 'extinguisher'
 
 /** What the session moves and reports to, besides its own vehicles. */
-export interface SessionDeps {
+interface SessionDeps {
 	match: Match
 	shells: Shells
 	world: WorldRefs
@@ -114,12 +115,12 @@ export class OnlineSession {
 			const s = welcome.snap.tanks[i]
 			const base = terrain.bases[t.team]
 			// An enemy nobody sees yet waits out of sight at its base until the server shows it
-			if (s) t.spawn(s[0], s[1], s[2], terrain)
+			if (s) t.spawn(s[V.x], s[V.z], s[V.yaw], terrain)
 			else t.spawn(base.x, base.z, 0, terrain)
 			Object.assign(t, weatherSight(terrain.season, terrain.weather))
 			t.human = welcome.seats[i].human
 			t.level = welcome.seats[i].level
-			if (s && !(s[8] & F.alive)) wreck(t, false)
+			if (s && !(s[V.flags] & F.alive)) wreck(t, false)
 		})
 		this.fresh.push(welcome.snap)
 		link.onMessage = (msg) => {
@@ -283,10 +284,11 @@ export class OnlineSession {
 		match.capture.zones.forEach((z, i) => {
 			const s = snap.zones[i]
 			if (!s) return
-			z.points = s[0]
-			z.owner = s[1] as 0 | 1 | -1
-			z.capturing = s[2] < 0 ? null : (s[2] as 0 | 1)
-			z.contested = s[3]
+			const [points, owner, capturing, contested] = s
+			z.points = points
+			z.owner = owner as 0 | 1 | -1
+			z.capturing = capturing < 0 ? null : (capturing as 0 | 1)
+			z.contested = contested
 		})
 		match.stations?.sync(snap.stations)
 		this.tanks.forEach((t, i) => {
@@ -349,13 +351,13 @@ export class OnlineSession {
 			// The player's own vehicle is driven here ahead of the server (`Predictor`)
 			if (t === this.player && (this.predictor.active || this.returned)) return
 			const s = from || to
-			t.pos.x = s[0] + (to[0] - s[0]) * k
-			t.pos.z = s[1] + (to[1] - s[1]) * k
-			t.yaw = s[2] + wrapAngle(to[2] - s[2]) * k
-			t.turretYaw = s[3] + wrapAngle(to[3] - s[3]) * k
-			t.gunPitch = s[4] + (to[4] - s[4]) * k
-			t.speed = to[5]
-			t.yawRate = to[6]
+			t.pos.x = s[V.x] + (to[V.x] - s[V.x]) * k
+			t.pos.z = s[V.z] + (to[V.z] - s[V.z]) * k
+			t.yaw = s[V.yaw] + wrapAngle(to[V.yaw] - s[V.yaw]) * k
+			t.turretYaw = s[V.turretYaw] + wrapAngle(to[V.turretYaw] - s[V.turretYaw]) * k
+			t.gunPitch = s[V.gunPitch] + (to[V.gunPitch] - s[V.gunPitch]) * k
+			t.speed = to[V.speed]
+			t.yawRate = to[V.yawRate]
 		})
 		const p = this.player
 		p.spottedBy[enemy] = this.seen

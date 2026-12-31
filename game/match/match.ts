@@ -52,7 +52,7 @@ function candidates(nation: Nation, role: Role, rating: number): string[] {
 const pushTmp = { x: 0, z: 0 }
 
 /** What stands on a map that a vehicle cannot be put into. */
-export type Obstacles = Pick<WorldRefs, 'buildings' | 'props'>
+type Obstacles = Pick<WorldRefs, 'buildings' | 'props'>
 
 /** Is a vehicle of radius `r` at (x, z) in a building or a rock? (Trees it knocks down.) */
 export const walled = (w: Obstacles, x: number, z: number, r: number) =>

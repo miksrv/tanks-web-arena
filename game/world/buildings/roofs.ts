@@ -5,7 +5,7 @@ import { tilted } from './houses'
 // Roof shapes besides the plain gable: a profile across the roof (its two feet first, then over the top from the right
 // one to the left), drawn along the building's depth, and the charred frame such a roof leaves when it burns.
 
-export type Profile = readonly (readonly [number, number])[]
+type Profile = readonly (readonly [number, number])[]
 type At = (lx: number, lz: number) => [number, number]
 
 export const gable = (w: number, h: number): Profile => [

@@ -99,7 +99,7 @@ export type FragKind = 'gun' | 'heavy' | 'howitzer' | 'rockets' | 'shock'
  * man (and, with `crew2`, a second one too), jam the turret ring. They hold at the centre of the blast and for a
  * direct hit that did not go through, falling to `edge` × at the blast's edge.
  */
-export interface FragDef {
+interface FragDef {
 	track: number
 	crew: number
 	crew2: number
