@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.2
+
+### Patch Changes
+
+- Vehicle panel: your own vehicle from above in place of a standard outline for its class
+- Vehicle panel: the turret turns with the real one, so you see where the hull points while aiming
+
 ## 0.16.1
 
 A clean-up under the hood: the game plays and sounds as before.
