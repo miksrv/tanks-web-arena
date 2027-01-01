@@ -1,63 +1,66 @@
-import { CREW_ROLES, HUD, type CrewRole, type TankDef } from '@game/config'
+import { COMBAT, CREW_ROLES, HUD, type CrewRole, type TankDef } from '@game/config'
 import { RAD_TO_DEG } from '@game/core/math'
 import type { Tank } from '@game/tank/tank'
 import { $, setAttr, setStyle } from './dom'
+import { tankPlan, type PlanRect, type TankPlan } from './tankPlan'
 
 const S = HUD.status
-
-type Kind = 'light' | 'medium' | 'heavy' | 'td' | 'spg' | 'rockets'
 
 /** What a shell may strike, as the diagram shows it: a plate of the hull, its roof, a track or the turret. */
 const HIT_ZONES = ['front', 'rear', 'left', 'right', 'top', 'trackL', 'trackR', 'turret'] as const
 export type HitZone = (typeof HIT_ZONES)[number]
 
+/** The diagram on the screen, CSS px. */
+const WIDE = 92
+const TALL = 132
+/** px a gun shows past it on any side, in the panel's padding; the rest of a long one is cut off. */
+const OVERHANG = 5
 /**
- * One standard picture per kind of vehicle, seen from above with the nose up. Units are metres in a shared frame
- * (x: − = the left side, y: − = the nose), so a light tank is drawn smaller than a heavy one. The pictures are
- * wider than the real vehicles: a true 2:1 hull reads as a thin strip at this size.
+ * Every vehicle is drawn about as long: `px` for one of `m`, a longer one a little more and a shorter one a little
+ * less (the power `grow` of the difference; 1 would be one scale for all).
  */
-interface Plan {
-	hull: readonly [w: number, l: number]
-	/** Turret, casemate or cab: width, length, centre y, corner radius. */
-	tower: readonly [w: number, l: number, y: number, r: number]
-	/** Muzzle y; rocket launchers draw rails instead. */
-	muzzle: number
-	/** Engine compartment: centre y. */
-	engine: number
-	/** Driver's seat. */
-	driver: readonly [x: number, y: number]
-	/** The rest of the crew sits around this point, this far apart. */
-	fighting: readonly [x: number, y: number, dx: number, dy: number]
-}
-
-// prettier-ignore
-const PLANS: Record<Kind, Plan> = {
-	light: { hull: [3, 4.8], tower: [1.9, 1.8, -0.2, 0.8], muzzle: -3, engine: 1.6, driver: [-0.55, -1.75], fighting: [0, -0.2, 0.42, 0.4] },
-	medium: { hull: [3.8, 6], tower: [2.5, 2.4, -0.5, 1], muzzle: -3.8, engine: 2.1, driver: [-0.65, -2.3], fighting: [0, -0.5, 0.58, 0.52] },
-	heavy: { hull: [4.4, 6.8], tower: [3, 2.9, -0.4, 1.1], muzzle: -4.1, engine: 2.4, driver: [-0.7, -2.7], fighting: [0, -0.4, 0.7, 0.62] },
-	td: { hull: [3.9, 6.2], tower: [3.2, 3, -0.9, 0.15], muzzle: -4.1, engine: 2.1, driver: [-0.95, -2], fighting: [0.2, -0.5, 0.75, 0.6] },
-	spg: { hull: [3.7, 6], tower: [3.2, 2.7, 1.5, 0.15], muzzle: -3, engine: -1.2, driver: [-0.65, -2.4], fighting: [0, 1.6, 0.75, 0.55] },
-	rockets: { hull: [3, 6.4], tower: [2.6, 1.5, -1.5, 0.2], muzzle: 0, engine: -2.7, driver: [-0.7, -1.7], fighting: [0.3, -1.4, 0.38, 0.3] },
-}
-
-/** Half the height of the picture, m: the same for every kind. */
-const VIEW = 4.1
-/** Radius of the arc that shows the side a hit came from, m (it overhangs the picture's sides, inside the panel). */
-const ARC = VIEW * 0.9
-
-const kindOf = (d: TankDef): Kind =>
-	d.shape.launcher !== undefined ? 'rockets' : d.role === 'spg' ? 'spg' : d.shape.turret ? d.role : 'td'
+const LENGTH = { px: 82, m: 6.3, grow: 0.35 }
+/** px from the middle to the arc that shows the side a hit came from. */
+const ARC = 54
 
 const n = (v: number) => v.toFixed(2)
-const rect = (cls: string, x: number, y: number, w: number, h: number, r = 0) =>
-	`<rect class="${cls}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(r)}"/>`
-const seat = (role: CrewRole, x: number, y: number) =>
-	`<circle class="crew" data-part="${role}" cx="${n(x)}" cy="${n(y)}" r="0.28"/>`
+const path = (cls: string, d: string) => `<path class="${cls}" d="${d}"/>`
+const rect = (cls: string, r: PlanRect) =>
+	`<rect class="${cls}" x="${n(r.x)}" y="${n(r.y)}" width="${n(r.w)}" height="${n(r.h)}" rx="0.08"/>`
+const part = (name: string, inner: string, cls = '') => `<g data-part="${name}"${cls && ` class="${cls}"`}>${inner}</g>`
 
-/** Seats of the people aboard: a role without its own man (a two- or three-man crew) has no seat. */
-function seats(p: Plan, roles: readonly CrewRole[]): string {
-	const [x, y, dx, dy] = p.fighting
-	const at: Partial<Record<CrewRole, [number, number]>> = { driver: [p.driver[0], p.driver[1]] }
+/** The diagram's place on the vehicle: m a CSS px, the picture's middle, and the middle of the hull along it. */
+interface Frame {
+	px: number
+	x: number
+	y: number
+	hullY: number
+}
+
+function frame(plan: TankPlan, d: TankDef): Frame {
+	const { body, pivot, reach } = plan
+	const end = body.y + body.h
+	// A launcher's rails lie over the rear; any other gun ahead
+	const launcher = d.shape.launcher !== undefined
+	const length = launcher ? Math.max(end, pivot.y + reach) - body.y : body.h
+	const top = launcher ? body.y : Math.min(body.y, pivot.y - reach)
+	// Hull and gun fit in the picture's height with the gun ahead; turned aside, a long one is cut off at its edge
+	const px = Math.max(
+		length / (LENGTH.px * (length / LENGTH.m) ** LENGTH.grow),
+		(body.y + length - top) / (TALL + OVERHANG * 2),
+	)
+	const hullY = body.y + length / 2
+	// The hull stands in the middle, or as much lower as the gun ahead of it needs
+	return { px, x: body.x + body.w / 2, y: Math.min(hullY, top + (TALL / 2 + OVERHANG) * px), hullY }
+}
+
+/** Where the people aboard sit round the middle of `box`; a role without its own man (a small crew) has no seat. */
+function seats(roles: readonly CrewRole[], box: PlanRect, r: number): string {
+	const x = box.x + box.w / 2
+	const y = box.y + box.h / 2
+	const dx = Math.min(box.w * 0.24, 0.6)
+	const dy = Math.min(box.h * 0.2, 0.5)
+	const at: Partial<Record<CrewRole, [number, number]>> = {}
 	if (roles.includes('gunner')) {
 		at.gunner = [x - dx, y - dy]
 		at.commander = [x - dx, y + dy]
@@ -66,62 +69,106 @@ function seats(p: Plan, roles: readonly CrewRole[]): string {
 		at.commander = [x - dx, y]
 		at.loader = [x + dx, y]
 	} else at.commander = [x, y]
-	return roles.map((r) => seat(r, ...(at[r] ?? [0, 0]))).join('')
+	return roles.map((role) => (at[role] ? seat(role, ...at[role], r) : '')).join('')
 }
+const seat = (role: CrewRole, x: number, y: number, r: number) =>
+	`<circle class="crew" data-part="${role}" cx="${n(x)}" cy="${n(y)}" r="${n(r)}"/>`
 
-function schemaSvg(kind: Kind, roles: readonly CrewRole[]): string {
-	const p = PLANS[kind]
-	const hw = p.hull[0] / 2
-	const hl = p.hull[1] / 2
-	const [tw, tl, ty, tr] = p.tower
-	const track = p.hull[0] * 0.17
-	// A lorry stands on wheels: a pair in front and two at the rear
-	const side = (x: number) =>
-		kind === 'rockets'
-			? [-hl + 0.5, hl - 2.3, hl - 1.2].map((y) => rect('trk', x, y, track, 0.9, 0.2)).join('')
-			: rect('trk', x, -hl, track, p.hull[1], 0.18)
-	const running = side(-hw) + side(hw - track)
+function schemaSvg(plan: TankPlan, view: Frame, d: TankDef, roles: readonly CrewRole[]): string {
+	const { hull, running, tower, gun, pivot, body } = plan
+	// The lines and the seats are as thick on every vehicle, whatever its scale
+	const { px } = view
+	const turns = d.shape.turret || d.shape.launcher !== undefined
+	const track = d.shape.running.kind === 'tracks' ? running.left[0].w : 0
+	const x0 = body.x + track
+	const x1 = body.x + body.w - track
+	const y0 = body.y
+	const y1 = body.y + body.h
+	const bands = (side: PlanRect[]) => side.map((r) => rect('trk', r)).join('')
+
 	// What a shell may strike, drawn over the picture and lit for a while by a hit: the four plates of the hull,
-	// its roof, either track and the turret
-	const x0 = -hw + track
-	const plate = (zone: HitZone, d: string) => `<path class="struck" data-part="z-${zone}" d="${d}"/>`
-	const zones =
-		`<g class="struck" data-part="z-trackL">${side(-hw)}</g>` +
-		`<g class="struck" data-part="z-trackR">${side(hw - track)}</g>` +
-		`<g class="struck" data-part="z-top">${rect('', x0, -hl, -x0 * 2, p.hull[1], 0.25)}</g>` +
-		plate('front', `M${n(x0)},${n(-hl)} H${n(-x0)}`) +
-		plate('rear', `M${n(x0)},${n(hl)} H${n(-x0)}`) +
-		plate('left', `M${n(x0)},${n(-hl)} V${n(hl)}`) +
-		plate('right', `M${n(-x0)},${n(-hl)} V${n(hl)}`) +
-		`<g class="struck" data-part="z-turret">${rect('', -tw / 2, ty - tl / 2, tw, tl, tr)}</g>`
-	// A turret's barrel starts at its centre, a casemate's at its front plate
-	const breech = kind === 'spg' || kind === 'td' ? ty - tl / 2 : ty
-	const gun =
-		kind === 'rockets'
-			? [-0.95, -0.32, 0.32, 0.95]
-					.map((x) => `<path class="gun" d="M${n(x)},${n(hl)} V${n(hl - 3.6)}"/>`)
-					.join('')
-			: `<path class="gun" d="M0,${n(breech)} V${n(p.muzzle)}"/>`
-	// The ammunition lies behind the turret; an SPG's compartment is at the very rear, so there it lies in front
-	const rackY = kind === 'spg' ? ty - tl / 2 - 0.7 : ty + tl / 2 + 0.1
-	const arc = (a: number) => `${n(Math.sin(a) * ARC)},${n(-Math.cos(a) * ARC)}`
+	// its roof, either track and the turret or casemate
+	const zone = (name: HitZone, inner: string) => part(`z-${name}`, inner, 'struck')
+	const line = (name: HitZone, l: string) => zone(name, path('', l))
+	const towerZone = zone('turret', path('area', tower.outline))
+
+	// The engine lies under the rear of the hull, where the armour has it (a lorry's under its bonnet)
+	const deep = body.h * COMBAT.engineShare
+	const truck = d.shape.running.kind === 'truck'
+	const mid = (x0 + x1) / 2
+	const wide = x1 - x0
+	const engine = {
+		x: mid - wide * 0.3,
+		y: truck ? y0 + deep * 0.15 : y1 - deep * 0.85,
+		w: wide * 0.6,
+		h: deep * 0.65,
+	}
+	// The ammunition lies behind the fighting compartment, on the right; before one at the very rear
+	const midTower = turns ? pivot.y : tower.box.y + tower.box.h / 2
+	const atRear = midTower > y0 + body.h * 0.62
+	const rackY = midTower + (atRear ? -1 : 1) * (Math.min(tower.box.h / 2, 1.2) + 0.1)
+	const rack = { x: mid + wide * 0.1, y: rackY - 0.3, w: wide * 0.34, h: 0.6 }
+
+	// A launcher's crew sits in the cab, everyone else round the gun
+	const launcher = d.shape.launcher !== undefined
+	const cab = { x: x0, y: y0 + body.h * 0.24, w: wide, h: body.h * 0.18 }
+	const r = px * 2.6
+	const aboard = seats(
+		roles.filter((role) => role !== 'driver'),
+		launcher ? cab : tower.box,
+		r,
+	)
+	const driver = roles.includes('driver')
+		? seat('driver', mid - wide * 0.24, launcher ? cab.y : y0 + body.h * 0.16, r)
+		: ''
+
+	const towerArt = part('ring', path('tur', tower.outline) + path('line', tower.lines))
+	// A barrel is solid; rocket rails and a siege mortar are as wide as a turret, and drawn like one
+	const broad = launcher || d.gun.siege
+	const gunArt = part('gun', broad ? path('tur', gun.outline) + path('line', gun.lines) : path('gun', gun.outline))
+	// An open compartment and a launcher show the gun inside, a roof hides its breech
+	const order = (g: string) => (d.shape.openTop || launcher ? towerArt + g : g + towerArt)
+	const axis = `transform="translate(${n(pivot.x)} ${n(pivot.y)})"`
+	const turning = (inner: string) => `<g ${axis}>${part('turn', inner)}</g>`
+	const fighting = turns
+		? turning(order(gunArt) + (launcher ? '' : aboard) + towerZone) + (launcher ? aboard : '')
+		: order(turning(gunArt)) + aboard + towerZone
+
+	const far = ARC * px
+	const arc = (a: number) => `${n(Math.sin(a) * far)},${n(-Math.cos(a) * far)}`
+	const vehicle =
+		path('hull', hull.outline) +
+		part('tracks', bands(running.left) + bands(running.right)) +
+		path('line', hull.lines) +
+		driver +
+		zone('trackL', bands(running.left)) +
+		zone('trackR', bands(running.right)) +
+		zone('top', path('area', hull.outline)) +
+		line('front', `M${n(x0)},${n(y0)}H${n(x1)}`) +
+		line('rear', `M${n(x0)},${n(y1)}H${n(x1)}`) +
+		line('left', `M${n(x0)},${n(y0)}V${n(y1)}`) +
+		line('right', `M${n(x1)},${n(y0)}V${n(y1)}`) +
+		part('engine', rect('mod', engine)) +
+		fighting +
+		part('rack', rect('mod', rack))
+	const box = (over: number) => {
+		const [w, h] = [(WIDE + over * 2) * px, (TALL + over * 2) * px]
+		return [view.x - w / 2, view.y - h / 2, w, h].map(n)
+	}
+	// An svg within the svg cuts off what reaches out of it
+	const [x, y, w, h] = box(OVERHANG)
+	const cut = `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">${vehicle}</svg>`
 	return (
-		`<svg viewBox="${n(-VIEW * 0.65)} ${n(-VIEW)} ${n(VIEW * 1.3)} ${n(VIEW * 2)}">` +
-		`<g data-part="hit"><path class="hit" d="M${arc(-0.45)} A${n(ARC)},${n(ARC)} 0 0 1 ${arc(0.45)}"/></g>` +
-		`<g data-part="tracks">${running}</g>` +
-		rect('hull', -hw + track, -hl, p.hull[0] - track * 2, p.hull[1], 0.25) +
-		`<g data-part="engine">${rect('mod', -hw * 0.5, p.engine - 0.6, hw, 1.2, 0.08)}</g>` +
-		`<g data-part="rack">${rect('mod', hw * 0.12, rackY, hw * 0.4, 0.6, 0.05)}</g>` +
-		`<g data-part="ring">${rect('tur', -tw / 2, ty - tl / 2, tw, tl, tr)}</g>` +
-		`<g data-part="gun">${gun}</g>` +
-		seats(p, roles) +
-		zones +
+		`<svg viewBox="${box(0).join(' ')}" style="--px: ${px.toFixed(4)}">` +
+		cut +
+		`<g transform="translate(${n(view.x)} ${n(view.hullY)})">${part('hit', path('hit', `M${arc(-0.45)}A${n(far)},${n(far)} 0 0 1 ${arc(0.45)}`))}</g>` +
 		`</svg>`
 	)
 }
 
 /**
- * The player's vehicle as a standard top-down diagram in the status panel: what is broken or burning and who is
+ * The player's vehicle from above in the status panel, drawn after its own model (`tankPlan`), its turret (a casemate:
+ * its gun) turned as it stands to the hull: what is broken or burning and who is
  * wounded turns red, and a hit lights the struck part orange for a while (the whole plate, track or turret) and
  * the side it came from. The health is not
  * on it: that is the bar next to it.
@@ -155,6 +202,8 @@ export class TankSchema {
 		if (player.def !== this.def) this.build(player)
 		const p = this.parts
 		const state = (el: SVGElement | undefined, cls: string) => el && setAttr(el, 'class', cls)
+		// The turret's yaw is to the left, the picture's to the right
+		if (p.turn) setAttr(p.turn, 'transform', `rotate(${(-player.turretYaw * RAD_TO_DEG).toFixed(1)})`)
 		state(p.tracks, player.tracked > 0 ? 'bad' : '')
 		state(p.engine, player.burning > 0 ? 'fire' : player.engineDamaged > 0 ? 'bad' : '')
 		state(p.rack, player.rackDamaged > 0 ? 'bad' : '')
@@ -177,8 +226,9 @@ export class TankSchema {
 
 	private build(player: Tank) {
 		this.def = player.def
+		const plan = tankPlan(player.def, player.view)
 		const root = $('schema')
-		root.innerHTML = schemaSvg(kindOf(player.def), player.crew.seats)
+		root.innerHTML = schemaSvg(plan, frame(plan, player.def), player.def, player.crew.seats)
 		this.parts = {}
 		for (const el of Array.from(root.querySelectorAll<SVGElement>('[data-part]')))
 			this.parts[el.dataset.part ?? ''] = el

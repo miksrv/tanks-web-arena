@@ -253,7 +253,7 @@
 	letter-spacing: 0.03em;
 	color: #fff;
 }
-/* the vehicle's diagram (HUD.status.style 'schema'): a standard outline per class, damage, the side of a hit */
+/* the vehicle's diagram (HUD.status.style 'schema'): drawn after its model, the turret turning; damage, the side of a hit */
 #schema {
 	display: none;
 }
@@ -274,43 +274,54 @@
 #status.schema #schema {
 	display: block;
 	flex: none;
-	width: 68px;
-	margin: 0 2px;
+	width: 92px; /* WIDE in tankSchema.ts */
+	margin: -2px 0;
 }
-#schema svg {
+/* a narrow screen or a phone: the panel stays clear of the shells' tiles */
+@media (max-width: 1120px), (max-height: 520px) {
+	#status.schema #schema {
+		width: 56px;
+	}
+}
+#schema > svg {
 	display: block;
 	width: 100%;
 	overflow: visible;
 }
-/* one line weight for the whole outline; the tracks are outlines too */
+/* line weights in CSS px: --px is one in the picture's metres */
 #schema .trk,
 #schema .hull,
-#schema .tur {
+#schema .tur,
+#schema .gun {
 	stroke: #d3d7c8;
-	stroke-width: 0.11;
+	stroke-width: calc(var(--px) * 1.2);
 	stroke-linejoin: round;
 }
-#schema .trk {
-	fill: rgba(255, 255, 255, 0.04);
-}
 #schema .hull {
-	fill: rgba(255, 255, 255, 0.04);
+	fill: #32383c;
 }
-#schema .mod {
+#schema .trk {
+	fill: rgba(0, 0, 0, 0.35);
+	stroke-width: calc(var(--px) * 0.8);
+}
+/* the edges of its plates and hatches */
+#schema .line {
 	fill: none;
 	stroke: #d3d7c8;
-	stroke-width: 0.07;
-	opacity: 0.55;
+	stroke-width: calc(var(--px) * 0.6);
+	opacity: 0.4;
 }
-/* the turret hides the hull lines under it */
+/* the turret hides the hull under it */
 #schema .tur {
-	fill: #262b2f;
+	fill: #4a5250;
 }
 #schema .gun {
+	fill: #d3d7c8;
+}
+/* the engine and the ammunition rack: seen only when something is wrong with them */
+#schema .mod {
 	fill: none;
-	stroke: #d3d7c8;
-	stroke-width: 0.26;
-	stroke-linecap: round;
+	stroke: none;
 }
 #schema .crew {
 	fill: #9aa091;
@@ -318,7 +329,7 @@
 #schema .crew.hurt {
 	fill: var(--bad);
 	stroke: #fff;
-	stroke-width: 0.06;
+	stroke-width: calc(var(--px) * 0.8);
 }
 /* broken, burning or wounded: red */
 #schema .bad .trk {
@@ -327,17 +338,18 @@
 }
 #schema .bad .mod {
 	fill: var(--bad);
-	stroke: var(--bad);
-	opacity: 1;
 }
 #schema .bad .tur,
 #schema .bad .gun {
 	stroke: var(--bad);
 }
+#schema .bad .gun {
+	fill: var(--bad);
+}
 #schema .fire .mod {
 	fill: var(--bad);
 	stroke: #ffd166;
-	opacity: 1;
+	stroke-width: calc(var(--px) * 1);
 	animation: schemaFire 0.5s steps(2) infinite;
 }
 @keyframes schemaFire {
@@ -348,7 +360,7 @@
 #schema .hit {
 	fill: none;
 	stroke: var(--bad);
-	stroke-width: 0.35;
+	stroke-width: calc(var(--px) * 3.5);
 	stroke-linecap: round;
 }
 /* the part a shell has just struck: the whole plate, track or turret in orange, fading out */
@@ -356,12 +368,17 @@
 	opacity: 0;
 	fill: none;
 	stroke: var(--warn);
-	stroke-width: 0.34;
+	stroke-width: calc(var(--px) * 3.5);
 	stroke-linecap: round;
 }
 #schema .struck .trk {
 	fill: var(--warn);
 	stroke: none;
+}
+#schema .struck .area {
+	fill: var(--warn);
+	fill-opacity: 0.55;
+	stroke-width: calc(var(--px) * 1.5);
 }
 #schema [data-part='hit'] {
 	opacity: 0;

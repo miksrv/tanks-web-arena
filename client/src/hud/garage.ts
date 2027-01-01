@@ -56,6 +56,10 @@ export class Garage {
 	 */
 	/** The dev server's `?level=`: every vehicle has at least this much experience. */
 	testXp = 0
+	/** The dev server: every vehicle is open, whatever its lock (not with `?locks`). */
+	openAll = false
+	/** The dev server's `?tank=`: selected in place of the player's last choice until they pick another. */
+	testTank: string | null = null
 	private xpKept = loadXp()
 	private historyRead = false
 	/** The ranked server's last known state (null: none, or out of reach). */
@@ -163,6 +167,7 @@ export class Garage {
 
 	/** Is the vehicle open to the player (`UNLOCKS`)? */
 	private opened(id: string): boolean {
+		if (this.openAll) return true
 		const ids = new Set([...Object.keys(this.records), ...Object.keys(this.xpKept)])
 		let xp = 0
 		for (const v of ids) xp += this.xpOf(v)
@@ -278,6 +283,7 @@ export class Garage {
 	 * they chose themselves once it is open (the history had not been read yet, or it is another player's).
 	 */
 	private keepOpen() {
+		if (this.tankId === this.testTank && this.opened(this.tankId)) return
 		const chosen = loadTank()
 		if (chosen !== this.tankId && TANKS[chosen]?.nation === this.nation && this.opened(chosen)) this.tankId = chosen
 		else if (!this.opened(this.tankId)) this.tankId = homeVehicle(this.nation, (id) => this.opened(id))

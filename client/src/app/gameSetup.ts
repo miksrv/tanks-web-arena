@@ -178,12 +178,14 @@ export abstract class GameSetup {
 			if (!bot) this.playerBack(tank)
 		}
 		this.match.onOvertime = () => this.callOvertime()
+		// Before the records: with them the garage leaves a vehicle that is not open
+		this.hud.garage.openAll = opts.openAll
+		if (opts.level) this.hud.garage.testXp = xpAtLevel(opts.level)
 		this.hud.setRecords(this.records.all)
 		this.timeScale = opts.timeScale
 		this.seed = opts.seed
-		if (opts.level) this.hud.garage.testXp = xpAtLevel(opts.level)
 		if (opts.tankId) {
-			this.hud.garage.tankId = opts.tankId
+			this.hud.garage.tankId = this.hud.garage.testTank = opts.tankId
 			this.hud.garage.nation = TANKS[opts.tankId].nation
 		}
 		const { scene } = this.env

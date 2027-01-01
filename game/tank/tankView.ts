@@ -339,6 +339,26 @@ export class TankView {
 		this.wheels.instanceMatrix.needsUpdate = true
 	}
 
+	/**
+	 * The model's parts for its plan (the vehicle panel's diagram): geometry in the part's own frame and where that
+	 * frame stands on the hull, the turret's and the gun's at their mount with the turret ahead.
+	 */
+	planParts() {
+		const mesh = (o: THREE.Object3D) => o.children.find((c): c is THREE.Mesh => c instanceof THREE.Mesh)
+		return {
+			hull: this.hullMesh.geometry,
+			/** The machine-gun turrets on the hull. */
+			mounts: this.mgTurrets.map((m) => ({ geometry: mesh(m.group)?.geometry, at: m.group.position })),
+			/** None on a casemate: it is part of the hull. */
+			turret: mesh(this.turret)?.geometry,
+			gun: this.barrel.geometry,
+			/** The turret's (a casemate: the gun's) axis on the hull, and the gun's pivot in the turret's frame. */
+			pivot: this.turretHome,
+			gunAt: this.gun.position,
+			wheels: this.wheelList as readonly Wheel[],
+		}
+	}
+
 	/** How high the hull stands over its own ground at z m along it from the origin: the roof, or less over a low nose. */
 	hullTopAt(z: number): number {
 		return silhouetteTop(this.silhouette, this.hullTop, z)
