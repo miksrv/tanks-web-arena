@@ -23,6 +23,7 @@ import type { SampleBattle } from './sampleBattle'
  * - `&debug` logs the match state every 5 s to the console
  * - `&lang=en` shows the game in that language for this visit (`client/src/i18n`), whatever the settings say
  * - `&level=N` counts every vehicle as at least level N (its points of tuning, and the vehicles that level opens)
+ * - `?locks` keeps the vehicles' locks as the players have them (on the dev server every vehicle is open without it)
  * - `?debrief` (`=loss`, `=draw`) opens the garage with the summary of a made-up battle over it (`sampleBattle.ts`)
  *
  * A round or speed override makes the run a test: its battles stay out of the history.
@@ -45,6 +46,8 @@ export interface TestOptions {
 	season: SeasonId | null
 	/** Every vehicle counts as at least this level in the garage (`TUNING.levels`); null: as the history has it. */
 	level: number | null
+	/** Every vehicle is open in the garage, whatever its lock. */
+	openAll: boolean
 	/** A made-up battle's summary to show over the garage on load. */
 	debrief: SampleBattle | null
 }
@@ -82,6 +85,7 @@ export function readTestOptions(search = location.search): TestOptions {
 		archetype: key<Archetype>('map', ARCHETYPES),
 		season: oneOf<SeasonId>('season', SEASONS),
 		level: positive('level'),
+		openAll: import.meta.env.DEV && !params.has('locks'),
 		debrief: params.has('debrief') ? (oneOf<SampleBattle>('debrief', ['loss', 'draw']) ?? 'win') : null,
 	}
 }
